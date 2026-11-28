@@ -102,7 +102,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         // One folder listing. Files read before come with their details; the rest are read when the app asks for
         // them (GetFileDetailsAsync), so the list shows at once however many files the card holds.
-        var sw = Stopwatch.StartNew();
+        var started = Stopwatch.GetTimestamp();
         var threeMfFiles = await ListThreeMfFilesAsync(_ftp, cancellationToken);
         var files = threeMfFiles
             .Select(i => _files.TryGet(i.Name, i.Size, ModifiedAt(i), out var entry)
@@ -111,7 +111,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             .ToList();
 
         _logger.LogInformation("Listed {FileCount} 3MF file(s) on Bambu printer {DeviceId}, {PendingCount} without details, in {ElapsedMs}ms",
-            files.Count, DeviceId, files.Count(f => f.DetailsPending), sw.ElapsedMilliseconds);
+            files.Count, DeviceId, files.Count(f => f.DetailsPending), (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return files;
     }
 
@@ -130,7 +130,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             .OfType<FtpListItem>()
             .ToList();
 
-        var sw = Stopwatch.StartNew();
+        var started = Stopwatch.GetTimestamp();
         var read = 0;
         var details = new PrintMetadata[items.Count];
         await Parallel.ForEachAsync(Enumerable.Range(0, items.Count), new ParallelOptions
@@ -160,7 +160,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         });
 
         _logger.LogDebug("Read {ReadCount} of {FileCount} requested 3MF file(s) on Bambu printer {DeviceId} in {ElapsedMs}ms",
-            read, items.Count, DeviceId, sw.ElapsedMilliseconds);
+            read, items.Count, DeviceId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return details;
     }
 
@@ -248,10 +248,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     private async Task<BambuFileCache.Entry?> ReadFileAsync(AsyncFtpClient ftp, FtpListItem item, CancellationToken cancellationToken)
     {
-        var sw = Stopwatch.StartNew();
+        var started = Stopwatch.GetTimestamp();
         var result = await TailThreeMfFtpReader.ExtractFromTailAsync(ftp, item, extractThumbnail: true, logger: _logger, cancellationToken: cancellationToken);
         _logger.LogDebug("Read 3MF file '{FileName}' ({FileSize} bytes) in {ElapsedMs}ms on Bambu printer {DeviceId}",
-            item.Name, item.Size, sw.ElapsedMilliseconds, DeviceId);
+            item.Name, item.Size, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, DeviceId);
 
         var modifiedAt = ModifiedAt(item);
         var metadata = result?.Metadata is { } read
