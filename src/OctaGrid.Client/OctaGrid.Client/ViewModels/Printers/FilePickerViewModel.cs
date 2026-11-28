@@ -21,6 +21,10 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
     private const int DetailsBatchSize = 8;
 
     private CancellationTokenSource? _thumbnails;
+
+    // The files whose details and thumbnail were asked for, so a fill resumed after a pause starts after them.
+    private readonly HashSet<PrintMetadataListItem> _filled = [];
+    private bool _fillPaused;
     private readonly Guid _printerId;
     private readonly IByteArrayImageCache _imageCache;
     private readonly ILogger<FilePickerViewModel> _logger;
@@ -177,8 +181,11 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
 
             // Details and thumbnails fill in after the list is shown. An overlapping load may have started its own.
             StopLoadingThumbnails();
-            _thumbnails = new CancellationTokenSource();
-            ThumbnailsLoading = FillInAsync(_thumbnails.Token);
+            _filled.Clear();
+            if (!_fillPaused)
+            {
+                StartFillingIn();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -202,25 +209,64 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
     // the thumbnails. The top of the list fills first, and a new sort order applies from the next batch on.
     private async Task FillInAsync(CancellationToken cancellationToken)
     {
-        var done = new HashSet<PrintMetadataListItem>();
         while (!cancellationToken.IsCancellationRequested)
         {
-            var batch = Files.Where(f => !done.Contains(f)).Take(DetailsBatchSize).ToList();
+            var batch = Files.Where(f => !_filled.Contains(f)).Take(DetailsBatchSize).ToList();
             if (batch.Count == 0)
             {
                 return;
             }
 
-            done.UnionWith(batch);
             var pending = batch.Where(f => f.Metadata.DetailsPending).ToList();
             if (pending.Count > 0)
             {
                 await FillDetailsAsync(pending, cancellationToken);
             }
 
-            await LoadThumbnailsAsync(batch, cancellationToken);
+            await LoadThumbnailsAsync(batch.Where(f => f.ThumbnailData is not { Length: > 0 }).ToList(), cancellationToken);
+
+            // A batch cut short by a pause is asked for again when the fill resumes; what it already got is skipped.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                _filled.UnionWith(batch);
+            }
         }
     }
+
+    private void StartFillingIn()
+    {
+        _thumbnails = new CancellationTokenSource();
+        ThumbnailsLoading = FillInAsync(_thumbnails.Token);
+    }
+
+    /// <summary>
+    /// Stops reading details and thumbnails for now, so something the user is waiting for, such as the start dialog's
+    /// plan, does not queue behind them for the printer's few connections. <see cref="ResumeFillingIn"/> goes on from
+    /// where it stopped.
+    /// </summary>
+    public void PauseFillingIn()
+    {
+        _fillPaused = true;
+        StopLoadingThumbnails();
+    }
+
+    /// <summary>Goes on reading the details and thumbnails a pause stopped, skipping what was already read.</summary>
+    public void ResumeFillingIn()
+    {
+        if (!_fillPaused)
+        {
+            return;
+        }
+
+        _fillPaused = false;
+        if (_thumbnails is null && Files.Count > 0)
+        {
+            StartFillingIn();
+        }
+    }
+
+    /// <summary>Whether the fill is paused (<see cref="PauseFillingIn"/>).</summary>
+    internal bool IsFillPaused => _fillPaused;
 
     private async Task FillDetailsAsync(IReadOnlyList<PrintMetadataListItem> items, CancellationToken cancellationToken)
     {

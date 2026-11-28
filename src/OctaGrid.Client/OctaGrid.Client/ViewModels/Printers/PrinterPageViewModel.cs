@@ -150,6 +150,8 @@ public partial class PrinterPageViewModel : ViewModelBase
     // a row's button must show the user what happened, and must not let the error escape from the click.
     private async Task PrintFileAsync(PrintMetadataListItem file, CancellationToken cancellationToken)
     {
+        // The start dialog reads the file from the printer; the list's own reads would make it wait for a connection.
+        Files.PauseFillingIn();
         try
         {
             // The job is what the user wants to see next, unless they cancelled the start.
@@ -169,6 +171,14 @@ public partial class PrinterPageViewModel : ViewModelBase
         catch (Exception)
         {
             _notifications?.ShowError("The print could not be started", "Something went wrong. Check the printer and try again.");
+        }
+        finally
+        {
+            // A closed page reads nothing more.
+            if (!_stopped)
+            {
+                Files.ResumeFillingIn();
+            }
         }
     }
 
