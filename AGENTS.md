@@ -113,7 +113,8 @@ Not present today; design new contracts so this is a thin layer, not a rewrite.
 
 ## Testing
 
-- xunit v3; test projects mirror source projects in `tests/`. Add or update tests with every behaviour change; fix bugs by writing the failing test first.
+- xunit v3; test projects mirror source projects in `tests/`. Fix bugs by writing the failing test first.
+- **When to write a test:** by what a failure costs, not by coverage. Test behaviour at a seam (the public outcome of a boundary), not how the code inside is arranged. Always test: bug fixes, authorization (a `RoleEnforcementTests` row per user-callable service method), validation and bounds of anything sent to a printer, wire contracts, parsers and state machines (with recorded printer payloads, never invented ones), and failure paths (offline, timeout, bad credentials). Usually do not test: property forwarding, DI registration (`LocalModeCompositionTests` covers wiring), XAML layout and styling, simple ViewModel setters (test commands and state transitions), private helpers (go through the public behaviour). Merge tests that assert the same behaviour into one `[Theory]`. A test that fails on a refactor with no behaviour change is rewritten or deleted in that change.
 - `Application.Tests`: real `OctaGridContext` on in-memory SQLite, no mocks of EF. `Agent.Core.Tests`: hand-written fakes in `Fakes.cs`. `Client.Tests`: headless Avalonia via `HeadlessUi`; tests touching `App.Services` belong to the `Ui` collection (no parallelism). `Connectors.Tests`: parse/state logic with recorded payloads, no live printers. `Protocol.Tests`: wire-contract tests (wire names, JSON round trips).
 - Tests are deterministic: no real network, no sleeps (use fakes/`TimeProvider`/awaitable signals), no dependence on the developer's `%AppData%`.
 - Naming: `Method_Scenario_ExpectedResult` or a descriptive sentence; one behaviour per test; arrange/act/assert.
