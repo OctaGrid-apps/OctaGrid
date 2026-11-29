@@ -188,6 +188,26 @@ public class PrinterPageTabsTests
     }
 
     [Fact]
+    public async Task The_file_list_stops_reading_while_the_start_dialog_is_open()
+    {
+        var (page, commands, _) = Create();
+        commands.Files.Add(File("benchy.gcode.3mf"));
+        bool? pausedWhileAsking = null;
+        page.Card.AskToStart = _ =>
+        {
+            pausedWhileAsking = page.Files.IsFillPaused;
+            return Task.FromResult<PrintStartChoices?>(null);
+        };
+        page.SelectedTabIndex = (int)PrinterPageTab.Files;
+        await page.Files.LoadDataCommand.ExecuteAsync(null);
+
+        await page.FileRows[0].PrintCommand.ExecuteAsync(null);
+
+        Assert.True(pausedWhileAsking);
+        Assert.False(page.Files.IsFillPaused);
+    }
+
+    [Fact]
     public async Task A_start_the_user_cancels_sends_nothing_and_stays_on_the_files()
     {
         var (page, commands, _) = Create();

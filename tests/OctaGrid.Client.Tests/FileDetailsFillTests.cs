@@ -43,6 +43,74 @@ public class FileDetailsFillTests
     }
 
     [Fact]
+    public async Task A_paused_fill_cancels_what_it_waits_for_and_resumes_after_what_it_finished()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.Files.AddRange(Enumerable.Range(0, 20).Select(i => Listed($"{i:00}.3mf", daysAgo: i)));
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = false;
+        commands.Details = async (names, ct) =>
+        {
+            if (commands.DetailRequests.Count == 2)
+            {
+                // The second batch waits for a connection until the fill is paused.
+                try
+                {
+                    await second.Task.WaitAsync(ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled = true;
+                    throw;
+                }
+            }
+
+            return names.Select(n => commands.Files.Single(f => f.FileName == n) with { DetailsPending = false }).ToList();
+        };
+        var thumbnails = new List<string>();
+        commands.Thumbnails = (name, _) =>
+        {
+            thumbnails.Add(name);
+            return Task.FromResult<PrintThumbnail?>(new PrintThumbnail("image/png", [1]));
+        };
+        var picker = Picker(commands);
+        await picker.LoadDataCommand.ExecuteAsync(null);
+
+        picker.PauseFillingIn();
+        await picker.ThumbnailsLoading;
+
+        Assert.True(cancelled);
+        Assert.Equal(8, thumbnails.Count);
+
+        second.SetResult();
+        picker.ResumeFillingIn();
+        await picker.ThumbnailsLoading;
+
+        // The first eight files are not asked for again.
+        Assert.Equal(Enumerable.Range(8, 8).Select(i => $"{i:00}.3mf"), commands.DetailRequests[2]);
+        Assert.Equal(20, thumbnails.Count);
+        Assert.Equal(20, thumbnails.Distinct().Count());
+        Assert.All(picker.Files, f => Assert.False(f.Metadata.DetailsPending));
+    }
+
+    [Fact]
+    public async Task Resuming_a_fill_that_finished_asks_for_nothing()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.Files.AddRange([Listed("a.3mf"), Listed("b.3mf")]);
+        var picker = Picker(commands);
+        await picker.LoadDataCommand.ExecuteAsync(null);
+        await picker.ThumbnailsLoading;
+        var requests = commands.DetailRequests.Count;
+
+        picker.PauseFillingIn();
+        picker.ResumeFillingIn();
+        await picker.ThumbnailsLoading;
+
+        Assert.Equal(requests, commands.DetailRequests.Count);
+    }
+
+    [Fact]
     public async Task Details_are_asked_for_from_the_top_of_the_list_a_few_files_at_a_time()
     {
         var commands = new PrinterPageTabsTests.FakeCommands();
