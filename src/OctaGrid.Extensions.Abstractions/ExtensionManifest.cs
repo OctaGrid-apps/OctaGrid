@@ -130,13 +130,23 @@ public sealed record ExtensionManifest(
             errors.Add("Either 'assembly' with 'entryType' (in-process) or 'alias' (out-of-process) is required.");
         }
 
-        if (!string.IsNullOrWhiteSpace(Assembly) && (Path.IsPathRooted(Assembly) || Assembly.Contains("..")))
+        if (!string.IsNullOrWhiteSpace(Assembly) && (IsRootedOnAnyPlatform(Assembly) || Assembly.Contains("..")))
         {
             errors.Add("'assembly' must be a relative path inside the package.");
         }
 
         return errors;
     }
+
+    /// <summary>
+    /// True when <paramref name="path"/> is rooted on Windows or on Unix. <see cref="Path.IsPathRooted(string)"/>
+    /// only knows the current OS, but a manifest is written once and installed on every agent (Windows, Linux,
+    /// Docker), so a drive letter or a leading backslash must be rejected on Linux too.
+    /// </summary>
+    private static bool IsRootedOnAnyPlatform(string path) =>
+        Path.IsPathRooted(path)
+        || path[0] is '/' or '\\'
+        || (path.Length >= 2 && path[1] == ':');
 
     /// <summary>True when <paramref name="value"/> is an absolute <c>http</c> or <c>https</c> address.</summary>
     public static bool IsWebAddress(string value) =>
