@@ -9,7 +9,7 @@ using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
 
-internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IThumbnails, IConsoleOutput, IConsoleInput
+internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IThumbnails, IConsoleOutput, IConsoleInput
 {
     // print_stats.message holds why a print failed (state "error"); webhooks.state_message only explains Klipper itself.
     internal static readonly object SubscribeParams = new
@@ -26,6 +26,9 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     };
 
     private const string DefaultGCodeRoot = "gcodes";
+
+    // Metadata requests sent at once: Moonraker answers them from its own database, but runs on a small host.
+    private const int DetailsConcurrency = 4;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(10);
@@ -38,6 +41,9 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     private IConsoleSink? _console;
     private JsonRpc? _jsonRpc;
     private MoonrakerListener? _listener;
+
+    // The files of the last listing by path, replaced as a whole on each listing.
+    private volatile IReadOnlyDictionary<string, PrintMetadata> _listed = new Dictionary<string, PrintMetadata>();
 
     public MoonrakerClient(PrinterProfile profile, ILoggerFactory? loggerFactory = null)
     {
@@ -89,42 +95,85 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         return thumbnail;
     }
 
+    /// <summary>
+    /// The files as one listing gives them: path, size and date, with <see cref="PrintMetadata.DetailsPending"/> set.
+    /// What the slicer recorded is read per file, and only for the files the app shows (<see cref="GetFileDetailsAsync"/>).
+    /// </summary>
     public async Task<IReadOnlyList<PrintMetadata>> ListFilesAsync(CancellationToken cancellationToken)
     {
         var rpc = RequireRpc();
 
         _logger.LogDebug("Listing files on Moonraker device {DeviceId}", DeviceId);
         var files = await rpc.InvokeWithParameterObjectAsync<JsonElement>("server.files.list", cancellationToken: cancellationToken);
+        var listed = ParseListing(files);
+        _listed = listed.ToDictionary(f => f.FileName, StringComparer.Ordinal);
 
-        // Path, size and modified time (Unix seconds) come from the listing; the rest from metadata.
-        var listed = files.EnumerateArray()
-            .Select(f => (
-                Path: f.TryGetProperty("path", out var path) ? path.GetString() : null,
-                Size: f.TryGetDouble("size", out var size) ? (long)size : 0,
-                ModifiedAt: f.TryGetDouble("modified", out var modified)
-                    ? DateTimeOffset.FromUnixTimeMilliseconds((long)(modified * 1000))
-                    : (DateTimeOffset?)null))
-            .Where(f => !string.IsNullOrWhiteSpace(f.Path))
+        _logger.LogDebug("Listed {FileCount} file(s) on Moonraker device {DeviceId}", listed.Count, DeviceId);
+        return listed;
+    }
+
+    /// <summary>
+    /// What the slicer recorded in the named files, read a few at a time. A file the last listing did not show is left
+    /// out; one whose metadata cannot be read keeps what the listing said.
+    /// </summary>
+    public async Task<IReadOnlyList<PrintMetadata>> GetFileDetailsAsync(IReadOnlyList<string> fileNames, CancellationToken cancellationToken)
+    {
+        var rpc = RequireRpc();
+        var listed = _listed;
+        var files = fileNames
+            .Distinct(StringComparer.Ordinal)
+            .Select(name => listed.GetValueOrDefault(name))
+            .OfType<PrintMetadata>()
             .ToList();
 
-        var metadata = new List<PrintMetadata>(listed.Count);
-
-        foreach (var file in listed)
+        var details = new PrintMetadata[files.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, files.Count), new ParallelOptions
         {
-            var fileMetadata = await MoonrakerFileClient.GetFileMetadataAsync(rpc, file.Path!, cancellationToken, _logger).ConfigureAwait(false);
-            metadata.Add(new PrintMetadata(
-                file.Path!,
-                file.Size > 0 ? file.Size : fileMetadata.FileSize,
-                fileMetadata.MaterialType,
-                fileMetadata.NozzleDiameter,
-                fileMetadata.EstimatedTimeSeconds,
-                file.ModifiedAt,
-                fileMetadata.FilamentWeightGrams));
-        }
+            MaxDegreeOfParallelism = DetailsConcurrency,
+            CancellationToken = cancellationToken,
+        }, async (index, ct) =>
+        {
+            var read = await MoonrakerFileClient.GetFileMetadataAsync(rpc, files[index].FileName, ct, _logger).ConfigureAwait(false);
+            details[index] = Describe(files[index], read);
+        }).ConfigureAwait(false);
 
-        _logger.LogDebug("Retrieved metadata for {FileCount} file(s) on Moonraker device {DeviceId}", metadata.Count, DeviceId);
-        return metadata;
+        return details;
     }
+
+    /// <summary>
+    /// The files of a <c>server.files.list</c> answer: path, size and modified time (Unix seconds), with the slicer's
+    /// details still to be read.
+    /// </summary>
+    internal static IReadOnlyList<PrintMetadata> ParseListing(JsonElement files) =>
+        files.ValueKind != JsonValueKind.Array
+            ? []
+            : files.EnumerateArray()
+                .Select(f => (
+                    Path: f.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.String ? path.GetString() : null,
+                    Size: f.TryGetDouble("size", out var size) ? (long)size : 0,
+                    ModifiedAt: f.TryGetDouble("modified", out var modified)
+                        ? DateTimeOffset.FromUnixTimeMilliseconds((long)(modified * 1000))
+                        : (DateTimeOffset?)null))
+                .Where(f => !string.IsNullOrWhiteSpace(f.Path))
+                .Select(f => new PrintMetadata(f.Path!, f.Size, null, null, null, f.ModifiedAt, DetailsPending: true))
+                .ToList();
+
+    /// <summary>
+    /// A listed file with what its metadata says. When the metadata could not be read, the file keeps what the listing
+    /// said, and is no longer pending, so it is not asked for again.
+    /// </summary>
+    internal static PrintMetadata Describe(PrintMetadata listed, MoonrakerFileClient.FileMetadataResult read) =>
+        read.FileName is null
+            ? listed with { DetailsPending = false }
+            : listed with
+            {
+                FileSize = listed.FileSize > 0 ? listed.FileSize : read.FileSize,
+                MaterialType = read.MaterialType,
+                NozzleDiameter = read.NozzleDiameter,
+                EstimatedTimeSeconds = read.EstimatedTimeSeconds,
+                FilamentWeightGrams = read.FilamentWeightGrams,
+                DetailsPending = false,
+            };
 
     public async Task PausePrintAsync(CancellationToken cancellationToken)
     {

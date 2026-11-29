@@ -13,7 +13,7 @@ public class MoonrakerNotConnectedTests
     private static MoonrakerClient CreateClient() =>
         new(new PrinterProfile(Guid.NewGuid(), "moonraker", new Dictionary<string, string> { ["url"] = "10.0.0.5" }));
 
-    public static TheoryData<string> Operations => ["list", "delete", "pause", "resume", "start", "stop", "command"];
+    public static TheoryData<string> Operations => ["list", "details", "delete", "pause", "resume", "start", "stop", "command"];
 
     [Theory]
     [MemberData(nameof(Operations))]
@@ -25,6 +25,7 @@ public class MoonrakerNotConnectedTests
         Task action = operation switch
         {
             "list" => client.ListFilesAsync(ct),
+            "details" => client.GetFileDetailsAsync(["benchy.gcode"], ct),
             "delete" => client.DeleteFileAsync("benchy.gcode", ct),
             "pause" => client.PausePrintAsync(ct),
             "resume" => client.ResumePrintAsync(ct),
