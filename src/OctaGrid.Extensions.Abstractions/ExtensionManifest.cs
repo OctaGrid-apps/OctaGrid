@@ -138,11 +138,7 @@ public sealed record ExtensionManifest(
         return errors;
     }
 
-    /// <summary>
-    /// True when <paramref name="path"/> is rooted on Windows or on Unix. <see cref="Path.IsPathRooted(string)"/>
-    /// only knows the current OS, but a manifest is written once and installed on every agent (Windows, Linux,
-    /// Docker), so a drive letter or a leading backslash must be rejected on Linux too.
-    /// </summary>
+    // Path.IsPathRooted only recognises the roots of the current OS, but validation must give the same answer everywhere.
     private static bool IsRootedOnAnyPlatform(string path) =>
         Path.IsPathRooted(path)
         || path[0] is '/' or '\\'
