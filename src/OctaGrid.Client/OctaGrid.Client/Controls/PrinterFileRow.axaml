@@ -13,7 +13,17 @@
         BorderBrush="{DynamicResource CardBorderBrush}"
         BorderThickness="1"
         CornerRadius="{DynamicResource RadiusMd}">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="{DynamicResource Gap.CardGrid}">
+        <!--  The detail columns share their width with the other rows of the list (Grid.IsSharedSizeScope on the list), so they line up  -->
+        <Grid ColumnSpacing="{DynamicResource Gap.CardGrid}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="FileAdded" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="FileEstimate" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="FileSize" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
             <controls:FileThumbnail
                 Width="{DynamicResource Space12}"
