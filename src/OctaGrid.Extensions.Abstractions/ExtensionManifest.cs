@@ -130,13 +130,19 @@ public sealed record ExtensionManifest(
             errors.Add("Either 'assembly' with 'entryType' (in-process) or 'alias' (out-of-process) is required.");
         }
 
-        if (!string.IsNullOrWhiteSpace(Assembly) && (Path.IsPathRooted(Assembly) || Assembly.Contains("..")))
+        if (!string.IsNullOrWhiteSpace(Assembly) && (IsRootedOnAnyPlatform(Assembly) || Assembly.Contains("..")))
         {
             errors.Add("'assembly' must be a relative path inside the package.");
         }
 
         return errors;
     }
+
+    // Path.IsPathRooted only recognises the roots of the current OS, but validation must give the same answer everywhere.
+    private static bool IsRootedOnAnyPlatform(string path) =>
+        Path.IsPathRooted(path)
+        || path[0] is '/' or '\\'
+        || (path.Length >= 2 && path[1] == ':');
 
     /// <summary>True when <paramref name="value"/> is an absolute <c>http</c> or <c>https</c> address.</summary>
     public static bool IsWebAddress(string value) =>
