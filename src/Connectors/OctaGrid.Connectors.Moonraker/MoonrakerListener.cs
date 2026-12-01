@@ -9,6 +9,8 @@ namespace OctaGrid.Connectors.Moonraker;
 
 public class MoonrakerListener
 {
+    private const double SecondsPerDay = 24 * 60 * 60;
+
     private readonly IConsoleSink? _console;
     private readonly Guid _deviceId;
     private readonly ILogger<MoonrakerListener> _logger;
@@ -19,6 +21,8 @@ public class MoonrakerListener
     // Status notifications and file metadata answers arrive on different threads.
     private readonly Lock _gate = new();
     private LayerMetadata _fileLayers;
+    private double? _slicerEstimateSeconds;
+    private double? _printDurationSeconds;
     private bool _infoReportsLayers;
     private double? _z;
     private string? _printMessage;
@@ -63,11 +67,18 @@ public class MoonrakerListener
 
     private void OnFileMetadataLocked(string fileName, double? estimatedTimeSeconds, LayerMetadata layers)
     {
+        // The answer can arrive after the next print started; it describes another file then.
+        if (fileName != CurrentFileName)
+        {
+            return;
+        }
+
         var changed = false;
 
-        if (estimatedTimeSeconds is { } seconds)
+        // TimeOnly cannot hold a day or more; the time left still uses the estimate then.
+        if (estimatedTimeSeconds is >= 0 and < SecondsPerDay)
         {
-            var value = TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(seconds));
+            var value = TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(estimatedTimeSeconds.Value));
             if (_printerTelemetry.PrintStatus.EstimatedPrintTime != value)
             {
                 _printerTelemetry.PrintStatus.EstimatedPrintTime = value;
@@ -75,18 +86,54 @@ public class MoonrakerListener
             }
         }
 
-        // The answer can arrive after the next print started; it describes another file then.
-        if (fileName == CurrentFileName)
-        {
-            _fileLayers = layers;
-            changed |= ApplyFallbackLayers();
-        }
+        _slicerEstimateSeconds = estimatedTimeSeconds is > 0 ? estimatedTimeSeconds : null;
+        _fileLayers = layers;
+        changed |= ApplyFallbackLayers();
+        changed |= ApplyRemainingTime();
 
         if (changed)
         {
             _telemetry.Send(Snapshot());
         }
     }
+
+    // Klipper reports only elapsed time. The slicer's estimate is right before the job starts but drifts (speed
+    // factor, pauses, a slow first layer); the pace so far (elapsed / progress) is noisy at the start and good near the
+    // end. So the time left blends the two, weighting the pace by the progress, and uses whichever exists alone.
+    private bool ApplyRemainingTime()
+    {
+        var p = _printerTelemetry.PrintStatus;
+        TimeSpan? remaining = null;
+
+        if (IsJobRunning() && _printDurationSeconds is { } elapsed)
+        {
+            var progress = Math.Clamp(p.Progress ?? 0, 0, 1);
+            double? bySlicer = _slicerEstimateSeconds is { } estimate ? Math.Max(0, estimate - elapsed) : null;
+            double? byPace = progress > 0 ? elapsed / progress - elapsed : null;
+
+            var seconds = (bySlicer, byPace) switch
+            {
+                ({ } slicer, { } pace) => (1 - progress) * slicer + progress * pace,
+                ({ } slicer, null) => slicer,
+                (null, { } pace) => pace,
+                _ => (double?)null,
+            };
+
+            remaining = seconds is { } s ? TimeSpan.FromSeconds(Math.Round(s)) : null;
+        }
+
+        if (p.RemainingTime == remaining)
+        {
+            return false;
+        }
+
+        p.RemainingTime = remaining;
+        return true;
+    }
+
+    private bool IsJobRunning() =>
+        string.Equals(_printState, "printing", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(_printState, "paused", StringComparison.OrdinalIgnoreCase);
 
     private bool ApplyFallbackLayers()
     {
@@ -110,9 +157,7 @@ public class MoonrakerListener
             {
                 current = count;
             }
-            else if (_z is > 0 && _fileLayers.LayerHeight is > 0 &&
-                     (string.Equals(_printState, "printing", StringComparison.OrdinalIgnoreCase) ||
-                      string.Equals(_printState, "paused", StringComparison.OrdinalIgnoreCase)))
+            else if (_z is > 0 && _fileLayers.LayerHeight is > 0 && IsJobRunning())
             {
                 var first = _fileLayers.FirstLayerHeight ?? _fileLayers.LayerHeight.Value;
                 current = Math.Clamp((int)Math.Round((_z.Value - first) / _fileLayers.LayerHeight.Value) + 1, 1, count);
@@ -265,7 +310,13 @@ public class MoonrakerListener
             {
                 changed = true;
                 _fileLayers = default;
+                _slicerEstimateSeconds = null;
                 newFile = t.PrintStatus.FileName;
+            }
+
+            if (print.TryGetDouble("print_duration", out var printDuration))
+            {
+                _printDurationSeconds = printDuration;
             }
 
             changed |= print.Update("print_duration", t.PrintStatus.PrintTime, v => t.PrintStatus.PrintTime = v);
@@ -297,6 +348,7 @@ public class MoonrakerListener
         }
 
         changed |= ApplyFallbackLayers();
+        changed |= ApplyRemainingTime();
 
         // Both objects feed the conditions, so they are worked out once after both were read, and only when one of them
         // was part of this update: most updates carry temperatures only.
