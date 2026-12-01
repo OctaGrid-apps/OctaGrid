@@ -147,6 +147,27 @@ public class PrinterStatusWidget : INotifyPropertyChanged
                 field = value;
                 OnPropertyChanged(nameof(PrintTime));
                 OnPropertyChanged(nameof(PrintTimeLeft));
+                OnPropertyChanged(nameof(HasElapsedTime));
+            }
+        }
+    }
+
+    /// <summary>
+    /// True when the printer reports how long the job has run. Some (Bambu Lab) report only the time left, and a
+    /// row of zeros would read as a job that has not started.
+    /// </summary>
+    public bool HasElapsedTime => PrintTime != default || PrintTimeTotal != default;
+
+    /// <summary>The printer's estimate of the time left in the current job; null when it gives none.</summary>
+    public TimeSpan? RemainingTime
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged(nameof(RemainingTime));
             }
         }
     }
@@ -162,6 +183,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged(nameof(PrintTimeTotal));
+                OnPropertyChanged(nameof(HasElapsedTime));
             }
         }
     }

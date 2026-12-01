@@ -207,11 +207,19 @@
                                         <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardContent}">
                                             <StackPanel Classes="inline">
                                                 <TextBlock Classes="display" Text="{Binding Item.Progress, StringFormat='{}{0:P0}'}" />
-                                                <TextBlock VerticalAlignment="Bottom" Classes="small secondary">
+                                                <TextBlock
+                                                    VerticalAlignment="Bottom"
+                                                    Classes="small secondary"
+                                                    IsVisible="{Binding Item.HasElapsedTime}">
                                                     <Run Text="{Binding Item.PrintTime, StringFormat='{}{0:HH:mm:ss}'}" />
                                                     <Run Text="/" />
                                                     <Run Text="{Binding Item.PrintTimeTotal, StringFormat='{}{0:HH:mm:ss}'}" />
                                                 </TextBlock>
+                                                <TextBlock
+                                                    VerticalAlignment="Bottom"
+                                                    Classes="small secondary"
+                                                    IsVisible="{Binding Item.RemainingTime, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                    Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left'}" />
                                             </StackPanel>
                                             <StackPanel VerticalAlignment="Center" Classes="inline">
                                                 <PathIcon Data="{StaticResource layer-regular}" />

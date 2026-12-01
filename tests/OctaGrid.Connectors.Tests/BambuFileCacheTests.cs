@@ -72,4 +72,42 @@ public class BambuFileCacheTests
 
         Assert.Null(BambuFileCache.ResolveJobFile(jobName, files));
     }
+    [Theory]
+    // P1 cloud print: the job's file is named in gcode_file.
+    [InlineData("Cube + Cube", "Cube + Cube.3mf", "Cube + Cube.3mf")]
+    // X1 cloud print: gcode_file is a path inside the printer, so the job name finds the file.
+    [InlineData("Shadowbox", "/data/Metadata/plate_3.gcode", "Shadowbox.3mf")]
+    // The job name says otherwise, but the printer names the file it prints.
+    [InlineData("Phone Holder", "Phone Holder_PETG_4h31m.gcode.3mf", "Phone Holder_PETG_4h31m.gcode.3mf")]
+    [InlineData("Phone Holder", "/sdcard/Phone Holder_PETG_4h31m.gcode.3mf", "Phone Holder_PETG_4h31m.gcode.3mf")]
+    public void The_file_the_printer_names_finds_the_jobs_file(string jobName, string jobFile, string expected)
+    {
+        string[] files = ["Cube + Cube.3mf", "Shadowbox.3mf", "Phone Holder_PETG_12h19m.gcode.3mf", "Phone Holder_PETG_4h31m.gcode.3mf"];
+
+        Assert.Equal(expected, BambuFileCache.ResolveJobFile(jobName, files, jobFile));
+    }
+
+    [Fact]
+    public void A_job_name_with_an_escaped_character_finds_its_file()
+    {
+        string[] files = ["Salt &amp Pepper.3mf", "Salt & Pepper.3mf"];
+
+        Assert.Equal("Salt & Pepper.3mf", BambuFileCache.ResolveJobFile("Salt &amp; Pepper", files));
+    }
+    [Fact]
+    public void A_listing_forgets_only_the_files_of_the_folder_it_lists()
+    {
+        var cache = new BambuFileCache();
+        cache.Store("a.gcode.3mf", Entry(1, Monday));
+        cache.Store("cache/a.3mf", Entry(1, Monday));
+        cache.Store("cache/b.3mf", Entry(1, Monday));
+
+        cache.SetListing([]);
+        Assert.False(cache.TryGet("a.gcode.3mf", out _));
+        Assert.True(cache.TryGet("cache/a.3mf", out _));
+
+        cache.SetListing(["b.3mf"], "cache");
+        Assert.False(cache.TryGet("cache/a.3mf", out _));
+        Assert.True(cache.TryGet("cache/b.3mf", out _));
+    }
 }

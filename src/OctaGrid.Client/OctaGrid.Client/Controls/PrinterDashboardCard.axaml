@@ -126,11 +126,18 @@
                     VerticalAlignment="Center"
                     Classes="inline">
                     <TextBlock Classes="display" Text="{Binding Item.Progress, StringFormat='{}{0:P0}'}" />
-                    <TextBlock VerticalAlignment="Bottom" Classes="small secondary">
-                        <Run Text="{Binding Item.PrintTime, StringFormat='{}{0:HH:mm:ss}'}" />
-                        <LineBreak />
-                        <Run Text="{Binding Item.PrintTimeTotal, StringFormat='{}{0:HH:mm:ss}'}" />
-                    </TextBlock>
+                    <!--  Elapsed times when the printer reports them, then the time left when it estimates one  -->
+                    <StackPanel VerticalAlignment="Bottom">
+                        <TextBlock Classes="small secondary" IsVisible="{Binding Item.HasElapsedTime}">
+                            <Run Text="{Binding Item.PrintTime, StringFormat='{}{0:HH:mm:ss}'}" />
+                            <LineBreak />
+                            <Run Text="{Binding Item.PrintTimeTotal, StringFormat='{}{0:HH:mm:ss}'}" />
+                        </TextBlock>
+                        <TextBlock
+                            Classes="small secondary"
+                            IsVisible="{Binding Item.RemainingTime, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left'}" />
+                    </StackPanel>
                 </StackPanel>
                 <PathIcon
                     Grid.Row="1"

@@ -3,16 +3,18 @@ using Avalonia.Data.Converters;
 
 namespace OctaGrid.Client.Converters;
 
+/// <summary>Shows a duration, given in seconds or as a <see cref="TimeSpan"/>, as "1d 2h 5m".</summary>
 public sealed class SecondsToReadableTimeConverter : IValueConverter
 {
     public static readonly SecondsToReadableTimeConverter Instance = new();
 
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is int or long or double or float)
+        if (value is int or long or double or float or TimeSpan)
         {
-            var totalSeconds = System.Convert.ToDouble(value, CultureInfo.InvariantCulture);
-            var time = TimeSpan.FromSeconds(totalSeconds);
+            var time = value is TimeSpan span
+                ? span
+                : TimeSpan.FromSeconds(System.Convert.ToDouble(value, CultureInfo.InvariantCulture));
 
             if (time.TotalSeconds <= 0)
             {

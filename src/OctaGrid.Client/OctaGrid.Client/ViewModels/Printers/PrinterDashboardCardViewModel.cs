@@ -26,6 +26,10 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     private readonly TimeProvider _timeProvider;
     private readonly IDisposable? _watch;
     private string? _previousFileName;
+
+    // The job and state the thumbnail was last asked for. Asking on every report would read the printer's storage
+    // several times a second while a job without a picture runs.
+    private (string? FileName, UniversalPrinterState State) _thumbnailAskedFor;
     private DateTimeOffset _startedAt;
     private string? _startedFileName;
 
@@ -121,7 +125,6 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         if (message.Value.PrintStatus.FileName is not null && _startedFileName is null)
         {
             Item.PrintFileName = message.Value.PrintStatus.FileName;
-            _ = TryGetThumbnail();
         }
 
         if (message.Value.PrintStatus.Progress.HasValue)
@@ -133,7 +136,10 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         Item.CurrentLayer = message.Value.PrintStatus.CurrentLayer;
         Item.PrintTime = message.Value.PrintStatus.PrintTime;
         Item.PrintTimeTotal = message.Value.PrintStatus.PrintTimeTotal;
+        Item.RemainingTime = message.Value.PrintStatus.RemainingTime;
         Item.State = message.Value.State;
+
+        RefreshThumbnail();
 
         Item.SetConditions(message.Value.Conditions);
     }
@@ -255,7 +261,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         _startedFileName = fileName;
         _startedAt = _timeProvider.GetUtcNow();
         Item.PrintFileName = fileName;
-        _ = TryGetThumbnail();
+        RefreshThumbnail();
         return true;
     }
 
@@ -314,6 +320,29 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     private bool Supports(ConnectorCapabilities capabilities) =>
         _connectors?.Find(Item.ConnectorId)?.Capabilities.HasFlag(capabilities) == true;
 
+    /// <summary>
+    /// Asks for the job's picture when the job changed, or when the state changed while it still has none: a job's
+    /// file can still be on its way to the printer while it prepares, so the first answer may have no picture.
+    /// </summary>
+    private void RefreshThumbnail()
+    {
+        var asking = (Item.PrintFileName, Item.State);
+        var newJob = _thumbnailAskedFor.FileName != Item.PrintFileName;
+        if (asking == _thumbnailAskedFor || (!newJob && Item.ThumbnailData.Length > 0))
+        {
+            return;
+        }
+
+        if (newJob)
+        {
+            // The previous job's picture is not this one's.
+            Item.ThumbnailData = [];
+        }
+
+        _thumbnailAskedFor = asking;
+        _ = TryGetThumbnail();
+    }
+
     private async Task TryGetThumbnail()
     {
         if (string.IsNullOrWhiteSpace(Item.PrintFileName))
@@ -331,11 +360,17 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
             }
             else
             {
-                var response = await _agentCommands.GetThumbnailAsync(Item.Id, Item.PrintFileName, CancellationToken.None);
+                var fileName = Item.PrintFileName;
+                var response = await _agentCommands.GetThumbnailAsync(Item.Id, fileName, CancellationToken.None);
                 if (response is not null)
                 {
                     _imageCache.Add(key, response.Data);
-                    Item.ThumbnailData = response.Data;
+
+                    // Reading the printer's storage takes a while; by then another job may be shown.
+                    if (Item.PrintFileName == fileName)
+                    {
+                        Item.ThumbnailData = response.Data;
+                    }
                 }
             }
         }

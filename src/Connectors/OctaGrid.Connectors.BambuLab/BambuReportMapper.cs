@@ -24,12 +24,19 @@ internal sealed class BambuReportMapper(Guid deviceId)
     private string? _gcodeFile;
     private string? _gcodeState;
     private int? _layer;
+    private int? _remainingMinutes;
     private bool _reported;
     private string? _subtaskName;
     private int? _totalLayers;
 
     /// <summary>The report's <c>sdcard</c> flag; null until a report includes it.</summary>
     public bool? HasSdCard { get; private set; }
+
+    /// <summary>
+    /// The report's <c>gcode_file</c>: on some models the job's .3mf on the card, on others a path inside the printer
+    /// such as <c>/data/Metadata/plate_1.gcode</c>. Not part of the telemetry; it helps find the job's file.
+    /// </summary>
+    public string? JobFile => string.IsNullOrWhiteSpace(_gcodeFile) ? null : _gcodeFile;
 
     /// <summary>The spools loaded in the AMS and on the external holder. Not part of the telemetry.</summary>
     public BambuLoadedFilaments LoadedFilaments => _ams.Loaded;
@@ -146,6 +153,20 @@ internal sealed class BambuReportMapper(Guid deviceId)
             }
         }
 
+        // mc_remaining_time is in whole minutes. The printer keeps the last job's value after it ends, so it counts only
+        // while a job runs.
+        if (TryGetNumber(print, "mc_remaining_time", out var remaining))
+        {
+            _remainingMinutes = remaining >= 0 ? (int)remaining : null;
+        }
+
+        var remainingTime = _remainingMinutes is { } minutes && IsJobRunning(t.State) ? TimeSpan.FromMinutes(minutes) : (TimeSpan?)null;
+        if (p.RemainingTime != remainingTime)
+        {
+            p.RemainingTime = remainingTime;
+            changed = true;
+        }
+
         return changed;
     }
 
@@ -168,6 +189,9 @@ internal sealed class BambuReportMapper(Guid deviceId)
             "FAILED" => UniversalPrinterState.Failed,
             _ => UniversalPrinterState.Idle // "IDLE", or a value this version doesn't know about
         };
+
+    private static bool IsJobRunning(UniversalPrinterState state) =>
+        state is UniversalPrinterState.Preparing or UniversalPrinterState.Printing or UniversalPrinterState.Paused;
 
     private static bool IsFailed(string? gcodeState) => string.Equals(gcodeState, "FAILED", StringComparison.OrdinalIgnoreCase);
 
