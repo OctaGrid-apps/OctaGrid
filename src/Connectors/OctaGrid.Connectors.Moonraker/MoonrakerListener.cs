@@ -319,8 +319,8 @@ public class MoonrakerListener
                 _printDurationSeconds = printDuration;
             }
 
-            changed |= print.Update("print_duration", t.PrintStatus.PrintTime, v => t.PrintStatus.PrintTime = v);
-            changed |= print.Update("total_duration", t.PrintStatus.PrintTimeTotal, v => t.PrintStatus.PrintTimeTotal = v);
+            changed |= print.Update("print_duration", t.PrintStatus.PrintDuration, v => t.PrintStatus.PrintDuration = v);
+            changed |= print.Update("total_duration", t.PrintStatus.TotalDuration, v => t.PrintStatus.TotalDuration = v);
             stateChanged |= print.Update("state", _printState, v => _printState = v);
 
             // Klipper clears it with an empty string, but a null must not leave an old reason behind.

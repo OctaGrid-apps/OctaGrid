@@ -371,8 +371,8 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
                 {
                     FileName = _fileName,
                     Progress = _printingTicks == 0 ? 0 : (double)_printTicks / _printingTicks,
-                    PrintTime = TimeOnly.FromTimeSpan(elapsed),
-                    PrintTimeTotal = TimeOnly.FromTimeSpan(total),
+                    PrintDuration = elapsed,
+                    TotalDuration = total,
                 },
             };
         }

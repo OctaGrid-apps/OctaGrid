@@ -110,7 +110,13 @@ internal static class AgentMessageSamples
             NozzleTemperature = 210.5,
             State = UniversalPrinterState.Printing,
             Conditions = [new PrinterCondition("filament.low", PrinterSeverity.Warning, "Filament is running low")],
-            PrintStatus = new PrintStatus { FileName = "benchy.gcode", Progress = 0.42 },
+            PrintStatus = new PrintStatus
+            {
+                FileName = "benchy.gcode",
+                Progress = 0.42,
+                PrintDuration = TimeSpan.FromHours(25),
+                TotalDuration = TimeSpan.FromHours(26),
+            },
         }, new TelemetrySample(At, [
             new TelemetryReading(TelemetryReadingKeys.Nozzle, 210.5, 210),
             new TelemetryReading(TelemetryReadingKeys.Bed, 60.1, null),

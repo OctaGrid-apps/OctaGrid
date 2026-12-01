@@ -7,7 +7,7 @@ using static OctaGrid.Client.Tests.PrinterPageTabsTests;
 
 namespace OctaGrid.Client.Tests;
 
-/// <summary>What the printer card shows of the running job: its time left and its picture.</summary>
+/// <summary>What the printer card shows of the running job: its times and its picture.</summary>
 public class PrinterCardJobTests
 {
     private readonly FakeCommands _commands = new();
@@ -34,6 +34,21 @@ public class PrinterCardJobTests
 
         Assert.Equal(TimeSpan.FromMinutes(83), _item.RemainingTime);
         Assert.False(_item.HasElapsedTime);
+    }
+
+    [Fact]
+    public void The_card_shows_elapsed_times_of_more_than_a_day()
+    {
+        Send(UniversalPrinterState.Printing, new PrintStatus
+        {
+            FileName = "Cube",
+            PrintDuration = TimeSpan.FromHours(25),
+            TotalDuration = TimeSpan.FromHours(26),
+        });
+
+        Assert.Equal(TimeSpan.FromHours(25), _item.PrintTime);
+        Assert.Equal(TimeSpan.FromHours(26), _item.PrintTimeTotal);
+        Assert.True(_item.HasElapsedTime);
     }
 
     [Fact]
@@ -72,11 +87,10 @@ public class PrinterCardJobTests
     }
 
     private void Send(string fileName, UniversalPrinterState state, TimeSpan? remaining = null) =>
+        Send(state, new PrintStatus { FileName = fileName, RemainingTime = remaining });
+
+    private void Send(UniversalPrinterState state, PrintStatus printStatus) =>
         WeakReferenceMessenger.Default.Send(
-            new PrinterTelemetryData(new PrinterTelemetry(_item.Id)
-            {
-                State = state,
-                PrintStatus = new PrintStatus { FileName = fileName, RemainingTime = remaining },
-            }),
+            new PrinterTelemetryData(new PrinterTelemetry(_item.Id) { State = state, PrintStatus = printStatus }),
             _item.Id);
 }

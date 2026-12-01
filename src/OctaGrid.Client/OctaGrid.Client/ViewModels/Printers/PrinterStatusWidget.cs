@@ -137,7 +137,8 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
-    public TimeOnly PrintTime
+    /// <summary>How long the job has been printing, without its pauses; null when the printer does not report it.</summary>
+    public TimeSpan? PrintTime
     {
         get;
         set
@@ -146,7 +147,6 @@ public class PrinterStatusWidget : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged(nameof(PrintTime));
-                OnPropertyChanged(nameof(PrintTimeLeft));
                 OnPropertyChanged(nameof(HasElapsedTime));
             }
         }
@@ -156,7 +156,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
     /// True when the printer reports how long the job has run. Some (Bambu Lab) report only the time left, and a
     /// row of zeros would read as a job that has not started.
     /// </summary>
-    public bool HasElapsedTime => PrintTime != default || PrintTimeTotal != default;
+    public bool HasElapsedTime => PrintTime > TimeSpan.Zero || PrintTimeTotal > TimeSpan.Zero;
 
     /// <summary>The printer's estimate of the time left in the current job; null when it gives none.</summary>
     public TimeSpan? RemainingTime
@@ -172,9 +172,8 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
-    public TimeOnly PrintTimeLeft => TimeOnly.FromTimeSpan(PrintTimeTotal - PrintTime);
-
-    public TimeOnly PrintTimeTotal
+    /// <summary>How long the job has run in all, pauses included; null when the printer does not report it.</summary>
+    public TimeSpan? PrintTimeTotal
     {
         get;
         set

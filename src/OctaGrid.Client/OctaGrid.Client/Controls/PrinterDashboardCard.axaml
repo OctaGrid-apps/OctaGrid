@@ -131,7 +131,7 @@
                         <TextBlock
                             Classes="small secondary"
                             IsVisible="{Binding Item.HasElapsedTime}"
-                            Text="{Binding Item.PrintTime, StringFormat='{}{0:HH:mm:ss}'}" />
+                            Text="{Binding Item.PrintTime, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
                         <TextBlock
                             Classes="small secondary"
                             IsVisible="{Binding Item.RemainingTime, Converter={x:Static ObjectConverters.IsNotNull}}"

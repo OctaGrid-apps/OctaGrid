@@ -130,14 +130,14 @@ internal static class MoonrakerJson
             return false;
         }
 
-        public bool Update(string name, TimeOnly current, Action<TimeOnly> apply)
+        public bool Update(string name, TimeSpan? current, Action<TimeSpan> apply)
         {
-            if (element.TryGetDouble(name, out var value))
+            if (element.TryGetDouble(name, out var seconds) && double.IsFinite(seconds))
             {
-                var timeOnly = TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(value));
-                if (timeOnly != current)
+                var duration = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, TimeSpan.MaxValue.TotalSeconds - 1));
+                if (duration != current)
                 {
-                    apply(timeOnly);
+                    apply(duration);
                     return true;
                 }
             }
