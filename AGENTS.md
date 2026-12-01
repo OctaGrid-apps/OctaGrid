@@ -143,6 +143,7 @@ Not present today; design new contracts so this is a thin layer, not a rewrite.
 ## Claude Code hooks
 
 `.claude/settings.json` enforces rules agents forget (scripts in `.claude/hooks/`): `.axaml` files are formatted with `dotnet xstyler` after each edit; files under `Migrations/` other than `InitialCreate` and the snapshot, and `migrations add` of any other name, are blocked; changing existing package versions in `Directory.Packages.props` and any edit to `version.json` are blocked unless the branch name contains `release` (or `OCTAGRID_RELEASE=1`); on stop, a quiet `dotnet build OctaGrid.slnx` runs once and hands back any warnings or errors.
+The hooks run with `pwsh` (PowerShell 7) on every platform; on Windows install it with `winget install Microsoft.PowerShell`. Without `pwsh` a hook cannot start and Claude Code lets the action through unchecked ("A hook gave no usable answer"), so the guards silently stop working. Off Windows the stop build leaves out the `net*-windows` projects, which cannot build there.
 
 ## Known quirks
 
