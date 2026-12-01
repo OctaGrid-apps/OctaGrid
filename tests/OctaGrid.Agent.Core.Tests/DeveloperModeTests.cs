@@ -420,25 +420,89 @@ public sealed class DeveloperModeTests : IDisposable
 
     // ---- The watcher ----
 
+    private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(750);
+
     [Fact]
-    public async Task The_watcher_reports_a_burst_of_writes_once_and_ignores_other_files()
+    public void The_watcher_reports_a_burst_of_writes_once_the_folder_is_quiet()
     {
         Directory.CreateDirectory(DevFolder);
+        var time = new ManualTimeProvider();
         var calls = 0;
-        using var watcher = new DeveloperExtensionWatcher(DevFolder, () => Interlocked.Increment(ref calls), TimeSpan.FromMilliseconds(150));
-
-        File.WriteAllText(Path.Combine(DevFolder, "notes.pdb"), "x");
-        await Task.Delay(500, TestContext.Current.CancellationToken);
-        Assert.Equal(0, calls);
+        using var watcher = new DeveloperExtensionWatcher(DevFolder, () => calls++, Quiet, time);
 
         for (var i = 0; i < 5; i++)
         {
-            File.WriteAllText(Path.Combine(DevFolder, "Extension.dll"), i.ToString(CultureInfo.InvariantCulture));
-            await Task.Delay(20, TestContext.Current.CancellationToken);
+            watcher.OnFileChanged("Extension.dll");
+            time.Advance(Quiet - TimeSpan.FromMilliseconds(1));
         }
 
-        await Eventually(() => calls >= 1, "The watcher never reported the change.");
-        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.Equal(0, calls);
+        time.Advance(TimeSpan.FromMilliseconds(1));
         Assert.Equal(1, calls);
+
+        time.Advance(Quiet * 10);
+        Assert.Equal(1, calls);
+    }
+
+    [Theory]
+    [InlineData("Extension.pdb")]
+    [InlineData("build.log")]
+    [InlineData(null)]
+    public void The_watcher_ignores_files_that_are_not_part_of_an_extension(string? name)
+    {
+        Directory.CreateDirectory(DevFolder);
+        var time = new ManualTimeProvider();
+        var calls = 0;
+        using var watcher = new DeveloperExtensionWatcher(DevFolder, () => calls++, Quiet, time);
+
+        watcher.OnFileChanged(name);
+        time.Advance(Quiet * 2);
+
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData("Extension.dll")]
+    [InlineData("extension.json")]
+    public void The_watcher_reports_the_files_of_an_extension(string name)
+    {
+        Directory.CreateDirectory(DevFolder);
+        var time = new ManualTimeProvider();
+        var calls = 0;
+        using var watcher = new DeveloperExtensionWatcher(DevFolder, () => calls++, Quiet, time);
+
+        watcher.OnFileChanged(name);
+        time.Advance(Quiet);
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void A_disposed_watcher_reports_nothing()
+    {
+        Directory.CreateDirectory(DevFolder);
+        var time = new ManualTimeProvider();
+        var calls = 0;
+        var watcher = new DeveloperExtensionWatcher(DevFolder, () => calls++, Quiet, time);
+        watcher.OnFileChanged("Extension.dll");
+
+        watcher.Dispose();
+        time.Advance(Quiet * 2);
+
+        Assert.Equal(0, calls);
+    }
+
+    // The one test of the real folder events. How often the file system reports a write varies by platform and load,
+    // so it checks only that a write is reported; the counting is the tests above.
+    [Fact]
+    public async Task The_watcher_hears_a_write_to_the_folder()
+    {
+        Directory.CreateDirectory(DevFolder);
+        var calls = 0;
+        using var watcher = new DeveloperExtensionWatcher(DevFolder, () => Interlocked.Increment(ref calls), TimeSpan.FromMilliseconds(50));
+
+        await File.WriteAllTextAsync(Path.Combine(DevFolder, "Extension.dll"), "x", TestContext.Current.CancellationToken);
+
+        await Eventually(() => Volatile.Read(ref calls) >= 1, "The watcher never reported the change.");
     }
 }
