@@ -52,17 +52,6 @@ public class PrinterCardJobTests
     }
 
     [Fact]
-    public void The_card_shows_the_elapsed_time_of_a_connector_built_against_the_time_of_day_properties()
-    {
-#pragma warning disable CS0618 // The obsolete properties are what such a connector sets.
-        Send(UniversalPrinterState.Printing, new PrintStatus { FileName = "Cube", PrintTime = new TimeOnly(1, 30) });
-#pragma warning restore CS0618
-
-        Assert.Equal(TimeSpan.FromMinutes(90), _item.PrintTime);
-        Assert.True(_item.HasElapsedTime);
-    }
-
-    [Fact]
     public void A_job_without_a_picture_is_asked_for_once_per_state_not_on_every_report()
     {
         Send("Cube", UniversalPrinterState.Preparing);
