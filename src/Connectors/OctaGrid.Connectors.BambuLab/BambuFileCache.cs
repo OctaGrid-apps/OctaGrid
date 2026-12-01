@@ -1,3 +1,4 @@
+using System.Net;
 using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Connectors.BambuLab;
@@ -44,33 +45,67 @@ internal sealed class BambuFileCache
         }
     }
 
-    /// <summary>Drops the entries of files not in <paramref name="names"/>.</summary>
-    public void SetListing(IReadOnlyList<string> names)
+    /// <summary>
+    /// Drops the entries of the files in <paramref name="folder"/> that are not in <paramref name="names"/>. Entries are
+    /// keyed by their path from the card's root, so a root file's key is its name and the files of other folders stay.
+    /// </summary>
+    /// <param name="names">The names of the files the folder holds now.</param>
+    /// <param name="folder">The folder listed, from the card's root without slashes; empty for the root itself.</param>
+    public void SetListing(IReadOnlyList<string> names, string folder = "")
     {
+        var prefix = folder.Length == 0 ? string.Empty : folder + "/";
         lock (_lock)
         {
-            var present = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
-            foreach (var name in _files.Keys.Where(n => !present.Contains(n)).ToList())
+            var present = new HashSet<string>(names.Select(n => prefix + n), StringComparer.OrdinalIgnoreCase);
+            foreach (var key in _files.Keys.Where(k => IsIn(k, prefix) && !present.Contains(k)).ToList())
             {
-                _files.Remove(name);
+                _files.Remove(key);
             }
         }
+
+        static bool IsIn(string key, string prefix) =>
+            key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && key.IndexOf('/', prefix.Length) < 0;
     }
 
     /// <summary>
-    /// Finds the file of a print job on the card. The printer reports the job by its project name,
-    /// and Bambu Studio exports it as "&lt;name&gt;.gcode.3mf" or
-    /// "&lt;name&gt;_&lt;material&gt;_&lt;time&gt;.gcode.3mf".
-    /// Returns null when no file, or more than one, matches.
+    /// Finds the file of a print job among the files of one folder on the card. The printer reports the job by its
+    /// project name, and Bambu Studio exports it as "&lt;name&gt;.gcode.3mf" or
+    /// "&lt;name&gt;_&lt;material&gt;_&lt;time&gt;.gcode.3mf"; a print sent from Bambu Studio, Bambu Handy or
+    /// MakerWorld is saved as "&lt;name&gt;.3mf". Returns null when no file, or more than one, matches.
     /// </summary>
-    public static string? ResolveJobFile(string jobName, IEnumerable<string> fileNames)
+    /// <param name="jobName">The job name the printer reports (<c>subtask_name</c>).</param>
+    /// <param name="fileNames">The names of the files in the folder.</param>
+    /// <param name="jobFile">
+    /// The file the printer says it prints (<c>gcode_file</c>). Some models name the job's .3mf there, which then wins;
+    /// others name a path inside the printer, which is ignored.
+    /// </param>
+    public static string? ResolveJobFile(string jobName, IEnumerable<string> fileNames, string? jobFile = null)
     {
+        var names = fileNames as IReadOnlyCollection<string> ?? fileNames.ToList();
+        if (jobFile is not null && jobFile.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase))
+        {
+            var file = jobFile.Replace('\\', '/');
+            file = file[(file.LastIndexOf('/') + 1)..];
+            var match = names.FirstOrDefault(n => string.Equals(n, file, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(jobName))
         {
             return null;
         }
 
-        var names = fileNames as IReadOnlyCollection<string> ?? fileNames.ToList();
+        // The firmware copies a project title into the job name as it is in the 3MF's XML, so "&" arrives as "&amp;",
+        // while the file on the card has the real character.
+        var decoded = WebUtility.HtmlDecode(jobName);
+        return Resolve(jobName, names) ?? (decoded != jobName ? Resolve(decoded, names) : null);
+    }
+
+    private static string? Resolve(string jobName, IReadOnlyCollection<string> names)
+    {
         string[] exact = [jobName, jobName + ".gcode.3mf", jobName + ".3mf"];
         foreach (var candidate in exact)
         {

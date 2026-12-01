@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Authentication;
 using System.Text.Json;
 using FluentFTP;
+using FluentFTP.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MQTTnet;
@@ -33,6 +34,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         "This printer has no SD card. Files in its internal storage can only be started from the printer's screen.";
     private const string NotConnectedMessage = "The printer is not connected.";
 
+    // Where the printer saves the files of prints sent from Bambu Studio, Bambu Handy or MakerWorld.
+    private const string CacheFolder = "/cache";
+
     private readonly MqttClientFactory _factory = new();
     private readonly BambuFileCache _files = new();
     private readonly BambuCommandReplies _replies = new();
@@ -43,6 +47,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private volatile IMqttClient? _client;
     private long _lastPushAll;
     private volatile string? _serial;
+
+    // The report's gcode_file, which on some models names the job's .3mf. Written by the MQTT thread.
+    private volatile string? _jobFile;
 
     // The files of the last listing by name, replaced as a whole on each listing.
     private volatile IReadOnlyDictionary<string, FtpListItem> _listed = new Dictionary<string, FtpListItem>();
@@ -192,6 +199,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                         return item is null ? null : await ReadFileAsync(ftp, item, cancellationToken);
                     }, cancellationToken);
                 }
+
+                // A job's name can end in .3mf too, and its file may be in the cache folder.
+                entry ??= await GetJobFileAsync(_ftp, name, cancellationToken);
             }
             else
             {
@@ -211,33 +221,66 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private static DateTimeOffset? ModifiedAt(FtpListItem item) =>
         item.Modified == DateTime.MinValue ? null : new DateTimeOffset(DateTime.SpecifyKind(item.Modified, DateTimeKind.Utc));
 
-    // Lists the card again: the job's file may have been added or replaced since the last listing.
+    // Lists the card again: the job's file may have been added or replaced since the last listing. Prints sent from
+    // Bambu Studio, Bambu Handy or MakerWorld are in the cache folder; files copied to the card, and some LAN prints,
+    // in its root. When both hold a match, the newer one is the job's: the other is left from an earlier print.
     private async Task<BambuFileCache.Entry?> GetJobFileAsync(BambuFtpPool<AsyncFtpClient> pool, string jobName, CancellationToken cancellationToken)
     {
-        var files = await ListThreeMfFilesAsync(pool, cancellationToken);
-        var resolved = BambuFileCache.ResolveJobFile(jobName, files.Select(i => i.Name));
-        if (resolved is null)
+        var jobFile = _jobFile;
+        var cached = await ListCacheFolderAsync(pool, cancellationToken);
+        var root = await ListThreeMfFilesAsync(pool, cancellationToken);
+        var item = new[] { Find(cached), Find(root) }
+            .OfType<FtpListItem>()
+            .OrderByDescending(i => i.Modified)
+            .FirstOrDefault();
+        if (item is null)
         {
-            // Jobs started from internal storage or sent from Bambu Studio have no file on the card.
-            _logger.LogDebug("No file on the card of Bambu printer {DeviceId} matches print job '{JobName}'", DeviceId, jobName);
+            // Without a card, or for jobs the printer keeps in its internal storage, there is no file to read.
+            _logger.LogDebug("No file on the card of Bambu printer {DeviceId} matches print job '{JobName}' ({JobFile})",
+                DeviceId, jobName, jobFile);
             return null;
         }
 
-        var item = files.First(i => string.Equals(i.Name, resolved, StringComparison.OrdinalIgnoreCase));
-        return _files.TryGet(item.Name, item.Size, ModifiedAt(item), out var entry)
+        return _files.TryGet(CacheKey(item), item.Size, ModifiedAt(item), out var entry)
             ? entry
             : await ReadFileAsync(pool, item, cancellationToken);
+
+        FtpListItem? Find(IReadOnlyList<FtpListItem> files) =>
+            BambuFileCache.ResolveJobFile(jobName, files.Select(i => i.Name), jobFile) is { } name
+                ? files.First(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))
+                : null;
     }
+
+    // The .3mf files in the cache folder, or none when the card has no such folder.
+    private async Task<IReadOnlyList<FtpListItem>> ListCacheFolderAsync(BambuFtpPool<AsyncFtpClient> pool, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var listing = await pool.RunAsync(ftp => ftp.GetListing(CacheFolder, cancellationToken), cancellationToken);
+            var files = listing.Where(IsPrintableFile).ToList();
+            _files.SetListing(files.Select(i => i.Name).ToList(), CacheFolder.TrimStart('/'));
+            return files;
+        }
+        catch (FtpCommandException ex)
+        {
+            _logger.LogDebug(ex, "Bambu printer {DeviceId} has no readable {Folder} folder", DeviceId, CacheFolder);
+            return [];
+        }
+    }
+
+    private static bool IsPrintableFile(FtpListItem item) =>
+        item.Type == FtpObjectType.File && item.Name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase) && item.Size > 0;
+
+    // Files read before are cached by their path from the root, so a file in the cache folder never stands in for a
+    // file of the same name in the root. A root file's key is its name, as the file list knows it.
+    private static string CacheKey(FtpListItem item) =>
+        string.IsNullOrEmpty(item.FullName) ? item.Name : item.FullName.TrimStart('/');
 
     // Lists the printable files on the card and drops cache entries of files that are gone.
     private async Task<IReadOnlyList<FtpListItem>> ListThreeMfFilesAsync(BambuFtpPool<AsyncFtpClient> pool, CancellationToken cancellationToken)
     {
         var listing = await pool.RunAsync(ftp => ftp.GetListing("/", cancellationToken), cancellationToken);
-        var files = listing
-            .Where(i => i.Type == FtpObjectType.File &&
-                        i.Name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase) &&
-                        i.Size > 0)
-            .ToList();
+        var files = listing.Where(IsPrintableFile).ToList();
         _files.SetListing(files.Select(i => i.Name).ToList());
         _listed = files.ToDictionary(i => i.Name, StringComparer.OrdinalIgnoreCase);
         return files;
@@ -260,7 +303,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         // Unreadable files are cached too, so they are not read again until they change.
         var entry = new BambuFileCache.Entry(item.Size, modifiedAt, metadata, result?.Thumbnail);
-        _files.Store(item.Name, entry);
+        _files.Store(CacheKey(item), entry);
         return entry;
     }
 
@@ -623,6 +666,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
 
         _loaded = mapper.LoadedFilaments;
+        _jobFile = mapper.JobFile;
         _replies.TryComplete(print);
 
         firstReport.TrySetResult();
@@ -692,6 +736,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         _serial = _profile.Settings.GetValueOrDefault("serialNumber") is { Length: > 0 } configured ? configured : null;
         _loaded = BambuLoadedFilaments.None;
+        _jobFile = null;
         Interlocked.Exchange(ref _lastPushAll, 0);
 
         // Handlers must never throw into MQTTnet's receive loop.
