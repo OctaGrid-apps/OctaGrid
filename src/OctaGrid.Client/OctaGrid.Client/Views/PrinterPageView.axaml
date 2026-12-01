@@ -211,9 +211,9 @@
                                                     VerticalAlignment="Bottom"
                                                     Classes="small secondary"
                                                     IsVisible="{Binding Item.HasElapsedTime}">
-                                                    <Run Text="{Binding Item.PrintTime, StringFormat='{}{0:HH:mm:ss}'}" />
+                                                    <Run Text="{Binding Item.PrintTime, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
                                                     <Run Text="/" />
-                                                    <Run Text="{Binding Item.PrintTimeTotal, StringFormat='{}{0:HH:mm:ss}'}" />
+                                                    <Run Text="{Binding Item.PrintTimeTotal, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
                                                 </TextBlock>
                                                 <TextBlock
                                                     VerticalAlignment="Bottom"

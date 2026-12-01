@@ -134,8 +134,8 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
         Item.TotalLayerCount = message.Value.PrintStatus.LayersCount;
         Item.CurrentLayer = message.Value.PrintStatus.CurrentLayer;
-        Item.PrintTime = message.Value.PrintStatus.PrintTime;
-        Item.PrintTimeTotal = message.Value.PrintStatus.PrintTimeTotal;
+        Item.PrintTime = message.Value.PrintStatus.PrintDuration;
+        Item.PrintTimeTotal = message.Value.PrintStatus.TotalDuration;
         Item.RemainingTime = message.Value.PrintStatus.RemainingTime;
         Item.State = message.Value.State;
 

@@ -132,4 +132,27 @@ public class MoonrakerPrintTimeTests
 
         Assert.Equal(TimeSpan.FromHours(29), RemainingTime(sink));
     }
+
+    [Fact]
+    public void A_job_running_longer_than_a_day_keeps_reporting_its_elapsed_times()
+    {
+        var (listener, sink) = Printing();
+
+        listener.OnStatusUpdate(Json("""{"print_stats":{"print_duration":90000.0,"total_duration":93600.0}}"""), 1);
+        listener.OnStatusUpdate(Json("""{"print_stats":{"print_duration":90060.0},"display_status":{"progress":0.9}}"""), 2);
+
+        var status = sink.Sent[^1].PrintStatus;
+        Assert.Equal(TimeSpan.FromSeconds(90060), status.PrintDuration);
+        Assert.Equal(TimeSpan.FromHours(26), status.TotalDuration);
+        Assert.Equal(0.9, status.Progress);
+    }
+
+    [Fact]
+    public void Before_klipper_reports_them_the_elapsed_times_are_unknown()
+    {
+        var (_, sink) = Printing();
+
+        Assert.Null(sink.Sent[^1].PrintStatus.PrintDuration);
+        Assert.Null(sink.Sent[^1].PrintStatus.TotalDuration);
+    }
 }
