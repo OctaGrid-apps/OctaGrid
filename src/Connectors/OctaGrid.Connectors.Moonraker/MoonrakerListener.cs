@@ -9,8 +9,6 @@ namespace OctaGrid.Connectors.Moonraker;
 
 public class MoonrakerListener
 {
-    private const double SecondsPerDay = 24 * 60 * 60;
-
     private readonly IConsoleSink? _console;
     private readonly Guid _deviceId;
     private readonly ILogger<MoonrakerListener> _logger;
@@ -73,22 +71,9 @@ public class MoonrakerListener
             return;
         }
 
-        var changed = false;
-
-        // TimeOnly cannot hold a day or more; the time left still uses the estimate then.
-        if (estimatedTimeSeconds is >= 0 and < SecondsPerDay)
-        {
-            var value = TimeOnly.FromTimeSpan(TimeSpan.FromSeconds(estimatedTimeSeconds.Value));
-            if (_printerTelemetry.PrintStatus.EstimatedPrintTime != value)
-            {
-                _printerTelemetry.PrintStatus.EstimatedPrintTime = value;
-                changed = true;
-            }
-        }
-
         _slicerEstimateSeconds = estimatedTimeSeconds is > 0 ? estimatedTimeSeconds : null;
         _fileLayers = layers;
-        changed |= ApplyFallbackLayers();
+        var changed = ApplyFallbackLayers();
         changed |= ApplyRemainingTime();
 
         if (changed)
