@@ -17,4 +17,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\AgentWire.cs" Link="Shared\AgentWire.cs" />
+  </ItemGroup>
 </Project>

@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OctaGrid.Protocol.AgentLink;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Protocol.Tests;
 
@@ -11,7 +12,7 @@ namespace OctaGrid.Protocol.Tests;
 /// </summary>
 public sealed class AgentMessageSetTests
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = AgentWire.Json;
     private static readonly Guid AgentId = Guid.Parse("00000000-0000-0000-0000-00000000aaaa");
     private static readonly Guid CorrelationId = Guid.Parse("00000000-0000-0000-0000-00000000cccc");
 

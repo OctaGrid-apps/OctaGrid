@@ -8,10 +8,14 @@ using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Messaging;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Agent.Core.Tests;
 
-/// <summary>The agent's side of the link: a request message in, the worker does it, a reply or an error out.</summary>
+/// <summary>
+/// The agent's side of the link: a request message in, the worker does it, a reply or an error out. Every message
+/// crosses JSON on the way, as it will over a network link.
+/// </summary>
 public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 {
     private static readonly Guid AgentId = Guid.NewGuid();
@@ -48,6 +52,8 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // Every notification crosses JSON, also those the test did not look at.
+        _ = Notified<AgentNotification>();
         _dispatcher.Dispose();
         _uploads.Dispose();
         await _worker.DisposeAsync();
@@ -58,7 +64,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     /// <summary>A session that keeps what is uploaded to it and can be told to refuse commands.</summary>
-    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IConsoleInput
+    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IThumbnails, IConsoleInput
     {
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -95,6 +101,9 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         public Task<IReadOnlyList<PrintMetadata>> GetFileDetailsAsync(IReadOnlyList<string> fileNames, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<PrintMetadata>>(fileNames.Select(n => new PrintMetadata(n, 10, "PLA", 0.4, 60)).ToList());
 
+        public Task<PrintThumbnail?> GetThumbnailAsync(string fileName, CancellationToken cancellationToken) =>
+            Task.FromResult(fileName == "a.gcode" ? new PrintThumbnail("image/png", [1, 2, 3]) : null);
+
         public async Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
         {
             using var copy = new MemoryStream();
@@ -118,8 +127,11 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private Task<AgentReplyEnvelope> Send(AgentRequest request, Guid? correlationId = null) =>
-        _dispatcher.DispatchAsync(new AgentRequestEnvelope(AgentId, correlationId ?? Guid.NewGuid(), request), Ct);
+    private async Task<AgentReplyEnvelope> Send(AgentRequest request, Guid? correlationId = null)
+    {
+        var envelope = AgentWire.Cross(new AgentRequestEnvelope(AgentId, correlationId ?? Guid.NewGuid(), request));
+        return AgentWire.Cross(await _dispatcher.DispatchAsync(envelope, Ct));
+    }
 
     private async Task<TReply> Ask<TReply>(AgentRequest<TReply> request)
         where TReply : AgentReply
@@ -141,7 +153,11 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     {
         lock (_notifications)
         {
-            return _notifications.OfType<T>().ToList();
+            // Crossed here, not when published: the hub logs and drops a subscriber's exception, so the test would not see it.
+            return _notifications
+                .Select(n => AgentWire.Cross(new AgentNotificationEnvelope(AgentId, n)).Notification)
+                .OfType<T>()
+                .ToList();
         }
     }
 
@@ -221,6 +237,18 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_thumbnail_is_read_by_the_printers_connector()
+    {
+        await StartPrinterAsync();
+
+        var found = await Ask(new GetPrintThumbnailRequest(_printer.PrinterId, "a.gcode"));
+        var missing = await Ask(new GetPrintThumbnailRequest(_printer.PrinterId, "b.gcode"));
+
+        Assert.Equal([1, 2, 3], found.Thumbnail!.Data);
+        Assert.Null(missing.Thumbnail);
+    }
+
+    [Fact]
     public async Task File_details_of_an_unknown_printer_are_none()
     {
         var details = await Ask(new GetPrinterFileDetailsRequest(Guid.NewGuid(), ["a.gcode"]));
@@ -269,6 +297,21 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         Assert.Equal(ValidationException.Uri, answer.Error!.TypeUri);
         Assert.Contains("FOO", answer.Error.Errors!["command"]);
         Assert.IsType<ValidationException>(answer.Error.ToException());
+    }
+
+    [Fact]
+    public async Task An_aborted_upload_is_discarded_and_cannot_be_stored()
+    {
+        var session = await StartPrinterAsync();
+        var started = await Ask(new BeginUploadRequest(6));
+        await Ask(new UploadChunkRequest(started.UploadId, 0, [1, 2, 3]));
+
+        await Ask(new AbortUploadRequest(started.UploadId));
+        var answer = await Send(new StorePrinterFileRequest(_printer.PrinterId, started.UploadId, "part.gcode"));
+
+        Assert.False(answer.Succeeded);
+        Assert.Empty(session.Stored);
+        Assert.Empty(Directory.GetFiles(_uploadFolder));
     }
 
     [Fact]
