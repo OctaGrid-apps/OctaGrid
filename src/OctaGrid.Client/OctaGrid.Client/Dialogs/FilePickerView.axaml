@@ -53,9 +53,12 @@
                 </Button>
                 <Button
                     MinWidth="{DynamicResource Space10}"
+                    AutomationProperties.Name="Upload a file"
                     Classes="icon"
                     Click="UploadFileButton_Click"
-                    IsVisible="{Binding Permissions.CanManageFiles}">
+                    IsEnabled="{Binding !IsUploading}"
+                    IsVisible="{Binding Permissions.CanManageFiles}"
+                    ToolTip.Tip="Upload a file">
                     <PathIcon Data="{DynamicResource upload-regular}" />
                 </Button>
             </StackPanel>
@@ -66,10 +69,16 @@
             BorderBrush="{DynamicResource SubtleBorderBrush}"
             Classes="divided"
             IsVisible="{Binding !IsFilesLoading}" />
-        <ProgressBar
-            Grid.Row="2"
-            IsIndeterminate="True"
-            IsVisible="{Binding IsFilesLoading}" />
+        <StackPanel Grid.Row="2" Spacing="{DynamicResource Gap.CardContent}">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsFilesLoading}" />
+            <StackPanel Classes="field" IsVisible="{Binding IsUploading}">
+                <TextBlock
+                    Classes="body secondary"
+                    Text="{Binding UploadStatus}"
+                    TextWrapping="Wrap" />
+                <ProgressBar AutomationProperties.Name="{Binding UploadStatus}" IsIndeterminate="True" />
+            </StackPanel>
+        </StackPanel>
 
         <ListBox
             Grid.Row="3"

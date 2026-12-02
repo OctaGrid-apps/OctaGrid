@@ -28,20 +28,24 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
     private readonly Guid _printerId;
     private readonly IByteArrayImageCache _imageCache;
     private readonly ILogger<FilePickerViewModel> _logger;
+    private readonly INotificationService? _notifications;
     private readonly IAppSettingsStore? _settings;
 
     /// <param name="settings">Where the chosen order is kept, so every file list opens in it. Without it, newest first.</param>
+    /// <param name="notifications">Where the outcome of an upload is reported.</param>
     public FilePickerViewModel(
         Guid printerId,
         IAgentCommandsService agentCommands,
         IByteArrayImageCache imageCache,
         ILogger<FilePickerViewModel>? logger = null,
         WorkspacePermissions? permissions = null,
-        IAppSettingsStore? settings = null)
+        IAppSettingsStore? settings = null,
+        INotificationService? notifications = null)
     {
         _agentCommandsService = agentCommands;
         _imageCache = imageCache;
         _logger = logger ?? NullLogger<FilePickerViewModel>.Instance;
+        _notifications = notifications;
         _printerId = printerId;
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
         SelectedSort = FileSortOption.Of(settings?.ClientSettings.FileSortOrder);
@@ -371,19 +375,56 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         }
     }
 
-    [RelayCommand]
+    /// <summary>The file being uploaded to the printer; null while no upload runs.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUploading))]
+    [NotifyPropertyChangedFor(nameof(UploadStatus))]
+    [NotifyCanExecuteChangedFor(nameof(UploadFileCommand))]
+    public partial string? UploadingFileName { get; private set; }
+
+    public bool IsUploading => UploadingFileName is not null;
+
+    public string? UploadStatus => UploadingFileName is { } name ? $"Uploading \"{name}\"…" : null;
+
+    private bool CanUploadFile() => !IsUploading;
+
+    // The outcome is reported here and never rethrown: this runs from a click handler, where an escaping exception
+    // shows only a general message.
+    [RelayCommand(CanExecute = nameof(CanUploadFile))]
     private async Task UploadFile(UploadFileRequest request, CancellationToken cancellationToken)
     {
+        // ExecuteAsync does not check CanExecute, so a second upload started while one runs is refused here.
+        if (IsUploading)
+        {
+            return;
+        }
+
+        var fileName = request.FileName;
+        UploadingFileName = fileName;
         try
         {
-            _logger.LogInformation("Uploading file '{FileName}' to printer {PrinterId}", request.FileName, _printerId);
-            await _agentCommandsService.UploadFileAsync(_printerId, request.Stream, request.FileName, cancellationToken);
-            await LoadData(cancellationToken);
+            _logger.LogInformation("Uploading file '{FileName}' to printer {PrinterId}", fileName, _printerId);
+            await _agentCommandsService.UploadFileAsync(_printerId, request.Stream, fileName, cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            _logger.LogError(ex, "Failed to upload file '{FileName}' to printer {PrinterId}", request.FileName, _printerId);
-            throw;
+            _logger.LogDebug("Uploading file '{FileName}' to printer {PrinterId} was cancelled", fileName, _printerId);
+            return;
         }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to upload file '{FileName}' to printer {PrinterId}", fileName, _printerId);
+            _notifications?.ShowError(
+                "Upload failed",
+                ex is AppException ? ex.Message : $"\"{fileName}\" could not be uploaded. The details are in the log.");
+            return;
+        }
+        finally
+        {
+            UploadingFileName = null;
+        }
+
+        _notifications?.ShowSuccess("File uploaded", $"\"{fileName}\" is on the printer.");
+        await LoadData(cancellationToken);
     }
 }

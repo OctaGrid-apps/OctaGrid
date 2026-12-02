@@ -369,6 +369,7 @@
                                         AutomationProperties.Name="Upload a file"
                                         Classes="icon"
                                         Click="UploadFileButton_Click"
+                                        IsEnabled="{Binding !Files.IsUploading}"
                                         IsVisible="{Binding Card.Permissions.CanManageFiles}"
                                         ToolTip.Tip="Upload a file">
                                         <PathIcon Data="{StaticResource upload-regular}" />
@@ -383,6 +384,13 @@
                                 </StackPanel>
                             </Grid>
                             <ProgressBar IsIndeterminate="True" IsVisible="{Binding Files.IsFilesLoading}" />
+                            <StackPanel Classes="field" IsVisible="{Binding Files.IsUploading}">
+                                <TextBlock
+                                    Classes="body secondary"
+                                    Text="{Binding Files.UploadStatus}"
+                                    TextWrapping="Wrap" />
+                                <ProgressBar AutomationProperties.Name="{Binding Files.UploadStatus}" IsIndeterminate="True" />
+                            </StackPanel>
                             <TextBlock
                                 Classes="body secondary"
                                 IsVisible="{Binding Files.IsOffline}"

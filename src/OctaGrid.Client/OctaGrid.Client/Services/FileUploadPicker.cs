@@ -10,7 +10,7 @@ internal static class FileUploadPicker
     public static async Task PickAndUploadAsync(Control owner, FilePickerViewModel files)
     {
         var topLevel = TopLevel.GetTopLevel(owner);
-        if (topLevel is null)
+        if (topLevel is null || !files.UploadFileCommand.CanExecute(null))
         {
             return;
         }

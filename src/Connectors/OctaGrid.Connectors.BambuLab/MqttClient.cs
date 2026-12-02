@@ -582,10 +582,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         throw new NotImplementedException();
     }
 
-    public Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
-    {
-        throw new NotImplementedException();
-    }
+    // TODO(BeardVis): upload to the SD card over FTPS, then drop this refusal.
+    public Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken) =>
+        throw new ValidationException("fileName", "OctaGrid cannot upload files to Bambu Lab printers yet.");
 
     private static string Describe(Exception ex, string host, int port) => ex switch
     {
