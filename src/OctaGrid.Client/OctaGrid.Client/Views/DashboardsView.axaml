@@ -59,7 +59,8 @@
                     Grid.Row="1"
                     Grid.ColumnSpan="2"
                     ColumnDefinitions="*,Auto"
-                    ColumnSpacing="{DynamicResource Gap.PageSection}">
+                    ColumnSpacing="{DynamicResource Gap.PageSection}"
+                    IsVisible="{Binding !IsEmpty}">
                     <ItemsControl ItemsSource="{Binding StatusFilters}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -142,6 +143,34 @@
                     Classes="secondary"
                     IsVisible="{Binding IsFilterHidingAll}"
                     Text="No printers match the selected filter." />
+
+                <controls:EmptyState
+                    Title="No printers yet"
+                    Grid.Row="2"
+                    Grid.ColumnSpan="2"
+                    Icon="{StaticResource print-regular}"
+                    IsVisible="{Binding HasNoPrinters}"
+                    Message="Add a printer to see its status and print progress here.">
+                    <Button
+                        Classes="primary"
+                        Command="{Binding OpenPrintersPageCommand}"
+                        Content="Go to Printers"
+                        IsVisible="{Binding Permissions.CanManagePrinters}" />
+                </controls:EmptyState>
+
+                <controls:EmptyState
+                    Title="No printers enabled"
+                    Grid.Row="2"
+                    Grid.ColumnSpan="2"
+                    Icon="{StaticResource print-regular}"
+                    IsVisible="{Binding HasOnlyDisabledPrinters}"
+                    Message="Enable a printer to see its status and print progress here.">
+                    <Button
+                        Classes="primary"
+                        Command="{Binding OpenPrintersPageCommand}"
+                        Content="Go to Printers"
+                        IsVisible="{Binding Permissions.CanManagePrinters}" />
+                </controls:EmptyState>
 
                 <ItemsControl
                     Grid.Row="2"

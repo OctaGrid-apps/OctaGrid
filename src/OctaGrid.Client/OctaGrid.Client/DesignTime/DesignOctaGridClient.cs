@@ -23,6 +23,9 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
     private static readonly IReadOnlyDictionary<string, string> NoSettings = new Dictionary<string, string>();
     private static readonly IReadOnlyDictionary<string, string> VoronSettings = new Dictionary<string, string> { ["url"] = "192.168.1.50:7125" };
 
+    /// <summary>False for a workspace without printers, as a new user sees it.</summary>
+    public bool HasPrinters { get; init; } = true;
+
     public Task AssignPrinter(Guid agentId, Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
@@ -56,7 +59,7 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
         Task.FromResult(new PrinterResponse(printerId, "Voron 2.4", "octagrid.moonraker", VoronSettings, NoSecretKeys, true, 1));
 
     public Task<List<PrinterResponse>> GetPrintersList(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken) =>
-        Task.FromResult<List<PrinterResponse>>([
+        Task.FromResult<List<PrinterResponse>>(!HasPrinters ? [] : [
             new PrinterResponse(VoronPrinterId, "Voron 2.4", "octagrid.moonraker", VoronSettings, NoSecretKeys, true, 1),
             new PrinterResponse(BambuPrinterId, "Bambu Lab X1C", "octagrid.bambu-mqtt", new Dictionary<string, string> { ["url"] = "192.168.1.51" }, NoSecretKeys, true, 1)
         ]);

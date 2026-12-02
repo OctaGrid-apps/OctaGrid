@@ -103,6 +103,22 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial ObservableCollection<DashboardResponse> Dashboards { get; set; } = [];
 
+    /// <summary>
+    /// True when the last load found no printers in the workspace. False until a load succeeds, so the empty state
+    /// does not show while the printers load or when loading them failed.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    public partial bool HasNoPrinters { get; set; }
+
+    /// <summary>True when the last load found printers in the workspace, but none of them enabled.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    public partial bool HasOnlyDisabledPrinters { get; set; }
+
+    /// <summary>True when the dashboard has no printer to show, whatever the filter.</summary>
+    public bool IsEmpty => HasNoPrinters || HasOnlyDisabledPrinters;
+
     /// <summary>True when printers exist but the filter hides all of them.</summary>
     [ObservableProperty]
     public partial bool IsFilterHidingAll { get; set; }
@@ -305,6 +321,12 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             _allPrinters = cards;
             _loadedConnectors = availableConnectors;
 
+            // The dashboard shows enabled printers only; asking for all of them tells "none added" from "none enabled".
+            var hasAnyPrinter = printers.Count > 0
+                || (await _printersClient.GetPrintersList(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken)).Count > 0;
+            HasNoPrinters = !hasAnyPrinter;
+            HasOnlyDisabledPrinters = hasAnyPrinter && printers.Count == 0;
+
             BuildConnectorOptions();
             ApplyFilter();
             _logger.LogInformation("Loaded {Count} printers for workspace {WorkspaceId}", printers.Count, workspaceId);
@@ -381,6 +403,14 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         {
             await LoadData(cancellationToken);
         }
+    }
+
+    /// <summary>Shows the printers page, where printers are added and enabled.</summary>
+    [RelayCommand]
+    private void OpenPrintersPage()
+    {
+        _logger.LogInformation("Opening the printers page from the dashboard");
+        WeakReferenceMessenger.Default.Send(new NavigateToPageRequested(typeof(PrinterListViewModel)));
     }
 
     private void OnPrinterPropertyChanged(object? sender, PropertyChangedEventArgs e)

@@ -34,6 +34,10 @@ internal static class DesignData
 
     public static DashboardsViewModel Dashboards => new(Client, Client, State, AgentCommands, Images, Settings, Notifications);
 
+    /// <summary>The dashboard of a workspace without printers, which shows its empty state.</summary>
+    public static DashboardsViewModel EmptyDashboard =>
+        new(Client, new DesignOctaGridClient { HasPrinters = false }, State, AgentCommands, Images, Settings, Notifications);
+
     public static MainViewModel Main => new(
         Client, Client, Updates, Settings, State, Notifications,
         Dashboards, Printers, Agents, Workspaces, SettingsPage);

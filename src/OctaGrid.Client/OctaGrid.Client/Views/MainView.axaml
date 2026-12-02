@@ -19,7 +19,10 @@
         <x:Static Member="designtime:DesignData.Main" />
     </Design.DataContext>
 
-    <controls:NavigationRail DetailContent="{Binding PrinterPage, Mode=TwoWay}" HideHeaderWhenSelected="True">
+    <controls:NavigationRail
+        DetailContent="{Binding PrinterPage, Mode=TwoWay}"
+        HideHeaderWhenSelected="True"
+        SelectedPageDataContext="{Binding SelectedPage, Mode=TwoWay}">
 
         <controls:NavigationRailItem
             Header="Dashboard"

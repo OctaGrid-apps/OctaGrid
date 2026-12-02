@@ -72,6 +72,13 @@ public partial class NavigationRail : TemplatedControl
     public partial NavigationRailItem? SelectedItem { get; set; }
 
     /// <summary>
+    /// The <see cref="NavigationRailItem.PageDataContext" /> of the selected item. Setting it selects the visible item
+    /// with that data context, so a view model can choose the page without knowing the rail's items.
+    /// </summary>
+    [GeneratedStyledProperty(DefaultBindingMode = Avalonia.Data.BindingMode.TwoWay)]
+    public partial object? SelectedPageDataContext { get; set; }
+
+    /// <summary>
     /// Attached property to set a header label directly on any Control (such as a UserControl).
     /// </summary>
     [GeneratedAttachedProperty]
@@ -127,6 +134,15 @@ public partial class NavigationRail : TemplatedControl
             DetailContent = null;
             CurrentPage = newItem?.EnsurePage();
             SyncListBoxesWithSelectedItem(newItem);
+            SelectedPageDataContext = newItem?.PageDataContext;
+        }
+        else if (change.Property == SelectedPageDataContextProperty)
+        {
+            var wanted = change.GetNewValue<object?>();
+            if (wanted is not null && Items.Concat(FooterItems).FirstOrDefault(i => i.IsVisible && ReferenceEquals(i.PageDataContext, wanted)) is { } item)
+            {
+                SelectedItem = item;
+            }
         }
     }
 
@@ -182,6 +198,10 @@ public partial class NavigationRail : TemplatedControl
         if (e.Property == NavigationRailItem.PageProperty && ReferenceEquals(sender, SelectedItem))
         {
             CurrentPage = SelectedItem?.Page;
+        }
+        else if (e.Property == NavigationRailItem.PageDataContextProperty && ReferenceEquals(sender, SelectedItem))
+        {
+            SelectedPageDataContext = SelectedItem?.PageDataContext;
         }
     }
 

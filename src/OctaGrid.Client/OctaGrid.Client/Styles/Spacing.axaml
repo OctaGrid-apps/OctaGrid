@@ -95,6 +95,8 @@ Merge into App.axaml:
     <!--  Space12 left indent, Space3 v, Space4 right  -->
     <Thickness x:Key="Padding.Dialog">24</Thickness>
     <!--  Space6  -->
+    <Thickness x:Key="Padding.EmptyState">24,40</Thickness>
+    <!--  Space6 h / Space10 v  -->
     <Thickness x:Key="Padding.NavItem">12,8</Thickness>
     <!--  Space3 / Space2  -->
     <Thickness x:Key="Padding.SectionLabel">12,0,12,8</Thickness>
