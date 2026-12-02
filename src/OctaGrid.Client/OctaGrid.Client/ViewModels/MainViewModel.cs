@@ -51,6 +51,8 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         WeakReferenceMessenger.Default.Register<WorkspaceEntityChanged>(this, HandleWorkspaceChanged);
         WeakReferenceMessenger.Default.Register<OpenPrinterPageRequested>(this, (_, message) =>
             PrinterPage = new PrinterPageViewModel(message.Card, () => PrinterPage = null, _appSettings, _notifications));
+        WeakReferenceMessenger.Default.Register<NavigateToPageRequested>(this, (_, message) =>
+            SelectedPage = Pages.FirstOrDefault(page => page.GetType() == message.PageViewModelType) ?? SelectedPage);
 
         AppStateService.PropertyChanged += (s, e) =>
         {
@@ -85,8 +87,14 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     // The page closes by its back button or by choosing something in the rail; either way it must stop listening.
     partial void OnPrinterPageChanged(PrinterPageViewModel? oldValue, PrinterPageViewModel? newValue) => oldValue?.Stop();
 
+    private IEnumerable<ViewModelBase> Pages => [DashboardsPage, PrintersPage, AgentsPage, WorkspacesPage, SettingsPage];
+
     /// <summary>The page shown under "Printers".</summary>
     public PrinterListViewModel PrintersPage { get; }
+
+    /// <summary>The view model of the page selected in the navigation rail. Setting it selects that page.</summary>
+    [ObservableProperty]
+    public partial object? SelectedPage { get; set; }
 
     /// <summary>The page shown under "Settings".</summary>
     public SettingsViewModel SettingsPage { get; }

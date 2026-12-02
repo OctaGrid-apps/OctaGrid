@@ -54,6 +54,7 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Padding.Sidebar` | 12,20 | sidebar |
 | `Padding.Card` | 16 | printer cards |
 | `Padding.Dialog` | 24 | dialogs and flyouts |
+| `Padding.EmptyState` | 24,40 | the `EmptyState` control: a page with nothing to show yet |
 | `Padding.NavItem` | 12,8 | sidebar entries |
 | `Padding.Button` | 16,8 | default and primary buttons |
 | `Padding.ButtonSm` | 12,6 | "Open", inline actions |

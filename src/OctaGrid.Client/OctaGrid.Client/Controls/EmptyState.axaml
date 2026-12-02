@@ -1,0 +1,55 @@
+<ResourceDictionary
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:converters="using:Avalonia.Data.Converters">
+
+    <ControlTheme x:Key="{x:Type controls:EmptyState}" TargetType="controls:EmptyState">
+        <Setter Property="Padding" Value="{DynamicResource Padding.EmptyState}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <!--  What screen readers announce for the control (see EmptyState.OnCreateAutomationPeer).  -->
+        <Setter Property="AutomationProperties.Name" Value="{Binding $self.Title}" />
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding $self.Message}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel
+                    MaxWidth="480"
+                    Margin="{TemplateBinding Padding}"
+                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                    Classes="card-content">
+                    <PathIcon
+                        Width="40"
+                        Height="40"
+                        HorizontalAlignment="Center"
+                        Data="{TemplateBinding Icon}"
+                        Foreground="{DynamicResource Brush.TextSecondary}"
+                        IsVisible="{TemplateBinding Icon,
+                                                    Converter={x:Static converters:ObjectConverters.IsNotNull}}" />
+                    <StackPanel Classes="gap-1">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Classes="subtitle"
+                            Text="{TemplateBinding Title}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Classes="body secondary"
+                            IsVisible="{TemplateBinding Message,
+                                                        Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                            Text="{TemplateBinding Message}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ContentPresenter
+                        HorizontalAlignment="Center"
+                        Content="{TemplateBinding Content}"
+                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                        IsVisible="{TemplateBinding Content,
+                                                    Converter={x:Static converters:ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+</ResourceDictionary>
