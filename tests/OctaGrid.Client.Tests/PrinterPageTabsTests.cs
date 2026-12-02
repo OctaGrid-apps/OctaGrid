@@ -129,7 +129,17 @@ public class PrinterPageTabsTests
         public Task<ConnectionTestResult> TestConnectionAsync(Guid workspaceId, string connectorId, IReadOnlyDictionary<string, string> settings, Guid? printerId, Guid? agentId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>The name of each file uploaded, in order.</summary>
+        public List<string> Uploads { get; } = [];
+
+        /// <summary>What an upload does once recorded; by default it succeeds at once.</summary>
+        public Func<string, CancellationToken, Task>? Upload { get; set; }
+
+        public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken)
+        {
+            Uploads.Add(fileName);
+            return Upload?.Invoke(fileName, cancellationToken) ?? Task.CompletedTask;
+        }
     }
 
     private const string ConnectorId = "acme.printer";
@@ -149,9 +159,9 @@ public class PrinterPageTabsTests
         {
         }
 
-        public void ShowSuccess(string title, string message)
-        {
-        }
+        public List<(string Title, string Message)> Successes { get; } = [];
+
+        public void ShowSuccess(string title, string message) => Successes.Add((title, message));
 
         public void ShowWarning(string title, string message)
         {

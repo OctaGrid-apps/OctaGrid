@@ -638,6 +638,22 @@ public class PrinterOrchestratorTests
     }
 
     [Fact]
+    public async Task Uploading_to_a_printer_that_cannot_take_the_file_fails_instead_of_doing_nothing()
+    {
+        var connector = new FakeConnector(Id, _ => new MinimalSession());
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(connector), new FakeTelemetry(),
+            dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"));
+        var withoutFiles = Profile();
+        var ct = CancellationToken.None;
+        await orchestrator.ApplyProfilesAsync([withoutFiles]);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => orchestrator.UploadFileAsync(Guid.NewGuid(), new MemoryStream([1]), "a.gcode", ct));
+        await Assert.ThrowsAsync<ValidationException>(() => orchestrator.UploadFileAsync(withoutFiles.PrinterId, new MemoryStream([1]), "a.gcode", ct));
+        await orchestrator.DisposeAsync();
+    }
+
+    [Fact]
     public async Task A_connector_without_a_capability_is_skipped_not_failed()
     {
         var connector = new FakeConnector(Id, _ => new MinimalSession());

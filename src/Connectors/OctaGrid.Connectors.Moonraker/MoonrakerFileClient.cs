@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
@@ -14,14 +15,22 @@ namespace OctaGrid.Connectors.Moonraker;
 /// grows to also own HTTP and file-path logic. Knows nothing about PrinterTelemetry — it only
 /// parses Moonraker's response and returns plain values; the caller decides what to do with them.
 /// </summary>
-internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClient>? logger = null)
+/// <param name="host">The Moonraker host and port.</param>
+/// <param name="logger">Optional logger.</param>
+/// <param name="uploads">Sends uploads; by default the shared client with the upload timeout.</param>
+internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClient>? logger = null, HttpClient? uploads = null)
 {
     // Shared across every call this instance makes (and safe to share across devices too, since
     // HttpClient is designed for concurrent reuse) — never `new HttpClient()` per request.
     private static readonly HttpClient Http = new();
 
+    // HttpClient's default of 100 seconds can be too short for a large G-code file on a slow link. The timeout still
+    // ends an upload whose connection stalls, which would otherwise keep the user waiting with no end.
+    private static readonly HttpClient UploadHttp = new() { Timeout = TimeSpan.FromMinutes(30) };
+
     private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(10);
     private readonly ILogger<MoonrakerFileClient> _logger = logger ?? NullLogger<MoonrakerFileClient>.Instance;
+    private readonly HttpClient _uploads = uploads ?? UploadHttp;
 
     public readonly record struct FileMetadataResult(
         string FileName,
@@ -113,6 +122,8 @@ internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClie
         }
     }
 
+    /// <summary>Sends a file to the printer's gcodes folder.</summary>
+    /// <exception cref="StorageUnavailableException">The printer could not be reached, refused the file or took too long.</exception>
     public async Task UploadFileAsync(Stream stream, string fileName, CancellationToken cancellationToken)
     {
         var url = $"http://{host}/server/files/upload";
@@ -127,15 +138,26 @@ internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClie
             streamContent.Headers.ContentType = new MediaTypeHeaderValue(MediaTypeNames.Application.Octet);
             multipartContent.Add(streamContent, "file", fileName);
 
-            using var response = await Http.PostAsync(url, multipartContent, cancellationToken).ConfigureAwait(false);
+            using var response = await _uploads.PostAsync(url, multipartContent, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogError("Moonraker host {Host} refused file '{FileName}' with HTTP {StatusCode}", host, fileName, (int)response.StatusCode);
+                throw new StorageUnavailableException($"The printer did not accept \"{fileName}\" (HTTP {(int)response.StatusCode}).");
+            }
 
-            response.EnsureSuccessStatusCode();
             _logger.LogInformation("Uploaded file '{FileName}' to Moonraker host {Host} successfully", fileName, host);
         }
         catch (HttpRequestException ex)
         {
             _logger.LogError(ex, "Failed to upload file '{FileName}' to Moonraker host {Host}", fileName, host);
-            throw;
+            throw new StorageUnavailableException(
+                $"\"{fileName}\" could not be uploaded because the printer could not be reached. Check that it is on and connected, then try again.");
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient reports its own timeout as a cancellation; left as one, the failure would pass for a cancel.
+            _logger.LogError(ex, "Uploading file '{FileName}' to Moonraker host {Host} timed out", fileName, host);
+            throw new StorageUnavailableException($"Uploading \"{fileName}\" to the printer took too long. Try again.");
         }
     }
 

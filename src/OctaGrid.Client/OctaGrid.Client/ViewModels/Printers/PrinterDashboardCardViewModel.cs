@@ -20,6 +20,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     private readonly IByteArrayImageCache _imageCache;
     private readonly ILogger<PrinterDashboardCardViewModel> _logger;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly INotificationService? _notifications;
 
     // Where the file lists keep the chosen sort order; without it they open newest first.
     private readonly IAppSettingsStore? _settings;
@@ -43,10 +44,12 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         WorkspacePermissions? permissions = null,
         PrinterWatcher? watcher = null,
         ConnectorCatalog? connectors = null,
-        IAppSettingsStore? settings = null)
+        IAppSettingsStore? settings = null,
+        INotificationService? notifications = null)
     {
         _connectors = connectors;
         _settings = settings;
+        _notifications = notifications;
         _timeProvider = timeProvider ?? TimeProvider.System;
         TemperatureHistory = temperatureHistory ?? new TemperatureHistory(_timeProvider);
         Item = item;
@@ -95,7 +98,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     /// <summary>The files on this printer, for the file dialog and for the printer page. Loads nothing until asked.</summary>
     internal FilePickerViewModel CreateFilesViewModel() =>
-        new(Item.Id, _agentCommands, _imageCache, _loggerFactory.CreateLogger<FilePickerViewModel>(), Permissions, _settings);
+        new(Item.Id, _agentCommands, _imageCache, _loggerFactory.CreateLogger<FilePickerViewModel>(), Permissions, _settings, _notifications);
 
     private void HandlePrinterTelemetry(object recipient, PrinterTelemetryData message)
     {

@@ -339,12 +339,25 @@ public class PrinterOrchestrator : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Sends a file to the printer's storage. Like a start, an upload that cannot be sent fails: the user waits for it,
+    /// and silence would read as a file that arrived.
+    /// </summary>
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector has no file storage.</exception>
     public async Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken)
     {
-        if (TryGetCapability<IFileStorage>(printerId, $"upload file '{fileName}'", out var files))
+        if (!_sessions.TryGetValue(printerId, out var session))
         {
-            await files.UploadFileAsync(stream, fileName, cancellationToken);
+            throw new NotFoundException("The printer is not connected.");
         }
+
+        if (session.Session is not IFileStorage files)
+        {
+            throw new ValidationException("fileName", "This printer's connector cannot store files.");
+        }
+
+        await files.UploadFileAsync(stream, fileName, cancellationToken);
     }
 
     /// <summary>
