@@ -185,7 +185,7 @@ public sealed class AgentLinkTests : IDisposable
         await using var context = _fixture.NewContext();
         var connectors = await Commands(context).GetConnectors(_fixture.UserId, _fixture.AgentId, CancellationToken.None);
 
-        Assert.Equal([connector], connectors);
+        Assert.Equal(connector.Id, Assert.Single(connectors).Id);
         var (agentId, request) = Assert.Single(_fixture.Link.Sent);
         Assert.Equal(_fixture.AgentId, agentId);
         Assert.IsType<GetConnectorsRequest>(request);

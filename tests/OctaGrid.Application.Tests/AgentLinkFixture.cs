@@ -14,6 +14,7 @@ using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Printers;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Application.Tests;
 
@@ -124,7 +125,10 @@ internal sealed class AgentLinkFixture : IDisposable
     }
 }
 
-/// <summary>Records every request with the agent it was sent to, and answers with an empty success.</summary>
+/// <summary>
+/// Records every request with the agent it was sent to, and answers with an empty success. Requests, replies, errors
+/// and notifications cross JSON on the way, as they will over a network link.
+/// </summary>
 internal sealed class RecordingAgentLink : IAgentLink
 {
     public List<(Guid AgentId, AgentRequest Request)> Sent { get; } = [];
@@ -145,14 +149,18 @@ internal sealed class RecordingAgentLink : IAgentLink
             throw AgentHandshake.Unavailable(agentId, AgentConnectionState.Offline);
         }
 
-        if (request.GetType() == Refused)
+        var envelope = AgentWire.Cross(new AgentRequestEnvelope(agentId, Guid.NewGuid(), request));
+        var received = (AgentRequest<TReply>)envelope.Request;
+
+        if (received.GetType() == Refused)
         {
-            throw new ValidationException("request", "The agent refused the request.");
+            var refusal = AgentError.From(new ValidationException("request", "The agent refused the request."));
+            throw AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, Reply: null, refusal)).Error!.ToException();
         }
 
-        Sent.Add((agentId, request));
+        Sent.Add((agentId, received));
 
-        AgentReply reply = request switch
+        AgentReply reply = received switch
         {
             // Small pieces, so a short stream still arrives as several of them.
             BeginUploadRequest => new UploadStartedReply(UploadId, MaxChunkSize: 4),
@@ -175,7 +183,7 @@ internal sealed class RecordingAgentLink : IAgentLink
             _ => throw new NotSupportedException($"The recording link has no answer for {request.GetType().Name}."),
         };
 
-        return Task.FromResult((TReply)reply);
+        return Task.FromResult((TReply)AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, reply)).Reply!);
     }
 
     private readonly AgentNotificationFanOut _fanOut = new();
@@ -191,6 +199,6 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>Reports a notification from an agent to whoever listens, as the real link does.</summary>
     public void Notify(Guid agentId, AgentNotification notification)
     {
-        _fanOut.Publish(new AgentNotificationEnvelope(agentId, notification));
+        _fanOut.Publish(AgentWire.Cross(new AgentNotificationEnvelope(agentId, notification)));
     }
 }

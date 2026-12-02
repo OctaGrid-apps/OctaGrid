@@ -38,7 +38,8 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         await NewService(context).StartPrint(_fixture.UserId, printer.Id, "benchy.gcode.3mf", choices, CancellationToken.None);
 
         var start = Assert.IsType<StartPrintRequest>(Assert.Single(_fixture.Link.Sent).Request);
-        Assert.Same(choices, start.Choices);
+        Assert.Equal(choices.Plate, start.Choices?.Plate);
+        Assert.Equal(choices.Options, start.Choices?.Options);
     }
 
     [Theory]
@@ -140,6 +141,20 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         var chunks = requests.OfType<UploadChunkRequest>().ToList();
         Assert.Equal([1, 2, 3, 4, 5, 6], chunks.SelectMany(c => c.Data));
         Assert.Equal(new StorePrinterFileRequest(printer.Id, _fixture.Link.UploadId, "a.gcode"), requests[^1]);
+    }
+
+    [Fact]
+    public async Task An_upload_cut_off_halfway_is_discarded_on_the_agent_and_not_stored()
+    {
+        var printer = await _fixture.CreatePrinter();
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<IOException>(() => NewService(context).UploadFile(
+            _fixture.UserId, printer.Id, new BrokenStream(readsBeforeFailing: 1), "a.gcode", CancellationToken.None));
+
+        var requests = _fixture.Link.Sent.Select(s => s.Request).ToList();
+        Assert.Equal(new AbortUploadRequest(_fixture.Link.UploadId), requests[^1]);
+        Assert.DoesNotContain(requests, r => r is StorePrinterFileRequest);
     }
 
     [Fact]
@@ -254,5 +269,19 @@ public sealed class PrinterCommandsServiceTests : IDisposable
             agentId: null,
             CancellationToken.None));
         Assert.Empty(_fixture.Link.Sent);
+    }
+
+    /// <summary>Content that breaks off after a few reads, as a file on a disconnected drive.</summary>
+    private sealed class BrokenStream : MemoryStream
+    {
+        private int _readsLeft;
+
+        public BrokenStream(int readsBeforeFailing) : base([1, 2, 3, 4, 5, 6, 7, 8])
+        {
+            _readsLeft = readsBeforeFailing;
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _readsLeft-- > 0 ? base.ReadAsync(buffer, cancellationToken) : throw new IOException("The drive was disconnected.");
     }
 }
