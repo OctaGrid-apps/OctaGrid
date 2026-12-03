@@ -170,6 +170,7 @@ $builtPackages = @()
 foreach ($arch in $Architectures) {
     $rid = "win-$arch"
     $publishDir = Join-Path $resolvedOutputDir "publish\$rid"
+    $layoutDir = Join-Path $resolvedOutputDir "msix-layout-$rid"
     $msixPath = Join-Path $resolvedOutputDir "OctaGrid-$arch.msix"
 
     Write-Host "`n========================================================" -ForegroundColor Green
@@ -182,14 +183,17 @@ foreach ($arch in $Architectures) {
         throw "dotnet publish failed for $rid."
     }
 
-    # Ensure Assets are present in publish directory
-    $publishAssetsDir = Join-Path $publishDir "Assets"
-    if (-not (Test-Path $publishAssetsDir) -and (Test-Path $assetsSource)) {
-        Copy-Item -Recurse -Force $assetsSource $publishAssetsDir
+    # The package is laid out in a copy of the publish folder: the Store images, AppxManifest.xml and
+    # resources.pri belong only in the MSIX, and release.yml packs the publish folder itself with Velopack.
+    if (Test-Path $layoutDir) {
+        Remove-Item -Recurse -Force $layoutDir
     }
+    New-Item -ItemType Directory -Force -Path $layoutDir | Out-Null
+    Copy-Item -Recurse -Force (Join-Path $publishDir '*') $layoutDir
+    Copy-Item -Recurse -Force $assetsSource (Join-Path $layoutDir "Assets")
 
     # Prepare AppxManifest.xml with target version and architecture
-    $appxManifestPath = Join-Path $publishDir "AppxManifest.xml"
+    $appxManifestPath = Join-Path $layoutDir "AppxManifest.xml"
     $manifestContent = Get-Content $manifestSource -Raw
     $manifestContent = $manifestContent -replace '(<Identity\b[^>]*?\bVersion=")[^"]*"', "`${1}$appxVersion`""
     $manifestContent = $manifestContent -replace 'ProcessorArchitecture="[^"]*"', "ProcessorArchitecture=""$arch"""
@@ -198,10 +202,10 @@ foreach ($arch in $Architectures) {
     # Generate resources.pri if makepri is available (required when Assets use qualifiers like .scale-100, .scale-200, etc.)
     if (Test-Path $makepri) {
         Write-Host "--> Indexing package resources with MakePri..." -ForegroundColor Yellow
-        $priConfigFile = Join-Path $publishDir "priconfig.xml"
-        $priOutputFile = Join-Path $publishDir "resources.pri"
+        $priConfigFile = Join-Path $layoutDir "priconfig.xml"
+        $priOutputFile = Join-Path $layoutDir "resources.pri"
         & $makepri createconfig /cf $priConfigFile /dq "en-US" /o /pv "10.0.0" | Out-Null
-        & $makepri new /pr $publishDir /cf $priConfigFile /of $priOutputFile /o | Out-Null
+        & $makepri new /pr $layoutDir /cf $priConfigFile /of $priOutputFile /o | Out-Null
         if (Test-Path $priConfigFile) {
             Remove-Item -Force $priConfigFile
         }
@@ -212,10 +216,11 @@ foreach ($arch in $Architectures) {
     }
 
     Write-Host "--> Packaging MSIX with MakeAppx..." -ForegroundColor Yellow
-    & $makeappx pack /d $publishDir /p $msixPath /o
+    & $makeappx pack /d $layoutDir /p $msixPath /o
     if ($LASTEXITCODE -ne 0) {
         throw "makeappx pack failed for $arch."
     }
+    Remove-Item -Recurse -Force $layoutDir
 
     if ($Sign -and (Test-Path $signtool) -and $cert) {
         Write-Host "--> Signing $msixPath..." -ForegroundColor Yellow

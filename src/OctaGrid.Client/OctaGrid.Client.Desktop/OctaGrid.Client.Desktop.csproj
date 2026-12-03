@@ -6,6 +6,9 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <TieredCompilation>true</TieredCompilation>
     <TieredCompilationQuickJit>true</TieredCompilationQuickJit>
+    <!-- The UI is English only. Without this, dependencies (StreamJsonRpc and the threading libraries
+         it uses) add a folder of translated resources for each of 13 cultures. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -27,13 +30,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Assets\**">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-  </ItemGroup>
-
-  <ItemGroup>
     <!-- Local mode's composition (SQLite, the printer agent) is only ever wired up here, in the
          Desktop head's own Program.cs — never in the shared OctaGrid.Client UI project. -->
     <ProjectReference Include="..\OctaGrid.Client\OctaGrid.Client.csproj" />
@@ -46,4 +42,25 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
   </ItemGroup>
+
+  <!-- Assets\ holds the MSIX tile and logo images. build-msix.ps1 adds them to the MSIX package,
+       so they are not copied to the output, and the Velopack install does not carry them. -->
+
+  <!-- Microsoft.VisualStudio.Threading.Only (through StreamJsonRpc, for the Moonraker connector) asks
+       for WPF on Windows targets, which puts the whole WPF runtime (about 45 MB) in the install. Its only
+       WPF code is DispatcherExtensions.WithPriority, which runs only when a caller passes a WPF Dispatcher,
+       and StreamJsonRpc is built against the version without it. -->
+  <Target Name="RemoveWpfFrameworkReference" AfterTargets="ResolvePackageAssets" BeforeTargets="AddTransitiveFrameworkReferences">
+    <ItemGroup>
+      <TransitiveFrameworkReference Remove="Microsoft.WindowsDesktop.App.WPF" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The SkiaSharp and HarfBuzzSharp packages ship their native debug symbols (about 100 MB) as
+       native assets. Our own .pdb files stay, for line numbers in logged stack traces. -->
+  <Target Name="RemoveNativeDebugSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.AssetType)' == 'native' and '%(ResolvedFileToPublish.Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>
