@@ -15,10 +15,10 @@ namespace OctaGrid.Connectors.Moonraker;
 /// grows to also own HTTP and file-path logic. Knows nothing about PrinterTelemetry — it only
 /// parses Moonraker's response and returns plain values; the caller decides what to do with them.
 /// </summary>
-/// <param name="host">The Moonraker host and port.</param>
+/// <param name="baseAddress">The base of the Moonraker HTTP API, ending with a slash (<see cref="MoonrakerAddress.Http"/>).</param>
 /// <param name="logger">Optional logger.</param>
 /// <param name="uploads">Sends uploads; by default the shared client with the upload timeout.</param>
-internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClient>? logger = null, HttpClient? uploads = null)
+internal sealed class MoonrakerFileClient(Uri baseAddress, ILogger<MoonrakerFileClient>? logger = null, HttpClient? uploads = null)
 {
     // Shared across every call this instance makes (and safe to share across devices too, since
     // HttpClient is designed for concurrent reuse) — never `new HttpClient()` per request.
@@ -100,14 +100,14 @@ internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClie
         var fullPath = string.IsNullOrEmpty(directory) ? thumbnailPath : $"{directory}/{thumbnailPath}";
 
         var segments = fullPath.Split('/').Select(Uri.EscapeDataString);
-        var url = $"http://{host}/server/files/gcodes/{string.Join('/', segments)}";
+        var url = $"{baseAddress.AbsoluteUri}server/files/gcodes/{string.Join('/', segments)}";
 
         try
         {
             using var response = await Http.GetAsync(url, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogDebug("Thumbnail download returned HTTP {StatusCode} for '{FileName}' on {Host}", (int)response.StatusCode, fileName, host);
+                _logger.LogDebug("Thumbnail download returned HTTP {StatusCode} for '{FileName}' on {Host}", (int)response.StatusCode, fileName, baseAddress.Authority);
                 return null;
             }
 
@@ -117,7 +117,7 @@ internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClie
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogDebug(ex, "Failed to download thumbnail for '{FileName}' from {Host}", fileName, host);
+            _logger.LogDebug(ex, "Failed to download thumbnail for '{FileName}' from {Host}", fileName, baseAddress.Authority);
             return null;
         }
     }
@@ -126,8 +126,8 @@ internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClie
     /// <exception cref="StorageUnavailableException">The printer could not be reached, refused the file or took too long.</exception>
     public async Task UploadFileAsync(Stream stream, string fileName, CancellationToken cancellationToken)
     {
-        var url = $"http://{host}/server/files/upload";
-        _logger.LogInformation("Uploading file '{FileName}' to Moonraker host {Host}", fileName, host);
+        var url = $"{baseAddress.AbsoluteUri}server/files/upload";
+        _logger.LogInformation("Uploading file '{FileName}' to Moonraker host {Host}", fileName, baseAddress.Authority);
 
         try
         {
@@ -141,22 +141,22 @@ internal sealed class MoonrakerFileClient(string host, ILogger<MoonrakerFileClie
             using var response = await _uploads.PostAsync(url, multipartContent, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogError("Moonraker host {Host} refused file '{FileName}' with HTTP {StatusCode}", host, fileName, (int)response.StatusCode);
+                _logger.LogError("Moonraker host {Host} refused file '{FileName}' with HTTP {StatusCode}", baseAddress.Authority, fileName, (int)response.StatusCode);
                 throw new StorageUnavailableException($"The printer did not accept \"{fileName}\" (HTTP {(int)response.StatusCode}).");
             }
 
-            _logger.LogInformation("Uploaded file '{FileName}' to Moonraker host {Host} successfully", fileName, host);
+            _logger.LogInformation("Uploaded file '{FileName}' to Moonraker host {Host} successfully", fileName, baseAddress.Authority);
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogError(ex, "Failed to upload file '{FileName}' to Moonraker host {Host}", fileName, host);
+            _logger.LogError(ex, "Failed to upload file '{FileName}' to Moonraker host {Host}", fileName, baseAddress.Authority);
             throw new StorageUnavailableException(
                 $"\"{fileName}\" could not be uploaded because the printer could not be reached. Check that it is on and connected, then try again.");
         }
         catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             // HttpClient reports its own timeout as a cancellation; left as one, the failure would pass for a cancel.
-            _logger.LogError(ex, "Uploading file '{FileName}' to Moonraker host {Host} timed out", fileName, host);
+            _logger.LogError(ex, "Uploading file '{FileName}' to Moonraker host {Host} timed out", fileName, baseAddress.Authority);
             throw new StorageUnavailableException($"Uploading \"{fileName}\" to the printer took too long. Try again.");
         }
     }
