@@ -32,12 +32,14 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(10);
-    private readonly MoonrakerFileClient _fileClient;
+    // Null when the address names no Moonraker server, and then there is no file client either.
+    private readonly MoonrakerAddress? _address;
+    private readonly MoonrakerFileClient? _fileClient;
     private readonly ILogger<MoonrakerClient> _logger;
     private readonly ILoggerFactory _loggerFactory;
     private readonly PrinterProfile _profile;
     private readonly TimeSpan _reconnectDelay = TimeSpan.FromSeconds(5);
-    private readonly string _url;
+    private readonly HttpMessageInvoker? _webSockets;
     private IConsoleSink? _console;
     private JsonRpc? _jsonRpc;
     private MoonrakerListener? _listener;
@@ -45,13 +47,20 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     // The files of the last listing by path, replaced as a whole on each listing.
     private volatile IReadOnlyDictionary<string, PrintMetadata> _listed = new Dictionary<string, PrintMetadata>();
 
-    public MoonrakerClient(PrinterProfile profile, ILoggerFactory? loggerFactory = null)
+    /// <param name="profile">The printer and its settings.</param>
+    /// <param name="loggerFactory">Optional logger factory.</param>
+    /// <param name="webSockets">Opens the websocket in place of the default handler; for tests.</param>
+    public MoonrakerClient(PrinterProfile profile, ILoggerFactory? loggerFactory = null, HttpMessageInvoker? webSockets = null)
     {
         _profile = profile;
-        _url = profile.Get("url") ?? string.Empty;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggerFactory.CreateLogger<MoonrakerClient>();
-        _fileClient = new MoonrakerFileClient(profile.Get("url") ?? string.Empty, _loggerFactory.CreateLogger<MoonrakerFileClient>());
+        _webSockets = webSockets;
+        if (MoonrakerAddress.TryParse(profile.Get("url"), out var address))
+        {
+            _address = address;
+            _fileClient = new MoonrakerFileClient(address.Http, _loggerFactory.CreateLogger<MoonrakerFileClient>());
+        }
     }
 
     private Guid DeviceId => _profile.PrinterId;
@@ -86,7 +95,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
         listener?.OnFileMetadata(fileName, result.EstimatedTimeSeconds, result.Layers);
 
-        if (result.ThumbnailFilePath is null)
+        if (result.ThumbnailFilePath is null || _fileClient is null)
         {
             return null;
         }
@@ -193,7 +202,20 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
     public async Task RunAsync(ITelemetrySink telemetry, CancellationToken cancellationToken)
     {
-        var uri = BuildUri(_url);
+        // Retrying cannot help: the session is started again when the printer's settings change.
+        if (_address is null)
+        {
+            // The address is not logged: as typed it may hold a user name and password.
+            _logger.LogError("Moonraker device {DeviceId} has an address that names no server", DeviceId);
+            telemetry.Send(new PrinterTelemetry(DeviceId)
+            {
+                State = UniversalPrinterState.Offline,
+                Conditions = [new PrinterCondition("connection.failed", PrinterSeverity.Error, MoonrakerAddress.Unusable)],
+            });
+            return;
+        }
+
+        var uri = _address.WebSocket;
         var delay = _reconnectDelay;
 
         while (!cancellationToken.IsCancellationRequested)
@@ -212,7 +234,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
                 {
                     connectCts.CancelAfter(ConnectTimeout);
-                    await ws.ConnectAsync(uri, connectCts.Token).ConfigureAwait(false);
+                    await ws.ConnectAsync(uri, _webSockets, connectCts.Token).ConfigureAwait(false);
                 }
 
                 connected = true;
@@ -293,9 +315,14 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     // is open), and tears both down — never touching the instance fields the live session owns.
     public async Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken)
     {
+        if (_address is null)
+        {
+            return ConnectionTestResult.Fail(MoonrakerAddress.Unusable);
+        }
+
         try
         {
-            var uri = BuildUri(_url);
+            var uri = _address.WebSocket;
 
             using var ws = new ClientWebSocket();
             if (_profile.Settings.TryGetValue("apiKey", out var apiKey) && !string.IsNullOrEmpty(apiKey))
@@ -308,7 +335,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             {
                 using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 connectCts.CancelAfter(ConnectTimeout);
-                await ws.ConnectAsync(uri, connectCts.Token).ConfigureAwait(false);
+                await ws.ConnectAsync(uri, _webSockets, connectCts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -350,18 +377,17 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Unexpected error during Moonraker connection test for '{Endpoint}'", _url);
+            _logger.LogWarning(ex, "Unexpected error during Moonraker connection test for {Uri}", _address.WebSocket);
             // Last-resort net: a connection test must report failure, never crash the caller.
             return ConnectionTestResult.Fail(ex.Message);
         }
     }
 
-    public Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
+    public async Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
     {
-        return _fileClient.UploadFileAsync(content, fileName, cancellationToken);
+        var files = _fileClient ?? throw new StorageUnavailableException(MoonrakerAddress.Unusable);
+        await files.UploadFileAsync(content, fileName, cancellationToken).ConfigureAwait(false);
     }
-
-    private static Uri BuildUri(string connectionString) => new($"ws://{connectionString}/websocket");
 
     private static async Task CloseQuietlyAsync(ClientWebSocket ws)
     {

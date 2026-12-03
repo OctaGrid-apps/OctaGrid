@@ -7,34 +7,15 @@ namespace OctaGrid.Connectors.Tests;
 /// <summary>Uploading a file to a Moonraker printer: what is sent, and how a failed upload reaches the user.</summary>
 public class MoonrakerUploadTests
 {
-    private sealed class FakeHandler : HttpMessageHandler
-    {
-        private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _answer;
-
-        public FakeHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> answer)
-        {
-            _answer = answer;
-        }
-
-        public List<(HttpMethod Method, Uri? Uri, string Body)> Requests { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
-            Requests.Add((request.Method, request.RequestUri, body));
-            return await _answer(request, cancellationToken);
-        }
-    }
-
-    private static MoonrakerFileClient Client(FakeHandler handler) =>
-        new("printer.local:7125", uploads: new HttpClient(handler));
+    private static MoonrakerFileClient Client(FakeHttpHandler handler) =>
+        new(new Uri("http://printer.local:7125/"), uploads: new HttpClient(handler));
 
     private static Task<HttpResponseMessage> Answer(HttpStatusCode status) => Task.FromResult(new HttpResponseMessage(status));
 
     [Fact]
     public async Task The_file_is_posted_to_the_upload_endpoint_under_its_name()
     {
-        var handler = new FakeHandler((_, _) => Answer(HttpStatusCode.Created));
+        var handler = new FakeHttpHandler((_, _) => Answer(HttpStatusCode.Created));
 
         await Client(handler).UploadFileAsync(new MemoryStream("G28"u8.ToArray()), "part.gcode", CancellationToken.None);
 
@@ -51,7 +32,7 @@ public class MoonrakerUploadTests
     [InlineData("timed out")]
     public async Task A_failed_upload_is_an_error_the_user_can_read(string failure)
     {
-        var client = Client(new FakeHandler((_, _) => failure switch
+        var client = Client(new FakeHttpHandler((_, _) => failure switch
         {
             "refused" => Answer(HttpStatusCode.BadRequest),
             "unreachable" => Task.FromException<HttpResponseMessage>(new HttpRequestException("No route to host")),
@@ -68,7 +49,7 @@ public class MoonrakerUploadTests
     public async Task A_cancelled_upload_stays_a_cancellation()
     {
         using var cancel = new CancellationTokenSource();
-        var client = Client(new FakeHandler(async (_, ct) =>
+        var client = Client(new FakeHttpHandler(async (_, ct) =>
         {
             await cancel.CancelAsync();
             ct.ThrowIfCancellationRequested();
