@@ -2,7 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,7 +13,11 @@ namespace OctaGrid.Client.Services;
 
 public class NotificationService : INotificationService
 {
+    private static readonly TimeSpan DisplayTime = TimeSpan.FromSeconds(5);
+
     private readonly ILogger<NotificationService> _logger;
+
+    private readonly TimeProvider _time;
 
     private Action? _detach;
 
@@ -20,9 +27,10 @@ public class NotificationService : INotificationService
 
     private TopLevel? _topLevel;
 
-    public NotificationService(ILogger<NotificationService>? logger = null)
+    public NotificationService(ILogger<NotificationService>? logger = null, TimeProvider? time = null)
     {
         _logger = logger ?? NullLogger<NotificationService>.Instance;
+        _time = time ?? TimeProvider.System;
     }
 
     public void Attach(TopLevel topLevel)
@@ -94,6 +102,115 @@ public class NotificationService : INotificationService
             return;
         }
 
-        Dispatcher.UIThread.Post(() => _manager?.Show(new Notification(title, message, type)));
+        Dispatcher.UIThread.Post(() => ShowOnUiThread(title, message, type));
+    }
+
+    private void ShowOnUiThread(string title, string message, NotificationType type)
+    {
+        if (_manager is not { } manager)
+        {
+            return;
+        }
+
+        // The manager closes a toast on a timer that cannot be paused, so the toast is shown without an expiry and
+        // DismissTimer closes it instead, holding its time while the pointer is over it.
+        var notification = new Notification(title, message, type, TimeSpan.Zero);
+        manager.Show(notification);
+
+        // Before the manager's template is applied its toasts are never shown, so there is no card to time.
+        var card = manager.GetVisualDescendants().OfType<NotificationCard>().FirstOrDefault(c => ReferenceEquals(c.Content, notification));
+        if (card is not null)
+        {
+            DismissTimer.Start(card, DisplayTime, _time);
+        }
+    }
+
+    /// <summary>Closes a toast once it has been shown for its display time without the pointer over it.</summary>
+    private sealed class DismissTimer
+    {
+        private readonly NotificationCard _card;
+
+        private readonly TimeProvider _time;
+
+        private DateTimeOffset _dueAt;
+
+        private TimeSpan _remaining;
+
+        private ITimer? _timer;
+
+        private DismissTimer(NotificationCard card, TimeSpan displayTime, TimeProvider time)
+        {
+            _card = card;
+            _time = time;
+            _remaining = displayTime;
+        }
+
+        public static void Start(NotificationCard card, TimeSpan displayTime, TimeProvider time)
+        {
+            var dismissTimer = new DismissTimer(card, displayTime, time);
+            card.PropertyChanged += dismissTimer.OnCardPropertyChanged;
+            card.NotificationClosed += dismissTimer.OnCardClosed;
+            dismissTimer.Run();
+        }
+
+        private void Run()
+        {
+            _dueAt = _time.GetUtcNow() + _remaining;
+            ITimer? timer = null;
+            timer = _time.CreateTimer(_ => Dispatcher.UIThread.Post(() => OnDue(timer)), null, _remaining, Timeout.InfiniteTimeSpan);
+            _timer = timer;
+        }
+
+        private void Pause()
+        {
+            if (_timer is null)
+            {
+                return;
+            }
+
+            _timer.Dispose();
+            _timer = null;
+            var left = _dueAt - _time.GetUtcNow();
+            _remaining = left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+
+        // A timer that was paused or replaced may still have posted its callback, so only the current one closes the toast.
+        private void OnDue(ITimer? timer)
+        {
+            if (timer is null || !ReferenceEquals(timer, _timer))
+            {
+                return;
+            }
+
+            Stop();
+            _card.Close();
+        }
+
+        private void OnCardPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property != InputElement.IsPointerOverProperty)
+            {
+                return;
+            }
+
+            if (_card.IsPointerOver)
+            {
+                Pause();
+            }
+            else if (_timer is null)
+            {
+                Run();
+            }
+        }
+
+        private void OnCardClosed(object? sender, RoutedEventArgs e) => Stop();
+
+        private void Stop()
+        {
+            _timer?.Dispose();
+            _timer = null;
+            _card.PropertyChanged -= OnCardPropertyChanged;
+            _card.NotificationClosed -= OnCardClosed;
+        }
     }
 }
