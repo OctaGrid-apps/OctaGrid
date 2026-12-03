@@ -58,24 +58,6 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.ToTable("Agents");
             });
 
-        modelBuilder.Entity("OctaGrid.Data.Models.AgentStatus", b =>
-            {
-                b.Property<Guid>("AgentId")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTimeOffset?>("ActivatedAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("State")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("TEXT");
-
-                b.HasKey("AgentId");
-
-                b.ToTable("AgentStatus");
-            });
-
         modelBuilder.Entity("OctaGrid.Data.Models.Dashboard", b =>
             {
                 b.Property<Guid>("Id")
@@ -345,26 +327,6 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.ToTable("Printers");
             });
 
-        modelBuilder.Entity("OctaGrid.Data.Models.PrinterStatus", b =>
-            {
-                b.Property<Guid>("PrinterId")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTimeOffset?>("LastSeenAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTimeOffset?>("ObservedAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("State")
-                    .HasMaxLength(50)
-                    .HasColumnType("TEXT");
-
-                b.HasKey("PrinterId");
-
-                b.ToTable("PrinterStatus");
-            });
-
         modelBuilder.Entity("OctaGrid.Data.Models.User", b =>
             {
                 b.Property<Guid>("Id")
@@ -466,17 +428,29 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("WorkspaceId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
-            });
 
-        modelBuilder.Entity("OctaGrid.Data.Models.AgentStatus", b =>
-            {
-                b.HasOne("OctaGrid.Data.Models.Agent", "Agent")
-                    .WithOne("Status")
-                    .HasForeignKey("OctaGrid.Data.Models.AgentStatus", "AgentId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                b.OwnsOne("OctaGrid.Data.Models.AgentStatus", "Status", b1 =>
+                    {
+                        b1.Property<Guid>("AgentId")
+                            .HasColumnType("TEXT");
 
-                b.Navigation("Agent");
+                        b1.Property<DateTimeOffset?>("ActivatedAt")
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("State")
+                            .IsRequired()
+                            .HasMaxLength(20)
+                            .HasColumnType("TEXT");
+
+                        b1.HasKey("AgentId");
+
+                        b1.ToTable("AgentStatus");
+
+                        b1.WithOwner()
+                            .HasForeignKey("AgentId");
+                    });
+
+                b.Navigation("Status");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.Dashboard", b =>
@@ -535,17 +509,31 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("WorkspaceId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
-            });
 
-        modelBuilder.Entity("OctaGrid.Data.Models.PrinterStatus", b =>
-            {
-                b.HasOne("OctaGrid.Data.Models.Printer", "Printer")
-                    .WithOne("Status")
-                    .HasForeignKey("OctaGrid.Data.Models.PrinterStatus", "PrinterId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                b.OwnsOne("OctaGrid.Data.Models.PrinterStatus", "Status", b1 =>
+                    {
+                        b1.Property<Guid>("PrinterId")
+                            .HasColumnType("TEXT");
 
-                b.Navigation("Printer");
+                        b1.Property<DateTimeOffset?>("LastSeenAt")
+                            .HasColumnType("TEXT");
+
+                        b1.Property<DateTimeOffset?>("ObservedAt")
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("State")
+                            .HasMaxLength(50)
+                            .HasColumnType("TEXT");
+
+                        b1.HasKey("PrinterId");
+
+                        b1.ToTable("PrinterStatus");
+
+                        b1.WithOwner()
+                            .HasForeignKey("PrinterId");
+                    });
+
+                b.Navigation("Status");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.WorkspaceMember", b =>
@@ -565,19 +553,9 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Navigation("Workspace");
             });
 
-        modelBuilder.Entity("OctaGrid.Data.Models.Agent", b =>
-            {
-                b.Navigation("Status");
-            });
-
         modelBuilder.Entity("OctaGrid.Data.Models.Dashboard", b =>
             {
                 b.Navigation("Widgets");
-            });
-
-        modelBuilder.Entity("OctaGrid.Data.Models.Printer", b =>
-            {
-                b.Navigation("Status");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.User", b =>

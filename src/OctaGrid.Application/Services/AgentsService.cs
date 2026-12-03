@@ -103,7 +103,7 @@ public sealed class AgentsService
     {
         UpdateValidator.ValidateOrThrow(request);
 
-        var agent = await _context.Agents.Include(x => x.Status).FirstOrDefaultAsync(a => a.Id == agentId, cancellationToken)
+        var agent = await _context.Agents.FirstOrDefaultAsync(a => a.Id == agentId, cancellationToken)
             ?? throw new NotFoundException(nameof(Agent), agentId);
 
         await _access.Require(userId, agent.WorkspaceId, Permission.ManageAgents, cancellationToken);

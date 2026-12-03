@@ -31,9 +31,7 @@ public sealed class PrinterStateService
     {
         ArgumentNullException.ThrowIfNull(change);
 
-        var printer = await _context.Printers
-            .Include(p => p.Status)
-            .FirstOrDefaultAsync(p => p.Id == change.PrinterId, cancellationToken);
+        var printer = await _context.Printers.FirstOrDefaultAsync(p => p.Id == change.PrinterId, cancellationToken);
 
         // The printer may have been deleted or moved to another agent since the report was sent.
         if (printer is null || printer.AgentId != agentId)

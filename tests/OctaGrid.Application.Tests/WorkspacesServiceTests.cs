@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
@@ -44,6 +45,38 @@ public sealed class WorkspacesServiceTests : IDisposable
         var created = await NewService(context).Create(_fixture.UserId, new CreateWorkspaceRequest("Mine"), CancellationToken.None);
 
         Assert.Equal(Enum.GetValues<Permission>(), created.Permissions);
+    }
+
+    [Fact]
+    public async Task A_new_workspace_and_its_owner_are_stamped_with_the_clock()
+    {
+        var now = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FixedClock(now);
+
+        await using var context = _fixture.NewContext(time: clock);
+        var created = await new WorkspacesService(context, TestAccess.For(context), clock)
+            .Create(_fixture.UserId, new CreateWorkspaceRequest("Mine"), CancellationToken.None);
+
+        await using var read = _fixture.NewContext();
+        var workspace = await read.Workspaces
+            .Include(w => w.Members)
+            .SingleAsync(w => w.Id == created.Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(now, workspace.CreatedAt);
+        Assert.Equal(now, workspace.UpdatedAt);
+        Assert.Equal(now, Assert.Single(workspace.Members).JoinedAt);
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        private readonly DateTimeOffset _now;
+
+        public FixedClock(DateTimeOffset now)
+        {
+            _now = now;
+        }
+
+        public override DateTimeOffset GetUtcNow() => _now;
     }
 
     [Fact]

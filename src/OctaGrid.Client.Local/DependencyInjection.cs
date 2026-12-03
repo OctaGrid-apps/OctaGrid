@@ -125,6 +125,7 @@ public static class DependencyInjection
     /// </summary>
     private static void EnsureLocalAgent(IServiceProvider provider, OctaGridContext context, Guid userId, ILogger logger)
     {
+        var time = provider.GetService<TimeProvider>() ?? TimeProvider.System;
         var workspaceIds = context.WorkspaceMembers
             .Where(m => m.UserId == userId)
             // Ids are version 7 GUIDs, so they sort by creation time; SQLite cannot sort DateTimeOffset columns.
@@ -134,7 +135,7 @@ public static class DependencyInjection
 
         if (workspaceIds.Count == 0)
         {
-            var workspace = Workspace.Create("Default", userId, DateTimeOffset.UtcNow);
+            var workspace = Workspace.Create("Default", userId, time.GetUtcNow());
             context.Workspaces.Add(workspace);
             context.SaveChanges();
 
@@ -156,7 +157,7 @@ public static class DependencyInjection
             {
                 Name = "Local",
                 WorkspaceId = workspaceIds[0],
-                Status = new AgentStatus { State = AgentState.Active, ActivatedAt = DateTimeOffset.UtcNow },
+                Status = new AgentStatus { State = AgentState.Active, ActivatedAt = time.GetUtcNow() },
             };
             context.Agents.Add(agent);
             context.SaveChanges();

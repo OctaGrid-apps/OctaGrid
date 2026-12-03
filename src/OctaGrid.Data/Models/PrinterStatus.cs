@@ -19,9 +19,6 @@ public sealed class PrinterStatus
     /// <summary>When the printer was last reported in a state other than offline.</summary>
     public DateTimeOffset? LastSeenAt { get; private set; }
 
-    // Navigation props
-    public Printer? Printer { get; private set; }
-
     /// <returns>True when the state was recorded; false when it is older than the stored one.</returns>
     internal bool Observe(UniversalPrinterState state, DateTimeOffset at)
     {

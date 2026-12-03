@@ -305,11 +305,14 @@ public sealed class DeveloperModeTests : IDisposable
         var root = Path.Combine(Path.GetTempPath(), "OctaGrid-extensions-dev");
         var old = Path.Combine(root, "test-old-" + Guid.NewGuid().ToString("N"));
         var fresh = Path.Combine(root, "test-fresh-" + Guid.NewGuid().ToString("N"));
+        var clock = new ManualTimeProvider();
+        var now = clock.GetUtcNow().UtcDateTime;
         Directory.CreateDirectory(old);
         Directory.CreateDirectory(fresh);
-        Directory.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+        Directory.SetLastWriteTimeUtc(old, now.AddHours(-2));
+        Directory.SetLastWriteTimeUtc(fresh, now.AddMinutes(-59));
 
-        ExtensionLoader.CleanUpShadowCopies();
+        ExtensionLoader.CleanUpShadowCopies(time: clock);
 
         Assert.False(Directory.Exists(old));
         Assert.True(Directory.Exists(fresh));

@@ -142,7 +142,7 @@ public sealed class Printer : Entity
 
     /// <summary>
     /// Records a state reported by the printer's agent. A report older than the stored state is ignored,
-    /// because reports can arrive out of order. Requires <see cref="Status"/> to be loaded.
+    /// because reports can arrive out of order.
     /// </summary>
     /// <returns>True when the state was recorded.</returns>
     public bool ObserveState(UniversalPrinterState state, DateTimeOffset observedAt)

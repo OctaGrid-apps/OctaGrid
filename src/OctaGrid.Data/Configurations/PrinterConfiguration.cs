@@ -27,6 +27,19 @@ internal sealed class PrinterConfiguration : EntityConfiguration<Printer>
             .IsRequired()
             .HasConversion(DictionaryJson.Converter, DictionaryJson.Comparer);
 
+        // Part of the printer, loaded with it. Saving a new state leaves the printer's version alone.
+        builder.OwnsOne(p => p.Status, status =>
+        {
+            status.ToTable("PrinterStatus");
+            status.WithOwner().HasForeignKey(s => s.PrinterId);
+            status.HasKey(s => s.PrinterId);
+
+            // Null until the agent reports a state.
+            status.Property(s => s.State)
+                .HasConversion<string>()
+                .HasMaxLength(50);
+        });
+
         // Workspace and agent by id only, as between aggregates.
         builder.HasOne<Workspace>()
             .WithMany()
