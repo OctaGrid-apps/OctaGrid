@@ -8,6 +8,7 @@ using OctaGrid.Data;
 using OctaGrid.Data.Events;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Printers;
 
@@ -531,6 +532,25 @@ public sealed class PrintersServiceTests : IDisposable
         var agents = await new AgentsService(context, TestAccess.For(context), new RecordingAgentLink()).GetList(_userId, _workspaceId, CancellationToken.None);
 
         Assert.Equal([_agentId, second], agents.Select(a => a.Id));
+    }
+
+    [Fact]
+    public async Task The_agent_list_says_where_each_agent_is_in_its_lifecycle()
+    {
+        Guid active;
+        using (var setup = NewContext())
+        {
+            var agent = new Agent { Name = "Active agent", WorkspaceId = _workspaceId, Status = new AgentStatus { State = AgentState.Active } };
+            setup.Agents.Add(agent);
+            setup.SaveChanges();
+            active = agent.Id;
+        }
+
+        await using var context = NewContext();
+        var agents = await new AgentsService(context, TestAccess.For(context), new RecordingAgentLink()).GetList(_userId, _workspaceId, CancellationToken.None);
+
+        Assert.Equal(AgentLifecycleState.Unknown, agents.Single(a => a.Id == _agentId).Status);
+        Assert.Equal(AgentLifecycleState.Active, agents.Single(a => a.Id == active).Status);
     }
 
     [Fact]

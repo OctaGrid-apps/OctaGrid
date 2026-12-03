@@ -20,7 +20,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The kind of dashboard created when a workspace has none yet.</summary>
     public const DashboardType DefaultType = DashboardType.List;
 
-    private readonly IAgentCommandsService _agentCommands;
+    private readonly IPrinterCommandsClient _printerCommands;
     private readonly ConnectorCatalog? _connectors;
     private readonly ApplicationState _appState;
     private readonly IDashboardsClient _dashboardsClient;
@@ -45,7 +45,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         IDashboardsClient dashboardsClient,
         IPrintersClient printersClient,
         ApplicationState appState,
-        IAgentCommandsService agentCommands,
+        IPrinterCommandsClient printerCommands,
         IByteArrayImageCache imageCache,
         IAppSettingsStore settings,
         INotificationService? notifications = null,
@@ -72,7 +72,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
-        _agentCommands = agentCommands;
+        _printerCommands = printerCommands;
         _imageCache = imageCache;
         var logger = _loggerFactory.CreateLogger<DashboardsViewModel>();
         _dashboardsClient = dashboardsClient;
@@ -250,14 +250,14 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             // Remember the open dashboard before the list is replaced, which can clear the selection.
             var openDashboardId = SelectedDashboard?.Id;
 
-            var response = await _dashboardsClient.GetDashboardList(workspaceId, cancellationToken);
+            var response = await _dashboardsClient.GetDashboardListAsync(workspaceId, cancellationToken);
             _logger.LogInformation("Loaded {Count} dashboards for workspace {WorkspaceId}", response.Count, workspaceId);
 
             if (response.Count == 0)
             {
                 _logger.LogInformation("Workspace {WorkspaceId} has no dashboards; provisioning default dashboard", workspaceId);
                 const string DefaultDashboardName = "Default";
-                var defaultDashboard = await _dashboardsClient.CreateDashboard(
+                var defaultDashboard = await _dashboardsClient.CreateDashboardAsync(
                     workspaceId,
                     new CreateDashboardRequest(DefaultDashboardName, DefaultType),
                     cancellationToken);
@@ -280,7 +280,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             _logger.LogDebug("Loading enabled printers for workspace {WorkspaceId}", workspaceId);
             // Cleared before the request, so a change that arrives while it runs marks the page stale again.
             _isStale = false;
-            var printers = await _printersClient.GetPrintersList(workspaceId, new GetPrintersQuery(Enabled: true), cancellationToken);
+            var printers = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: true), cancellationToken);
             var availableConnectors = AvailableConnectors();
             var existing = _allPrinters.ToDictionary(card => card.Item.Id);
             var cards = printers.Select(printer =>
@@ -307,7 +307,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                     Name = printer.Name,
                     ConnectorId = printer.ConnectorId,
                     IsConnectorAvailable = isAvailable,
-                }, _agentCommands, _imageCache, _loggerFactory, temperatureHistory: _temperatureHistories?.GetOrCreate(printer.Id), permissions: Permissions, watcher: _watcher, connectors: _connectors, settings: _settings, notifications: _notifications);
+                }, _printerCommands, _imageCache, _loggerFactory, temperatureHistory: _temperatureHistories?.GetOrCreate(printer.Id), permissions: Permissions, watcher: _watcher, connectors: _connectors, settings: _settings, notifications: _notifications);
                 created.Item.PropertyChanged += OnPrinterPropertyChanged;
                 return created;
             }).ToList();
@@ -323,7 +323,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
             // The dashboard shows enabled printers only; asking for all of them tells "none added" from "none enabled".
             var hasAnyPrinter = printers.Count > 0
-                || (await _printersClient.GetPrintersList(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken)).Count > 0;
+                || (await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken)).Count > 0;
             HasNoPrinters = !hasAnyPrinter;
             HasOnlyDisabledPrinters = hasAnyPrinter && printers.Count == 0;
 

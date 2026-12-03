@@ -5,7 +5,7 @@ using OctaGrid.Protocol.Messaging;
 namespace OctaGrid.Client.DesignTime;
 
 /// <summary>Agent commands that do nothing, for the designer and for tests.</summary>
-internal sealed class DesignAgentCommands : IAgentCommandsService
+internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
 {
     private static readonly Guid DesignHistoryId = Guid.NewGuid();
 
@@ -36,8 +36,8 @@ internal sealed class DesignAgentCommands : IAgentCommandsService
         return Task.FromResult(new PrinterEventPage(events.Where(e => e.Sequence > (afterSequence ?? 0)).ToList(), 3, false, DesignHistoryId));
     }
 
-    public Task<IEnumerable<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) =>
-        Task.FromResult<IEnumerable<PrintMetadata>>([]);
+    public Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<PrintMetadata>>([]);
 
     public Task<IReadOnlyList<PrintMetadata>> GetPrinterFileDetailsAsync(Guid printerId, IReadOnlyList<string> fileNames, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<PrintMetadata>>([]);

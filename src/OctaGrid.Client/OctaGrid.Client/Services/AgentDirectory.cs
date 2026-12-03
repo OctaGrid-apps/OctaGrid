@@ -35,10 +35,10 @@ public sealed class AgentDirectory
     public async Task<IReadOnlyList<AgentChoice>> GetAgentsAsync(CancellationToken cancellationToken)
     {
         var choices = new List<AgentChoice>();
-        foreach (var workspace in await _workspaces.GetWorkspaceList(cancellationToken))
+        foreach (var workspace in await _workspaces.GetWorkspaceListAsync(cancellationToken))
         {
             var canManageExtensions = WorkspacePermissions.Allows(workspace.Permissions, Permission.ManageExtensions);
-            foreach (var agent in await _agents.GetAgentList(workspace.Id, cancellationToken))
+            foreach (var agent in await _agents.GetAgentListAsync(workspace.Id, cancellationToken))
             {
                 choices.Add(new AgentChoice(agent.Id, agent.Name, workspace.Name, canManageExtensions));
             }

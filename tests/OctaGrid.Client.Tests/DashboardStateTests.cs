@@ -23,7 +23,7 @@ public class DashboardStateTests
         };
         var printers = new DashboardFilterTests.FakePrintersClient(("A", "bambu"), ("B", "moonraker"));
         var page = new DashboardsViewModel(
-            new DesignOctaGridClient(), printers, state, new DesignAgentCommands(), new ByteArrayImageCache(), settings);
+            new DesignOctaGridClient(), printers, state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
         return (page, printers);
     }
 
@@ -106,7 +106,7 @@ public class DashboardStateTests
         };
         var dashboards = new GatedDashboardsClient();
         var page = new DashboardsViewModel(
-            dashboards, new DashboardFilterTests.FakePrintersClient(("A", "bambu")), state, new DesignAgentCommands(), new ByteArrayImageCache(), settings);
+            dashboards, new DashboardFilterTests.FakePrintersClient(("A", "bambu")), state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
 
         // A second load starts while the first waits for the dashboard list.
         var shown = page.ShowCommand.ExecuteAsync(null);
@@ -134,7 +134,7 @@ public class DashboardStateTests
 
         public int MostAtOnce { get; private set; }
 
-        public Task<DashboardResponse> CreateDashboard(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken)
+        public Task<DashboardResponse> CreateDashboardAsync(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken)
         {
             Created++;
             var created = new DashboardResponse(Guid.NewGuid(), request.Name, request.Type, true, 1);
@@ -142,7 +142,7 @@ public class DashboardStateTests
             return Task.FromResult(created);
         }
 
-        public async Task<List<DashboardResponse>> GetDashboardList(Guid workspaceId, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<DashboardResponse>> GetDashboardListAsync(Guid workspaceId, CancellationToken cancellationToken)
         {
             MostAtOnce = Math.Max(MostAtOnce, ++_inFlight);
             try
@@ -160,11 +160,11 @@ public class DashboardStateTests
             }
         }
 
-        public Task DeleteDashboard(Guid dashboardId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<DashboardResponse> SetDefaultDashboard(Guid dashboardId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<DashboardResponse> SetDefaultDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<DashboardResponse> UpdateDashboard(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<DashboardResponse> UpdateDashboardAsync(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     [Fact]

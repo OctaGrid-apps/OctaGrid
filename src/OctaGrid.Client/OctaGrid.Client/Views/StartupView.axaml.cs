@@ -3,10 +3,10 @@ using OctaGrid.Client.ViewModels;
 
 namespace OctaGrid.Client.Views;
 
-[ViewFor(typeof(ModeSelectionViewModel))]
-public partial class ModeSelectionWindow : Window
+[ViewFor(typeof(StartupViewModel))]
+public partial class StartupView : UserControl
 {
-    public ModeSelectionWindow()
+    public StartupView()
     {
         InitializeComponent();
     }

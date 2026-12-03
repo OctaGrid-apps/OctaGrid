@@ -63,13 +63,13 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
     }
 
-    private Guid DeviceId => _profile.PrinterId;
+    private Guid PrinterId => _profile.PrinterId;
 
     public async Task DeleteFileAsync(string fileName, CancellationToken cancellationToken)
     {
         var rpc = RequireRpc();
 
-        _logger.LogInformation("Deleting file '{FileName}' on Moonraker device {DeviceId}", fileName, DeviceId);
+        _logger.LogInformation("Deleting file '{FileName}' on Moonraker printer {PrinterId}", fileName, PrinterId);
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("server.files.delete_file", new { path = $"{DefaultGCodeRoot}/{fileName}" }, cancellationToken: cancellationToken);
     }
 
@@ -112,12 +112,12 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     {
         var rpc = RequireRpc();
 
-        _logger.LogDebug("Listing files on Moonraker device {DeviceId}", DeviceId);
+        _logger.LogDebug("Listing files on Moonraker printer {PrinterId}", PrinterId);
         var files = await rpc.InvokeWithParameterObjectAsync<JsonElement>("server.files.list", cancellationToken: cancellationToken);
         var listed = ParseListing(files);
         _listed = listed.ToDictionary(f => f.FileName, StringComparer.Ordinal);
 
-        _logger.LogDebug("Listed {FileCount} file(s) on Moonraker device {DeviceId}", listed.Count, DeviceId);
+        _logger.LogDebug("Listed {FileCount} file(s) on Moonraker printer {PrinterId}", listed.Count, PrinterId);
         return listed;
     }
 
@@ -188,7 +188,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     {
         var rpc = RequireRpc();
 
-        _logger.LogInformation("Pausing print job on Moonraker device {DeviceId}", DeviceId);
+        _logger.LogInformation("Pausing print job on Moonraker printer {PrinterId}", PrinterId);
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.pause", cancellationToken: cancellationToken);
     }
 
@@ -196,7 +196,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     {
         var rpc = RequireRpc();
 
-        _logger.LogInformation("Resuming print job on Moonraker device {DeviceId}", DeviceId);
+        _logger.LogInformation("Resuming print job on Moonraker printer {PrinterId}", PrinterId);
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.resume", cancellationToken: cancellationToken);
     }
 
@@ -206,8 +206,8 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         if (_address is null)
         {
             // The address is not logged: as typed it may hold a user name and password.
-            _logger.LogError("Moonraker device {DeviceId} has an address that names no server", DeviceId);
-            telemetry.Send(new PrinterTelemetry(DeviceId)
+            _logger.LogError("Moonraker printer {PrinterId} has an address that names no server", PrinterId);
+            telemetry.Send(new PrinterTelemetry(PrinterId)
             {
                 State = UniversalPrinterState.Offline,
                 Conditions = [new PrinterCondition("connection.failed", PrinterSeverity.Error, MoonrakerAddress.Unusable)],
@@ -230,7 +230,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
                 ws.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
 
-                _logger.LogDebug("Connecting to Moonraker device {DeviceId} at {Uri}", DeviceId, uri);
+                _logger.LogDebug("Connecting to Moonraker printer {PrinterId} at {Uri}", PrinterId, uri);
                 using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
                 {
                     connectCts.CancelAfter(ConnectTimeout);
@@ -238,9 +238,9 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 }
 
                 connected = true;
-                _logger.LogInformation("Connected to Moonraker device {DeviceId} at {Uri}", DeviceId, uri);
-                await RunSessionAsync(DeviceId, ws, telemetry, cancellationToken).ConfigureAwait(false);
-                _logger.LogInformation("Moonraker connection to {Uri} closed for device {DeviceId}", uri, DeviceId);
+                _logger.LogInformation("Connected to Moonraker printer {PrinterId} at {Uri}", PrinterId, uri);
+                await RunSessionAsync(PrinterId, ws, telemetry, cancellationToken).ConfigureAwait(false);
+                _logger.LogInformation("Moonraker connection to {Uri} closed for printer {PrinterId}", uri, PrinterId);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -248,12 +248,12 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Moonraker connection to {Uri} failed for device {DeviceId}", uri, DeviceId);
+                _logger.LogWarning(ex, "Moonraker connection to {Uri} failed for printer {PrinterId}", uri, PrinterId);
             }
 
             if (!connected)
             {
-                telemetry.Send(new PrinterTelemetry(DeviceId) { State = UniversalPrinterState.Offline });
+                telemetry.Send(new PrinterTelemetry(PrinterId) { State = UniversalPrinterState.Offline });
             }
 
             // Reset backoff after a successful connection, otherwise grow it.
@@ -261,7 +261,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 ? _reconnectDelay
                 : TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxReconnectDelay.Ticks));
 
-            _logger.LogDebug("Reconnecting to Moonraker device {DeviceId} in {DelaySeconds}s", DeviceId, delay.TotalSeconds);
+            _logger.LogDebug("Reconnecting to Moonraker printer {PrinterId} in {DelaySeconds}s", PrinterId, delay.TotalSeconds);
             try
             {
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
@@ -297,7 +297,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     {
         var rpc = RequireRpc();
 
-        _logger.LogInformation("Starting print job '{FileName}' on Moonraker device {DeviceId}", fileName, DeviceId);
+        _logger.LogInformation("Starting print job '{FileName}' on Moonraker printer {PrinterId}", fileName, PrinterId);
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.start", new { filename = fileName }, cancellationToken: cancellationToken);
     }
 
@@ -305,7 +305,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     {
         var rpc = RequireRpc();
 
-        _logger.LogInformation("Stopping print job on Moonraker device {DeviceId}", DeviceId);
+        _logger.LogInformation("Stopping print job on Moonraker printer {PrinterId}", PrinterId);
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.cancel", cancellationToken: cancellationToken);
     }
 
@@ -436,12 +436,12 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
     }
 
-    private async Task RunSessionAsync(Guid deviceId, ClientWebSocket ws, ITelemetrySink telemetry, CancellationToken ct)
+    private async Task RunSessionAsync(Guid printerId, ClientWebSocket ws, ITelemetrySink telemetry, CancellationToken ct)
     {
         JsonRpc? sessionRpc = null;
         MoonrakerListener? sessionListener = null;
         sessionListener = new MoonrakerListener(
-            deviceId,
+            printerId,
             telemetry,
             _loggerFactory.CreateLogger<MoonrakerListener>(),
             _console,
@@ -461,7 +461,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             var subscribeCall = rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.objects.subscribe", SubscribeParams, CancellationToken.None);
             var initialStatus = await subscribeCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false);
             _listener.OnStatusQueried(initialStatus);
-            _logger.LogDebug("Subscribed to Moonraker objects for device {DeviceId}", deviceId);
+            _logger.LogDebug("Subscribed to Moonraker objects for printer {PrinterId}", printerId);
 
             // Completes when the connection drops. No polling needed.
             await rpc.Completion.WaitAsync(ct).ConfigureAwait(false);

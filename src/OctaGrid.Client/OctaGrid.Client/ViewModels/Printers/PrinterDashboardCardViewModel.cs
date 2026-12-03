@@ -15,7 +15,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     // How long a just-started file name is kept while the printer still reports an idle state.
     private static readonly TimeSpan StartGrace = TimeSpan.FromSeconds(30);
 
-    private readonly IAgentCommandsService _agentCommands;
+    private readonly IPrinterCommandsClient _printerCommands;
     private readonly ConnectorCatalog? _connectors;
     private readonly IByteArrayImageCache _imageCache;
     private readonly ILogger<PrinterDashboardCardViewModel> _logger;
@@ -36,7 +36,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     public PrinterDashboardCardViewModel(
         PrinterStatusWidget item,
-        IAgentCommandsService agentCommands,
+        IPrinterCommandsClient printerCommands,
         IByteArrayImageCache imageCache,
         ILoggerFactory? loggerFactory = null,
         TimeProvider? timeProvider = null,
@@ -54,7 +54,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         TemperatureHistory = temperatureHistory ?? new TemperatureHistory(_timeProvider);
         Item = item;
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
-        _agentCommands = agentCommands;
+        _printerCommands = printerCommands;
         _imageCache = imageCache;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggerFactory.CreateLogger<PrinterDashboardCardViewModel>();
@@ -90,15 +90,15 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     /// <summary>The console of this printer, for the printer page. Loads nothing until asked.</summary>
     internal PrinterConsoleViewModel CreateConsoleViewModel() =>
-        new(Item.Id, _agentCommands, _loggerFactory.CreateLogger<PrinterConsoleViewModel>(), SupportsConsoleCommands, Permissions);
+        new(Item.Id, _printerCommands, _loggerFactory.CreateLogger<PrinterConsoleViewModel>(), SupportsConsoleCommands, Permissions);
 
     /// <summary>The history of this printer, for the dialog and for the printer page. Loads nothing until asked.</summary>
     internal PrinterEventsViewModel CreateEventsViewModel() =>
-        new(Item.Id, Item.Name, _agentCommands, _loggerFactory.CreateLogger<PrinterEventsViewModel>());
+        new(Item.Id, Item.Name, _printerCommands, _loggerFactory.CreateLogger<PrinterEventsViewModel>());
 
     /// <summary>The files on this printer, for the file dialog and for the printer page. Loads nothing until asked.</summary>
     internal FilePickerViewModel CreateFilesViewModel() =>
-        new(Item.Id, _agentCommands, _imageCache, _loggerFactory.CreateLogger<FilePickerViewModel>(), Permissions, _settings, _notifications);
+        new(Item.Id, _printerCommands, _imageCache, _loggerFactory.CreateLogger<FilePickerViewModel>(), Permissions, _settings, _notifications);
 
     private void HandlePrinterTelemetry(object recipient, PrinterTelemetryData message)
     {
@@ -234,7 +234,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     private async Task<bool> StartFileCoreAsync(string fileName, CancellationToken cancellationToken)
     {
-        var start = new PrintStartViewModel(Item.Id, Item.Name, fileName, _agentCommands, _loggerFactory.CreateLogger<PrintStartViewModel>());
+        var start = new PrintStartViewModel(Item.Id, Item.Name, fileName, _printerCommands, _loggerFactory.CreateLogger<PrintStartViewModel>());
         PrintStartChoices? answer;
         using (cancellationToken.Register(start.LoadCommand.Cancel))
         {
@@ -257,7 +257,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
         _logger.LogInformation("User starting print job '{FileName}' on printer {PrinterId} ('{PrinterName}'), plate {Plate}",
             fileName, Item.Id, Item.Name, choices.Plate);
-        await _agentCommands.StartPrintJobAsync(Item.Id, fileName, choices, cancellationToken);
+        await _printerCommands.StartPrintJobAsync(Item.Id, fileName, choices, cancellationToken);
 
         // Printers report the file name late (often only once printing), so show the chosen one while preparing.
         _previousFileName = Item.PrintFileName;
@@ -276,12 +276,12 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
             if (Item.State == UniversalPrinterState.Printing)
             {
                 _logger.LogInformation("User requested pause on printer {PrinterId} ('{PrinterName}')", Item.Id, Item.Name);
-                await _agentCommands.PausePrintJobAsync(Item.Id, cancellationToken);
+                await _printerCommands.PausePrintJobAsync(Item.Id, cancellationToken);
             }
             else if (Item.State == UniversalPrinterState.Paused)
             {
                 _logger.LogInformation("User requested resume on printer {PrinterId} ('{PrinterName}')", Item.Id, Item.Name);
-                await _agentCommands.ResumePrintJobAsync(Item.Id, cancellationToken);
+                await _printerCommands.ResumePrintJobAsync(Item.Id, cancellationToken);
             }
             else if (Item.State is UniversalPrinterState.Idle or UniversalPrinterState.Completed
                      or UniversalPrinterState.Cancelled or UniversalPrinterState.Failed)
@@ -311,7 +311,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         try
         {
             _logger.LogInformation("User requested stop print job on printer {PrinterId} ('{PrinterName}')", Item.Id, Item.Name);
-            await _agentCommands.StopPrintJobAsync(Item.Id, cancellationToken);
+            await _printerCommands.StopPrintJobAsync(Item.Id, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -364,7 +364,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
             else
             {
                 var fileName = Item.PrintFileName;
-                var response = await _agentCommands.GetThumbnailAsync(Item.Id, fileName, CancellationToken.None);
+                var response = await _printerCommands.GetThumbnailAsync(Item.Id, fileName, CancellationToken.None);
                 if (response is not null)
                 {
                     _imageCache.Add(key, response.Data);

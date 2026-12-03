@@ -27,7 +27,7 @@ public sealed class CompositionTests : IDisposable
         services.AddSingleton<IPrintersClient>(client);
         services.AddSingleton<IAgentsClient>(client);
         services.AddSingleton<IAppSettingsStore, InMemorySettingsStore>();
-        services.AddSingleton<IAgentCommandsService, DesignAgentCommands>();
+        services.AddSingleton<IPrinterCommandsClient, DesignPrinterCommandsClient>();
         services.AddSingleton<IExtensionsClient, DesignExtensionsClient>();
         services.AddSingleton<IPrinterTelemetryClient, DesignPrinterTelemetryClient>();
         services.AddSingleton<IUpdateService, NullUpdateService>();
@@ -57,7 +57,7 @@ public sealed class CompositionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(typeof(ModeSelectionViewModel))]
+    [InlineData(typeof(StartupViewModel))]
     [InlineData(typeof(SafetyDisclaimerViewModel))]
     [InlineData(typeof(DashboardsViewModel))]
     [InlineData(typeof(PrinterListViewModel))]

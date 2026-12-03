@@ -4,11 +4,11 @@ namespace OctaGrid.Client.Contracts;
 
 public interface IWorkspacesClient
 {
-    Task<WorkspaceResponse> CreateWorkspace(string name, CancellationToken cancellationToken);
+    Task<WorkspaceResponse> CreateWorkspaceAsync(string name, CancellationToken cancellationToken);
 
-    Task<List<WorkspaceResponse>> GetWorkspaceList(CancellationToken cancellationToken);
+    Task<IReadOnlyList<WorkspaceResponse>> GetWorkspaceListAsync(CancellationToken cancellationToken);
 
-    Task<List<WorkspaceSummaryResponse>> GetWorkspacesSummary(CancellationToken cancellationToken);
+    Task<IReadOnlyList<WorkspaceSummaryResponse>> GetWorkspacesSummaryAsync(CancellationToken cancellationToken);
 
-    Task<WorkspaceResponse> UpdateWorkspace(Guid workspaceId, string name, CancellationToken cancellationToken);
+    Task<WorkspaceResponse> UpdateWorkspaceAsync(Guid workspaceId, string name, CancellationToken cancellationToken);
 }

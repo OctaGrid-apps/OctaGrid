@@ -26,78 +26,78 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
     /// <summary>False for a workspace without printers, as a new user sees it.</summary>
     public bool HasPrinters { get; init; } = true;
 
-    public Task AssignPrinter(Guid agentId, Guid printerId, CancellationToken cancellationToken) =>
+    public Task AssignPrinterAsync(Guid agentId, Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    public Task<AgentResponse> CreateAgent(Guid workspaceId, string name, CancellationToken cancellationToken) =>
-        Task.FromResult(new AgentResponse(Guid.NewGuid(), name, "Online", "octa_dev_token", 1) { Connection = AgentConnectionState.Online });
+    public Task<AgentResponse> CreateAgentAsync(Guid workspaceId, string name, CancellationToken cancellationToken) =>
+        Task.FromResult(new AgentResponse(Guid.NewGuid(), name, AgentLifecycleState.Active, "octa_dev_token", 1) { Connection = AgentConnectionState.Online });
 
-    public Task<DashboardResponse> CreateDashboard(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken) =>
+    public Task<DashboardResponse> CreateDashboardAsync(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new DashboardResponse(Guid.NewGuid(), request.Name, request.Type, false, 1));
 
-    public Task<PrinterResponse> CreatePrinter(Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken) =>
+    public Task<PrinterResponse> CreatePrinterAsync(Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new PrinterResponse(Guid.NewGuid(), request.Name, request.ConnectorId, request.Settings, [.. request.Secrets.Keys], request.Enabled, 1));
 
-    public Task<WorkspaceResponse> CreateWorkspace(string name, CancellationToken cancellationToken) =>
+    public Task<WorkspaceResponse> CreateWorkspaceAsync(string name, CancellationToken cancellationToken) =>
         Task.FromResult(new WorkspaceResponse(DefaultWorkspaceId, name, 1));
 
-    public Task DeletePrinter(Guid printerId, CancellationToken cancellationToken) =>
+    public Task DeletePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    public Task<List<AgentResponse>> GetAgentList(Guid workspaceId, CancellationToken cancellationToken) =>
-        Task.FromResult<List<AgentResponse>>([
-            new AgentResponse(DesignAgentId, "Local Agent", "Online", "octa_local_token", 1) { Connection = AgentConnectionState.Online }
+    public Task<IReadOnlyList<AgentResponse>> GetAgentListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AgentResponse>>([
+            new AgentResponse(DesignAgentId, "Local Agent", AgentLifecycleState.Active, "octa_local_token", 1) { Connection = AgentConnectionState.Online }
         ]);
 
-    public Task<List<DashboardResponse>> GetDashboardList(Guid workspaceId, CancellationToken cancellationToken) =>
-        Task.FromResult<List<DashboardResponse>>([
+    public Task<IReadOnlyList<DashboardResponse>> GetDashboardListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DashboardResponse>>([
             new DashboardResponse(DefaultDashboardId, "Main Dashboard", DashboardType.List, true, 1),
             new DashboardResponse(Guid.Parse("00000000-0000-0000-0000-000000000003"), "Workshop", DashboardType.List, false, 1)
         ]);
 
-    public Task<PrinterResponse> GetPrinter(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) =>
+    public Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) =>
         Task.FromResult(new PrinterResponse(printerId, "Voron 2.4", "octagrid.moonraker", VoronSettings, NoSecretKeys, true, 1));
 
-    public Task<List<PrinterResponse>> GetPrintersList(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken) =>
-        Task.FromResult<List<PrinterResponse>>(!HasPrinters ? [] : [
+    public Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<PrinterResponse>>(!HasPrinters ? [] : [
             new PrinterResponse(VoronPrinterId, "Voron 2.4", "octagrid.moonraker", VoronSettings, NoSecretKeys, true, 1),
             new PrinterResponse(BambuPrinterId, "Bambu Lab X1C", "octagrid.bambu-mqtt", new Dictionary<string, string> { ["url"] = "192.168.1.51" }, NoSecretKeys, true, 1)
         ]);
 
-    public Task<List<WorkspaceResponse>> GetWorkspaceList(CancellationToken cancellationToken) =>
-        Task.FromResult<List<WorkspaceResponse>>([
+    public Task<IReadOnlyList<WorkspaceResponse>> GetWorkspaceListAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WorkspaceResponse>>([
             new WorkspaceResponse(DefaultWorkspaceId, "Default Workspace", 1)
         ]);
 
-    public Task<List<WorkspaceSummaryResponse>> GetWorkspacesSummary(CancellationToken cancellationToken) =>
-        Task.FromResult<List<WorkspaceSummaryResponse>>([
+    public Task<IReadOnlyList<WorkspaceSummaryResponse>> GetWorkspacesSummaryAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WorkspaceSummaryResponse>>([
             new WorkspaceSummaryResponse(DefaultWorkspaceId, "Default Workspace", "Owner", 1, 1, 2)
         ]);
 
-    public Task<UserResponse> Me(CancellationToken cancellationToken) =>
+    public Task<UserResponse> GetCurrentUserAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new UserResponse(Guid.NewGuid(), "Design User", "design@octagrid.local"));
 
-    public Task SetPrinterEnabled(Guid printerId, bool state, CancellationToken cancellationToken) =>
+    public Task SetPrinterEnabledAsync(Guid printerId, bool state, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    public Task<AgentResponse> UpdateAgent(Guid agentId, string name, CancellationToken cancellationToken) =>
-        Task.FromResult(new AgentResponse(agentId, name, "Online", "octa_local_token", 1) { Connection = AgentConnectionState.Online });
+    public Task<AgentResponse> UpdateAgentAsync(Guid agentId, string name, CancellationToken cancellationToken) =>
+        Task.FromResult(new AgentResponse(agentId, name, AgentLifecycleState.Active, "octa_local_token", 1) { Connection = AgentConnectionState.Online });
 
-    public Task DeleteDashboard(Guid dashboardId, CancellationToken cancellationToken) =>
+    public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    public Task<DashboardResponse> SetDefaultDashboard(Guid dashboardId, CancellationToken cancellationToken) =>
+    public Task<DashboardResponse> SetDefaultDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) =>
         Task.FromResult(new DashboardResponse(dashboardId, "Main Dashboard", DashboardType.List, true, 1));
 
-    public Task<DashboardResponse> UpdateDashboard(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) =>
+    public Task<DashboardResponse> UpdateDashboardAsync(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) =>
          Task.FromResult(new DashboardResponse(dashboardId, request.Name, DashboardType.List, false, 1));
 
-    public Task<PrinterResponse> UpdateIdentity(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) =>
+    public Task<PrinterResponse> UpdateIdentityAsync(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new PrinterResponse(printerId, "Voron 2.4", "octagrid.moonraker", VoronSettings, NoSecretKeys, true, 1));
 
-    public Task<PrinterResponse> UpdatePrinter(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken) =>
+    public Task<PrinterResponse> UpdatePrinterAsync(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new PrinterResponse(printerId, request.Name ?? string.Empty, request.ConnectorId ?? string.Empty, request.Settings ?? NoSettings, [.. (request.Secrets ?? NoSettings).Keys], request.Enabled, 1));
 
-    public Task<WorkspaceResponse> UpdateWorkspace(Guid workspaceId, string name, CancellationToken cancellationToken) =>
+    public Task<WorkspaceResponse> UpdateWorkspaceAsync(Guid workspaceId, string name, CancellationToken cancellationToken) =>
         Task.FromResult(new WorkspaceResponse(workspaceId, name, 1));
 }

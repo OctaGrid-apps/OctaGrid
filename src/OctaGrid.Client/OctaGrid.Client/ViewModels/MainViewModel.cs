@@ -148,7 +148,7 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         _logger.LogInformation("No workspaces found; provisioning default workspace '{WorkspaceName}' and dashboard '{DashboardName}'",
             DefaultWorkspaceName, DefaultDashboardName);
 
-        var workspaceResponse = await _workspacesClient.CreateWorkspace(DefaultWorkspaceName, cancellationToken);
+        var workspaceResponse = await _workspacesClient.CreateWorkspaceAsync(DefaultWorkspaceName, cancellationToken);
         var ws = new Workspace()
         {
             Id = workspaceResponse.Id,
@@ -158,10 +158,10 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         Workspaces.Add(ws);
         AppStateService.SelectedWorkspace = ws;
 
-        var dashboards = await _dashboardsClient.GetDashboardList(workspaceResponse.Id, cancellationToken);
+        var dashboards = await _dashboardsClient.GetDashboardListAsync(workspaceResponse.Id, cancellationToken);
         if (dashboards.Count == 0)
         {
-            _ = await _dashboardsClient.CreateDashboard(
+            _ = await _dashboardsClient.CreateDashboardAsync(
                 workspaceResponse.Id,
                 new CreateDashboardRequest(DefaultDashboardName, DashboardsViewModel.DefaultType),
                 cancellationToken);
@@ -225,7 +225,7 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
 
     private async Task LoadWorkspacesAsync(CancellationToken cancellationToken)
     {
-        var response = await _workspacesClient.GetWorkspaceList(cancellationToken);
+        var response = await _workspacesClient.GetWorkspaceListAsync(cancellationToken);
         Workspaces = new ObservableCollection<Workspace>(response.Select(w => new Workspace()
         {
             Id = w.Id,

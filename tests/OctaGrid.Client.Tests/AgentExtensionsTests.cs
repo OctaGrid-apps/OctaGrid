@@ -27,8 +27,8 @@ public sealed class AgentExtensionsTests
 
     private void TwoAgents()
     {
-        _agents.Add(Workshop, "Workshop", new AgentResponse(WorkshopAgent, "Workshop PC", "Active", null, 1));
-        _agents.Add(Office, "Office", new AgentResponse(OfficeAgent, "Office Pi", "Active", null, 1));
+        _agents.Add(Workshop, "Workshop", new AgentResponse(WorkshopAgent, "Workshop PC", AgentLifecycleState.Active, null, 1));
+        _agents.Add(Office, "Office", new AgentResponse(OfficeAgent, "Office Pi", AgentLifecycleState.Active, null, 1));
         _extensions.Installed[WorkshopAgent] = [Extension("acme.workshop")];
         _extensions.Installed[OfficeAgent] = [Extension("acme.office")];
     }
@@ -173,23 +173,23 @@ public sealed class AgentExtensionsTests
         public void Add(Guid workspaceId, string name, AgentResponse agent) =>
             _workspaces.Add((new WorkspaceResponse(workspaceId, name, 1), [agent]));
 
-        public Task<List<WorkspaceResponse>> GetWorkspaceList(CancellationToken cancellationToken) =>
-            Task.FromResult(_workspaces.Select(w => w.Workspace).ToList());
+        public Task<IReadOnlyList<WorkspaceResponse>> GetWorkspaceListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<WorkspaceResponse>>(_workspaces.Select(w => w.Workspace).ToList());
 
-        public Task<List<AgentResponse>> GetAgentList(Guid workspaceId, CancellationToken cancellationToken) =>
-            Task.FromResult(_workspaces.Where(w => w.Workspace.Id == workspaceId).SelectMany(w => w.Agents).ToList());
+        public Task<IReadOnlyList<AgentResponse>> GetAgentListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentResponse>>(_workspaces.Where(w => w.Workspace.Id == workspaceId).SelectMany(w => w.Agents).ToList());
 
-        public Task<WorkspaceResponse> CreateWorkspace(string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<WorkspaceResponse> CreateWorkspaceAsync(string name, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<List<WorkspaceSummaryResponse>> GetWorkspacesSummary(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<WorkspaceSummaryResponse>> GetWorkspacesSummaryAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<WorkspaceResponse> UpdateWorkspace(Guid workspaceId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<WorkspaceResponse> UpdateWorkspaceAsync(Guid workspaceId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task AssignPrinter(Guid agentId, Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task AssignPrinterAsync(Guid agentId, Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<AgentResponse> CreateAgent(Guid workspaceId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AgentResponse> CreateAgentAsync(Guid workspaceId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<AgentResponse> UpdateAgent(Guid agentId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AgentResponse> UpdateAgentAsync(Guid agentId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class RecordingExtensionsClient : IExtensionsClient

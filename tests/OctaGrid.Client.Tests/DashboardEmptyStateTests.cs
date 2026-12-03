@@ -26,30 +26,30 @@ public class DashboardEmptyStateTests
 
         public Exception? Failure { get; set; }
 
-        public Task<List<PrinterResponse>> GetPrintersList(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken)
         {
             if (Failure is not null)
             {
-                return Task.FromException<List<PrinterResponse>>(Failure);
+                return Task.FromException<IReadOnlyList<PrinterResponse>>(Failure);
             }
 
-            return Task.FromResult(Printers
+            return Task.FromResult<IReadOnlyList<PrinterResponse>>(Printers
                 .Where(p => query.Enabled is null || p.Enabled == query.Enabled)
                 .Select(p => new PrinterResponse(Guid.NewGuid(), p.Name, "acme.printer", new Dictionary<string, string>(), [], p.Enabled, 1))
                 .ToList());
         }
 
-        public Task<PrinterResponse> CreatePrinter(Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<PrinterResponse> CreatePrinterAsync(Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task DeletePrinter(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeletePrinterAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<PrinterResponse> GetPrinter(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task SetPrinterEnabled(Guid printerId, bool state, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task SetPrinterEnabledAsync(Guid printerId, bool state, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<PrinterResponse> UpdateIdentity(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<PrinterResponse> UpdateIdentityAsync(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<PrinterResponse> UpdatePrinter(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<PrinterResponse> UpdatePrinterAsync(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private static DashboardsViewModel Page(PrintersClient printers, WorkspacePermissions? permissions = null)
@@ -63,7 +63,7 @@ public class DashboardEmptyStateTests
             new DesignOctaGridClient(),
             printers,
             state,
-            new DesignAgentCommands(),
+            new DesignPrinterCommandsClient(),
             new ByteArrayImageCache(),
             settings,
             permissions: permissions);

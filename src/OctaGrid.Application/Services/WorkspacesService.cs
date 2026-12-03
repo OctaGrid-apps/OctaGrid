@@ -50,7 +50,7 @@ public sealed class WorkspacesService
         return new WorkspaceResponse(workspace.Id, workspace.Name, workspace.Version, _access.PermissionsOf(Role.Owner));
     }
 
-    public async Task<List<WorkspaceResponse>> GetList(Guid userId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<WorkspaceResponse>> GetList(Guid userId, CancellationToken cancellationToken)
     {
         var user = await _context.Users.FindAsync([userId], cancellationToken)
             ?? throw new AuthenticationException("User is not found");
@@ -67,7 +67,7 @@ public sealed class WorkspacesService
             .ToList();
     }
 
-    public async Task<List<WorkspaceSummaryResponse>> GetSummary(Guid userId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<WorkspaceSummaryResponse>> GetSummary(Guid userId, CancellationToken cancellationToken)
     {
         var user = await _context.Users.FindAsync([userId], cancellationToken)
             ?? throw new AuthenticationException("User is not found");

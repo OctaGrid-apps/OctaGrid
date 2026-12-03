@@ -10,7 +10,7 @@ namespace OctaGrid.Client.Tests;
 public class PrinterEventsViewModelTests
 {
     /// <summary>Answers event requests the way the agent does and counts them; everything else is unused here.</summary>
-    private sealed class FakeCommands : IAgentCommandsService
+    private sealed class FakeCommands : IPrinterCommandsClient
     {
         public List<PrinterEvent> Stored { get; } = [];
 
@@ -55,7 +55,7 @@ public class PrinterEventsViewModelTests
 
         public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IEnumerable<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<PrintMetadata>> GetPrinterFileDetailsAsync(Guid printerId, IReadOnlyList<string> fileNames, CancellationToken cancellationToken) => throw new NotSupportedException();
 

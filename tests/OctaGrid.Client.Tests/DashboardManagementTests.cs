@@ -31,14 +31,14 @@ public class DashboardManagementTests
 
         public DashboardResponse this[string name] => _items.Single(d => d.Name == name);
 
-        public Task<DashboardResponse> CreateDashboard(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken)
+        public Task<DashboardResponse> CreateDashboardAsync(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken)
         {
             var created = new DashboardResponse(Guid.NewGuid(), request.Name, request.Type, _items.Count == 0, 1);
             _items.Add(created);
             return Task.FromResult(created);
         }
 
-        public Task DeleteDashboard(Guid dashboardId, CancellationToken cancellationToken)
+        public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken)
         {
             if (_items.Count == 1)
             {
@@ -56,10 +56,10 @@ public class DashboardManagementTests
             return Task.CompletedTask;
         }
 
-        public Task<List<DashboardResponse>> GetDashboardList(Guid workspaceId, CancellationToken cancellationToken) =>
-            Task.FromResult(_items.OrderBy(d => d.Name).ToList());
+        public Task<IReadOnlyList<DashboardResponse>> GetDashboardListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<DashboardResponse>>(_items.OrderBy(d => d.Name).ToList());
 
-        public Task<DashboardResponse> SetDefaultDashboard(Guid dashboardId, CancellationToken cancellationToken)
+        public Task<DashboardResponse> SetDefaultDashboardAsync(Guid dashboardId, CancellationToken cancellationToken)
         {
             for (var i = 0; i < _items.Count; i++)
             {
@@ -69,7 +69,7 @@ public class DashboardManagementTests
             return Task.FromResult(_items.Single(d => d.Id == dashboardId));
         }
 
-        public Task<DashboardResponse> UpdateDashboard(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken)
+        public Task<DashboardResponse> UpdateDashboardAsync(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken)
         {
             if (FailWith is not null)
             {
@@ -91,7 +91,7 @@ public class DashboardManagementTests
         {
             SelectedWorkspace = new Workspace { Id = DesignOctaGridClient.DefaultWorkspaceId, Name = "Default" },
         };
-        return new DashboardsViewModel(client, new DesignOctaGridClient(), state, new DesignAgentCommands(), new ByteArrayImageCache(), new InMemorySettingsStore());
+        return new DashboardsViewModel(client, new DesignOctaGridClient(), state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), new InMemorySettingsStore());
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public class DashboardManagementTests
     public async Task The_page_opens_the_default_dashboard()
     {
         var client = new FakeDashboardsClient("Main", "Workshop");
-        await client.SetDefaultDashboard(client["Workshop"].Id, CancellationToken.None);
+        await client.SetDefaultDashboardAsync(client["Workshop"].Id, CancellationToken.None);
         var page = Page(client);
 
         await page.LoadDataCommand.ExecuteAsync(null);
@@ -242,7 +242,7 @@ public class DashboardManagementTests
         await page.LoadDataCommand.ExecuteAsync(null);
         page.SelectedDashboard = page.Dashboards.Single(d => d.Name == "Workshop");
 
-        await client.UpdateDashboard(client["Workshop"].Id, new UpdateDashboardRequest("Garage"), CancellationToken.None);
+        await client.UpdateDashboardAsync(client["Workshop"].Id, new UpdateDashboardRequest("Garage"), CancellationToken.None);
         await page.LoadDataCommand.ExecuteAsync(null);
 
         Assert.Equal("Garage", page.SelectedDashboard?.Name);
@@ -256,7 +256,7 @@ public class DashboardManagementTests
         await page.LoadDataCommand.ExecuteAsync(null);
         page.SelectedDashboard = page.Dashboards.Single(d => d.Name == "Workshop");
 
-        await client.DeleteDashboard(client["Workshop"].Id, CancellationToken.None);
+        await client.DeleteDashboardAsync(client["Workshop"].Id, CancellationToken.None);
         await page.LoadDataCommand.ExecuteAsync(null);
 
         Assert.Equal("Main", page.SelectedDashboard?.Name);

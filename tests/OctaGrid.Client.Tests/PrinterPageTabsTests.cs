@@ -14,7 +14,7 @@ namespace OctaGrid.Client.Tests;
 public class PrinterPageTabsTests
 {
     /// <summary>Answers instantly and records what was asked, so a test can act without waiting.</summary>
-    internal sealed class FakeCommands : IAgentCommandsService
+    internal sealed class FakeCommands : IPrinterCommandsClient
     {
         public List<PrintMetadata> Files { get; } = [];
 
@@ -43,7 +43,7 @@ public class PrinterPageTabsTests
         /// <summary>Tasks that the next file requests await, one per request.</summary>
         public Queue<Task> FileGates { get; } = new();
 
-        public async Task<IEnumerable<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken)
         {
             FileRequests++;
             if (FileGates.TryDequeue(out var gate))

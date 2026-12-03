@@ -94,7 +94,7 @@ public class TemperatureHistoryRetentionTests
                 new DesignOctaGridClient(),
                 new DashboardFilterTests.FakePrintersClient(("A", "bambu"), ("B", "moonraker")),
                 state,
-                new DesignAgentCommands(),
+                new DesignPrinterCommandsClient(),
                 new ByteArrayImageCache(),
                 settings,
                 temperatureHistories: store);

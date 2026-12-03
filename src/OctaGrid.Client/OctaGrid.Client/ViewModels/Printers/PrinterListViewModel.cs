@@ -15,7 +15,7 @@ namespace OctaGrid.Client.ViewModels;
 
 public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 {
-    private readonly IAgentCommandsService _agentCommands;
+    private readonly IPrinterCommandsClient _printerCommands;
     private readonly ConnectorCatalog? _connectors;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ApplicationState _appState;
@@ -30,7 +30,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         IPrintersClient printersClient,
         INotificationService notification,
         ApplicationState appState,
-        IAgentCommandsService agentCommands,
+        IPrinterCommandsClient printerCommands,
         ILoggerFactory? loggerFactory = null,
         WorkspacePermissions? permissions = null,
         ConnectorCatalog? connectors = null)
@@ -42,7 +42,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         _appState = appState;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggerFactory.CreateLogger<PrinterListViewModel>();
-        _agentCommands = agentCommands;
+        _printerCommands = printerCommands;
         WeakReferenceMessenger.Default.Register<PrinterEntityUpsert>(this, HandlePrinterEntityUpsert);
         WeakReferenceMessenger.Default.Register<PrinterEntityDelete>(this, HandlePrinterEntityDelete);
     }
@@ -60,7 +60,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         {
             _logger.LogInformation("Changing printer {PrinterId} ('{PrinterName}') enabled state to {Enabled}",
                 printer.Id, printer.Name, printer.Enabled);
-            await _printersClient.SetPrinterEnabled(printer.Id, printer.Enabled, cancellationToken);
+            await _printersClient.SetPrinterEnabledAsync(printer.Id, printer.Enabled, cancellationToken);
             _notification.ShowSuccess(printer.Name, printer.Enabled ? "Printer enabled." : "Printer disabled.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -74,7 +74,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     private async Task CreatePrinter(CancellationToken cancellationToken)
     {
         var printerViewModel = new EditPrinterViewModel(
-            new PrinterViewModel(new Printer()), _appState.GetWorkspaceId(), _agentCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>());
+            new PrinterViewModel(new Printer()), _appState.GetWorkspaceId(), _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>());
 
         var result = await this.ShowOverlayDialogAsync("Create new printer", printerViewModel);
         if (result is null)
@@ -89,7 +89,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             _logger.LogInformation("Creating printer '{PrinterName}' ({ConnectorId}) in workspace {WorkspaceId}",
                 result.Name, result.ConnectorId, workspaceId);
             var request = new CreatePrinterRequest(result.Name, result.ConnectorId, result.Settings, result.Secrets, result.Enabled);
-            _ = await _printersClient.CreatePrinter(workspaceId, request, cancellationToken);
+            _ = await _printersClient.CreatePrinterAsync(workspaceId, request, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -109,7 +109,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             try
             {
                 _logger.LogInformation("Deleting printer {PrinterId} ('{PrinterName}')", printer.Id, printer.Name);
-                await _printersClient.DeletePrinter(printer.Id, cancellationToken);
+                await _printersClient.DeletePrinterAsync(printer.Id, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -130,7 +130,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             ConnectorId = printer.ConnectorId,
             Enabled = printer.Enabled,
             SavedSecretKeys = printer.SecretKeys,
-        }), _appState.GetWorkspaceId(), _agentCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>());
+        }), _appState.GetWorkspaceId(), _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>());
 
         var result = await this.ShowOverlayDialogAsync("Edit printer", printerViewModel);
         if (result is null)
@@ -142,7 +142,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         {
             _logger.LogInformation("Updating printer {PrinterId} ('{PrinterName}', {ConnectorId})",
                 printer.Id, result.Name, result.ConnectorId);
-            _ = await _printersClient.UpdatePrinter(printer.Id, new UpdatePrinterRequest(result.Name, result.ConnectorId, result.Settings, result.Secrets, result.Enabled), cancellationToken);
+            _ = await _printersClient.UpdatePrinterAsync(printer.Id, new UpdatePrinterRequest(result.Name, result.ConnectorId, result.Settings, result.Secrets, result.Enabled), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -186,7 +186,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var workspaceId = _appState.GetWorkspaceId();
-            var response = await _printersClient.GetPrinter(workspaceId, message.Value.EntityId, CancellationToken.None);
+            var response = await _printersClient.GetPrinterAsync(workspaceId, message.Value.EntityId, CancellationToken.None);
 
             if (printer is null)
             {
@@ -216,7 +216,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         var workspaceId = _appState.GetWorkspaceId();
         try
         {
-            var response = await _printersClient.GetPrintersList(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
+            var response = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
             IEnumerable<IPrinterListItem> items = response.Select(p => p.ToPrinterListItem(Connectors));
             Printers = new ObservableCollection<IPrinterListItem>(items.Append(AddPrinterListItem.Instance));
             _logger.LogDebug("Loaded {PrinterCount} printer(s) for workspace {WorkspaceId}", response.Count, workspaceId);

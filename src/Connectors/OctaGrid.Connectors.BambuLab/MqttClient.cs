@@ -73,7 +73,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
-    private Guid DeviceId => _profile.PrinterId;
+    private Guid PrinterId => _profile.PrinterId;
 
     private bool HasNoSdCard => Volatile.Read(ref _sdCard) == 0;
 
@@ -98,7 +98,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     {
         if (_ftp is null)
         {
-            _logger.LogWarning("Cannot list files on Bambu printer {DeviceId}: LAN access code is not configured", DeviceId);
+            _logger.LogWarning("Cannot list files on Bambu printer {PrinterId}: LAN access code is not configured", PrinterId);
             return [];
         }
 
@@ -117,8 +117,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 : new PrintMetadata(i.Name, i.Size, null, null, null, ModifiedAt(i), DetailsPending: true))
             .ToList();
 
-        _logger.LogInformation("Listed {FileCount} 3MF file(s) on Bambu printer {DeviceId}, {PendingCount} without details, in {ElapsedMs}ms",
-            files.Count, DeviceId, files.Count(f => f.DetailsPending), (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        _logger.LogInformation("Listed {FileCount} 3MF file(s) on Bambu printer {PrinterId}, {PendingCount} without details, in {ElapsedMs}ms",
+            files.Count, PrinterId, files.Count(f => f.DetailsPending), (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return files;
     }
 
@@ -161,13 +161,13 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Described with what the listing says, so the app does not ask for it again.
-                _logger.LogWarning(ex, "Failed to read 3MF file '{FileName}' on Bambu printer {DeviceId}", item.Name, DeviceId);
+                _logger.LogWarning(ex, "Failed to read 3MF file '{FileName}' on Bambu printer {PrinterId}", item.Name, PrinterId);
                 details[index] = ListedOnly(item);
             }
         });
 
-        _logger.LogDebug("Read {ReadCount} of {FileCount} requested 3MF file(s) on Bambu printer {DeviceId} in {ElapsedMs}ms",
-            read, items.Count, DeviceId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        _logger.LogDebug("Read {ReadCount} of {FileCount} requested 3MF file(s) on Bambu printer {PrinterId} in {ElapsedMs}ms",
+            read, items.Count, PrinterId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return details;
     }
 
@@ -212,7 +212,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogDebug(ex, "Failed to fetch thumbnail for '{FileName}' on Bambu printer {DeviceId}", fileName, DeviceId);
+            _logger.LogDebug(ex, "Failed to fetch thumbnail for '{FileName}' on Bambu printer {PrinterId}", fileName, PrinterId);
             return null;
         }
     }
@@ -236,8 +236,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         if (item is null)
         {
             // Without a card, or for jobs the printer keeps in its internal storage, there is no file to read.
-            _logger.LogDebug("No file on the card of Bambu printer {DeviceId} matches print job '{JobName}' ({JobFile})",
-                DeviceId, jobName, jobFile);
+            _logger.LogDebug("No file on the card of Bambu printer {PrinterId} matches print job '{JobName}' ({JobFile})",
+                PrinterId, jobName, jobFile);
             return null;
         }
 
@@ -263,7 +263,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
         catch (FtpCommandException ex)
         {
-            _logger.LogDebug(ex, "Bambu printer {DeviceId} has no readable {Folder} folder", DeviceId, CacheFolder);
+            _logger.LogDebug(ex, "Bambu printer {PrinterId} has no readable {Folder} folder", PrinterId, CacheFolder);
             return [];
         }
     }
@@ -293,8 +293,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     {
         var started = Stopwatch.GetTimestamp();
         var result = await TailThreeMfFtpReader.ExtractFromTailAsync(ftp, item, extractThumbnail: true, logger: _logger, cancellationToken: cancellationToken);
-        _logger.LogDebug("Read 3MF file '{FileName}' ({FileSize} bytes) in {ElapsedMs}ms on Bambu printer {DeviceId}",
-            item.Name, item.Size, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, DeviceId);
+        _logger.LogDebug("Read 3MF file '{FileName}' ({FileSize} bytes) in {ElapsedMs}ms on Bambu printer {PrinterId}",
+            item.Name, item.Size, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, PrinterId);
 
         var modifiedAt = ModifiedAt(item);
         var metadata = result?.Metadata is { } read
@@ -317,7 +317,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     {
         if (!TryGetEndpoint(out var host, out var port))
         {
-            _logger.LogWarning("Bambu printer {DeviceId} has invalid endpoint '{Endpoint}'", DeviceId, _url);
+            _logger.LogWarning("Bambu printer {PrinterId} has invalid endpoint '{Endpoint}'", PrinterId, _url);
             ReportOffline(telemetry, $"'{_url}' is not a valid printer address.");
             await WaitUntilCancelledAsync(cancellationToken).ConfigureAwait(false);
             return;
@@ -326,7 +326,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         _profile.Settings.TryGetValue("apiKey", out var accessCode);
         if (string.IsNullOrEmpty(accessCode))
         {
-            _logger.LogWarning("Bambu printer {DeviceId} ({Host}:{Port}) is missing LAN access code", DeviceId, host, port);
+            _logger.LogWarning("Bambu printer {PrinterId} ({Host}:{Port}) is missing LAN access code", PrinterId, host, port);
             ReportOffline(telemetry, "The printer's LAN access code is not set.");
             await WaitUntilCancelledAsync(cancellationToken).ConfigureAwait(false);
             return;
@@ -341,11 +341,11 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             string failure;
             try
             {
-                _logger.LogDebug("Connecting to Bambu MQTT broker on device {DeviceId} at {Host}:{Port}", DeviceId, host, port);
+                _logger.LogDebug("Connecting to Bambu MQTT broker on printer {PrinterId} at {Host}:{Port}", PrinterId, host, port);
                 established = await RunSessionAsync(host, port, accessCode, telemetry, cancellationToken)
                     .ConfigureAwait(false);
                 failure = "The connection to the printer was lost.";
-                _logger.LogInformation("Bambu MQTT session ended for device {DeviceId} at {Host}:{Port}", DeviceId, host, port);
+                _logger.LogInformation("Bambu MQTT session ended for printer {PrinterId} at {Host}:{Port}", PrinterId, host, port);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -354,8 +354,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             catch (Exception ex)
             {
                 failure = Describe(ex, host, port);
-                _logger.LogWarning(ex, "Bambu MQTT connection to {Host}:{Port} failed for device {DeviceId}: {FailureReason}",
-                    host, port, DeviceId, failure);
+                _logger.LogWarning(ex, "Bambu MQTT connection to {Host}:{Port} failed for printer {PrinterId}: {FailureReason}",
+                    host, port, PrinterId, failure);
             }
 
             // A dropped session is a new outage and is always reported; repeated failed attempts of
@@ -372,7 +372,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 ? ReconnectDelay
                 : TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxReconnectDelay.Ticks));
 
-            _logger.LogDebug("Reconnecting to Bambu printer {DeviceId} in {DelaySeconds}s", DeviceId, delay.TotalSeconds);
+            _logger.LogDebug("Reconnecting to Bambu printer {PrinterId} in {DelaySeconds}s", PrinterId, delay.TotalSeconds);
             try
             {
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
@@ -438,8 +438,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
 
         _logger.LogInformation(
-            "Starting plate {Plate} of '{FileName}' on Bambu printer {DeviceId} (AMS: {UseAms}, trays: {AmsMapping}, levelling: {BedLevelling}, flow: {FlowCalibration}, vibration: {VibrationCalibration}, timelapse: {Timelapse})",
-            plate.Index, name, DeviceId, filaments.UseAms, string.Join(",", filaments.AmsMapping),
+            "Starting plate {Plate} of '{FileName}' on Bambu printer {PrinterId} (AMS: {UseAms}, trays: {AmsMapping}, levelling: {BedLevelling}, flow: {FlowCalibration}, vibration: {VibrationCalibration}, timelapse: {Timelapse})",
+            plate.Index, name, PrinterId, filaments.UseAms, string.Join(",", filaments.AmsMapping),
             options.BedLevelling, options.FlowCalibration, options.VibrationCalibration, options.Timelapse);
         await SendAsync(Payload.PrintProjectFile(options), "start the print", cancellationToken);
     }
@@ -503,7 +503,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not AppException)
         {
-            _logger.LogWarning(ex, "Failed to read '{FileName}' to start it on Bambu printer {DeviceId}", name, DeviceId);
+            _logger.LogWarning(ex, "Failed to read '{FileName}' to start it on Bambu printer {PrinterId}", name, PrinterId);
             throw new StorageUnavailableException($"OctaGrid could not read '{name}' from the printer's SD card. Try again in a moment.");
         }
 
@@ -546,7 +546,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             }
             catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException)
             {
-                _logger.LogWarning(ex, "Failed to send the {Command} command to Bambu printer {DeviceId}", command.Name, DeviceId);
+                _logger.LogWarning(ex, "Failed to send the {Command} command to Bambu printer {PrinterId}", command.Name, PrinterId);
                 throw new NotFoundException(NotConnectedMessage);
             }
 
@@ -557,19 +557,19 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             }
             catch (TimeoutException)
             {
-                _logger.LogWarning("Bambu printer {DeviceId} did not answer the {Command} command within {TimeoutSeconds}s",
-                    DeviceId, command.Name, ReplyTimeout.TotalSeconds);
+                _logger.LogWarning("Bambu printer {PrinterId} did not answer the {Command} command within {TimeoutSeconds}s",
+                    PrinterId, command.Name, ReplyTimeout.TotalSeconds);
                 return;
             }
 
             if (!answer.Succeeded)
             {
-                _logger.LogWarning("Bambu printer {DeviceId} refused the {Command} command: {Result} ({Reason})",
-                    DeviceId, command.Name, answer.Result, answer.Reason);
+                _logger.LogWarning("Bambu printer {PrinterId} refused the {Command} command: {Result} ({Reason})",
+                    PrinterId, command.Name, answer.Result, answer.Reason);
                 throw new ValidationException("printer", answer.RefusalMessage(action));
             }
 
-            _logger.LogDebug("Bambu printer {DeviceId} accepted the {Command} command", DeviceId, command.Name);
+            _logger.LogDebug("Bambu printer {PrinterId} accepted the {Command} command", PrinterId, command.Name);
         }
         finally
         {
@@ -648,7 +648,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         if (_serial is null && TryGetSerialFromTopic(e.ApplicationMessage.Topic, out var learned))
         {
             _serial = learned;
-            _logger.LogInformation("Learned serial number '{SerialNumber}' for Bambu printer {DeviceId}", learned, DeviceId);
+            _logger.LogInformation("Learned serial number '{SerialNumber}' for Bambu printer {PrinterId}", learned, PrinterId);
             _ = RequestFullStateAsync(client, ct);
         }
 
@@ -679,7 +679,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // The reason goes out as the one condition, which the card shows. The next report carries no
     // conditions, so it clears itself as soon as the printer is back.
     private void ReportOffline(ITelemetrySink telemetry, string reason) =>
-        telemetry.Send(new PrinterTelemetry(DeviceId)
+        telemetry.Send(new PrinterTelemetry(PrinterId)
         {
             State = UniversalPrinterState.Offline,
             Conditions = [new PrinterCondition("connection.failed", PrinterSeverity.Error, reason)]
@@ -717,7 +717,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
         catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException or OperationCanceledException)
         {
-            _logger.LogDebug(ex, "Failed to publish pushall state request to Bambu printer {DeviceId}", DeviceId);
+            _logger.LogDebug(ex, "Failed to publish pushall state request to Bambu printer {PrinterId}", PrinterId);
         }
     }
 
@@ -729,7 +729,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private async Task<bool> RunSessionAsync(string host, int port, string accessCode, ITelemetrySink telemetry, CancellationToken ct)
     {
         using var client = _factory.CreateMqttClient();
-        var mapper = new BambuReportMapper(DeviceId);
+        var mapper = new BambuReportMapper(PrinterId);
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstReport = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -748,7 +748,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             catch (JsonException ex)
             {
                 // A malformed report isn't worth dropping the connection over.
-                _logger.LogDebug(ex, "Ignored malformed JSON report from Bambu printer {DeviceId}", DeviceId);
+                _logger.LogDebug(ex, "Ignored malformed JSON report from Bambu printer {PrinterId}", PrinterId);
             }
 
             return Task.CompletedTask;
@@ -794,7 +794,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         try
         {
             // Exact topic once the serial is known; otherwise the wildcard, which on the printer's
-            // own LAN broker only ever matches this one device and lets us learn the serial.
+            // own LAN broker only ever matches this one printer and lets us learn the serial.
             var reportTopic = _serial is { } serial ? BambuTopics.Report(serial) : BambuTopics.Report("+");
             var subscribeOptions = _factory.CreateSubscribeOptionsBuilder()
                 .WithTopicFilter(reportTopic, MqttQualityOfServiceLevel.AtMostOnce)
@@ -806,8 +806,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 throw new InvalidOperationException($"The printer refused the subscription to '{reportTopic}'.");
             }
 
-            _logger.LogInformation("Connected and subscribed to Bambu printer {DeviceId} at {Host}:{Port} (topic: {Topic})",
-                DeviceId, host, port, reportTopic);
+            _logger.LogInformation("Connected and subscribed to Bambu printer {PrinterId} at {Host}:{Port} (topic: {Topic})",
+                PrinterId, host, port, reportTopic);
 
             await RequestFullStateAsync(client, ct).ConfigureAwait(false);
 

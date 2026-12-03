@@ -65,6 +65,7 @@ CI (`.github/workflows/ci.yml`) restores, builds Release and tests the solution 
 - All I/O is `async` and takes a `CancellationToken`; no `.Result`/`.Wait()`; no `async void` except event handlers.
 - Logging: inject `ILogger<T>`; use **message templates** (`"Created {DashboardId}"`), never string interpolation; never log secrets, tokens, pairing codes or passwords. Optional loggers default to `NullLogger<T>.Instance`, as in existing services.
 - Dependency injection via constructors only. No service locator outside composition roots (`App.Services` is for the UI composition layer, not for logic).
+- `Client.Contracts` interfaces are named `I*Client`, and their methods that return a `Task` end in `Async`.
 - Prefer immutable records for DTOs/messages; `IReadOnlyList<T>` for returned collections; `TimeProvider` for time in testable code; `DateTimeOffset`, never local `DateTime`.
 - Public API of `Extensions.Models`, `Extensions.Abstractions` and `Protocol` is a compatibility surface: **additive changes only** (new optional members, new enum values at the end). Breaking changes need a MAJOR bump and an explicit decision. Document every public member.
 - Comments: see [Code comments](#code-comments). Do not leave dead code.

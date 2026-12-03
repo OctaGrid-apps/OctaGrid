@@ -14,7 +14,7 @@ internal static class DesignData
     // The disclaimer is marked as accepted: otherwise the main view would open the modal disclaimer
     // every time the designer (re)loads it, for example when the preview is zoomed.
     private static readonly InMemorySettingsStore Settings = new(new ClientSettings { IsSafetyDisclaimerAccepted = true });
-    private static readonly DesignAgentCommands AgentCommands = new();
+    private static readonly DesignPrinterCommandsClient PrinterCommands = new();
     private static readonly DesignExtensionsClient Extensions = new();
     private static readonly NullUpdateService Updates = new();
     private static readonly NotificationService Notifications = new();
@@ -32,11 +32,11 @@ internal static class DesignData
 
     public static AgentListViewModel Agents => new(Client, State);
 
-    public static DashboardsViewModel Dashboards => new(Client, Client, State, AgentCommands, Images, Settings, Notifications);
+    public static DashboardsViewModel Dashboards => new(Client, Client, State, PrinterCommands, Images, Settings, Notifications);
 
     /// <summary>The dashboard of a workspace without printers, which shows its empty state.</summary>
     public static DashboardsViewModel EmptyDashboard =>
-        new(Client, new DesignOctaGridClient { HasPrinters = false }, State, AgentCommands, Images, Settings, Notifications);
+        new(Client, new DesignOctaGridClient { HasPrinters = false }, State, PrinterCommands, Images, Settings, Notifications);
 
     public static MainViewModel Main => new(
         Client, Client, Updates, Settings, State, Notifications,
@@ -58,12 +58,12 @@ internal static class DesignData
                 TotalLayerCount = 200,
                 State = OctaGrid.Extensions.Models.UniversalPrinterState.Printing,
             },
-            AgentCommands, Images),
+            PrinterCommands, Images),
         () => { },
         Settings,
         Notifications);
 
-    public static PrinterListViewModel Printers => new(Client, Notifications, State, AgentCommands);
+    public static PrinterListViewModel Printers => new(Client, Notifications, State, PrinterCommands);
 
     public static SettingsViewModel SettingsPage => new(
         Settings, State, Updates, extensionsClient: Extensions, notifications: Notifications, agentDirectory: new AgentDirectory(Client, Client));

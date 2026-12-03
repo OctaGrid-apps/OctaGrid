@@ -16,7 +16,7 @@ public class PrinterConsolePanelTests
 
     private static (Window Window, PrinterConsolePanel Panel, PrinterConsoleViewModel ViewModel, ScrollViewer Scroller) Show()
     {
-        var viewModel = new PrinterConsoleViewModel(Guid.NewGuid(), new DesignAgentCommands());
+        var viewModel = new PrinterConsoleViewModel(Guid.NewGuid(), new DesignPrinterCommandsClient());
         var panel = new PrinterConsolePanel { DataContext = viewModel };
         var window = new Window { Content = panel, Width = 800, Height = 700 };
         window.Show();
@@ -79,7 +79,7 @@ public class PrinterConsolePanelTests
             Assert.False(ExpertModeHint(panel).IsEffectivelyVisible);
 
             // The panel's view model is fixed; a console that supports commands is a different one.
-            var capable = new PrinterConsoleViewModel(Guid.NewGuid(), new DesignAgentCommands(), supportsCommands: true);
+            var capable = new PrinterConsoleViewModel(Guid.NewGuid(), new DesignPrinterCommandsClient(), supportsCommands: true);
             panel.DataContext = capable;
             Dispatcher.UIThread.RunJobs();
             Assert.True(capable.ShowExpertModeHint);

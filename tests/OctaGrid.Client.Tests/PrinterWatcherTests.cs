@@ -112,7 +112,7 @@ public class PrinterWatcherTests
         var printer = Guid.NewGuid();
         var card = new PrinterDashboardCardViewModel(
             new PrinterStatusWidget { Id = printer, Name = "A", ConnectorId = "bambu", IsConnectorAvailable = true },
-            new DesignAgentCommands(),
+            new DesignPrinterCommandsClient(),
             new ByteArrayImageCache(),
             watcher: _watcher);
         await _watcher.Synced;

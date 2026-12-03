@@ -1,0 +1,33 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Views.StartupView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    d:DesignHeight="450"
+    d:DesignWidth="800"
+    x:DataType="vm:StartupViewModel"
+    mc:Ignorable="d">
+
+    <Panel VerticalAlignment="Center">
+        <controls:EmptyState
+            Title="Opening OctaGrid"
+            IsVisible="{Binding !HasError}"
+            Message="Preparing your printers and dashboards.">
+            <ProgressBar AutomationProperties.Name="Opening OctaGrid" IsIndeterminate="True" />
+        </controls:EmptyState>
+
+        <controls:EmptyState
+            Title="OctaGrid could not start"
+            Icon="{StaticResource warning-regular}"
+            IsVisible="{Binding HasError}"
+            Message="{Binding Error}">
+            <Button
+                Classes="primary"
+                Command="{Binding RetryCommand}"
+                Content="Try again" />
+        </controls:EmptyState>
+    </Panel>
+</UserControl>

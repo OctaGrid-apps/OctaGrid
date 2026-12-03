@@ -16,7 +16,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
     // Matches the agent's limit of three FTPS connections per printer.
     private const int ThumbnailConcurrency = 3;
 
-    private readonly IAgentCommandsService _agentCommandsService;
+    private readonly IPrinterCommandsClient _printerCommands;
     // Files whose details are asked for at once: about a screenful, and few enough to come back quickly.
     private const int DetailsBatchSize = 8;
 
@@ -35,14 +35,14 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
     /// <param name="notifications">Where the outcome of an upload is reported.</param>
     public FilePickerViewModel(
         Guid printerId,
-        IAgentCommandsService agentCommands,
+        IPrinterCommandsClient printerCommands,
         IByteArrayImageCache imageCache,
         ILogger<FilePickerViewModel>? logger = null,
         WorkspacePermissions? permissions = null,
         IAppSettingsStore? settings = null,
         INotificationService? notifications = null)
     {
-        _agentCommandsService = agentCommands;
+        _printerCommands = printerCommands;
         _imageCache = imageCache;
         _logger = logger ?? NullLogger<FilePickerViewModel>.Instance;
         _notifications = notifications;
@@ -155,7 +155,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
             }
 
             _logger.LogInformation("Deleting file '{FileName}' on printer {PrinterId}", fileName, _printerId);
-            await _agentCommandsService.DeleteFileAsync(_printerId, fileName, cancellationToken);
+            await _printerCommands.DeleteFileAsync(_printerId, fileName, cancellationToken);
             await LoadData(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -178,7 +178,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
             IsFilesLoading = true;
             ErrorMessage = null;
             _logger.LogDebug("Loading printer files for printer {PrinterId}", _printerId);
-            var files = await _agentCommandsService.GetPrinterFilesAsync(_printerId, cancellationToken);
+            var files = await _printerCommands.GetPrinterFilesAsync(_printerId, cancellationToken);
             Files = new ObservableCollection<PrintMetadataListItem>(
                 FileSortOption.Sort(files.Select(x => new PrintMetadataListItem(x, [])), f => f.Metadata, SelectedSort.Order));
             _logger.LogInformation("Loaded {FileCount} file(s) from printer {PrinterId}", Files.Count, _printerId);
@@ -277,7 +277,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         IReadOnlyList<PrintMetadata> details;
         try
         {
-            details = await _agentCommandsService.GetPrinterFileDetailsAsync(
+            details = await _printerCommands.GetPrinterFileDetailsAsync(
                 _printerId, items.Select(i => i.Metadata.FileName).ToList(), cancellationToken);
         }
         catch (OperationCanceledException)
@@ -358,7 +358,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
                 return;
             }
 
-            var response = await _agentCommandsService.GetThumbnailAsync(_printerId, file.FileName, cancellationToken);
+            var response = await _printerCommands.GetThumbnailAsync(_printerId, file.FileName, cancellationToken);
             if (response is not null)
             {
                 _imageCache.Add(key, response.Data);
@@ -404,7 +404,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         try
         {
             _logger.LogInformation("Uploading file '{FileName}' to printer {PrinterId}", fileName, _printerId);
-            await _agentCommandsService.UploadFileAsync(_printerId, request.Stream, fileName, cancellationToken);
+            await _printerCommands.UploadFileAsync(_printerId, request.Stream, fileName, cancellationToken);
         }
         catch (OperationCanceledException)
         {

@@ -4,5 +4,5 @@ namespace OctaGrid.Client.Contracts;
 
 public interface IUsersClient
 {
-    Task<UserResponse> Me(CancellationToken cancellationToken);
+    Task<UserResponse> GetCurrentUserAsync(CancellationToken cancellationToken);
 }

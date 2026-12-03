@@ -22,7 +22,7 @@ public class PrintStartViewModelTests
     [Fact]
     public async Task Nothing_starts_until_the_user_says_the_build_plate_is_clear()
     {
-        var (start, _) = await LoadedAsync(DesignAgentCommands.DesignPlan("benchy.gcode.3mf"));
+        var (start, _) = await LoadedAsync(DesignPrinterCommandsClient.DesignPlan("benchy.gcode.3mf"));
 
         Assert.False(start.StartCommand.CanExecute(null));
 
@@ -34,7 +34,7 @@ public class PrintStartViewModelTests
     [Fact]
     public async Task The_first_plate_that_can_start_is_chosen_and_one_that_cannot_is_refused()
     {
-        var (start, _) = await LoadedAsync(DesignAgentCommands.DesignPlan("benchy.gcode.3mf"));
+        var (start, _) = await LoadedAsync(DesignPrinterCommandsClient.DesignPlan("benchy.gcode.3mf"));
         start.IsPlateClear = true;
 
         Assert.True(start.HasPlateChoice);
@@ -49,7 +49,7 @@ public class PrintStartViewModelTests
     [Fact]
     public async Task The_choices_are_the_plate_and_the_options_on_screen()
     {
-        var (start, _) = await LoadedAsync(DesignAgentCommands.DesignPlan("benchy.gcode.3mf"));
+        var (start, _) = await LoadedAsync(DesignPrinterCommandsClient.DesignPlan("benchy.gcode.3mf"));
         start.Options.Single(o => o.Key == "timelapse").BoolValue = true;
 
         var choices = start.Choices();
@@ -119,7 +119,7 @@ public class PrintStartViewModelTests
     [Fact]
     public void A_plate_shows_its_time_weight_and_where_each_filament_comes_from()
     {
-        var plate = new PrintPlateViewModel(DesignAgentCommands.DesignPlan("a.3mf").Plates[0]);
+        var plate = new PrintPlateViewModel(DesignPrinterCommandsClient.DesignPlan("a.3mf").Plates[0]);
 
         Assert.Equal("Plate 1: Benchy", plate.Title);
         Assert.Contains(PrintFileText.Weight(15.3)!, plate.Summary, StringComparison.Ordinal);
