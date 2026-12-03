@@ -166,7 +166,7 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
         var read = await _fixture.Printers(context).GetPrinter(_fixture.UserId, _fixture.WorkspaceId, printer.Id, CancellationToken.None);
         Assert.Equal(UniversalPrinterState.Offline, read.State);
         Assert.Equal(printer.Version, read.Version);
-        var status = (await context.Printers.Include(p => p.Status).SingleAsync(p => p.Id == printer.Id, TestContext.Current.CancellationToken)).Status!;
+        var status = (await context.Printers.SingleAsync(p => p.Id == printer.Id, TestContext.Current.CancellationToken)).Status!;
         Assert.Equal(At.AddMinutes(2), status.ObservedAt);
         Assert.Equal(At.AddMinutes(1), status.LastSeenAt);
     }

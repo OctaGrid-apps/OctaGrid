@@ -15,11 +15,17 @@ public sealed class WorkspacesService
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
     private readonly ILogger<WorkspacesService> _logger;
+    private readonly TimeProvider _time;
 
-    public WorkspacesService(OctaGridContext context, WorkspaceAccess access, ILogger<WorkspacesService>? logger = null)
+    public WorkspacesService(
+        OctaGridContext context,
+        WorkspaceAccess access,
+        TimeProvider? time = null,
+        ILogger<WorkspacesService>? logger = null)
     {
         _context = context;
         _access = access;
+        _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<WorkspacesService>.Instance;
     }
 
@@ -33,7 +39,7 @@ public sealed class WorkspacesService
             throw new AuthenticationException("User is not found");
         }
 
-        var workspace = Workspace.Create(request.Name, userId, DateTimeOffset.UtcNow);
+        var workspace = Workspace.Create(request.Name, userId, _time.GetUtcNow());
 
         await _context.Workspaces.AddAsync(workspace, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);

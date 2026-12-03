@@ -15,6 +15,7 @@ namespace OctaGrid.Agent.Core;
 public class AgentWorker : IAsyncDisposable
 {
     private readonly SemaphoreSlim _applyGate = new(1, 1);
+    private readonly string _connectorDataRoot;
     private readonly PrinterConsoleLog _console;
     private readonly PrinterEventLog _events;
     private readonly ExtensionManager _extensions;
@@ -23,22 +24,29 @@ public class AgentWorker : IAsyncDisposable
     private readonly PrinterOrchestrator _orchestrator;
     private readonly SemaphoreSlim _reloadGate = new(1, 1);
     private readonly PrinterTelemetryLog _telemetry;
+    private readonly TimeProvider _time;
     private DeveloperExtensionWatcher? _developerWatcher;
     private IReadOnlyList<Guid> _disabledPrinterIds = [];
     private IReadOnlyList<PrinterProfile> _profiles = [];
 
     /// <param name="extensions">The installed extensions and which of them are enabled.</param>
     /// <param name="fileCache">Caches file details and thumbnails across restarts. Optional.</param>
+    /// <param name="connectorDataRoot">
+    /// The parent of each connector's private folder. Defaults to <see cref="ConnectorContext.DefaultRoot"/>.
+    /// </param>
     public AgentWorker(
         ExtensionManager extensions,
         ILoggerFactory? loggerFactory = null,
         TimeProvider? timeProvider = null,
-        PrinterFileCache? fileCache = null)
+        PrinterFileCache? fileCache = null,
+        string? connectorDataRoot = null)
     {
         var factory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = factory.CreateLogger<AgentWorker>();
         _extensions = extensions;
         _fileCache = fileCache;
+        _connectorDataRoot = connectorDataRoot ?? ConnectorContext.DefaultRoot;
+        _time = timeProvider ?? TimeProvider.System;
         _events = new PrinterEventLog(timeProvider, logger: factory.CreateLogger<PrinterEventLog>());
         _console = new PrinterConsoleLog(timeProvider, logger: factory.CreateLogger<PrinterConsoleLog>());
         _telemetry = new PrinterTelemetryLog(timeProvider);
@@ -46,6 +54,7 @@ public class AgentWorker : IAsyncDisposable
             extensions.Registry,
             new EventRecordingTelemetrySink(new HistorySink(this), _events, factory.CreateLogger<EventRecordingTelemetrySink>()),
             factory,
+            _connectorDataRoot,
             console: _console,
             fileCache: fileCache);
     }
@@ -243,7 +252,7 @@ public class AgentWorker : IAsyncDisposable
 
         if (_extensions.DeveloperFolder is null && !string.IsNullOrWhiteSpace(folder))
         {
-            ExtensionLoader.CleanUpShadowCopies();
+            ExtensionLoader.CleanUpShadowCopies(time: _time);
         }
 
         _developerWatcher?.Dispose();
@@ -314,7 +323,7 @@ public class AgentWorker : IAsyncDisposable
             connector.Descriptor.Id,
             settings.Where(kv => !string.IsNullOrEmpty(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value));
         var context = new ConnectorContext(
-            _logger, Path.Combine(ConnectorContext.DefaultRoot, connector.Descriptor.Id, "connection-test"));
+            _logger, Path.Combine(_connectorDataRoot, connector.Descriptor.Id, "connection-test"));
 
         await using var session = connector.CreateSession(profile, context);
         var result = await session.TestConnectionAsync(cancellationToken);

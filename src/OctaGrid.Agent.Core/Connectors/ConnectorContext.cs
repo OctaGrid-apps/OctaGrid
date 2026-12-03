@@ -4,16 +4,25 @@ using OctaGrid.Extensions.Abstractions;
 namespace OctaGrid.Agent.Core.Connectors;
 
 /// <summary>The host services handed to a connector session.</summary>
-public sealed class ConnectorContext(ILogger logger, string dataDirectory) : IConnectorContext
+public sealed class ConnectorContext : IConnectorContext
 {
+    private readonly string _dataDirectory;
     private bool _created;
+
+    /// <param name="logger">The session's logger.</param>
+    /// <param name="dataDirectory">The connector's private folder; created on first use.</param>
+    public ConnectorContext(ILogger logger, string dataDirectory)
+    {
+        Logger = logger;
+        _dataDirectory = dataDirectory;
+    }
 
     /// <summary>
     /// Default parent folder for connector data: <c>%LocalAppData%/OctaGrid.Data/connectors</c>.
     /// </summary>
     public static string DefaultRoot { get; } = Path.Combine(AgentLocalData.Root, "connectors");
 
-    public ILogger Logger { get; } = logger;
+    public ILogger Logger { get; }
 
     /// <summary>The connector's private folder. It is created the first time this property is read.</summary>
     public string DataDirectory
@@ -22,11 +31,11 @@ public sealed class ConnectorContext(ILogger logger, string dataDirectory) : ICo
         {
             if (!_created)
             {
-                Directory.CreateDirectory(dataDirectory);
+                Directory.CreateDirectory(_dataDirectory);
                 _created = true;
             }
 
-            return dataDirectory;
+            return _dataDirectory;
         }
     }
 }

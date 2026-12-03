@@ -7,12 +7,16 @@ namespace OctaGrid.Data;
 public class OctaGridContext : DbContext
 {
     private readonly IOutboxSignal? _outboxSignal;
+    private readonly TimeProvider _time;
 
     /// <param name="options">The context options.</param>
     /// <param name="outboxSignal">Told after a save that wrote domain events to the outbox. Optional.</param>
-    public OctaGridContext(DbContextOptions<OctaGridContext> options, IOutboxSignal? outboxSignal = null) : base(options)
+    /// <param name="time">Stamps saved rows and staged events. Defaults to the system clock.</param>
+    public OctaGridContext(DbContextOptions<OctaGridContext> options, IOutboxSignal? outboxSignal = null, TimeProvider? time = null)
+        : base(options)
     {
         _outboxSignal = outboxSignal;
+        _time = time ?? TimeProvider.System;
     }
 
     public DbSet<Agent> Agents => Set<Agent>();
@@ -80,7 +84,7 @@ public class OctaGridContext : DbContext
     /// <returns>True when the save writes outbox rows, including rows left from a failed save.</returns>
     private bool StageDomainEvents()
     {
-        var utcNow = DateTimeOffset.UtcNow;
+        var utcNow = _time.GetUtcNow();
         var raisers = ChangeTracker.Entries<Entity>()
             .Select(e => e.Entity)
             .Where(e => e.DomainEvents.Count > 0)
@@ -147,7 +151,7 @@ public class OctaGridContext : DbContext
     {
         TouchChangedAggregateRoots();
         var entries = ChangeTracker.Entries<Entity>();
-        var utcNow = DateTimeOffset.UtcNow;
+        var utcNow = _time.GetUtcNow();
 
         foreach (var entry in entries)
         {

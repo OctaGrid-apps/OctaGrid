@@ -51,7 +51,12 @@ public static class AgentHosting
             options().FileCacheFolder ?? PrinterFileCache.DefaultRoot,
             sp.GetService<TimeProvider>(),
             sp.GetService<ILogger<PrinterFileCache>>()));
-        services.AddSingleton<AgentWorker>();
+        services.AddSingleton(sp => new AgentWorker(
+            sp.GetRequiredService<ExtensionManager>(),
+            sp.GetService<ILoggerFactory>(),
+            sp.GetService<TimeProvider>(),
+            sp.GetRequiredService<PrinterFileCache>(),
+            options().ConnectorDataFolder));
         services.AddSingleton<AgentRequestDispatcher>();
 
         return services;

@@ -41,7 +41,7 @@ jobs:
 
       - name: Pack
         run: |
-          dotnet pack src/OctaGrid.Protocol -c Release -o artifacts/nuget
+          dotnet pack src/OctaGrid.Extensions.Models -c Release -o artifacts/nuget
           dotnet pack src/OctaGrid.Extensions.Abstractions -c Release -o artifacts/nuget
           ls artifacts/nuget
 
@@ -59,9 +59,9 @@ jobs:
         with:
           user: ${{ vars.NUGET_USER }}
 
-      # Protocol first: Abstractions depends on it. --skip-duplicate makes a re-run harmless.
+      # Models first: Abstractions depends on it. --skip-duplicate makes a re-run harmless.
       - name: Push to nuget.org
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          dotnet nuget push "artifacts/nuget/OctaGrid.Protocol.*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push "artifacts/nuget/OctaGrid.Extensions.Models.*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
           dotnet nuget push "artifacts/nuget/OctaGrid.Extensions.Abstractions.*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

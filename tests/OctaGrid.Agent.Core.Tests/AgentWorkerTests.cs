@@ -287,6 +287,35 @@ public class AgentWorkerTests
     }
 
     [Fact]
+    public async Task Printer_sessions_and_connection_tests_keep_connector_data_under_the_configured_folder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "octagrid-connector-data-tests", Guid.NewGuid().ToString("N"));
+        var connector = new FakeConnector("acme.fake", _ => new FakeSession());
+        var printer = Printer();
+        var worker = new TestWorker(
+            new FakeTelemetry(),
+            () => [printer],
+            new ExtensionManager(new ConnectorRegistry().Add(connector), new InMemoryStateStore()),
+            root);
+        try
+        {
+            await worker.PushProfilesAsync(CancellationToken.None);
+            await worker.TestConnectionAsync("acme.fake", Settings("10.0.0.1"), CancellationToken.None);
+
+            Assert.Equal(2, connector.Contexts.Count);
+            Assert.All(connector.Contexts, c => Assert.StartsWith(root, c.DataDirectory));
+        }
+        finally
+        {
+            await worker.DisposeAsync();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Connection_test_leaves_out_an_empty_api_key()
     {
         var (worker, connector, _, _) = Create();

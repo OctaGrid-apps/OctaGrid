@@ -11,8 +11,13 @@ namespace OctaGrid.Agent.Hosting;
 /// own folder, because the cache deletes entries of printers that are not the agent's. Null uses
 /// <c>%LocalAppData%/OctaGrid.Data/file-cache</c>.
 /// </param>
+/// <param name="ConnectorDataFolder">
+/// The parent of each connector's private folder, where connectors keep data per printer. Null uses
+/// <c>%LocalAppData%/OctaGrid.Data/connectors</c>.
+/// </param>
 public sealed record AgentHostingOptions(
     string ExtensionsFolder,
     string ExtensionStatePath,
     string? UploadsFolder = null,
-    string? FileCacheFolder = null);
+    string? FileCacheFolder = null,
+    string? ConnectorDataFolder = null);

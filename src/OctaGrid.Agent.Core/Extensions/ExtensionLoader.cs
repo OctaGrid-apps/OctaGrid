@@ -248,9 +248,11 @@ public sealed class ExtensionLoader
     /// are removed, so a copy another OctaGrid has just made, and is about to load, is never taken away; copies that are
     /// still in use are skipped.
     /// </summary>
-    public static void CleanUpShadowCopies(TimeSpan? olderThan = null)
+    /// <param name="olderThan">How long a copy must have been left untouched before it is removed.</param>
+    /// <param name="time">The clock the copies' last write times are compared with. Defaults to the system clock.</param>
+    public static void CleanUpShadowCopies(TimeSpan? olderThan = null, TimeProvider? time = null)
     {
-        var cutoff = DateTime.UtcNow - (olderThan ?? TimeSpan.FromHours(1));
+        var cutoff = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime - (olderThan ?? TimeSpan.FromHours(1));
         if (!Directory.Exists(ShadowRoot))
         {
             return;
