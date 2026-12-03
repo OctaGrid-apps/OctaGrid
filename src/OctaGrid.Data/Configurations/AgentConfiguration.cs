@@ -14,15 +14,7 @@ internal sealed class AgentConfiguration : EntityConfiguration<Agent>
         builder.Property(u => u.TokenPrefix)
             .HasMaxLength(32);
 
-        builder.Property(u => u.TokenHash)
-            .HasMaxLength(256);
-
-        builder.Property(u => u.PublicKey)
-            .HasMaxLength(256);
-
         builder.HasIndex(u => u.TokenPrefix);
-
-        builder.Property(u => u.LastSeenAt);
 
         // By id only, as between aggregates.
         builder.HasOne<Workspace>()

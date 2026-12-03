@@ -46,6 +46,6 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 
 ## Words to avoid
 
-- **Device** for a printer. "Device" appears only where a vendor protocol uses it inside a connector (Bambu Lab's `device/{serial}` MQTT topics) and for the machine an agent is paired from (`PairingCode.DeviceId`).
+- **Device** for a printer. "Device" appears only where a vendor protocol uses it inside a connector (Bambu Lab's `device/{serial}` MQTT topics).
 - **Connection state** for a printer's state.
 - **Plugin** for an extension, and **extension** for a connector.

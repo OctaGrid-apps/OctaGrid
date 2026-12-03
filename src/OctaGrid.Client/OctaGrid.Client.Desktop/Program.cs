@@ -39,8 +39,6 @@ internal sealed class Program
             services.AddSingleton<IAppSettingsStore, JsonClientSettingsStore>();
             services.AddSingleton<ISecretKeySource, WindowsSecretKeySource>();
             services.AddSingleton<IBackdropCapabilities, WindowsBackdropCapabilities>();
-            services
-                .AddWebRtc();
 
             if (PackageEnvironment.IsRunningAsPackaged())
             {
@@ -51,14 +49,7 @@ internal sealed class Program
                 services.AddSingleton<IUpdateService, VelopackUpdateService>();
             }
 
-            //if (settingsStore.ClientSettings.Mode == ClientMode.Local)
-            {
-                services.AddLocalMode();
-            }
-            //else if (settingsStore.ClientSettings.Mode == ClientMode.Remote)
-            //{
-            //    services.AddRemoteMode();
-            //}
+            services.AddLocalMode();
 
             BuildAvaloniaApp()
                 .StartWithClassicDesktopLifetime(args);

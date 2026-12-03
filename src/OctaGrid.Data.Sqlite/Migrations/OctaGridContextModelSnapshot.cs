@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261123052450_InitialCreate";
+    public override string LastMigrationId => "20261203125823_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -30,22 +30,10 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("LastSeenAt")
-                    .HasColumnType("TEXT");
-
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
-
-                b.Property<string>("PublicKey")
-                    .HasMaxLength(256)
-                    .HasColumnType("TEXT");
-
-                b.Property<byte[]>("TokenHash")
-                    .IsRequired()
-                    .HasMaxLength(256)
-                    .HasColumnType("BLOB");
 
                 b.Property<string>("TokenPrefix")
                     .HasMaxLength(32)
@@ -76,9 +64,6 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<DateTimeOffset?>("ActivatedAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTimeOffset?>("LastConnectedAt")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("State")
@@ -258,49 +243,6 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ProcessedAt");
 
                 b.ToTable("OutboxMessages");
-            });
-
-        modelBuilder.Entity("OctaGrid.Data.Models.PairingCode", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("TEXT");
-
-                b.Property<Guid>("AccountId")
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("AttemptCount")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER")
-                    .HasDefaultValue(0);
-
-                b.Property<byte[]>("CodeHash")
-                    .IsRequired()
-                    .HasColumnType("BLOB");
-
-                b.Property<bool>("Consumed")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER")
-                    .HasDefaultValue(false);
-
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<Guid?>("DeviceId")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTimeOffset>("ExpiresAt")
-                    .HasColumnType("TEXT");
-
-                b.HasKey("Id");
-
-                b.HasIndex("CodeHash")
-                    .IsUnique();
-
-                b.HasIndex("ExpiresAt");
-
-                b.HasIndex("AccountId", "Consumed");
-
-                b.ToTable("PairingCodes");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.PrintJob", b =>

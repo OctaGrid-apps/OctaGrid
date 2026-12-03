@@ -35,12 +35,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Deliberately NOT Client.Local or Agent.Core — those are Desktop-only (SQLite, the printer
-         agent runtime). The shared UI depends only on IAgentHost/IUsersClient/etc. from
-         Client.Contracts, and OctaGrid.Application for the telemetry message contracts
-         (IMessagePublisher/ITelemetryStream) LocalMessageHandler implements. Enforced by these
-         references, not convention, so a future non-desktop head can't accidentally pull in
-         either. -->
+    <!-- Only Client.Contracts: the UI never references Client.Local, Application, Data or Agent.Core,
+         so a Remote implementation can replace Client.Local without touching the views. -->
     <ProjectReference Include="..\..\OctaGrid.Client.Contracts\OctaGrid.Client.Contracts.csproj" />
   </ItemGroup>
 
@@ -50,9 +46,6 @@
     </Compile>
     <Compile Update="Dialogs\FilePickerView.axaml.cs">
       <DependentUpon>FilePickerView.axaml</DependentUpon>
-    </Compile>
-    <Compile Update="Dialogs\EditDashboardView.axaml.cs">
-      <DependentUpon>EditDashboardView.axaml</DependentUpon>
     </Compile>
     <Compile Update="Dialogs\SafetyDisclaimerView.axaml.cs">
       <DependentUpon>SafetyDisclaimerView.axaml</DependentUpon>
