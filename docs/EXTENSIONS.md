@@ -217,8 +217,6 @@ Sending a command can change or stop what the printer is doing, so OctaGrid is c
 
 ## Not available yet
 
-## Not available yet
-
 - Installing from a catalog, and updates.
 - Loading an installed extension without a restart.
 - Out-of-process extensions (Microsoft Store packages).

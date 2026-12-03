@@ -21,7 +21,7 @@ public sealed class LocalModeCompositionTests
         services.AddSingleton<ICurrentUserAccessor, FakeCurrentUser>();
         services.AddSingleton<IClientMessageHandler, FakeMessageHandler>();
         services.AddSingleton<ISecretKeySource, FakeKeySource>();
-        services.AddOctoGridClientLocal();
+        services.AddOctaGridClientLocal();
 
         // Fails when a singleton takes the scoped DbContext (or a service that uses it) in its constructor.
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions

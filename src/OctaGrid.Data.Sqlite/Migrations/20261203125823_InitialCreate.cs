@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261123052450_InitialCreate : Migration
+public partial class _20261203125823_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -28,24 +28,6 @@ public partial class _20261123052450_InitialCreate : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_OutboxMessages", x => x.Sequence);
-            });
-
-        migrationBuilder.CreateTable(
-            name: "PairingCodes",
-            columns: table => new
-            {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                CodeHash = table.Column<byte[]>(type: "BLOB", nullable: false),
-                AccountId = table.Column<Guid>(type: "TEXT", nullable: false),
-                DeviceId = table.Column<Guid>(type: "TEXT", nullable: true),
-                Consumed = table.Column<bool>(type: "INTEGER", nullable: false, defaultValue: false),
-                AttemptCount = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
-                ExpiresAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false)
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_PairingCodes", x => x.Id);
             });
 
         migrationBuilder.CreateTable(
@@ -110,9 +92,6 @@ public partial class _20261123052450_InitialCreate : Migration
                 Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
                 TokenPrefix = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
-                TokenHash = table.Column<byte[]>(type: "BLOB", maxLength: 256, nullable: false),
-                PublicKey = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
-                LastSeenAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
                 CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
                 UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
@@ -188,8 +167,7 @@ public partial class _20261123052450_InitialCreate : Migration
             {
                 AgentId = table.Column<Guid>(type: "TEXT", nullable: false),
                 State = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
-                ActivatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true),
-                LastConnectedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true)
+                ActivatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true)
             },
             constraints: table =>
             {
@@ -364,22 +342,6 @@ public partial class _20261123052450_InitialCreate : Migration
             column: "ProcessedAt");
 
         migrationBuilder.CreateIndex(
-            name: "IX_PairingCodes_AccountId_Consumed",
-            table: "PairingCodes",
-            columns: new[] { "AccountId", "Consumed" });
-
-        migrationBuilder.CreateIndex(
-            name: "IX_PairingCodes_CodeHash",
-            table: "PairingCodes",
-            column: "CodeHash",
-            unique: true);
-
-        migrationBuilder.CreateIndex(
-            name: "IX_PairingCodes_ExpiresAt",
-            table: "PairingCodes",
-            column: "ExpiresAt");
-
-        migrationBuilder.CreateIndex(
             name: "IX_Printers_AgentId",
             table: "Printers",
             column: "AgentId");
@@ -425,9 +387,6 @@ public partial class _20261123052450_InitialCreate : Migration
 
         migrationBuilder.DropTable(
             name: "OutboxMessages");
-
-        migrationBuilder.DropTable(
-            name: "PairingCodes");
 
         migrationBuilder.DropTable(
             name: "PrinterStatus");

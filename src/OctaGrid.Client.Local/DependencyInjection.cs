@@ -15,7 +15,7 @@ namespace OctaGrid.Client.Local;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddOctoGridClientLocal(this IServiceCollection services)
+    public static IServiceCollection AddOctaGridClientLocal(this IServiceCollection services)
     {
         // The path is read when the first context is created, not here, so registering Local mode touches no files.
         services.AddOctaGridSqlite(GetDatabasePath);
