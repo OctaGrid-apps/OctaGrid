@@ -10,7 +10,7 @@ namespace OctaGrid.Connectors.Moonraker;
 public class MoonrakerListener
 {
     private readonly IConsoleSink? _console;
-    private readonly Guid _deviceId;
+    private readonly Guid _printerId;
     private readonly ILogger<MoonrakerListener> _logger;
     private readonly PrinterTelemetry _printerTelemetry;
     private readonly ITelemetrySink _telemetry;
@@ -33,18 +33,18 @@ public class MoonrakerListener
     /// and pass it to <see cref="OnFileMetadata" />. Called on the notification thread; it must not block.
     /// </param>
     public MoonrakerListener(
-        Guid deviceId,
+        Guid printerId,
         ITelemetrySink telemetry,
         ILogger<MoonrakerListener>? logger = null,
         IConsoleSink? console = null,
         Action<string>? fileChanged = null)
     {
-        _deviceId = deviceId;
+        _printerId = printerId;
         _telemetry = telemetry;
         _console = console;
         _fileChanged = fileChanged;
         _logger = logger ?? NullLogger<MoonrakerListener>.Instance;
-        _printerTelemetry = new PrinterTelemetry(_deviceId);
+        _printerTelemetry = new PrinterTelemetry(_printerId);
     }
 
     // The file/thumbnail flow (MoonrakerFileClient) asks for this instead of duplicating the
@@ -178,19 +178,19 @@ public class MoonrakerListener
     [JsonRpcMethod("notify_klippy_disconnected")]
     public void OnKlippyDisconnected()
     {
-        _logger.LogWarning("Klippy disconnected from Moonraker on device {DeviceId}", _deviceId);
+        _logger.LogWarning("Klippy disconnected from Moonraker on printer {PrinterId}", _printerId);
     }
 
     [JsonRpcMethod("notify_klippy_ready")]
     public void OnKlippyReady()
     {
-        _logger.LogInformation("Klippy is ready on Moonraker device {DeviceId}", _deviceId);
+        _logger.LogInformation("Klippy is ready on Moonraker printer {PrinterId}", _printerId);
     }
 
     [JsonRpcMethod("notify_klippy_shutdown")]
     public void OnKlippyShutdown()
     {
-        _logger.LogWarning("Klippy has entered shutdown state on Moonraker device {DeviceId}", _deviceId);
+        _logger.LogWarning("Klippy has entered shutdown state on Moonraker printer {PrinterId}", _printerId);
     }
 
     [JsonRpcMethod("notify_proc_stat_update")]
@@ -246,7 +246,7 @@ public class MoonrakerListener
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to request metadata for file '{FileName}' on Moonraker device {DeviceId}", fileName, _deviceId);
+            _logger.LogWarning(ex, "Failed to request metadata for file '{FileName}' on Moonraker printer {PrinterId}", fileName, _printerId);
         }
     }
 
@@ -353,7 +353,7 @@ public class MoonrakerListener
             var printerState = MoonrakerJson.ToPrinterState(printStatsState: _printState, klippyState: _webhooksState);
             if (t.State != printerState)
             {
-                _logger.LogInformation("Moonraker printer {DeviceId} state changed: {OldState} -> {NewState}", _deviceId, t.State, printerState);
+                _logger.LogInformation("Moonraker printer {PrinterId} state changed: {OldState} -> {NewState}", _printerId, t.State, printerState);
                 t.State = printerState;
                 changed = true;
             }

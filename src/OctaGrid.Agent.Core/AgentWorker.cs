@@ -167,7 +167,7 @@ public class AgentWorker : IAsyncDisposable
     /// </summary>
     public PrinterBackfill GetPrinterBackfill(Guid printerId, DateTimeOffset? after) => _telemetry.Get(printerId, after);
 
-    public Task<IEnumerable<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) =>
             _orchestrator.GetPrinterFilesAsync(printerId, cancellationToken);
 
     public Task<IReadOnlyList<PrintMetadata>> GetPrinterFileDetailsAsync(

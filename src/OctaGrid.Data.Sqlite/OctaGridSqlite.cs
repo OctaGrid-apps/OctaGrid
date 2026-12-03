@@ -34,13 +34,13 @@ public static class OctaGridSqlite
     }
 
     /// <summary>Applies the pending migrations and the pragmas the app runs SQLite with.</summary>
-    public static void MigrateSqlite(this OctaGridContext context)
+    public static async Task MigrateSqliteAsync(this OctaGridContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        context.Database.Migrate();
+        await context.Database.MigrateAsync(cancellationToken);
 
         // SQLite-only settings, which is why raw SQL is acceptable here and nowhere in the services.
-        context.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;");
+        await context.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;", cancellationToken);
     }
 }

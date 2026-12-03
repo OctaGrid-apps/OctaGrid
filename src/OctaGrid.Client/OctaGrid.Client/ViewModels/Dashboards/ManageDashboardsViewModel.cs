@@ -66,7 +66,7 @@ public partial class ManageDashboardsViewModel : ViewModelBase, IDialogParticipa
             return;
         }
 
-        await RunAsync("delete", () => _client.DeleteDashboard(item.Id, CancellationToken.None));
+        await RunAsync("delete", () => _client.DeleteDashboardAsync(item.Id, CancellationToken.None));
     }
 
     internal void Discard(DashboardItemViewModel item)
@@ -83,17 +83,17 @@ public partial class ManageDashboardsViewModel : ViewModelBase, IDialogParticipa
         {
             if (item.IsNew)
             {
-                await _client.CreateDashboard(_workspaceId, new CreateDashboardRequest(name, item.Type), CancellationToken.None);
+                await _client.CreateDashboardAsync(_workspaceId, new CreateDashboardRequest(name, item.Type), CancellationToken.None);
             }
             else
             {
-                await _client.UpdateDashboard(item.Id, new UpdateDashboardRequest(name), CancellationToken.None);
+                await _client.UpdateDashboardAsync(item.Id, new UpdateDashboardRequest(name), CancellationToken.None);
             }
         });
     }
 
     internal Task SetDefaultAsync(DashboardItemViewModel item) =>
-        RunAsync("set as default", () => _client.SetDefaultDashboard(item.Id, CancellationToken.None));
+        RunAsync("set as default", () => _client.SetDefaultDashboardAsync(item.Id, CancellationToken.None));
 
     [RelayCommand(CanExecute = nameof(CanAdd))]
     private void Add()
@@ -145,7 +145,7 @@ public partial class ManageDashboardsViewModel : ViewModelBase, IDialogParticipa
         {
             try
             {
-                Fill(await _client.GetDashboardList(_workspaceId, CancellationToken.None));
+                Fill(await _client.GetDashboardListAsync(_workspaceId, CancellationToken.None));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -97,7 +97,7 @@ public sealed class PrintersService
         return MapToResponse(response);
     }
 
-    public async Task<List<PrinterResponse>> GetPrintersList(Guid userId, Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PrinterResponse>> GetPrintersList(Guid userId, Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken)
     {
         await _access.Require(userId, workspaceId, Permission.View, cancellationToken);
 

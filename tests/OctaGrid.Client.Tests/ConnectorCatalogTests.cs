@@ -17,10 +17,10 @@ public sealed class ConnectorCatalogTests
     private static ConnectorDescriptor Connector(string id, string name) =>
         new(id, name, "1.0.0", "OctaGrid", ConnectorCapabilities.None, [], []);
 
-    private static ConnectorCatalog NewCatalog(IAgentCommandsService? commands = null, TimeProvider? time = null)
+    private static ConnectorCatalog NewCatalog(IPrinterCommandsClient? commands = null, TimeProvider? time = null)
     {
         var design = new DesignOctaGridClient();
-        return new ConnectorCatalog(commands ?? new DesignAgentCommands(), new AgentDirectory(design, design), time: time);
+        return new ConnectorCatalog(commands ?? new DesignPrinterCommandsClient(), new AgentDirectory(design, design), time: time);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public sealed class ConnectorCatalogTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class ConnectorsByAgent : IAgentCommandsService
+    private sealed class ConnectorsByAgent : IPrinterCommandsClient
     {
         public Dictionary<Guid, IReadOnlyList<ConnectorDescriptor>> Connectors { get; } = [];
 
@@ -138,7 +138,7 @@ public sealed class ConnectorCatalogTests
 
         public Task<PrinterEventPage> GetPrinterEventsAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IEnumerable<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<PrintMetadata>> GetPrinterFileDetailsAsync(Guid printerId, IReadOnlyList<string> fileNames, CancellationToken cancellationToken) => throw new NotSupportedException();
 

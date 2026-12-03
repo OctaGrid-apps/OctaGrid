@@ -48,7 +48,7 @@ public class PermissionGatingTests
     private static PrinterDashboardCard ShowCard(WorkspacePermissions permissions)
     {
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = UniversalPrinterState.Printing, ConnectorId = "acme.printer" };
-        var card = new PrinterDashboardCardViewModel(item, new DesignAgentCommands(), new ByteArrayImageCache(), permissions: permissions);
+        var card = new PrinterDashboardCardViewModel(item, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), permissions: permissions);
         var control = new PrinterDashboardCard { DataContext = card };
         new Window { Content = control, Width = 500, Height = 500 }.Show();
         Dispatcher.UIThread.RunJobs();
@@ -93,10 +93,10 @@ public class PermissionGatingTests
     public void The_command_box_needs_the_permission_as_well_as_expert_mode()
     {
         var withoutPermission = new PrinterConsoleViewModel(
-            Guid.NewGuid(), new DesignAgentCommands(), supportsCommands: true, permissions: As(Operator))
+            Guid.NewGuid(), new DesignPrinterCommandsClient(), supportsCommands: true, permissions: As(Operator))
         { IsExpertMode = true };
         var withPermission = new PrinterConsoleViewModel(
-            Guid.NewGuid(), new DesignAgentCommands(), supportsCommands: true, permissions: As(Permission.View, Permission.SendCommands))
+            Guid.NewGuid(), new DesignPrinterCommandsClient(), supportsCommands: true, permissions: As(Permission.View, Permission.SendCommands))
         { IsExpertMode = true };
 
         Assert.False(withoutPermission.CanSend);
@@ -106,7 +106,7 @@ public class PermissionGatingTests
     [Fact]
     public void Someone_who_may_not_send_commands_is_not_pointed_at_expert_mode()
     {
-        var console = new PrinterConsoleViewModel(Guid.NewGuid(), new DesignAgentCommands(), supportsCommands: true, permissions: As(Reader));
+        var console = new PrinterConsoleViewModel(Guid.NewGuid(), new DesignPrinterCommandsClient(), supportsCommands: true, permissions: As(Reader));
 
         Assert.False(console.ShowExpertModeHint);
     }
@@ -181,13 +181,13 @@ public class PermissionGatingTests
             _permissions = permissions;
         }
 
-        public Task<WorkspaceResponse> CreateWorkspace(string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<WorkspaceResponse> CreateWorkspaceAsync(string name, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<List<WorkspaceResponse>> GetWorkspaceList(CancellationToken cancellationToken) =>
-            Task.FromResult<List<WorkspaceResponse>>([new WorkspaceResponse(DesignOctaGridClient.DefaultWorkspaceId, "Lab", 1, _permissions)]);
+        public Task<IReadOnlyList<WorkspaceResponse>> GetWorkspaceListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<WorkspaceResponse>>([new WorkspaceResponse(DesignOctaGridClient.DefaultWorkspaceId, "Lab", 1, _permissions)]);
 
-        public Task<List<WorkspaceSummaryResponse>> GetWorkspacesSummary(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<WorkspaceSummaryResponse>> GetWorkspacesSummaryAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<WorkspaceResponse> UpdateWorkspace(Guid workspaceId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<WorkspaceResponse> UpdateWorkspaceAsync(Guid workspaceId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

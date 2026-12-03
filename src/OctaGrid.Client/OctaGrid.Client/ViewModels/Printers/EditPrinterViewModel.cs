@@ -11,20 +11,20 @@ namespace OctaGrid.Client.ViewModels;
 
 public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Printer>
 {
-    private readonly IAgentCommandsService _agentCommands;
+    private readonly IPrinterCommandsClient _printerCommands;
     private readonly ILogger<EditPrinterViewModel> _logger;
     private readonly Guid _workspaceId;
 
     public EditPrinterViewModel(
         PrinterViewModel printer,
         Guid workspaceId,
-        IAgentCommandsService agentCommands,
+        IPrinterCommandsClient printerCommands,
         ConnectorCatalog? connectors = null,
         ILogger<EditPrinterViewModel>? logger = null)
     {
         Item = printer;
         _workspaceId = workspaceId;
-        _agentCommands = agentCommands;
+        _printerCommands = printerCommands;
         _logger = logger ?? NullLogger<EditPrinterViewModel>.Instance;
         Connectors = connectors?.Connectors ?? [];
         Item.SetConnectors(Connectors);
@@ -117,7 +117,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         TestResultMessage = null;
         try
         {
-            var result = await _agentCommands.TestConnectionAsync(
+            var result = await _printerCommands.TestConnectionAsync(
                 _workspaceId, Item.ConnectorId, Item.CollectSettings(), Item.SavedPrinterId, agentId: null, cancellationToken);
             TestSucceeded = result.Success;
             TestResultMessage = result.Success ? "Connected successfully." : result.Error ?? "Connection failed.";

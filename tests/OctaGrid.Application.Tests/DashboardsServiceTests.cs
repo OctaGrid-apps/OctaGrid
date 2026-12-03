@@ -40,7 +40,7 @@ public sealed class DashboardsServiceTests : IDisposable
         return await new DashboardsService(context, TestAccess.For(context)).Create(_userId, _workspaceId, new CreateDashboardRequest(name, type), CancellationToken.None);
     }
 
-    private async Task<List<DashboardResponse>> List()
+    private async Task<IReadOnlyList<DashboardResponse>> List()
     {
         await using var context = NewContext();
         return await new DashboardsService(context, TestAccess.For(context)).GetList(_userId, _workspaceId, CancellationToken.None);

@@ -46,7 +46,7 @@ public partial class App : Application
             // ViewModels: registered here so Views resolve them from the container instead of
             // `new`-ing them up, which is what lets each ViewModel declare its real dependencies
             // via its own constructor instead of reaching into App.Services itself.
-            services.AddTransient<ModeSelectionViewModel>();
+            services.AddTransient<StartupViewModel>();
             services.AddTransient<MainViewModel>();
             services.AddTransient<AgentListViewModel>();
             services.AddTransient<PrinterListViewModel>();
@@ -56,8 +56,9 @@ public partial class App : Application
             services.AddTransient<SafetyDisclaimerViewModel>();
 
             // A scoped service (the Local mode database context and the services over it) resolved from the
-            // root would silently live for the whole process; this makes that an error instead.
-            var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+            // root would silently live for the whole process; this makes that an error instead. A registration with a
+            // dependency nobody registered fails here, at startup, rather than when something first asks for it.
+            var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
             Services = provider;
 
             var logger = provider.GetService<ILogger<App>>() ?? NullLogger<App>.Instance;
@@ -169,7 +170,7 @@ public partial class App : Application
         {
             var settingsStore = services.GetRequiredService<IAppSettingsStore>();
 
-            // Local mode only. Remote mode is future feature
+            // Local mode is the only mode until Remote mode exists; this also overrides a settings file that names another.
             settingsStore.Update(s => s with
             {
                 Mode = ClientMode.Local,
@@ -177,51 +178,27 @@ public partial class App : Application
             });
 
             var settings = settingsStore.ClientSettings;
-            logger.LogInformation("Client settings loaded: Mode={Mode}, AskToSelectClientMode={AskToSelectClientMode}", settings.Mode, settings.AskToSelectClientMode);
+            logger.LogInformation("Client settings loaded: Mode={Mode}", settings.Mode);
             _backdropCapabilities = services.GetService<IBackdropCapabilities>() ?? _backdropCapabilities;
 
-            if (settings.Mode == ClientMode.Undefined)
+            desktop.Exit += (s, e) =>
             {
-                logger.LogInformation("Client mode is Undefined, showing ModeSelectionWindow");
-                desktop.MainWindow = new ModeSelectionWindow
-                {
-                    DataContext = services.GetRequiredService<ModeSelectionViewModel>()
-                };
-            }
-            else
+                logger.LogInformation("Desktop application exit requested");
+                _cts.Cancel();
+                _cts.Dispose();
+            };
+
+            // The window opens at once with the startup view, and shows the main view once the mode is ready.
+            var startup = services.GetRequiredService<StartupViewModel>();
+            var mainWindow = new MainWindow { DataContext = startup };
+            // Posted, so a failure to build the main view reaches the unhandled-error reporter instead of the startup task.
+            startup.Ready += (_, _) => Dispatcher.UIThread.Post(() => ShowMainView(mainWindow, services, desktop.Args, settings, logger));
+            settingsStore.SettingsChanged += (_, changed) =>
             {
-                if (settings.AskToSelectClientMode)
-                {
-                    settingsStore.Update(s => s with { Mode = ClientMode.Undefined });
-                }
-
-                // Each mode registers what it needs running: Local hosts the in-process agent,
-                // Remote holds the server connection. App stays mode-agnostic.
-                foreach (var runtime in services.GetServices<IClientRuntime>())
-                {
-                    _ = RunRuntimeAsync(runtime, logger, _cts.Token);
-                }
-
-                _ = StartDeveloperModeAsync(services, desktop.Args, settings, logger);
-                _ = LoadConnectorsAsync(services, logger, _cts.Token);
-
-                desktop.Exit += (s, e) =>
-                {
-                    logger.LogInformation("Desktop application exit requested");
-                    _cts.Cancel();
-                    _cts.Dispose();
-                };
-
-                var mainWindow = new MainWindow
-                {
-                    DataContext = services.GetRequiredService<MainViewModel>()
-                };
-                settingsStore.SettingsChanged += (_, changed) =>
-                {
-                    ApplyAppearance(mainWindow, changed);
-                };
-                desktop.MainWindow = mainWindow;
-            }
+                ApplyAppearance(mainWindow, changed);
+            };
+            desktop.MainWindow = mainWindow;
+            _ = startup.StartAsync(_cts.Token);
 
             logger.LogInformation("Applying theme {ElementTheme} to main window", settings.ElementTheme);
             var window = desktop.MainWindow;
@@ -253,6 +230,21 @@ public partial class App : Application
 
         base.OnFrameworkInitializationCompleted();
         logger.LogInformation("Framework initialization completed");
+    }
+
+    private void ShowMainView(Window window, IServiceProvider services, IReadOnlyList<string>? args, ClientSettings settings, ILogger logger)
+    {
+        // Each mode registers what it needs running: Local hosts the in-process agent,
+        // Remote holds the server connection. App stays mode-agnostic.
+        foreach (var runtime in services.GetServices<IClientRuntime>())
+        {
+            _ = RunRuntimeAsync(runtime, logger, _cts.Token);
+        }
+
+        _ = StartDeveloperModeAsync(services, args, settings, logger);
+        _ = LoadConnectorsAsync(services, logger, _cts.Token);
+
+        window.DataContext = services.GetRequiredService<MainViewModel>();
     }
 
     // Developer mode: the folder comes from --extensions-dev, the environment or the saved setting, and the agent from

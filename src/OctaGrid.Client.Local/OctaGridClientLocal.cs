@@ -18,67 +18,67 @@ internal sealed class OctaGridClientLocal : IUsersClient, IWorkspacesClient, IPr
         _calls = calls;
     }
 
-    public Task AssignPrinter(Guid agentId, Guid printerId, CancellationToken cancellationToken) =>
+    public Task AssignPrinterAsync(Guid agentId, Guid printerId, CancellationToken cancellationToken) =>
         Run<AgentsService>((agents, userId) => agents.AssignPrinter(userId, agentId, printerId, cancellationToken), cancellationToken);
 
-    public Task<AgentResponse> CreateAgent(Guid workspaceId, string name, CancellationToken cancellationToken) =>
+    public Task<AgentResponse> CreateAgentAsync(Guid workspaceId, string name, CancellationToken cancellationToken) =>
         Run<AgentsService, AgentResponse>((agents, userId) => agents.Create(userId, workspaceId, new CreateAgentRequest(name), cancellationToken), cancellationToken);
 
-    public Task<DashboardResponse> CreateDashboard(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken) =>
+    public Task<DashboardResponse> CreateDashboardAsync(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken) =>
         Run<DashboardsService, DashboardResponse>((dashboards, userId) => dashboards.Create(userId, workspaceId, request, cancellationToken), cancellationToken);
 
-    public Task<PrinterResponse> CreatePrinter(Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken) =>
+    public Task<PrinterResponse> CreatePrinterAsync(Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken) =>
         Run<PrintersService, PrinterResponse>((printers, userId) => printers.Create(userId, workspaceId, request, cancellationToken), cancellationToken);
 
-    public Task<WorkspaceResponse> CreateWorkspace(string name, CancellationToken cancellationToken) =>
+    public Task<WorkspaceResponse> CreateWorkspaceAsync(string name, CancellationToken cancellationToken) =>
         Run<WorkspacesService, WorkspaceResponse>((workspaces, userId) => workspaces.Create(userId, new CreateWorkspaceRequest(name), cancellationToken), cancellationToken);
 
-    public Task DeleteDashboard(Guid dashboardId, CancellationToken cancellationToken) =>
+    public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) =>
         Run<DashboardsService>((dashboards, userId) => dashboards.Delete(userId, dashboardId, cancellationToken), cancellationToken);
 
-    public Task DeletePrinter(Guid printerId, CancellationToken cancellationToken) =>
+    public Task DeletePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
         Run<PrintersService>((printers, userId) => printers.Delete(userId, printerId, cancellationToken), cancellationToken);
 
-    public Task<List<AgentResponse>> GetAgentList(Guid workspaceId, CancellationToken cancellationToken) =>
-        Run<AgentsService, List<AgentResponse>>((agents, userId) => agents.GetList(userId, workspaceId, cancellationToken), cancellationToken);
+    public Task<IReadOnlyList<AgentResponse>> GetAgentListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        Run<AgentsService, IReadOnlyList<AgentResponse>>((agents, userId) => agents.GetList(userId, workspaceId, cancellationToken), cancellationToken);
 
-    public Task<List<DashboardResponse>> GetDashboardList(Guid workspaceId, CancellationToken cancellationToken) =>
-        Run<DashboardsService, List<DashboardResponse>>((dashboards, userId) => dashboards.GetList(userId, workspaceId, cancellationToken), cancellationToken);
+    public Task<IReadOnlyList<DashboardResponse>> GetDashboardListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        Run<DashboardsService, IReadOnlyList<DashboardResponse>>((dashboards, userId) => dashboards.GetList(userId, workspaceId, cancellationToken), cancellationToken);
 
-    public Task<PrinterResponse> GetPrinter(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) =>
+    public Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) =>
         Run<PrintersService, PrinterResponse>((printers, userId) => printers.GetPrinter(userId, workspaceId, printerId, cancellationToken), cancellationToken);
 
-    public Task<List<PrinterResponse>> GetPrintersList(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken) =>
-        Run<PrintersService, List<PrinterResponse>>((printers, userId) => printers.GetPrintersList(userId, workspaceId, query, cancellationToken), cancellationToken);
+    public Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken) =>
+        Run<PrintersService, IReadOnlyList<PrinterResponse>>((printers, userId) => printers.GetPrintersList(userId, workspaceId, query, cancellationToken), cancellationToken);
 
-    public Task<List<WorkspaceResponse>> GetWorkspaceList(CancellationToken cancellationToken) =>
-        Run<WorkspacesService, List<WorkspaceResponse>>((workspaces, userId) => workspaces.GetList(userId, cancellationToken), cancellationToken);
+    public Task<IReadOnlyList<WorkspaceResponse>> GetWorkspaceListAsync(CancellationToken cancellationToken) =>
+        Run<WorkspacesService, IReadOnlyList<WorkspaceResponse>>((workspaces, userId) => workspaces.GetList(userId, cancellationToken), cancellationToken);
 
-    public Task<List<WorkspaceSummaryResponse>> GetWorkspacesSummary(CancellationToken cancellationToken) =>
-        Run<WorkspacesService, List<WorkspaceSummaryResponse>>((workspaces, userId) => workspaces.GetSummary(userId, cancellationToken), cancellationToken);
+    public Task<IReadOnlyList<WorkspaceSummaryResponse>> GetWorkspacesSummaryAsync(CancellationToken cancellationToken) =>
+        Run<WorkspacesService, IReadOnlyList<WorkspaceSummaryResponse>>((workspaces, userId) => workspaces.GetSummary(userId, cancellationToken), cancellationToken);
 
-    public Task<UserResponse> Me(CancellationToken cancellationToken) =>
+    public Task<UserResponse> GetCurrentUserAsync(CancellationToken cancellationToken) =>
         _calls.GetOrCreateUserAsync(cancellationToken);
 
-    public Task<DashboardResponse> SetDefaultDashboard(Guid dashboardId, CancellationToken cancellationToken) =>
+    public Task<DashboardResponse> SetDefaultDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) =>
         Run<DashboardsService, DashboardResponse>((dashboards, userId) => dashboards.SetDefault(userId, dashboardId, cancellationToken), cancellationToken);
 
-    public Task SetPrinterEnabled(Guid printerId, bool state, CancellationToken cancellationToken) =>
+    public Task SetPrinterEnabledAsync(Guid printerId, bool state, CancellationToken cancellationToken) =>
         Run<PrintersService>((printers, userId) => printers.SetEnabled(userId, printerId, state, cancellationToken), cancellationToken);
 
-    public Task<AgentResponse> UpdateAgent(Guid agentId, string name, CancellationToken cancellationToken) =>
+    public Task<AgentResponse> UpdateAgentAsync(Guid agentId, string name, CancellationToken cancellationToken) =>
         Run<AgentsService, AgentResponse>((agents, userId) => agents.Update(userId, agentId, new UpdateAgentRequest(name), cancellationToken), cancellationToken);
 
-    public Task<DashboardResponse> UpdateDashboard(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) =>
+    public Task<DashboardResponse> UpdateDashboardAsync(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) =>
         Run<DashboardsService, DashboardResponse>((dashboards, userId) => dashboards.Update(userId, dashboardId, request, cancellationToken), cancellationToken);
 
-    public Task<PrinterResponse> UpdateIdentity(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) =>
+    public Task<PrinterResponse> UpdateIdentityAsync(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) =>
         Run<PrintersService, PrinterResponse>((printers, userId) => printers.UpdateIdentity(userId, printerId, request, cancellationToken), cancellationToken);
 
-    public Task<PrinterResponse> UpdatePrinter(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken) =>
+    public Task<PrinterResponse> UpdatePrinterAsync(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken) =>
         Run<PrintersService, PrinterResponse>((printers, userId) => printers.Update(userId, printerId, request, cancellationToken), cancellationToken);
 
-    public Task<WorkspaceResponse> UpdateWorkspace(Guid workspaceId, string name, CancellationToken cancellationToken) =>
+    public Task<WorkspaceResponse> UpdateWorkspaceAsync(Guid workspaceId, string name, CancellationToken cancellationToken) =>
         Run<WorkspacesService, WorkspaceResponse>((workspaces, userId) => workspaces.Update(userId, workspaceId, new UpdateWorkspaceRequest(name), cancellationToken), cancellationToken);
 
     private Task<TResult> Run<TService, TResult>(Func<TService, Guid, Task<TResult>> call, CancellationToken cancellationToken)

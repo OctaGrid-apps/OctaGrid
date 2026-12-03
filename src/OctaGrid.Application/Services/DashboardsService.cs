@@ -47,7 +47,7 @@ public sealed class DashboardsService
         return ToResponse(dashboard);
     }
 
-    public async Task<List<DashboardResponse>> GetList(Guid userId, Guid workspaceId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DashboardResponse>> GetList(Guid userId, Guid workspaceId, CancellationToken cancellationToken)
     {
         await _access.Require(userId, workspaceId, Permission.View, cancellationToken);
 

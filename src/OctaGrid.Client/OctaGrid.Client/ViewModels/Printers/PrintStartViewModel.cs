@@ -17,7 +17,7 @@ namespace OctaGrid.Client.ViewModels;
 /// </summary>
 public partial class PrintStartViewModel : ViewModelBase, IDialogParticipant<PrintStartChoices>
 {
-    private readonly IAgentCommandsService _commands;
+    private readonly IPrinterCommandsClient _commands;
     private readonly ILogger<PrintStartViewModel> _logger;
     private readonly Guid _printerId;
     private PrintStartPlan? _plan;
@@ -26,7 +26,7 @@ public partial class PrintStartViewModel : ViewModelBase, IDialogParticipant<Pri
         Guid printerId,
         string printerName,
         string fileName,
-        IAgentCommandsService commands,
+        IPrinterCommandsClient commands,
         ILogger<PrintStartViewModel>? logger = null)
     {
         _printerId = printerId;

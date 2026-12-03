@@ -2,7 +2,7 @@ namespace OctaGrid.Client.Local;
 
 /// <summary>
 /// The agent that runs inside the client in Local mode. It is an ordinary <c>Agent</c> row, provisioned at
-/// startup (see <see cref="DependencyInjection.ApplyMigrations"/>), and printers are assigned to it like to any
+/// startup (see <see cref="LocalClientStartup"/>), and printers are assigned to it like to any
 /// other agent; this only remembers which row it is.
 /// </summary>
 internal sealed class LocalAgent

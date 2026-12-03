@@ -34,7 +34,7 @@ public sealed class ConnectorCatalog
     /// <summary>The longest <see cref="LoadAsync"/> waits between retries.</summary>
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(1);
 
-    private readonly IAgentCommandsService _commands;
+    private readonly IPrinterCommandsClient _commands;
     private readonly AgentDirectory _directory;
     private readonly ILogger<ConnectorCatalog> _logger;
     private readonly TimeProvider _time;
@@ -42,7 +42,7 @@ public sealed class ConnectorCatalog
         ImmutableDictionary<Guid, IReadOnlyList<ConnectorDescriptor>>.Empty;
 
     public ConnectorCatalog(
-        IAgentCommandsService commands,
+        IPrinterCommandsClient commands,
         AgentDirectory directory,
         ILogger<ConnectorCatalog>? logger = null,
         TimeProvider? time = null)

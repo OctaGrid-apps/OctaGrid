@@ -124,7 +124,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     }
 
     /// <summary>The printer's files, with details from the file cache filled in.</summary>
-    public async Task<IEnumerable<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken)
     {
         if (!TryGetCapability<IFileStorage>(printerId, "get printer files", out var files))
         {

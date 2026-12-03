@@ -20,7 +20,7 @@ namespace OctaGrid.Connectors.Moonraker;
 /// <param name="uploads">Sends uploads; by default the shared client with the upload timeout.</param>
 internal sealed class MoonrakerFileClient(Uri baseAddress, ILogger<MoonrakerFileClient>? logger = null, HttpClient? uploads = null)
 {
-    // Shared across every call this instance makes (and safe to share across devices too, since
+    // Shared across every call this instance makes (and safe to share across printers too, since
     // HttpClient is designed for concurrent reuse) — never `new HttpClient()` per request.
     private static readonly HttpClient Http = new();
 

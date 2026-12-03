@@ -47,7 +47,7 @@ public partial class WorkspaceListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             _logger.LogInformation("Creating workspace '{WorkspaceName}'", result.Name);
-            _ = await _workspacesClient.CreateWorkspace(result.Name, cancellationToken);
+            _ = await _workspacesClient.CreateWorkspaceAsync(result.Name, cancellationToken);
             await LoadData(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -75,7 +75,7 @@ public partial class WorkspaceListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             _logger.LogInformation("Updating workspace {WorkspaceId} name to '{WorkspaceName}'", parameter.Id, result.Name);
-            _ = await _workspacesClient.UpdateWorkspace(parameter.Id, result.Name, cancellationToken);
+            _ = await _workspacesClient.UpdateWorkspaceAsync(parameter.Id, result.Name, cancellationToken);
             await LoadData(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -90,7 +90,7 @@ public partial class WorkspaceListViewModel : ViewModelBase, IDialogParticipant
     {
         try
         {
-            var response = await _workspacesClient.GetWorkspacesSummary(cancellationToken);
+            var response = await _workspacesClient.GetWorkspacesSummaryAsync(cancellationToken);
             Workspaces = new ObservableCollection<WorkspaceSummaryResponse>(response);
             _logger.LogDebug("Loaded {WorkspaceCount} workspace summary item(s)", response.Count);
 

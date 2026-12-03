@@ -9,11 +9,11 @@ namespace OctaGrid.Client.Local;
 /// What the UI asks of printers, handed to <see cref="PrinterCommandsService"/> as the local user. The service
 /// authorizes the call and sends it to the printer's agent, the way a server does.
 /// </summary>
-internal sealed class LocalAgentCommands : IAgentCommandsService
+internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
 {
     private readonly LocalCalls _calls;
 
-    public LocalAgentCommands(LocalCalls calls)
+    public LocalPrinterCommandsClient(LocalCalls calls)
     {
         _calls = calls;
     }
@@ -30,8 +30,8 @@ internal sealed class LocalAgentCommands : IAgentCommandsService
     public Task<PrinterEventPage> GetPrinterEventsAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, PrinterEventPage>((printers, userId) => printers.GetEvents(userId, printerId, afterSequence, limit, cancellationToken), cancellationToken);
 
-    public Task<IEnumerable<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterCommandsService, IEnumerable<PrintMetadata>>(async (printers, userId) => await printers.GetFiles(userId, printerId, cancellationToken), cancellationToken);
+    public Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService, IReadOnlyList<PrintMetadata>>((printers, userId) => printers.GetFiles(userId, printerId, cancellationToken), cancellationToken);
 
     public Task<IReadOnlyList<PrintMetadata>> GetPrinterFileDetailsAsync(Guid printerId, IReadOnlyList<string> fileNames, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, IReadOnlyList<PrintMetadata>>((printers, userId) => printers.GetFileDetails(userId, printerId, fileNames, cancellationToken), cancellationToken);

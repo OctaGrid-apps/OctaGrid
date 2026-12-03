@@ -21,12 +21,12 @@ public partial class PrinterEventsViewModel : LiveLogViewModel<PrinterEvent, Pri
     /// <summary>How many events the list keeps; older ones are dropped as new ones arrive.</summary>
     internal const int MaxShown = 200;
 
-    private readonly IAgentCommandsService _commands;
+    private readonly IPrinterCommandsClient _commands;
 
     public PrinterEventsViewModel(
         Guid printerId,
         string printerName,
-        IAgentCommandsService commands,
+        IPrinterCommandsClient commands,
         ILogger<PrinterEventsViewModel>? logger = null)
         : base(printerId, "history", PageSize, MaxShown, logger ?? NullLogger<PrinterEventsViewModel>.Instance)
     {

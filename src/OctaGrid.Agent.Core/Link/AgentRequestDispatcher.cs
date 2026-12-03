@@ -116,7 +116,7 @@ public sealed class AgentRequestDispatcher : IDisposable
                 return Ack;
 
             case ListPrinterFilesRequest r:
-                return new PrinterFilesReply((await _worker.GetPrinterFilesAsync(r.PrinterId, ct)).ToList());
+                return new PrinterFilesReply(await _worker.GetPrinterFilesAsync(r.PrinterId, ct));
             case GetPrinterFileDetailsRequest r:
                 return new PrinterFilesReply(await _worker.GetPrinterFileDetailsAsync(r.PrinterId, r.FileNames, ct));
             case GetPrintThumbnailRequest r:

@@ -12,13 +12,13 @@ namespace OctaGrid.Connectors.BambuLab;
 /// changed, so every field here is optional and absent ones keep their previous value.
 /// </para>
 /// </summary>
-internal sealed class BambuReportMapper(Guid deviceId)
+internal sealed class BambuReportMapper
 {
     // print_error 0x0300400C: "The task was cancelled", from the printer's screen, Bambu Studio or a stop command.
     private const long CancelledPrintError = 0x0300400C;
 
     private readonly BambuAmsTracker _ams = new();
-    private readonly PrinterTelemetry _telemetry = new(deviceId);
+    private readonly PrinterTelemetry _telemetry;
     private bool _cancelled;
 
     private string? _gcodeFile;
@@ -28,6 +28,11 @@ internal sealed class BambuReportMapper(Guid deviceId)
     private bool _reported;
     private string? _subtaskName;
     private int? _totalLayers;
+
+    public BambuReportMapper(Guid printerId)
+    {
+        _telemetry = new PrinterTelemetry(printerId);
+    }
 
     /// <summary>The report's <c>sdcard</c> flag; null until a report includes it.</summary>
     public bool? HasSdCard { get; private set; }

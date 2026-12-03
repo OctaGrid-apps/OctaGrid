@@ -34,7 +34,7 @@ public partial class PrinterConsoleViewModel : LiveLogViewModel<ConsoleLine, Con
     /// <summary>How many sent commands are remembered for recalling with the arrow keys.</summary>
     internal const int MaxRemembered = 50;
 
-    private readonly IAgentCommandsService _commands;
+    private readonly IPrinterCommandsClient _commands;
     private readonly List<string> _history = [];
     private readonly ILogger<PrinterConsoleViewModel> _logger;
     private readonly WorkspacePermissions _permissions;
@@ -42,7 +42,7 @@ public partial class PrinterConsoleViewModel : LiveLogViewModel<ConsoleLine, Con
 
     public PrinterConsoleViewModel(
         Guid printerId,
-        IAgentCommandsService commands,
+        IPrinterCommandsClient commands,
         ILogger<PrinterConsoleViewModel>? logger = null,
         bool supportsCommands = false,
         WorkspacePermissions? permissions = null)

@@ -77,13 +77,10 @@ public sealed class AgentsService
         _logger.LogInformation("Created agent {AgentId} ('{AgentName}') in workspace {WorkspaceId} by user {UserId}",
             agent.Id, agent.Name, workspaceId, userId);
 
-        return new AgentResponse(agent.Id, agent.Name, agent.Status.State.ToString(), agent.TokenPrefix, agent.Version)
-        {
-            Connection = _link.GetConnectionState(agent.Id),
-        };
+        return ToResponse(agent);
     }
 
-    public async Task<List<AgentResponse>> GetList(Guid userId, Guid workspaceId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<AgentResponse>> GetList(Guid userId, Guid workspaceId, CancellationToken cancellationToken)
     {
         await _access.Require(userId, workspaceId, Permission.View, cancellationToken);
 
@@ -92,11 +89,9 @@ public sealed class AgentsService
             .Where(a => a.WorkspaceId == workspaceId)
             // Ids are version 7 GUIDs, so they sort by creation time; SQLite cannot sort DateTimeOffset columns.
             .OrderBy(a => a.Id)
-            .Select(a => new AgentResponse(a.Id, a.Name, a.Status != null ? a.Status.State.ToString() : nameof(AgentState.Unknown), a.TokenPrefix, a.Version))
             .ToListAsync(cancellationToken);
 
-        // Whether an agent is connected is known to the link, not stored.
-        return agents.Select(a => a with { Connection = _link.GetConnectionState(a.Id) }).ToList();
+        return agents.Select(ToResponse).ToList();
     }
 
     public async Task<AgentResponse> Update(Guid userId, Guid agentId, UpdateAgentRequest request, CancellationToken cancellationToken)
@@ -114,10 +109,22 @@ public sealed class AgentsService
         _logger.LogInformation("Updated agent {AgentId} ('{AgentName}') in workspace {WorkspaceId} by user {UserId}",
             agent.Id, agent.Name, agent.WorkspaceId, userId);
 
-        var state = agent.Status is null ? nameof(AgentState.Unknown) : agent.Status.State.ToString();
-        return new AgentResponse(agent.Id, agent.Name, state, agent.TokenPrefix, agent.Version)
+        return ToResponse(agent);
+    }
+
+    private AgentResponse ToResponse(Agent agent) =>
+        new(agent.Id, agent.Name, ToLifecycleState(agent.Status?.State), agent.TokenPrefix, agent.Version)
         {
+            // Whether an agent is connected is known to the link, not stored.
             Connection = _link.GetConnectionState(agent.Id),
         };
-    }
+
+    private static AgentLifecycleState ToLifecycleState(AgentState? state) => state switch
+    {
+        AgentState.PendingEnrollment => AgentLifecycleState.PendingEnrollment,
+        AgentState.Active => AgentLifecycleState.Active,
+        AgentState.Suspended => AgentLifecycleState.Suspended,
+        AgentState.Revoked => AgentLifecycleState.Revoked,
+        _ => AgentLifecycleState.Unknown,
+    };
 }

@@ -50,7 +50,7 @@ public partial class AgentListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             _logger.LogInformation("Creating agent '{AgentName}' in workspace {WorkspaceId}", result.Name, workspaceId);
-            _ = await _agentsClient.CreateAgent(workspaceId, result.Name, cancellationToken);
+            _ = await _agentsClient.CreateAgentAsync(workspaceId, result.Name, cancellationToken);
             await LoadData(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -79,7 +79,7 @@ public partial class AgentListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             _logger.LogInformation("Updating agent {AgentId} name to '{AgentName}'", agent.Id, result.Name);
-            _ = await _agentsClient.UpdateAgent(agent.Id, result.Name, cancellationToken);
+            _ = await _agentsClient.UpdateAgentAsync(agent.Id, result.Name, cancellationToken);
             await LoadData(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -101,7 +101,7 @@ public partial class AgentListViewModel : ViewModelBase, IDialogParticipant
         var workspaceId = _appState.GetWorkspaceId();
         try
         {
-            var response = await _agentsClient.GetAgentList(workspaceId, cancellationToken);
+            var response = await _agentsClient.GetAgentListAsync(workspaceId, cancellationToken);
             Agents = new ObservableCollection<AgentResponse>(response);
             _logger.LogDebug("Loaded {AgentCount} agent(s) for workspace {WorkspaceId}", response.Count, workspaceId);
         }

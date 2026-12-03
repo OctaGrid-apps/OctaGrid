@@ -36,7 +36,6 @@ public static class Extensions
     {
         services.AddOctaGridClientLocal();
         App.RegisterAppServices(services);
-        (App.Services ?? throw new InvalidOperationException("Application services were not registered.")).ApplyMigrations();
         return services;
     }
 }

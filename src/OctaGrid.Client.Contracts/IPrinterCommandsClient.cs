@@ -3,7 +3,7 @@ using OctaGrid.Protocol.Messaging;
 
 namespace OctaGrid.Client.Contracts;
 
-public interface IAgentCommandsService
+public interface IPrinterCommandsClient
 {
     /// <summary>
     /// The connectors an agent offers to add printers with, including their settings and capabilities. Each agent has
@@ -28,7 +28,7 @@ public interface IAgentCommandsService
     /// </summary>
     Task<PrinterEventPage> GetPrinterEventsAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken);
 
-    Task<IEnumerable<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken);
 
     /// <summary>
     /// The full metadata of files <see cref="GetPrinterFilesAsync"/> returned with
