@@ -8,6 +8,7 @@ namespace OctaGrid.Extensions.Models;
 [Flags]
 public enum ConnectorCapabilities
 {
+    /// <summary>Only telemetry: the connector reports the printer's state and nothing more.</summary>
     None = 0,
 
     /// <summary>Start, pause, resume and stop print jobs.</summary>

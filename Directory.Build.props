@@ -11,6 +11,10 @@
     <!-- The runtime, not the compiler, drives async methods: no generated state machines, shorter live
          stack traces. Runtime async does not run on WebAssembly, so a future WASM head must opt out. -->
     <Features>$(Features);runtime-async=on</Features>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A new NuGet vulnerability advisory would otherwise fail every build, including unrelated PRs, without a
+         code change. They stay visible as warnings, and Dependabot raises the update. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <Product>OctaGrid</Product>
     <Company>OctaGrid</Company>
     <Authors>OctaGrid Contributors</Authors>

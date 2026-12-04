@@ -9,6 +9,5 @@
     <Description>Model types shared by OctaGrid and its extensions: connector descriptors, printer telemetry and print files.</Description>
     <PackageTags>octagrid;3d-printing;extensions;connector</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 </Project>

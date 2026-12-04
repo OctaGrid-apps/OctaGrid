@@ -8,6 +8,8 @@ namespace OctaGrid.Protocol.AgentLink;
 /// </summary>
 public sealed class AgentRequestException : AppException
 {
+    /// <summary>Creates the failure from what the agent reported.</summary>
+    /// <param name="error">The agent's error; its detail becomes the message.</param>
     public AgentRequestException(AgentError error) : base(error.Detail)
     {
         Error = error;
@@ -16,7 +18,9 @@ public sealed class AgentRequestException : AppException
     /// <summary>What the agent reported.</summary>
     public AgentError Error { get; }
 
+    /// <summary>The problem type URI the agent reported.</summary>
     public override string TypeUri => Error.TypeUri;
 
+    /// <summary>The title the agent reported.</summary>
     public override string Title => Error.Title;
 }

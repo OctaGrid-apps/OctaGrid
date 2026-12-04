@@ -7,6 +7,10 @@ namespace OctaGrid.Extensions.Models;
 /// </summary>
 public readonly record struct ConnectionTestResult(bool Success, string? Error = null)
 {
+    /// <summary>The printer answered and accepted the settings.</summary>
     public static ConnectionTestResult Ok() => new(true);
+
+    /// <summary>The test failed.</summary>
+    /// <param name="error">Why, written for the user, for example "Wrong access code".</param>
     public static ConnectionTestResult Fail(string error) => new(false, error);
 }

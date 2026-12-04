@@ -4,12 +4,22 @@ namespace OctaGrid.Extensions.Models;
 /// A snapshot of one printer's current state. It is sent often, so it carries only what is true now; what
 /// happened over time is a printer event. Connectors must not change a snapshot after sending it.
 /// </summary>
+/// <param name="PrinterId">The printer the snapshot is about.</param>
 public record PrinterTelemetry(Guid PrinterId)
 {
+    /// <summary>The nozzle's temperature now, in °C; null when not reported.</summary>
     public double? NozzleTemperature { get; set; }
+
+    /// <summary>The temperature the nozzle is heating to, in °C; null when not reported.</summary>
     public double? NozzleTargetTemperature { get; set; }
+
+    /// <summary>The bed's temperature now, in °C; null when not reported.</summary>
     public double? BedTemperature { get; set; }
+
+    /// <summary>The temperature the bed is heating to, in °C; null when not reported.</summary>
     public double? BedTargetTemperature { get; set; }
+
+    /// <summary>What the printer is doing. <see cref="UniversalPrinterState.Offline"/> until the connector reports otherwise.</summary>
     public UniversalPrinterState State { get; set; } = UniversalPrinterState.Offline;
 
     /// <summary>
@@ -20,5 +30,6 @@ public record PrinterTelemetry(Guid PrinterId)
     /// </summary>
     public IReadOnlyList<PrinterCondition> Conditions { get; set; } = [];
 
+    /// <summary>The current or last print job.</summary>
     public PrintStatus PrintStatus { get; set; } = new PrintStatus();
 }
