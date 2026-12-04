@@ -121,6 +121,7 @@ Not present today; design new contracts so this is a thin layer, not a rewrite.
 - **Naming:** an *extension* is the installable unit (manifest, install, trust, enable; `Extension*` types, Settings > Extensions, the `OctaGrid.Extensions.*` SDK). A *connector* is what an extension provides: the printer integration (`IConnector`, `Connector*` types, `Printer.ConnectorId`). Extensions that ship with the app are *built-in*. Do not use the two words interchangeably.
 - Built-in connectors stay in `src/Connectors/*` and may reference only `Extensions.Abstractions` (and `Extensions.Models`). Only `Agent.Hosting` references them. Descriptor/settings-schema types live in `Extensions.Models`; runtime interfaces in `Extensions.Abstractions`. Connector code never runs in the client.
 - One version line: the SDK is released with the app (single `version.json`). Extension manifests declare a host version range. See [docs/EXTENSIONS.md](docs/EXTENSIONS.md) and [docs/VERSIONING.md](docs/VERSIONING.md).
+- Developer-folder extensions load only when the agent's host allows it (`IDeveloperModePolicy`, refusing when none is registered). Users can turn Debug logging on, so `LogDebug` follows the same no-secrets rule as every other level.
 - Printer commands are physical actions. Anything destructive or user-scripted (custom commands) must be gated (Expert mode, confirmation) and respect the safety disclaimer. Validate and bound every value sent to a printer.
 - NuGet publishing of the SDK packages is on hold; do not run or modify the publish workflow without being asked.
 

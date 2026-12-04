@@ -104,6 +104,28 @@
                             OffContent="Off"
                             OnContent="On" />
                     </controls:SettingsCard>
+
+                    <controls:SettingsCard
+                        Description="Tools for extension authors and troubleshooting: loading extensions from a developer folder (Manage extensions) and Debug logging"
+                        Header="Developer mode"
+                        Icon="{StaticResource extension-regular}">
+                        <ToggleSwitch
+                            IsChecked="{Binding IsDeveloperMode}"
+                            IsEnabled="{Binding !UnloadDeveloperExtensionsCommand.IsRunning}"
+                            OffContent="Off"
+                            OnContent="On" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard
+                        Description="Writes detailed messages to the application log, for troubleshooting. Applies at once."
+                        Header="Debug logging"
+                        Icon="{StaticResource folder-regular}"
+                        IsVisible="{Binding ShowDebugLogging}">
+                        <ToggleSwitch
+                            IsChecked="{Binding IsDebugLogging}"
+                            OffContent="Off"
+                            OnContent="On" />
+                    </controls:SettingsCard>
                 </controls:SettingsGroup>
 
                 <!--  Language Section  -->

@@ -14,7 +14,8 @@ public static class AgentHosting
     /// Registers the agent: the built-in connectors, the extension manager with its state, the
     /// <see cref="AgentWorker"/> and the agent's side of the link to a backend
     /// (<see cref="AgentRequestDispatcher"/> for requests, <see cref="AgentNotificationHub"/> for what the agent
-    /// reports). The host connects those two to its transport; the agent itself needs nothing else.
+    /// reports). The host connects those two to its transport; the agent itself needs nothing else. Developer
+    /// extensions load only if the host also registers an <see cref="IDeveloperModePolicy"/> that allows them.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">
@@ -36,7 +37,8 @@ public static class AgentHosting
                 BuiltInConnectors.CreateRegistry(loggerFactory),
                 sp.GetRequiredService<IExtensionStateStore>(),
                 new ExtensionLoader(loggerFactory: loggerFactory),
-                options().ExtensionsFolder);
+                options().ExtensionsFolder,
+                sp.GetService<IDeveloperModePolicy>());
             manager.LoadInstalledExtensions();
             return manager;
         });

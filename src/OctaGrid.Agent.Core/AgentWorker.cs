@@ -89,7 +89,7 @@ public class AgentWorker : IAsyncDisposable
     /// <summary>Descriptors of the enabled connectors, for clients.</summary>
     public IReadOnlyList<ConnectorDescriptor> ConnectorDescriptors => _extensions.EnabledDescriptors;
 
-    /// <summary>The folder extensions are loaded from in developer mode, or null when developer mode is off.</summary>
+    /// <summary>The folder developer extensions are loaded from, or null when none is set.</summary>
     public string? DeveloperFolder => _extensions.DeveloperFolder;
 
     /// <summary>
@@ -240,11 +240,17 @@ public class AgentWorker : IAsyncDisposable
         _orchestrator.SendConsoleCommandAsync(printerId, command, cancellationToken);
 
     /// <summary>
-    /// Turns developer mode on for a folder (or off with null), loads what is in it and, while it is on, reloads
-    /// whenever a build changes the folder.
+    /// Sets the developer folder (or clears it with null), loads what is in it and, while it is set, reloads
+    /// whenever a build changes the folder. A folder is refused while developer mode is not allowed on this agent.
     /// </summary>
     public async Task<ExtensionInstallResult> SetDeveloperFolderAsync(string? folder, CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(folder) && !_extensions.IsDeveloperModeAllowed)
+        {
+            _logger.LogWarning("Refused developer folder {Folder}: developer mode is off on this agent", folder);
+            return ExtensionInstallResult.Fail("Developer mode is off. Turn it on in Settings > Advanced.");
+        }
+
         if (!string.IsNullOrWhiteSpace(folder) && !Directory.Exists(folder))
         {
             return ExtensionInstallResult.Fail("That folder does not exist.");
@@ -266,7 +272,7 @@ public class AgentWorker : IAsyncDisposable
 
         await ReloadDeveloperExtensionsAsync(cancellationToken);
         _logger.LogInformation("Developer folder is now {Folder}", _extensions.DeveloperFolder ?? "(off)");
-        return ExtensionInstallResult.Ok(null, _extensions.DeveloperFolder is null ? "Developer mode is off." : "Developer mode is on.");
+        return ExtensionInstallResult.Ok(null, _extensions.DeveloperFolder is null ? "The developer folder is cleared." : "The developer folder is set.");
     }
 
     /// <summary>

@@ -32,21 +32,25 @@ public sealed class ExtensionManager
     private readonly ExtensionLoader _loader;
     private readonly ExtensionInstaller? _installer;
     private readonly string? _extensionsRoot;
+    private readonly IDeveloperModePolicy? _developerMode;
 
     /// <param name="registry">The connectors, starting with the built-in ones.</param>
     /// <param name="store">Where the user's choices are saved.</param>
     /// <param name="loader">Loads extension code; the default host version is used when null.</param>
     /// <param name="extensionsRoot">The extensions folder. Without it extensions cannot be installed or loaded from a folder.</param>
+    /// <param name="developerMode">Whether developer extensions may be loaded. Without it they are not.</param>
     public ExtensionManager(
         ConnectorRegistry registry,
         IExtensionStateStore store,
         ExtensionLoader? loader = null,
-        string? extensionsRoot = null)
+        string? extensionsRoot = null,
+        IDeveloperModePolicy? developerMode = null)
     {
         _registry = registry;
         _store = store;
         _loader = loader ?? new ExtensionLoader();
         _extensionsRoot = extensionsRoot;
+        _developerMode = developerMode;
         _installer = extensionsRoot is null ? null : new ExtensionInstaller(extensionsRoot);
         _disabled = new HashSet<string>(store.LoadDisabled(), StringComparer.OrdinalIgnoreCase);
         _trusted = new Dictionary<string, string>(store.LoadTrusted(), StringComparer.OrdinalIgnoreCase);
@@ -266,7 +270,10 @@ public sealed class ExtensionManager
         return ExtensionInstallResult.Ok(id, message);
     }
 
-    /// <summary>The folder extensions are loaded from in developer mode, or null when developer mode is off.</summary>
+    /// <summary>Whether developer extensions may be loaded right now.</summary>
+    public bool IsDeveloperModeAllowed => _developerMode?.IsDeveloperModeAllowed == true;
+
+    /// <summary>The folder developer extensions are loaded from, or null when none is set.</summary>
     public string? DeveloperFolder
     {
         get
@@ -307,7 +314,8 @@ public sealed class ExtensionManager
 
     /// <summary>
     /// Second half of a developer reload: unloads the old versions, loads whatever is in the developer folder now and
-    /// turns the extensions back on. The caller starts the sessions again afterwards.
+    /// turns the extensions back on. Nothing is loaded while developer mode is not allowed. The caller starts the sessions
+    /// again afterwards.
     /// </summary>
     public void CompleteDeveloperReload()
     {
@@ -335,7 +343,7 @@ public sealed class ExtensionManager
 
         old.Clear();
 
-        var folder = DeveloperFolder;
+        var folder = IsDeveloperModeAllowed ? DeveloperFolder : null;
         var loaded = folder is null ? [] : _loader.LoadDevelopment(folder);
 
         lock (_gate)

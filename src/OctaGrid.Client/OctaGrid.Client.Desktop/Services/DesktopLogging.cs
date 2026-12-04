@@ -1,16 +1,36 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using OctaGrid.Client.Models;
+using OctaGrid.Client.Services;
 using Serilog;
+using Serilog.Core;
 using Serilog.Events;
+using ILogger = Serilog.ILogger;
 
 namespace OctaGrid.Client.Desktop.Services;
 
 public static class DesktopLogging
 {
+    /// <summary>The level of the log file, changed while the app runs.</summary>
+    public static LoggingLevelSwitch LevelSwitch { get; } = new(LogEventLevel.Information);
+
+    /// <summary>Applies the Debug logging setting now and after every change.</summary>
+    public static void FollowSettings(IAppSettingsStore settings)
+    {
+        Apply(settings.ClientSettings);
+        settings.SettingsChanged += (_, changed) => Apply(changed);
+
+        static void Apply(ClientSettings current) => LevelSwitch.MinimumLevel =
+            current is { IsDeveloperMode: true, IsDebugLogging: true } ? LogEventLevel.Debug : LogEventLevel.Information;
+    }
+
     public static IServiceCollection AddDesktopLogging(this IServiceCollection services)
     {
         services.AddLogging(builder =>
         {
+            // Let Debug through to Serilog, where LevelSwitch decides; the default filter stops at Information.
+            builder.SetMinimumLevel(LogLevel.Debug);
             builder.AddSerilog(Log.Logger, dispose: false);
         });
 
@@ -23,7 +43,8 @@ public static class DesktopLogging
         var logFilePath = Path.Combine(directory.FullName, "octagrid-.log");
 
         var logger = new LoggerConfiguration()
-            .MinimumLevel.Information()
+            .MinimumLevel.ControlledBy(LevelSwitch)
+            // The overrides stay fixed under Debug logging: framework messages can carry request URLs and query values.
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
             .MinimumLevel.Override("System.Net.Http", LogEventLevel.Warning)

@@ -49,11 +49,12 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
     [NotifyPropertyChangedFor(nameof(HasAgent))]
     [NotifyPropertyChangedFor(nameof(CanEdit))]
     [NotifyPropertyChangedFor(nameof(CanManage))]
+    [NotifyPropertyChangedFor(nameof(ShowDeveloperFolder))]
     public partial AgentChoice? SelectedAgent { get; set; }
 
     /// <summary>
     /// Whether the user may change the selected agent's extensions. Without it the extensions are only listed:
-    /// installing, turning on or off, removing and developer mode are not shown.
+    /// installing, turning on or off, removing and the developer folder are not shown.
     /// </summary>
     public bool CanManage => SelectedAgent?.CanManageExtensions ?? true;
 
@@ -71,25 +72,31 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
 
     public bool CanEdit => !IsBusy && HasAgent;
 
-    /// <summary>The folder extensions are loaded from in developer mode; null when developer mode is off.</summary>
+    /// <summary>
+    /// The developer folder is offered only in Developer mode. The dialog is modal over Settings, where the mode is
+    /// changed, so it cannot change while the dialog is open.
+    /// </summary>
+    public bool ShowDeveloperFolder => CanManage && _settings?.ClientSettings.IsDeveloperMode == true;
+
+    /// <summary>The folder developer extensions are loaded from; null when none is set.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDeveloperMode))]
+    [NotifyPropertyChangedFor(nameof(HasDeveloperFolder))]
     [NotifyPropertyChangedFor(nameof(DeveloperStatus))]
     public partial string? DeveloperFolder { get; set; }
 
-    public bool IsDeveloperMode => DeveloperFolder is not null;
+    public bool HasDeveloperFolder => DeveloperFolder is not null;
 
     public string DeveloperStatus => DeveloperFolder is null
-        ? "Off. Point it at the folder your extension is built into, on the agent's computer: it loads without asking and reloads after every build."
-        : $"On: {DeveloperFolder}";
+        ? "Not set. Point it at the folder your extension is built into, on the agent's computer: it loads without asking and reloads after every build."
+        : $"Loading from: {DeveloperFolder}";
 
     /// <summary>
-    /// Turns developer mode on for a folder the user picked, on the selected agent. The choice is saved, with the agent,
+    /// Sets the developer folder the user picked, or clears it with null, on the selected agent. The choice is saved, with the agent,
     /// for the next start.
     /// </summary>
     public async Task SetDeveloperFolderAsync(string? folder)
     {
-        await RunAsync("change developer mode for", async agentId =>
+        await RunAsync("change the developer folder for", async agentId =>
         {
             var result = await _client.SetDeveloperFolderAsync(agentId, folder, CancellationToken.None);
             if (result.Success)
@@ -102,12 +109,12 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
                 });
             }
 
-            Report(result, "Developer mode");
+            Report(result, "Developer folder");
         });
     }
 
     [RelayCommand]
-    private Task TurnOffDeveloperMode() => SetDeveloperFolderAsync(null);
+    private Task ClearDeveloperFolder() => SetDeveloperFolderAsync(null);
 
     [RelayCommand]
     private async Task ReloadDeveloper()
@@ -115,7 +122,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
         await RunAsync("reload", async agentId =>
         {
             var result = await _client.ReloadDeveloperExtensionsAsync(agentId, CancellationToken.None);
-            Report(result, "Developer mode");
+            Report(result, "Developer folder");
         });
     }
 
@@ -201,7 +208,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
 
         _agentsLoaded = true;
 
-        // Start on the agent developer mode was turned on for, where the user most likely works.
+        // Start on the agent the developer folder was set for, where the user most likely works.
         var preferred = _settings?.ClientSettings.DeveloperExtensionsAgentId;
         _choosingAgent = true;
         try
