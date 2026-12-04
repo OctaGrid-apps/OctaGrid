@@ -1,4 +1,4 @@
-<ContentPage
+﻿<ContentPage
     x:Class="OctaGrid.Client.Views.SettingsView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -220,10 +220,15 @@
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                                     <StackPanel>
                                         <TextBlock Text="Version" />
+                                        <TextBlock Text="Website" />
                                         <TextBlock Text="GitHub" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1">
                                         <SelectableTextBlock Classes="secondary" Text="{Binding InfoVersion}" />
+                                        <HyperlinkButton
+                                            Padding="0"
+                                            Content="https://octagrid.org"
+                                            NavigateUri="https://octagrid.org" />
                                         <HyperlinkButton
                                             Padding="0"
                                             Content="https://github.com/OctaGrid-apps/OctaGrid"

@@ -4,6 +4,8 @@
 
 OctaGrid is a modern, cross-platform desktop application for managing and monitoring 3D printers from a single dashboard. Built with [.NET 11](https://dotnet.microsoft.com/) and [Avalonia UI](https://avaloniaui.net/).
 
+**Website:** [octagrid.org](https://octagrid.org)
+
 > [!WARNING]
 > **Pre-Alpha Release**: OctaGrid is currently in early pre-alpha. Features and local database schemas may change between releases. Please report any bugs or suggestions in [GitHub Issues](https://github.com/OctaGrid-apps/OctaGrid/issues).
 
