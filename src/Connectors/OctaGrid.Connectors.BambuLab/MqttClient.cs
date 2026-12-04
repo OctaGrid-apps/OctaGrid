@@ -15,6 +15,7 @@ using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
 using NotFoundException =OctaGrid.Extensions.Models.Exceptions.NotFoundException;
 using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
 using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationException;
+using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 

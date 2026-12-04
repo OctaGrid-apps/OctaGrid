@@ -19,7 +19,8 @@ Client.Desktop ──► Client ──► Client.Contracts ──► Protocol �
       └────────► Client.Local ───────┘      Client.Local ──► Application ──► Data ──► Extensions.Models
                                             Client.Local ──► Data.Sqlite ──► Data
                                             Client.Local ──► Agent.Hosting ──► Agent.Core ──► Extensions.Abstractions ──► Extensions.Models
-                                                                   └──► Connectors.* (built-in) ──► Extensions.Abstractions only
+                                                                   └──► Connectors.* (built-in) ──► Extensions.Abstractions, PrintFiles
+                                                                                  PrintFiles ──► Extensions.Models
 ```
 
 | Project | Owns |
@@ -27,6 +28,7 @@ Client.Desktop ──► Client ──► Client.Contracts ──► Protocol �
 | `OctaGrid.Extensions.Models` | Model types connectors and the app share: connector descriptors and settings, printer telemetry, print files, `ConsoleCommandRules`, and the `AppException` family. **Dependency-free and WASM-safe.** Packable SDK package. |
 | `OctaGrid.Protocol` | The app's wire contract: request/response DTOs and messages between client, server and agent, including the agent message set (`AgentLink/`: requests, replies, notifications, envelopes, handshake). Depends only on `Extensions.Models`. WASM-safe. Not needed by extensions. |
 | `OctaGrid.Extensions.Abstractions` | Connector runtime interfaces (`IConnector`, `IPrinterSession`, capabilities). Agent-side only. References `Extensions.Models`, not `Protocol`. Packable SDK package. |
+| `OctaGrid.PrintFiles` | Reads what slicers record in print files (3MF details, plates, thumbnails). Streams and bytes only; depends only on `Extensions.Models`. The content is untrusted, so every read is bounded (`PrintFileLimits`). Not an SDK package. |
 | `OctaGrid.Data` | EF Core entities (`Models/`), `IEntityTypeConfiguration` classes (`Configurations/`), `OctaGridContext`. Provider-neutral. |
 | `OctaGrid.Data.Sqlite` | SQLite provider for `OctaGridContext`: registration, pragmas, migrations. Referenced by `Client.Local` only. |
 | `OctaGrid.Application` | Business logic (`Services/`), FluentValidation validators (`Validation/`), the backend's way to reach agents (`Agents/IAgentLink`) and the services that use it (`PrinterCommandsService`, `ExtensionsService`, `AgentProfilesService`). Transport-agnostic. |
@@ -36,7 +38,7 @@ Client.Desktop ──► Client ──► Client.Contracts ──► Protocol �
 | `OctaGrid.Client.Local` | In-process implementation of the contracts: DI wiring and the adapters between the UI contracts, `Application` and the in-process agent. Uses `Data.Sqlite` and `Agent.Hosting`. |
 | `OctaGrid.Client` | Avalonia UI: views, ViewModels, controls, styles, design-time data. Platform-neutral. |
 | `OctaGrid.Client.Desktop` | Windows host: `Program.cs`, logging, settings file, updates, credential manager, MSIX. |
-| `src/Connectors/*` | Built-in connectors (BambuLab MQTT/FTPS, Moonraker). Reference only Abstractions (+ Models). |
+| `src/Connectors/*` | Built-in connectors (BambuLab MQTT/FTPS, Moonraker). Reference only Abstractions (+ Models) and `PrintFiles`. |
 
 Rules:
 - **Never** let `Client`/`Client.Contracts` reference `Application`, `Data` or `Agent.Core`. The UI sees only Contracts + Protocol, so a Remote implementation (`Client.Remote`) can replace `Client.Local` without touching views.
@@ -119,7 +121,7 @@ Not present today; design new contracts so this is a thin layer, not a rewrite.
 ## Connectors and extensions
 
 - **Naming:** an *extension* is the installable unit (manifest, install, trust, enable; `Extension*` types, Settings > Extensions, the `OctaGrid.Extensions.*` SDK). A *connector* is what an extension provides: the printer integration (`IConnector`, `Connector*` types, `Printer.ConnectorId`). Extensions that ship with the app are *built-in*. Do not use the two words interchangeably.
-- Built-in connectors stay in `src/Connectors/*` and may reference only `Extensions.Abstractions` (and `Extensions.Models`). Only `Agent.Hosting` references them. Descriptor/settings-schema types live in `Extensions.Models`; runtime interfaces in `Extensions.Abstractions`. Connector code never runs in the client.
+- Built-in connectors stay in `src/Connectors/*` and may reference only `Extensions.Abstractions` (and `Extensions.Models`), plus `PrintFiles` for reading print files. Only `Agent.Hosting` references them. Descriptor/settings-schema types live in `Extensions.Models`; runtime interfaces in `Extensions.Abstractions`. Connector code never runs in the client.
 - One version line: the SDK is released with the app (single `version.json`). Extension manifests declare a host version range. See [docs/EXTENSIONS.md](docs/EXTENSIONS.md) and [docs/VERSIONING.md](docs/VERSIONING.md).
 - Developer-folder extensions load only when the agent's host allows it (`IDeveloperModePolicy`, refusing when none is registered). Users can turn Debug logging on, so `LogDebug` follows the same no-secrets rule as every other level.
 - Printer commands are physical actions. Anything destructive or user-scripted (custom commands) must be gated (Expert mode, confirmation) and respect the safety disclaimer. Validate and bound every value sent to a printer.

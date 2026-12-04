@@ -1,0 +1,208 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text.Json;
+using System.Xml.Linq;
+using OctaGrid.Extensions.Models;
+
+namespace OctaGrid.PrintFiles;
+
+public static class ThreeMfExtractor
+{
+    private const string ThumbnailRelType = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
+    private static readonly XNamespace RelsNs = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    /// <summary>
+    /// Reads a 3MF/gcode.3mf stream and extracts print metadata and the thumbnail bytes. Details that cannot be read
+    /// are null.
+    /// </summary>
+    /// <exception cref="InvalidDataException">
+    /// The stream is not a ZIP archive, or holds more than <see cref="PrintFileLimits.MaxEntries"/> entries.
+    /// </exception>
+    public static (PrintMetadata Metadata, byte[]? Thumbnail) ExtractFromStream(Stream stream, string fileName, long? fileSize = null, bool leaveOpen = false)
+    {
+        var resolvedFileSize = fileSize ?? (stream.CanSeek ? stream.Length : 0);
+
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen);
+        if (archive.Entries.Count > PrintFileLimits.MaxEntries)
+        {
+            throw new InvalidDataException($"The archive holds more than {PrintFileLimits.MaxEntries} entries.");
+        }
+
+        var summary = ReadMetadataEntry(archive, BambuSliceInfo.EntryName) is { } sliceInfo
+            ? BambuSliceInfo.ReadSummary(sliceInfo)
+            : new SliceSummary();
+        var materialType = summary.MaterialType;
+        var nozzleDiameter = summary.NozzleDiameter;
+
+        if (nozzleDiameter is null || materialType is null)
+        {
+            var (fallbackMat, fallbackNozzle) = ExtractJsonFallback(archive);
+            materialType ??= fallbackMat;
+            nozzleDiameter ??= fallbackNozzle;
+        }
+
+        var thumbnail = ExtractThumbnail(archive);
+
+        var metadata = new PrintMetadata(
+            FileName: fileName,
+            FileSize: resolvedFileSize,
+            MaterialType: materialType,
+            NozzleDiameter: nozzleDiameter,
+            EstimatedTimeSeconds: summary.EstimatedTimeSeconds,
+            FilamentWeightGrams: summary.FilamentWeightGrams
+        );
+
+        return (metadata, thumbnail);
+    }
+
+    private static double? ExtractDoubleFromJsonElement(JsonElement elem) => elem.ValueKind switch
+    {
+        JsonValueKind.Number when elem.TryGetDouble(out var d) => d,
+        JsonValueKind.String when TryParseDouble(elem.GetString(), out var d) => d,
+        JsonValueKind.Array when elem.GetArrayLength() > 0 => ExtractDoubleFromJsonElement(elem[0]),
+        _ => null
+    };
+
+    private static (string? Material, double? Nozzle) ExtractJsonFallback(ZipArchive archive)
+    {
+        // Check Metadata/plate_*.json first, then Metadata/project_settings.config (also JSON in Bambu/Orca)
+        var jsonEntry = archive.Entries.FirstOrDefault(e =>
+                e.FullName.StartsWith("Metadata/plate_", StringComparison.OrdinalIgnoreCase) &&
+                e.FullName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            ?? FindEntry(archive, "Metadata/project_settings.config");
+
+        if (jsonEntry is null || ReadBounded(jsonEntry, PrintFileLimits.MaxMetadataBytes) is not { } content)
+        {
+            return (null, null);
+        }
+
+        try
+        {
+            using var jsonDoc = JsonDocument.Parse(content);
+            var root = jsonDoc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return (null, null);
+            }
+
+            double? nozzle = null;
+            if (root.TryGetProperty("nozzle_diameter", out var nozzleElem))
+            {
+                nozzle = ExtractDoubleFromJsonElement(nozzleElem);
+            }
+
+            string? material = null;
+            if (root.TryGetProperty("filament_type", out var matElem))
+            {
+                material = ExtractStringFromJsonElement(matElem);
+            }
+
+            return (material, nozzle);
+        }
+        // GetString throws InvalidOperationException for text that is not valid UTF-16, such as a lone surrogate.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static string? ExtractStringFromJsonElement(JsonElement elem) => elem.ValueKind switch
+    {
+        JsonValueKind.String => elem.GetString(),
+        JsonValueKind.Array => string.Join(", ", elem.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.String)
+            .Select(e => e.GetString())
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)),
+        _ => null
+    };
+
+    private static byte[]? ExtractThumbnail(ZipArchive archive)
+    {
+        var thumbnailPath = TryGetThumbnailPathFromRels(archive)
+                             ?? TryGetThumbnailPathFromModelSettings(archive);
+
+        var thumbEntry = !string.IsNullOrEmpty(thumbnailPath)
+            ? FindEntry(archive, thumbnailPath)
+            : null;
+
+        thumbEntry ??= FindEntry(archive, "Metadata/plate_1.png")
+                    ?? FindEntry(archive, "Metadata/thumbnail.png")
+                    ?? archive.Entries.FirstOrDefault(e =>
+                        (e.FullName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                         e.FullName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)) &&
+                        !e.FullName.Contains("_small", StringComparison.OrdinalIgnoreCase) && // Avoid tiny icons
+                        (e.FullName.Contains("plate_1", StringComparison.OrdinalIgnoreCase) ||
+                         e.FullName.Contains("thumbnail", StringComparison.OrdinalIgnoreCase) ||
+                         e.FullName.Contains("cover", StringComparison.OrdinalIgnoreCase)));
+
+        return thumbEntry is not null && ReadBounded(thumbEntry, PrintFileLimits.MaxThumbnailBytes) is { Length: > 0 } thumbnail
+            ? thumbnail
+            : null;
+    }
+
+    /// <summary>
+    /// Fast path with GetEntry, falling back to case-insensitive and slash-normalized lookup.
+    /// </summary>
+    private static ZipArchiveEntry? FindEntry(ZipArchive archive, string path)
+    {
+        var normalized = path.Replace('\\', '/').TrimStart('/');
+        return archive.GetEntry(normalized)
+            ?? archive.Entries.FirstOrDefault(e =>
+                string.Equals(e.FullName.Replace('\\', '/').TrimStart('/'), normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static byte[]? ReadMetadataEntry(ZipArchive archive, string path) =>
+        FindEntry(archive, path) is { } entry ? ReadBounded(entry, PrintFileLimits.MaxMetadataBytes) : null;
+
+    // Counts what actually comes out instead of trusting the declared length. Null when over the limit or unreadable.
+    private static byte[]? ReadBounded(ZipArchiveEntry entry, int maxBytes)
+    {
+        if (entry.Length > maxBytes)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var content = entry.Open();
+            using var result = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = content.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (result.Length + read > maxBytes)
+                {
+                    return null;
+                }
+
+                result.Write(buffer, 0, read);
+            }
+
+            return result.ToArray();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryGetThumbnailPathFromModelSettings(ZipArchive archive)
+    {
+        var doc = ReadMetadataEntry(archive, "Metadata/model_settings.config") is { } content ? SafeXml.Load(content) : null;
+        return doc?.Descendants("metadata")
+            .FirstOrDefault(m => (string?)m.Attribute("key") == "thumbnail_file")
+            ?.Attribute("value")?.Value.TrimStart('/');
+    }
+
+    private static string? TryGetThumbnailPathFromRels(ZipArchive archive)
+    {
+        var doc = ReadMetadataEntry(archive, "_rels/.rels") is { } content ? SafeXml.Load(content) : null;
+        return doc?.Descendants(RelsNs + "Relationship")
+            .FirstOrDefault(r => (string?)r.Attribute("Type") == ThumbnailRelType)
+            ?.Attribute("Target")?.Value.TrimStart('/');
+    }
+
+    private static bool TryParseDouble(string? value, out double result) =>
+        double.TryParse(value?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+}

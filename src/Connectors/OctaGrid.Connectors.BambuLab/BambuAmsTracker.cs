@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
@@ -196,25 +197,10 @@ internal sealed class BambuAmsTracker
         }
 
         var color = tray.TryGetProperty("tray_color", out var colorElement) && colorElement.ValueKind == JsonValueKind.String
-            ? NormalizeColor(colorElement.GetString())
+            ? HexColor.Normalize(colorElement.GetString())
             : null;
         spool = (type, color ?? string.Empty);
         return true;
-    }
-
-    /// <summary>
-    /// The RRGGBB part of a colour in upper case: the printer reports RRGGBBAA, Bambu Studio writes #RRGGBB.
-    /// Null when it is not a hex colour.
-    /// </summary>
-    public static string? NormalizeColor(string? color)
-    {
-        var hex = color?.Trim().TrimStart('#');
-        if (hex is null || hex.Length < 6 || !hex[..6].All(char.IsAsciiHexDigit))
-        {
-            return null;
-        }
-
-        return hex[..6].ToUpperInvariant();
     }
 
     private static bool TryGetInt(JsonElement element, string name, out int value)

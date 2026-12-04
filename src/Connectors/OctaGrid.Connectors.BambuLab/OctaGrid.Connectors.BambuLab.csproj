@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Built-in connector: Bambu Lab (LAN mode, MQTT + FTPS). References only the SDK, like any third-party connector. -->
+  <!-- Built-in connector: Bambu Lab (LAN mode, MQTT + FTPS). References only the SDK, like any third-party connector,
+       plus the print file parsing it shares with the app. -->
   <ItemGroup>
     <PackageReference Include="FluentFTP" />
     <PackageReference Include="FluentFTP.BouncyCastle" />
@@ -7,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\OctaGrid.Extensions.Abstractions\OctaGrid.Extensions.Abstractions.csproj" />
+    <ProjectReference Include="..\..\OctaGrid.PrintFiles\OctaGrid.PrintFiles.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OctaGrid.Connectors.Tests" />

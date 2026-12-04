@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reads what slicers record in print files. Shared by the backend and the built-in connectors; works on streams
+       and bytes only. Not an SDK package, so its API may change freely. The content it reads is untrusted. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OctaGrid.Extensions.Models\OctaGrid.Extensions.Models.csproj" />
+  </ItemGroup>
+</Project>
