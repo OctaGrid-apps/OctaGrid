@@ -45,11 +45,12 @@ Rules:
 - Extensions belong to an agent: every `IExtensionsClient` call names the agent, and the UI picks it from `AgentDirectory`. Contracts carry file content as a `Stream` the client opened, never a client file path (WASM has none); only the developer folder is a path, on the agent's machine.
 - Platform-specific code (Mica, file pickers, launchers, WebView, credential storage) lives behind an interface in `Client` and is implemented in a host project. No `#if` in shared code.
 - New cross-boundary types go in `Protocol`, never EF entities. A type a connector also produces or consumes goes in `Extensions.Models`; `Extensions.Abstractions` and connectors must not reference `Protocol`.
+- `Architecture.Tests` (`DependencyRuleTests`) checks these reference rules against the project files. A change to the map above changes its rules in the same change.
 
 ## Commands
 
 ```powershell
-dotnet build OctaGrid.slnx                                  # keep the build warning-free
+dotnet build OctaGrid.slnx                                  # warnings are errors (Directory.Build.props), except NuGet advisories
 dotnet test --solution OctaGrid.slnx                        # xunit v3 on Microsoft.Testing.Platform (see global.json)
 dotnet test --project tests/OctaGrid.Application.Tests      # one project; use xunit v3's --filter-* options to narrow
 dotnet run --project src/OctaGrid.Client/OctaGrid.Client.Desktop/OctaGrid.Client.Desktop.csproj
@@ -67,7 +68,7 @@ CI (`.github/workflows/ci.yml`) restores, builds Release and tests the solution 
 - Dependency injection via constructors only. No service locator outside composition roots (`App.Services` is for the UI composition layer, not for logic).
 - `Client.Contracts` interfaces are named `I*Client`, and their methods that return a `Task` end in `Async`.
 - Prefer immutable records for DTOs/messages; `IReadOnlyList<T>` for returned collections; `TimeProvider` for time in testable code; `DateTimeOffset`, never local `DateTime`.
-- Public API of `Extensions.Models`, `Extensions.Abstractions` and `Protocol` is a compatibility surface: **additive changes only** (new optional members, new enum values at the end). Breaking changes need a MAJOR bump and an explicit decision. Document every public member.
+- Public API of `Extensions.Models`, `Extensions.Abstractions` and `Protocol` is a compatibility surface: **additive changes only** (new optional members, new enum values at the end). Breaking changes need a MAJOR bump and an explicit decision. Document every public member; the build fails on a missing doc comment (CS1591) in these projects.
 - Comments: see [Code comments](#code-comments). Do not leave dead code.
 
 ## Code comments
@@ -127,7 +128,7 @@ Not present today; design new contracts so this is a thin layer, not a rewrite.
 
 - xunit v3; test projects mirror source projects in `tests/`. Fix bugs by writing the failing test first.
 - **When to write a test:** by what a failure costs, not by coverage. Test behaviour at a seam (the public outcome of a boundary), not how the code inside is arranged. Always test: bug fixes, authorization (a `RoleEnforcementTests` row per user-callable service method), validation and bounds of anything sent to a printer, wire contracts, parsers and state machines (with recorded printer payloads, never invented ones), and failure paths (offline, timeout, bad credentials). Usually do not test: property forwarding, DI registration (`LocalModeCompositionTests` covers wiring), XAML layout and styling, simple ViewModel setters (test commands and state transitions), private helpers (go through the public behaviour). Merge tests that assert the same behaviour into one `[Theory]`. A test that fails on a refactor with no behaviour change is rewritten or deleted in that change.
-- `Application.Tests`: real `OctaGridContext` on in-memory SQLite, no mocks of EF. `Agent.Core.Tests`: hand-written fakes in `Fakes.cs`. `Client.Tests`: headless Avalonia via `HeadlessUi`; tests touching `App.Services` belong to the `Ui` collection (no parallelism). `Connectors.Tests`: parse/state logic with recorded payloads, no live printers. `Protocol.Tests`: wire-contract tests (wire names, JSON round trips).
+- `Application.Tests`: real `OctaGridContext` on in-memory SQLite, no mocks of EF. `Agent.Core.Tests`: hand-written fakes in `Fakes.cs`. `Client.Tests`: headless Avalonia via `HeadlessUi`; tests touching `App.Services` belong to the `Ui` collection (no parallelism). `Connectors.Tests`: parse/state logic with recorded payloads, no live printers. `Protocol.Tests`: wire-contract tests (wire names, JSON round trips). `Architecture.Tests`: solution-wide rules read from the project files; it mirrors no source project. `Data`, `Client.Local` and `Agent.Hosting` have no test project of their own: aggregates are tested in `Application.Tests`, Local-mode wiring and startup in `Client.Desktop.Tests`.
 - Tests are deterministic: no real network, no sleeps (use fakes/`TimeProvider`/awaitable signals), no dependence on the developer's `%AppData%`.
 - Naming: `Method_Scenario_ExpectedResult` or a descriptive sentence; one behaviour per test; arrange/act/assert.
 

@@ -29,7 +29,11 @@ public sealed record CustomCommandDescriptor(
 /// <summary>The outcome of a custom command.</summary>
 public readonly record struct CommandResult(bool Success, string? Message = null)
 {
+    /// <summary>The command ran.</summary>
+    /// <param name="message">What the printer answered, if it is worth showing to the user.</param>
     public static CommandResult Ok(string? message = null) => new(true, message);
 
+    /// <summary>The command did not run, or the printer refused it.</summary>
+    /// <param name="message">Why, written for the user.</param>
     public static CommandResult Fail(string message) => new(false, message);
 }

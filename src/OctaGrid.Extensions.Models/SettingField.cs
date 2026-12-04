@@ -1,10 +1,18 @@
 namespace OctaGrid.Extensions.Models;
 
+/// <summary>The kind of input a <see cref="SettingField"/> asks for, which decides the control the client shows.</summary>
 public enum SettingFieldType
 {
+    /// <summary>Free text on one line.</summary>
     Text,
+
+    /// <summary>An address, such as a printer's host name or URL.</summary>
     Url,
+
+    /// <summary>A number.</summary>
     Number,
+
+    /// <summary>On or off.</summary>
     Boolean,
 
     /// <summary>One value out of <see cref="SettingField.Choices"/>.</summary>

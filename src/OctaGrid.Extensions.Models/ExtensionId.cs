@@ -10,11 +10,15 @@ namespace OctaGrid.Extensions.Models;
 /// </summary>
 public static partial class ExtensionId
 {
+    /// <summary>The longest id allowed, in characters.</summary>
     public const int MaxLength = 100;
 
     [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant)]
     private static partial Regex Pattern();
 
+    /// <summary>Whether <paramref name="id"/> follows the rules above.</summary>
+    /// <param name="id">The id to check; null and empty are invalid.</param>
+    /// <returns>True when the id is at most <see cref="MaxLength"/> characters and has the <c>publisher.name</c> form.</returns>
     public static bool IsValid(string? id) =>
         id is { Length: > 0 and <= MaxLength } && Pattern().IsMatch(id);
 }
