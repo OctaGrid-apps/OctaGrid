@@ -31,7 +31,8 @@ internal static class LibraryFileInspector
         if (!name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase))
         {
             await CheckTextAsync(stream, cancellationToken);
-            return new InspectedFile(LibraryFileKind.Gcode, new LibraryDetails(), null, null);
+            var gcode = await GcodeReader.ReadAsync(stream, cancellationToken);
+            return Inspected(LibraryFileKind.Gcode, Details(gcode.Summary), gcode.Thumbnail);
         }
 
         ThreeMfContent content;
@@ -44,12 +45,7 @@ internal static class LibraryFileInspector
             throw new ValidationException("file", "The file is not a readable 3MF.");
         }
 
-        var summary = content.Summary;
-        var details = new LibraryDetails(
-            summary.MaterialType is { } material ? Cut(material, MaxMaterialLength) : null,
-            summary.NozzleDiameter,
-            summary.EstimatedTimeSeconds,
-            summary.FilamentWeightGrams)
+        var details = Details(content.Summary) with
         {
             Plates = content.Plates
                 .Take(MaxPlates)
@@ -64,12 +60,23 @@ internal static class LibraryFileInspector
                 .ToList(),
         };
 
-        var contentType = ContentTypeOf(content.Thumbnail);
-        return new InspectedFile(
+        return Inspected(
             content.HasPlateGcode ? LibraryFileKind.SlicedThreeMf : LibraryFileKind.ProjectThreeMf,
             details,
-            contentType is null ? null : content.Thumbnail,
-            contentType);
+            content.Thumbnail);
+    }
+
+    private static LibraryDetails Details(SliceSummary summary) => new(
+        summary.MaterialType is { } material ? Cut(material, MaxMaterialLength) : null,
+        summary.NozzleDiameter,
+        summary.EstimatedTimeSeconds,
+        summary.FilamentWeightGrams);
+
+    // Only a picture the client can show is kept.
+    private static InspectedFile Inspected(LibraryFileKind kind, LibraryDetails details, byte[]? picture)
+    {
+        var contentType = ContentTypeOf(picture);
+        return new InspectedFile(kind, details, contentType is null ? null : picture, contentType);
     }
 
     private static string Cut(string value, int maxLength) => value[..Math.Min(value.Length, maxLength)];

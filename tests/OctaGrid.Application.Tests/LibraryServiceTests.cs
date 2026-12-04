@@ -142,6 +142,22 @@ public sealed class LibraryServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AddFile_keeps_what_the_slicer_wrote_into_gcode()
+    {
+        var content = Encoding.UTF8.GetBytes(
+            $"; thumbnail begin 32x32 {Png.Length}\n; {Convert.ToBase64String(Png)}\n; thumbnail end\nG28\n"
+            + $"; filament_type = {new string('x', 500)}\n; estimated printing time (normal mode) = 2h 48m 30s\n");
+
+        var added = await Add("cube.gcode", content);
+
+        Assert.Equal(LibraryFileFormat.Gcode, added.Format);
+        Assert.Equal(10110, added.EstimatedTimeSeconds);
+        Assert.Equal(200, added.MaterialType!.Length);
+        var thumbnail = await Run(s => s.GetThumbnail(_userId, added.Id, Token));
+        Assert.Equal(Png, thumbnail!.Data);
+    }
+
+    [Fact]
     public async Task AddFile_accepts_a_project_without_gcode_as_not_printable()
     {
         var added = await Add("cube.3mf", ThreeMf(("3D/3dmodel.model", "<model />"u8.ToArray())));
