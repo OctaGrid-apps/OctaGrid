@@ -155,6 +155,11 @@ internal sealed class InMemoryStateStore : IExtensionStateStore
 /// does what the backend does when the agent starts or a printer changes: it sends the current set. Every snapshot the
 /// worker reports is handed to <c>telemetry</c>, so tests can watch what the printers send.
 /// </summary>
+internal sealed class FakeDeveloperModePolicy : IDeveloperModePolicy
+{
+    public bool IsDeveloperModeAllowed { get; set; } = true;
+}
+
 internal sealed class TestWorker : AgentWorker
 {
     private readonly Func<IReadOnlyList<PrinterProfile>> _printers;

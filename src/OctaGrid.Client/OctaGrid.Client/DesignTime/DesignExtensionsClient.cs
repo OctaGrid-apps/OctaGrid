@@ -60,7 +60,7 @@ internal sealed class DesignExtensionsClient : IExtensionsClient
     public Task<ExtensionInstallResult> SetDeveloperFolderAsync(Guid agentId, string? folder, CancellationToken cancellationToken)
     {
         _developerFolder = string.IsNullOrWhiteSpace(folder) ? null : folder;
-        return Task.FromResult(ExtensionInstallResult.Ok(null, _developerFolder is null ? "Developer mode is off." : "Developer mode is on."));
+        return Task.FromResult(ExtensionInstallResult.Ok(null, _developerFolder is null ? "The developer folder is cleared." : "The developer folder is set."));
     }
 
     public Task<ExtensionInstallResult> ReloadDeveloperExtensionsAsync(Guid agentId, CancellationToken cancellationToken) =>

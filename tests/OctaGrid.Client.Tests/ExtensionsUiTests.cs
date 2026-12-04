@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OctaGrid.Client.DesignTime;
 using OctaGrid.Client.Dialogs;
+using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
@@ -79,34 +80,47 @@ public class ExtensionsUiTests
     }
 
     [Fact]
-    public async Task Choosing_a_developer_folder_turns_developer_mode_on_and_remembers_it()
+    public async Task Choosing_a_developer_folder_sets_it_and_remembers_it()
     {
         var settings = new InMemorySettingsStore();
         var viewModel = new ExtensionsViewModel(new DesignExtensionsClient(), OneAgent(), settings: settings);
         await viewModel.LoadCommand.ExecuteAsync(null);
-        Assert.False(viewModel.IsDeveloperMode);
+        Assert.False(viewModel.HasDeveloperFolder);
 
         await viewModel.SetDeveloperFolderAsync(@"C:\work\MyConnector\bin");
 
-        Assert.True(viewModel.IsDeveloperMode);
+        Assert.True(viewModel.HasDeveloperFolder);
         Assert.Contains(@"C:\work\MyConnector\bin", viewModel.DeveloperStatus);
         Assert.Equal(@"C:\work\MyConnector\bin", settings.ClientSettings.DeveloperExtensionsFolder);
         Assert.Equal(DesignOctaGridClient.DesignAgentId, settings.ClientSettings.DeveloperExtensionsAgentId);
     }
 
     [Fact]
-    public async Task Turning_developer_mode_off_clears_the_saved_folder()
+    public async Task Clearing_the_developer_folder_forgets_it()
     {
         var settings = new InMemorySettingsStore();
         var viewModel = new ExtensionsViewModel(new DesignExtensionsClient(), OneAgent(), settings: settings);
         await viewModel.LoadCommand.ExecuteAsync(null);
         await viewModel.SetDeveloperFolderAsync(@"C:\work\MyConnector\bin");
 
-        await viewModel.TurnOffDeveloperModeCommand.ExecuteAsync(null);
+        await viewModel.ClearDeveloperFolderCommand.ExecuteAsync(null);
 
-        Assert.False(viewModel.IsDeveloperMode);
+        Assert.False(viewModel.HasDeveloperFolder);
         Assert.Null(settings.ClientSettings.DeveloperExtensionsFolder);
         Assert.Null(settings.ClientSettings.DeveloperExtensionsAgentId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_developer_folder_is_offered_only_in_developer_mode(bool developerMode)
+    {
+        var settings = new InMemorySettingsStore(new ClientSettings { IsDeveloperMode = developerMode });
+        var viewModel = new ExtensionsViewModel(new DesignExtensionsClient(), OneAgent(), settings: settings);
+
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.Equal(developerMode, viewModel.ShowDeveloperFolder);
     }
 
     [Fact]

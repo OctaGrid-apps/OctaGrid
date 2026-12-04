@@ -125,10 +125,10 @@
                     BorderBrush="{DynamicResource SubtleBorderBrush}"
                     BorderThickness="1"
                     Classes="tile"
-                    IsVisible="{Binding CanManage}">
+                    IsVisible="{Binding ShowDeveloperFolder}">
                     <StackPanel Classes="card-content" IsEnabled="{Binding CanEdit}">
                         <StackPanel Classes="gap-0_5">
-                            <TextBlock Classes="lead" Text="Developer mode" />
+                            <TextBlock Classes="lead" Text="Developer folder" />
                             <TextBlock
                                 Classes="small secondary"
                                 Text="{Binding DeveloperStatus}"
@@ -139,11 +139,11 @@
                             <Button
                                 Command="{Binding ReloadDeveloperCommand}"
                                 Content="Reload"
-                                IsVisible="{Binding IsDeveloperMode}" />
+                                IsVisible="{Binding HasDeveloperFolder}" />
                             <Button
-                                Command="{Binding TurnOffDeveloperModeCommand}"
-                                Content="Turn off"
-                                IsVisible="{Binding IsDeveloperMode}" />
+                                Command="{Binding ClearDeveloperFolderCommand}"
+                                Content="Stop using folder"
+                                IsVisible="{Binding HasDeveloperFolder}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>

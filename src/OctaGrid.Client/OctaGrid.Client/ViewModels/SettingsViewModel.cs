@@ -176,6 +176,18 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial bool IsExpertMode { get; set; }
 
+    /// <summary>Whether Developer mode is on. Turning it on asks first; see <see cref="OnIsDeveloperModeChanged" />.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowDebugLogging))]
+    public partial bool IsDeveloperMode { get; set; }
+
+    // The saved setting, not the switch: the switch is already on while the question is still open.
+    public bool ShowDebugLogging => _appSettings.ClientSettings.IsDeveloperMode;
+
+    /// <summary>Whether the log includes Debug messages. Offered only in Developer mode.</summary>
+    [ObservableProperty]
+    public partial bool IsDebugLogging { get; set; }
+
     // The collapsed Updates card has room for one button next to its title. Which one depends on what is going on, so
     // the buttons never crowd each other: Update (an update is waiting), Cancel (it is downloading), Check (nothing yet).
     public bool ShowApplyButton => HasAvailableUpdate && !IsUpdating;
@@ -396,6 +408,8 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         SelectedAppElementTheme = AppElementThemes.FirstOrDefault(x => x.Value == _appSettings.ClientSettings.ElementTheme) ?? AppElementThemes.First();
         TransparencyEffects = _appSettings.ClientSettings.TransparencyEffects;
         IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
+        IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
+        IsDebugLogging = _appSettings.ClientSettings.IsDebugLogging;
         ReceivePreReleaseUpdates = _appSettings.ClientSettings.ReceivesPreReleaseUpdates(_updateService.IsPreReleaseInstalled);
         AskClientModeOnAppStart = _appSettings.ClientSettings.AskToSelectClientMode;
         await RefreshExtensionsSummaryAsync(cancellationToken);
@@ -506,6 +520,125 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         else
         {
             IsExpertMode = false;
+        }
+    }
+
+    partial void OnIsDebugLoggingChanged(bool value)
+    {
+        if (_appSettings.ClientSettings.IsDebugLogging == value)
+        {
+            return;
+        }
+
+        _logger.LogInformation("Setting IsDebugLogging changed to {Value}", value);
+        _appSettings.Update(s => s with { IsDebugLogging = value });
+    }
+
+    // Like Expert mode: turning it on asks first, turning it off does not.
+    partial void OnIsDeveloperModeChanged(bool value)
+    {
+        if (_appSettings.ClientSettings.IsDeveloperMode == value)
+        {
+            return;
+        }
+
+        if (!value)
+        {
+            _logger.LogInformation("Developer mode turned off");
+            _appSettings.Update(s => s with
+            {
+                IsDeveloperMode = false,
+                IsDebugLogging = false,
+                DeveloperExtensionsFolder = null,
+                DeveloperExtensionsAgentId = null,
+            });
+            IsDebugLogging = false;
+            UnloadDeveloperExtensionsCommand.Execute(null);
+            return;
+        }
+
+        _ = ConfirmDeveloperModeAsync();
+    }
+
+    private async Task ConfirmDeveloperModeAsync()
+    {
+        var agreed = false;
+        try
+        {
+            var confirm = new ConfirmViewModel(
+                "Developer mode lets OctaGrid load extensions straight from a folder, without asking you to approve them. " +
+                "That code is not reviewed and can control your printers. Turn Developer mode on?",
+                "Turn on");
+            agreed = await this.ShowOverlayDialogAsync("Developer mode", confirm) == true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not ask whether to turn Developer mode on");
+        }
+
+        if (agreed)
+        {
+            _logger.LogInformation("Developer mode turned on");
+            _appSettings.Update(s => s with { IsDeveloperMode = true });
+            OnPropertyChanged(nameof(ShowDebugLogging));
+        }
+        else
+        {
+            IsDeveloperMode = false;
+        }
+    }
+
+    // Clears the developer folder on every agent that has one, which also covers a folder given on the command line,
+    // and says how many extensions that turned off.
+    [RelayCommand]
+    private async Task UnloadDeveloperExtensions(CancellationToken cancellationToken)
+    {
+        if (_extensionsClient is null || _agentDirectory is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var turnedOff = 0;
+            foreach (var agent in await _agentDirectory.GetAgentsAsync(cancellationToken))
+            {
+                if (!agent.CanManageExtensions
+                    || await _extensionsClient.GetDeveloperFolderAsync(agent.Id, cancellationToken) is null)
+                {
+                    continue;
+                }
+
+                var extensions = await _extensionsClient.GetExtensionsAsync(agent.Id, cancellationToken);
+                var result = await _extensionsClient.SetDeveloperFolderAsync(agent.Id, null, cancellationToken);
+                if (result.Success)
+                {
+                    turnedOff += extensions.Count(e => e is
+                    {
+                        Source: Protocol.Extensions.ExtensionSource.Development,
+                        State: Protocol.Extensions.ExtensionState.Loaded,
+                    });
+                }
+                else
+                {
+                    _logger.LogWarning("Could not clear the developer folder of agent {AgentId}: {Message}", agent.Id, result.Message);
+                    _notifications?.ShowError("Developer mode", result.Message);
+                }
+            }
+
+            if (turnedOff > 0)
+            {
+                _notifications?.ShowInfo("Developer mode", turnedOff == 1
+                    ? "1 developer extension was turned off."
+                    : $"{turnedOff} developer extensions were turned off.");
+            }
+
+            await RefreshExtensionsSummaryAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Failed to turn off the developer extensions");
+            _notifications?.ShowError("Developer mode", "Could not turn off the developer extensions. Restart OctaGrid to unload them.");
         }
     }
 

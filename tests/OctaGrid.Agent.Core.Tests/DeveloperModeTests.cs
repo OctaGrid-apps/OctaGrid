@@ -82,8 +82,9 @@ public sealed class DeveloperModeTests : IDisposable
             """);
     }
 
-    private static ExtensionManager NewManager(ConnectorRegistry? registry = null) =>
-        new(registry ?? new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host));
+    private static ExtensionManager NewManager(ConnectorRegistry? registry = null, IDeveloperModePolicy? developerMode = null) =>
+        new(registry ?? new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host),
+            developerMode: developerMode ?? new FakeDeveloperModePolicy());
 
     private static void Reload(ExtensionManager manager)
     {
@@ -258,7 +259,7 @@ public sealed class DeveloperModeTests : IDisposable
     public void A_developer_extension_is_not_removed_with_the_uninstall_button()
     {
         Build(typeof(DevConnectorA));
-        var manager = new ExtensionManager(new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host), Path.Combine(_work, "extensions"));
+        var manager = new ExtensionManager(new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host), Path.Combine(_work, "extensions"), new FakeDeveloperModePolicy());
         manager.SetDeveloperFolder(DevFolder);
         Reload(manager);
 
@@ -377,6 +378,40 @@ public sealed class DeveloperModeTests : IDisposable
         Assert.Equal("Dev Sample B", Assert.Single(worker.GetExtensions()).Name);
         Assert.Equal(1, Assert.Single(worker.GetExtensions()).ActivePrinters);
         await Eventually(() => telemetry.Sent.Count(t => t.PrinterId == printer.PrinterId && t.State == UniversalPrinterState.Idle) > starts, "The session never restarted.");
+        await worker.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]    // The host registered no policy.
+    [InlineData(true)]     // The host's policy says no.
+    public async Task A_developer_folder_is_refused_while_developer_mode_is_not_allowed(bool hasPolicy)
+    {
+        Build(typeof(DevConnectorA));
+        var manager = new ExtensionManager(new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host),
+            developerMode: hasPolicy ? new FakeDeveloperModePolicy { IsDeveloperModeAllowed = false } : null);
+        var worker = new TestWorker(new FakeTelemetry(), () => [], manager);
+
+        var result = await worker.SetDeveloperFolderAsync(DevFolder, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Null(worker.DeveloperFolder);
+        Assert.Empty(worker.GetExtensions());
+        await worker.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_reload_after_developer_mode_was_turned_off_unloads_the_developer_extensions()
+    {
+        Build(typeof(DevConnectorA));
+        var policy = new FakeDeveloperModePolicy();
+        var worker = new TestWorker(new FakeTelemetry(), () => [], NewManager(developerMode: policy));
+        await worker.SetDeveloperFolderAsync(DevFolder, CancellationToken.None);
+        Assert.Single(worker.GetExtensions());
+
+        policy.IsDeveloperModeAllowed = false;
+        await worker.ReloadDeveloperExtensionsAsync(CancellationToken.None);
+
+        Assert.Empty(worker.GetExtensions());
         await worker.DisposeAsync();
     }
 

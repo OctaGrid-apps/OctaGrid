@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using OctaGrid.Client.Contracts;
+using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
@@ -36,6 +37,24 @@ public sealed class AgentExtensionsTests
     private static ExtensionInfo Extension(string id) =>
         new(id, id, "1.0.0", "Acme", "connector", ExtensionSource.UserFolder, ExtensionState.Loaded, null,
             ConnectorCapabilities.None, CanUninstall: true);
+
+    [Fact]
+    public async Task Turning_developer_mode_off_says_how_many_developer_extensions_were_turned_off()
+    {
+        TwoAgents();
+        _extensions.Installed[OfficeAgent].Add(Extension("acme.dev") with { Source = ExtensionSource.Development });
+        await _extensions.SetDeveloperFolderAsync(OfficeAgent, "/home/pi/ext", CancellationToken.None);
+        _settings.Update(s => s with { IsDeveloperMode = true });
+        var notifications = new InfoNotifications();
+        var settingsPage = new SettingsViewModel(_settings, new ApplicationState(_settings), new NullUpdateService(),
+            extensionsClient: _extensions, notifications: notifications, agentDirectory: new AgentDirectory(_agents, _agents));
+        await settingsPage.LoadDataCommand.ExecuteAsync(null);
+
+        settingsPage.IsDeveloperMode = false;
+        await settingsPage.UnloadDeveloperExtensionsCommand.ExecutionTask!;
+
+        Assert.Equal(["1 developer extension was turned off."], notifications.Messages);
+    }
 
     [Fact]
     public async Task With_several_agents_the_dialog_offers_a_choice_and_starts_on_the_first()
@@ -164,6 +183,21 @@ public sealed class AgentExtensionsTests
         Assert.Equal("binary", await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
 
         static Task<Stream> Text(string content) => Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(content)));
+    }
+
+    private sealed class InfoNotifications : INotificationService
+    {
+        public List<string> Messages { get; } = [];
+
+        public void Attach(Avalonia.Controls.TopLevel topLevel) { }
+
+        public void ShowInfo(string title, string message) => Messages.Add(message);
+
+        public void ShowSuccess(string title, string message) { }
+
+        public void ShowWarning(string title, string message) { }
+
+        public void ShowError(string title, string message) { }
     }
 
     private sealed class FakeAgents : IWorkspacesClient, IAgentsClient

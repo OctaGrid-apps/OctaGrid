@@ -247,7 +247,7 @@ public partial class App : Application
         window.DataContext = services.GetRequiredService<MainViewModel>();
     }
 
-    // Developer mode: the folder comes from --extensions-dev, the environment or the saved setting, and the agent from
+    // Developer folder, loaded only in Developer mode: the folder comes from --extensions-dev, the environment or the saved setting, and the agent from
     // the setting or, with only one, that one. Modes that cannot load extensions (no extensions client) simply have
     // nothing to do.
     private static async Task StartDeveloperModeAsync(IServiceProvider services, IReadOnlyList<string>? args, ClientSettings settings, ILogger logger)
@@ -259,6 +259,12 @@ public partial class App : Application
                 || services.GetService<IExtensionsClient>() is not { } extensions
                 || services.GetService<AgentDirectory>() is not { } directory)
             {
+                return;
+            }
+
+            if (!settings.IsDeveloperMode)
+            {
+                logger.LogWarning("Developer folder {Folder} not loaded: Developer mode is off; turn it on in Settings > Advanced", folder);
                 return;
             }
 

@@ -42,12 +42,21 @@ public sealed record ClientSettings
     /// </summary>
     public bool IsExpertMode { get; init; }
 
-    /// <summary>Folder extensions are loaded from in developer mode; null when developer mode is off.</summary>
+    /// <summary>
+    /// Offers the tools for extension authors and troubleshooting: the developer folder and Debug logging. Off until the
+    /// user turns it on in Settings. The agent of this app loads developer extensions only while it is on.
+    /// </summary>
+    public bool IsDeveloperMode { get; init; }
+
+    /// <summary>Writes Debug messages to the log. Takes effect only while <see cref="IsDeveloperMode" /> is on.</summary>
+    public bool IsDebugLogging { get; init; }
+
+    /// <summary>Folder developer extensions are loaded from; null when none is set.</summary>
     public string? DeveloperExtensionsFolder { get; init; }
 
     /// <summary>
-    /// The agent developer mode was turned on for; the folder is on that agent's machine. Null when developer mode is
-    /// off, or when it was turned on before agents were told apart (then the only agent is used).
+    /// The agent the developer folder was set for; the folder is on that agent's machine. Null when no folder is set,
+    /// or when it was set before agents were told apart (then the only agent is used).
     /// </summary>
     public Guid? DeveloperExtensionsAgentId { get; init; }
 

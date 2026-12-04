@@ -114,18 +114,28 @@ restart OctaGrid.
 
 ## Developer mode
 
-Developer mode loads an extension straight from the folder you build it into, so you do not install it, restart
+**Developer mode** (Settings > Advanced, off by default, asks before it turns on) offers the tools for extension authors
+and troubleshooting: the developer folder described here, and **Debug logging**.
+
+The developer folder loads an extension straight from the folder you build it into, so you do not install it, restart
 OctaGrid or approve it after every change.
 
-**Turn it on** in one of three ways (the first that is set wins):
+**Turn on Developer mode first**, then name the folder in one of three ways (the first that is set wins):
 
 1. `OctaGrid --extensions-dev <folder>` (or `--extensions-dev=<folder>`), for a launch profile.
 2. The environment variable `OCTAGRID_EXTENSIONS_DEV=<folder>`.
-3. **Settings > Extensions > Developer mode > Choose folder…**, which is remembered for the next start.
+3. **Settings > Extensions > Developer folder > Choose folder…**, which is remembered for the next start.
 
-The folder is on the agent's computer, so developer mode belongs to one agent: the one chosen in the dialog, which is
+With Developer mode off, options 1 and 2 load nothing and the log says why. Turning Developer mode off unloads the
+developer extensions, says how many there were, forgets the chosen folder and turns Debug logging off.
+
+The agent decides whether it loads developer extensions (`IDeveloperModePolicy`, provided by its host, refusing when
+there is none), so a client cannot make it load code on its own. In Local mode the app and its agent are one process,
+and the app's Developer mode setting is the agent's.
+
+The folder is on the agent's computer, so it belongs to one agent: the one chosen in the dialog, which is
 remembered with the folder. Options 1 and 2 use that remembered agent, or the only agent when there is one (always the
-case in Local mode); with several agents and none remembered, developer mode does not start and the log says so.
+case in Local mode); with several agents and none remembered, nothing is loaded and the log says so.
 
 The folder is either one extension (it contains `octagrid-extension.json`) or a folder with several extension folders in
 it. To get the manifest into your build output, add this to the extension project:
@@ -138,23 +148,23 @@ it. To get the manifest into your build output, add this to the extension projec
 </ItemGroup>
 ```
 
-What developer mode does:
+What the developer folder does:
 
 - **No approval.** You pointed OctaGrid at your own folder, so the extension is trusted. It is listed as *Developer folder*.
 - **Reloads on every build.** OctaGrid watches the folder (`.dll` and `.json` files) and, 0.75 seconds after the last
   write, stops the printers that use the extension, unloads the old version, loads the new one and starts the printers
   again. **Reload** in the dialog does the same on demand.
 - **Runs from a copy.** The files are copied to a temporary folder first, so your next build can overwrite the originals
-  while the old version is still loaded. Leftover copies are cleaned up the next time developer mode starts.
+  while the old version is still loaded. Leftover copies are cleaned up the next time a developer folder is set.
 - **Shows build errors.** A manifest that is broken or an extension that cannot be created is listed as *Failed* with the
   reason, and the next good build fixes it.
 - **Debugging works.** The extension runs in the OctaGrid process: start OctaGrid with `--extensions-dev <folder>` from
   your IDE, or attach to it, and set breakpoints as usual.
 
 A developer extension cannot have the same id as a built-in or installed extension; remove or rename the other one. It
-cannot be removed with **Remove**: choose **Turn off** under *Developer mode* instead.
+cannot be removed with **Remove**: choose **Stop using folder** under *Developer folder* instead.
 
-To try it with the sample, run OctaGrid with `--extensions-dev samples/OctaGrid.Extensions.Sample/bin/Debug/net11.0/package/octagrid-samples.demo-printer`,
+To try it with the sample, turn on Developer mode, run OctaGrid with `--extensions-dev samples/OctaGrid.Extensions.Sample/bin/Debug/net11.0/package/octagrid-samples.demo-printer`,
 change `DemoPrinterConnector.cs` (for example the display name) and run `dotnet build samples/OctaGrid.Extensions.Sample`:
 the list in Settings > Extensions shows the new name a moment later.
 
@@ -247,3 +257,10 @@ print control, files, a custom command and a console that takes commands).
 To see the other states, edit the installed copy of `octagrid-extension.json` (in `extensions/octagrid-samples.demo-printer/1.0.0/`)
 and restart OctaGrid: set `"host": ">=9.0.0"` for *Incompatible*, or a wrong `"entryType"` for *Failed* after you approve it.
 The sample's `host` range starts at the OctaGrid version it was built with, so rebuild it after the version changes.
+
+## Debug logging
+
+With Developer mode on, **Settings > Advanced > Debug logging** adds Debug messages to the application log, at once and
+without a restart. In Local mode that includes the agent and the connectors, your extension among them (log through the
+`ILoggerFactory` or the context logger). Messages from .NET and framework libraries stay at warnings. Users can share
+these logs, so never write secrets, tokens, pairing codes or passwords to them, at any level.
