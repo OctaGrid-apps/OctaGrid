@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Desktop.Services;
+using OctaGrid.Client.Local;
 using OctaGrid.Client.Services;
 using Serilog;
 using Velopack;
@@ -24,7 +25,9 @@ internal sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        VelopackApp.Build().Run();
+        VelopackApp.Build()
+            .OnBeforeUninstallFastCallback(_ => UninstallCleanup.DeleteFolder(LocalModeFolders.FileCache))
+            .Run();
 
         DesktopLogging.Initialize();
         Log.Information("Starting OctaGrid Desktop {Version}...", Helper.GetInfoVersion());

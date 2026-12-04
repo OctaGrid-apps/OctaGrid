@@ -50,6 +50,17 @@ Pre-compiled binaries for Windows (`win-x64`) are available on the [Releases](ht
 
 All local data, configuration, and printer profiles are safely stored in `%AppData%\OctaGrid` (`%AppData%\OctaGrid\octagrid.db`). Printer passwords, access codes and API keys are encrypted in that file. The encryption key is kept in the Windows Credential Manager, so a copy of the file alone does not reveal them, and they have to be entered again on another machine.
 
+### Uninstalling
+
+Uninstalling the installed version removes the app and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, dashboards and settings stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
+
+To remove OctaGrid completely, after uninstalling delete:
+- `%AppData%\OctaGrid` (database, settings, logs, extensions)
+- `%LocalAppData%\OctaGrid.Data` (connector data and file caches)
+- In **Credential Manager > Windows Credentials**, the entries `OctaGrid/secrets-key` (the key that encrypts printer credentials) and `OctaGrid`
+
+The portable version has no uninstaller: delete its folder, then the items above.
+
 ---
 
 ## Building from Source

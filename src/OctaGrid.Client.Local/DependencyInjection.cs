@@ -37,12 +37,7 @@ public static class DependencyInjection
         services.AddOctaGridAgent(() => new AgentHostingOptions(
             OctaGridDataPaths.ExtensionsFolder,
             Path.Combine(OctaGridDataPaths.DataFolder, "extensions.json"),
-            // Separate from the default folder, which a standalone agent on this machine prunes.
-            FileCacheFolder: Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "OctaGrid.Data",
-                "file-cache",
-                "local")));
+            FileCacheFolder: LocalModeFolders.FileCache));
 
         services.AddSingleton<LocalAgent>();
         services.AddSingleton<IAgentLink, InProcessAgentLink>();
