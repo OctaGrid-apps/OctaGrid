@@ -1,0 +1,383 @@
+﻿<ContentPage
+    x:Class="OctaGrid.Client.Views.LibraryView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    controls:NavigationRail.Icon="{StaticResource folder-regular}"
+    d:DesignHeight="600"
+    d:DesignWidth="900"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:LibraryViewModel"
+    Background="Transparent"
+    Header="Library"
+    mc:Ignorable="d">
+    <Design.DataContext>
+        <x:Static Member="designtime:DesignData.Library" />
+    </Design.DataContext>
+
+    <ContentPage.Styles>
+        <!--  Where a dragged file or folder would land.  -->
+        <Style Selector="Button.library-folder.drop-target">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+        </Style>
+        <Style Selector="Border.library-drop">
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusXl}" />
+        </Style>
+        <Style Selector="Border.library-drop.drop-target">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+        </Style>
+
+        <!--  The path reads as a title, not as buttons: only the colour tells the open folder and the pointer.  -->
+        <Style Selector="Button.library-crumb">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.library-crumb /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.library-crumb:pointerover TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.library-crumb.drop-target /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+        </Style>
+        <Style Selector="ItemsControl.library-path ContentPresenter:nth-child(1) PathIcon.library-separator">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+    </ContentPage.Styles>
+
+    <!--  The whole page accepts drops, so files can be dropped on an empty folder too.  -->
+    <Border
+        x:Name="DropArea"
+        Background="Transparent"
+        Classes="library-drop"
+        DragDrop.AllowDrop="True">
+        <ScrollViewer>
+            <Border Classes="page">
+                <StackPanel
+                    MaxWidth="1024"
+                    HorizontalAlignment="Stretch"
+                    Classes="page-sections">
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                        <StackPanel VerticalAlignment="Center" Classes="gap-1">
+                            <TextBlock
+                                Classes="title"
+                                IsVisible="{Binding !Breadcrumbs.Count}"
+                                Text="Library" />
+                            <ItemsControl Classes="library-path" ItemsSource="{Binding Breadcrumbs}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:LibraryCrumb">
+                                        <StackPanel Classes="inline">
+                                            <PathIcon
+                                                Width="12"
+                                                Height="12"
+                                                VerticalAlignment="Center"
+                                                Classes="library-separator"
+                                                Data="{StaticResource chevron-down-regular}"
+                                                Foreground="{DynamicResource Brush.TextSecondary}"
+                                                RenderTransform="rotate(-90deg)" />
+                                            <Button
+                                                Classes="library-crumb"
+                                                Classes.current="{Binding IsCurrent}"
+                                                Command="{Binding $parent[ContentPage].((vm:LibraryViewModel)DataContext).GoToFolderCommand}"
+                                                CommandParameter="{Binding}">
+                                                <TextBlock
+                                                    Classes="title"
+                                                    Classes.secondary="{Binding !IsCurrent}"
+                                                    Text="{Binding Name}" />
+                                            </Button>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Classes="small secondary" Text="{Binding TotalSizeText}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Classes="inline">
+                            <TextBox
+                                Width="220"
+                                AutomationProperties.Name="Search the library"
+                                Classes="search"
+                                PlaceholderText="Search by name"
+                                Text="{Binding SearchText}" />
+                            <Button Command="{Binding NewFolderCommand}">
+                                <StackPanel Classes="inline">
+                                    <PathIcon Width="12" Data="{StaticResource folder-regular}" />
+                                    <TextBlock VerticalAlignment="Center" Text="New folder" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Classes="primary"
+                                Click="AddFilesButton_Click"
+                                IsEnabled="{Binding !IsAdding}">
+                                <StackPanel Classes="inline">
+                                    <PathIcon Width="12" Data="{StaticResource add-regular}" />
+                                    <TextBlock VerticalAlignment="Center" Text="Add files" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Classes="field" IsVisible="{Binding IsAdding}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Classes="small"
+                                Text="{Binding AddStatus}"
+                                TextTrimming="CharacterEllipsis" />
+                            <Button
+                                Grid.Column="1"
+                                Classes="small"
+                                Command="{Binding AddFilesCancelCommand}"
+                                Content="Cancel" />
+                        </Grid>
+                        <ProgressBar AutomationProperties.Name="{Binding AddStatus}" IsIndeterminate="True" />
+                    </StackPanel>
+
+                    <Border
+                        Padding="{DynamicResource Padding.Tile}"
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource RadiusMd}"
+                        IsVisible="{Binding HasAddProblems}">
+                        <StackPanel Classes="gap-2">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Classes="lead"
+                                    Text="Some files were not added" />
+                                <Button
+                                    Grid.Column="1"
+                                    Classes="small"
+                                    Command="{Binding DismissProblemsCommand}"
+                                    Content="Dismiss" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding AddProblems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock
+                                            Classes="small"
+                                            Text="{Binding}"
+                                            TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <ProgressBar
+                        AutomationProperties.Name="Loading the library"
+                        IsIndeterminate="True"
+                        IsVisible="{Binding IsLoading}" />
+
+                    <controls:EmptyState
+                        Title="The library could not be loaded"
+                        Icon="{StaticResource warning-regular}"
+                        IsVisible="{Binding HasError}"
+                        Message="{Binding ErrorMessage}">
+                        <Button
+                            Classes="primary"
+                            Command="{Binding LoadDataCommand}"
+                            Content="Try again" />
+                    </controls:EmptyState>
+
+                    <controls:EmptyState
+                        Title="{Binding EmptyTitle}"
+                        Icon="{StaticResource folder-regular}"
+                        IsVisible="{Binding IsEmpty}"
+                        Message="{Binding EmptyMessage}" />
+
+                    <StackPanel Classes="gap-2" Grid.IsSharedSizeScope="True">
+
+                        <ItemsControl ItemsSource="{Binding Folders}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Classes="gap-2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LibraryFolderRowViewModel">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                        <Button
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Open folder {0}'}"
+                                            Classes="library-folder"
+                                            Command="{Binding Owner.OpenFolderCommand}"
+                                            CommandParameter="{Binding}">
+                                            <StackPanel Classes="icon-label">
+                                                <PathIcon Data="{StaticResource folder-regular}" />
+                                                <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Classes="small secondary"
+                                                    IsVisible="{Binding Location, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                    Text="{Binding Location}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='More actions for folder {0}'}"
+                                            Classes="icon"
+                                            ToolTip.Tip="More actions">
+                                            <PathIcon Data="{StaticResource more-vertical-regular}" />
+                                            <Button.Flyout>
+                                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                    <MenuItem
+                                                        Command="{Binding Owner.RenameFolderCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="Rename">
+                                                        <MenuItem.Icon>
+                                                            <PathIcon Data="{StaticResource rename-regular}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem
+                                                        Command="{Binding Owner.MoveFolderCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="Move to...">
+                                                        <MenuItem.Icon>
+                                                            <PathIcon Data="{StaticResource document-arrow-right-regular}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem
+                                                        Command="{Binding Owner.DeleteFolderCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="Delete">
+                                                        <MenuItem.Icon>
+                                                            <PathIcon Data="{StaticResource delete-regular}" />
+                                                        </MenuItem.Icon>
+                                                    </MenuItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <ItemsControl ItemsSource="{Binding Files}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Classes="gap-2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LibraryFileRowViewModel">
+                                    <Border
+                                        Padding="{DynamicResource Padding.Tile}"
+                                        Background="{DynamicResource CardBackground}"
+                                        BorderBrush="{DynamicResource CardBorderBrush}"
+                                        BorderThickness="1"
+                                        Classes="library-file"
+                                        CornerRadius="{DynamicResource RadiusMd}">
+                                        <Grid ColumnSpacing="{DynamicResource Gap.CardGrid}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="LibraryAdded" />
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="LibrarySize" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <controls:FileThumbnail
+                                                Width="{DynamicResource Space12}"
+                                                Height="{DynamicResource Space12}"
+                                                Data="{Binding ThumbnailData}" />
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock
+                                                    Classes="lead"
+                                                    Text="{Binding Name}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTip.Tip="{Binding Name}" />
+                                                <TextBlock
+                                                    Classes="small secondary"
+                                                    IsVisible="{Binding DetailsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                    Text="{Binding DetailsText}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                <TextBlock Classes="caption secondary" Text="Added" />
+                                                <TextBlock Classes="body" Text="{Binding AddedText}" />
+                                            </StackPanel>
+
+                                            <StackPanel
+                                                Grid.Column="3"
+                                                MinWidth="{DynamicResource Space16}"
+                                                VerticalAlignment="Center">
+                                                <TextBlock Classes="caption secondary" Text="Size" />
+                                                <TextBlock Classes="body" Text="{Binding SizeText}" />
+                                            </StackPanel>
+
+                                            <Button
+                                                Grid.Column="4"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="{Binding Name, StringFormat='More actions for {0}'}"
+                                                Classes="icon"
+                                                ToolTip.Tip="More actions">
+                                                <PathIcon Data="{StaticResource more-vertical-regular}" />
+                                                <Button.Flyout>
+                                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                        <MenuItem Click="Download_Click" Header="Download">
+                                                            <MenuItem.Icon>
+                                                                <PathIcon Data="{StaticResource arrow-download-regular}" />
+                                                            </MenuItem.Icon>
+                                                        </MenuItem>
+                                                        <MenuItem
+                                                            Command="{Binding Owner.RenameFileCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Rename">
+                                                            <MenuItem.Icon>
+                                                                <PathIcon Data="{StaticResource rename-regular}" />
+                                                            </MenuItem.Icon>
+                                                        </MenuItem>
+                                                        <MenuItem
+                                                            Command="{Binding Owner.MoveFileCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Move to...">
+                                                            <MenuItem.Icon>
+                                                                <PathIcon Data="{StaticResource document-arrow-right-regular}" />
+                                                            </MenuItem.Icon>
+                                                        </MenuItem>
+                                                        <MenuItem
+                                                            Command="{Binding Owner.DeleteFileCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Delete">
+                                                            <MenuItem.Icon>
+                                                                <PathIcon Data="{StaticResource delete-regular}" />
+                                                            </MenuItem.Icon>
+                                                        </MenuItem>
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+    </Border>
+</ContentPage>

@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddSingleton<LocalCalls>();
 
         services.AddSingleton<IExtensionsClient, LocalExtensionsClient>();
+        services.AddSingleton<ILibraryClient, LocalLibraryClient>();
         services.AddSingleton<IClientStartup, LocalClientStartup>();
         services.AddSingleton<IClientRuntime, LocalClientRuntime>();
         services.AddSingleton<IPrinterCommandsClient, LocalPrinterCommandsClient>();
