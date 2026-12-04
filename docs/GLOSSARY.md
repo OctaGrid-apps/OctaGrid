@@ -25,6 +25,15 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Outcome | How a print job ended: `Completed`, `Failed`, `Cancelled`, or `Unknown` when the end was not seen. | `PrintJobOutcome` |
 | Secrets | A printer's write-only settings (API keys, access codes), stored encrypted. | `PrinterSecrets`, `Printer.ProtectedSecrets` |
 
+## File library
+
+| Term | Meaning | In code |
+|---|---|---|
+| Library | The files a workspace keeps in OctaGrid, in folders. | `Library` (aggregate root of the folder tree), `LibraryService` |
+| Library file | One file in the library. | `LibraryFile` (aggregate root) |
+| Folder | A named group of library files and other folders. | `LibraryFolder` |
+| Printer file | A file on a printer. | `PrintMetadata` |
+
 ## Agents and connectors
 
 | Term | Meaning | In code |

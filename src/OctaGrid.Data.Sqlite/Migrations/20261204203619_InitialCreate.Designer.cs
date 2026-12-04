@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261203125823_InitialCreate")]
-partial class _20261203125823_InitialCreate
+[Migration("20261204203619_InitialCreate")]
+partial class _20261204203619_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -182,6 +182,151 @@ partial class _20261203125823_InitialCreate
                     .IsUnique();
 
                 b.ToTable("ExternalLogins");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.Library", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("WorkspaceId")
+                    .IsUnique();
+
+                b.ToTable("Libraries");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.LibraryFile", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("AddedByUserId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("EstimatedTimeSeconds")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("FilamentWeightGrams")
+                    .HasColumnType("REAL");
+
+                b.Property<Guid>("FolderId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("MaterialType")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("NozzleDiameter")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("Plates")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Sha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("ThumbnailContentType")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("WorkspaceId");
+
+                b.HasIndex("FolderId", "NormalizedName")
+                    .IsUnique();
+
+                b.ToTable("LibraryFiles");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.LibraryFolder", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("LibraryId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("ParentId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LibraryId");
+
+                b.HasIndex("ParentId", "NormalizedName")
+                    .IsUnique();
+
+                b.ToTable("LibraryFolders");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.OutboxMessage", b =>
@@ -486,6 +631,38 @@ partial class _20261203125823_InitialCreate
                     .IsRequired();
             });
 
+        modelBuilder.Entity("OctaGrid.Data.Models.Library", b =>
+            {
+                b.HasOne("OctaGrid.Data.Models.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.LibraryFile", b =>
+            {
+                b.HasOne("OctaGrid.Data.Models.LibraryFolder", null)
+                    .WithMany()
+                    .HasForeignKey("FolderId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.LibraryFolder", b =>
+            {
+                b.HasOne("OctaGrid.Data.Models.Library", null)
+                    .WithMany("Folders")
+                    .HasForeignKey("LibraryId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("OctaGrid.Data.Models.LibraryFolder", null)
+                    .WithMany()
+                    .HasForeignKey("ParentId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
         modelBuilder.Entity("OctaGrid.Data.Models.PrintJob", b =>
             {
                 b.HasOne("OctaGrid.Data.Models.Printer", null)
@@ -554,6 +731,11 @@ partial class _20261203125823_InitialCreate
         modelBuilder.Entity("OctaGrid.Data.Models.Dashboard", b =>
             {
                 b.Navigation("Widgets");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.Library", b =>
+            {
+                b.Navigation("Folders");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.User", b =>

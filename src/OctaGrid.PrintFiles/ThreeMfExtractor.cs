@@ -6,6 +6,13 @@ using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.PrintFiles;
 
+/// <summary>What a 3MF holds, as far as OctaGrid reads it.</summary>
+/// <param name="Summary">The totals the slicer recorded; values it did not record are null.</param>
+/// <param name="Plates">The sliced plates the file lists.</param>
+/// <param name="Thumbnail">The file's picture; null when it has none.</param>
+/// <param name="HasPlateGcode">Whether the file is sliced, and so can be printed.</param>
+public sealed record ThreeMfContent(SliceSummary Summary, IReadOnlyList<BambuPlate> Plates, byte[]? Thumbnail, bool HasPlateGcode);
+
 public static class ThreeMfExtractor
 {
     private const string ThumbnailRelType = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
@@ -21,38 +28,62 @@ public static class ThreeMfExtractor
     public static (PrintMetadata Metadata, byte[]? Thumbnail) ExtractFromStream(Stream stream, string fileName, long? fileSize = null, bool leaveOpen = false)
     {
         var resolvedFileSize = fileSize ?? (stream.CanSeek ? stream.Length : 0);
+        var content = Read(stream, leaveOpen);
+        var summary = content.Summary;
 
+        var metadata = new PrintMetadata(
+            FileName: fileName,
+            FileSize: resolvedFileSize,
+            MaterialType: summary.MaterialType,
+            NozzleDiameter: summary.NozzleDiameter,
+            EstimatedTimeSeconds: summary.EstimatedTimeSeconds,
+            FilamentWeightGrams: summary.FilamentWeightGrams
+        );
+
+        return (metadata, content.Thumbnail);
+    }
+
+    /// <summary>Everything read from a 3MF: its totals, plates and thumbnail, and whether it is sliced.</summary>
+    /// <exception cref="InvalidDataException">
+    /// The stream is not a ZIP archive, or holds more than <see cref="PrintFileLimits.MaxEntries"/> entries.
+    /// </exception>
+    public static ThreeMfContent Read(Stream stream, bool leaveOpen = false)
+    {
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen);
         if (archive.Entries.Count > PrintFileLimits.MaxEntries)
         {
             throw new InvalidDataException($"The archive holds more than {PrintFileLimits.MaxEntries} entries.");
         }
 
-        var summary = ReadMetadataEntry(archive, BambuSliceInfo.EntryName) is { } sliceInfo
-            ? BambuSliceInfo.ReadSummary(sliceInfo)
-            : new SliceSummary();
-        var materialType = summary.MaterialType;
-        var nozzleDiameter = summary.NozzleDiameter;
-
-        if (nozzleDiameter is null || materialType is null)
+        var sliceInfo = ReadMetadataEntry(archive, BambuSliceInfo.EntryName);
+        var summary = sliceInfo is null ? new SliceSummary() : BambuSliceInfo.ReadSummary(sliceInfo);
+        if (summary.NozzleDiameter is null || summary.MaterialType is null)
         {
-            var (fallbackMat, fallbackNozzle) = ExtractJsonFallback(archive);
-            materialType ??= fallbackMat;
-            nozzleDiameter ??= fallbackNozzle;
+            var (material, nozzle) = ExtractJsonFallback(archive);
+            summary = summary with
+            {
+                MaterialType = summary.MaterialType ?? material,
+                NozzleDiameter = summary.NozzleDiameter ?? nozzle,
+            };
         }
 
-        var thumbnail = ExtractThumbnail(archive);
+        return new ThreeMfContent(
+            summary,
+            sliceInfo is null ? [] : BambuSliceInfo.ReadPlates(sliceInfo),
+            ExtractThumbnail(archive),
+            archive.Entries.Any(e => IsPlateGcode(e.FullName)));
+    }
 
-        var metadata = new PrintMetadata(
-            FileName: fileName,
-            FileSize: resolvedFileSize,
-            MaterialType: materialType,
-            NozzleDiameter: nozzleDiameter,
-            EstimatedTimeSeconds: summary.EstimatedTimeSeconds,
-            FilamentWeightGrams: summary.FilamentWeightGrams
-        );
+    // A sliced file holds Metadata/plate_<n>.gcode, which is what a print starts.
+    private static bool IsPlateGcode(string entryName)
+    {
+        const string prefix = "Metadata/plate_";
+        const string extension = ".gcode";
 
-        return (metadata, thumbnail);
+        return entryName.Length > prefix.Length + extension.Length
+            && entryName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && entryName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+            && !entryName.AsSpan(prefix.Length, entryName.Length - prefix.Length - extension.Length).ContainsAnyExceptInRange('0', '9');
     }
 
     private static double? ExtractDoubleFromJsonElement(JsonElement elem) => elem.ValueKind switch

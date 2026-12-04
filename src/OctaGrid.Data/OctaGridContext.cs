@@ -23,6 +23,9 @@ public class OctaGridContext : DbContext
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();
     public DbSet<DashboardWidget> DashboardWidgets => Set<DashboardWidget>();
     public DbSet<ExternalLogin> ExternalLogins => Set<ExternalLogin>();
+    public DbSet<Library> Libraries => Set<Library>();
+    public DbSet<LibraryFile> LibraryFiles => Set<LibraryFile>();
+    public DbSet<LibraryFolder> LibraryFolders => Set<LibraryFolder>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<Printer> Printers => Set<Printer>();
     public DbSet<PrintJob> PrintJobs => Set<PrintJob>();
@@ -113,10 +116,11 @@ public class OctaGridContext : DbContext
     }
 
     /// <summary>
-    /// Marks a loaded <see cref="Workspace"/> as changed when one of its dashboards or members is added, changed or
-    /// removed, so its version rotates too. Its rules span all of them (always a dashboard, exactly one default), and
-    /// the version check on the workspace row is what stops two such changes made at the same time from both saving.
-    /// A child changed without its workspace loaded (renaming a dashboard) touches no rule and leaves it alone.
+    /// Marks a loaded <see cref="Workspace"/> or <see cref="Library"/> as changed when one of its dashboards, members
+    /// or folders is added, changed or removed, so its version rotates too. Its rules span all of them (always a
+    /// dashboard, exactly one default, no folder cycle), and the version check on the root's row is what stops two such
+    /// changes made at the same time from both saving. A child changed without its root loaded (renaming a dashboard)
+    /// touches no rule and leaves it alone.
     /// </summary>
     private void TouchChangedAggregateRoots()
     {
@@ -126,6 +130,7 @@ public class OctaGridContext : DbContext
             {
                 Dashboard d => d.WorkspaceId,
                 WorkspaceMember m => m.WorkspaceId,
+                LibraryFolder f => f.LibraryId,
                 _ => Guid.Empty,
             })
             .Where(id => id != Guid.Empty)
@@ -136,7 +141,9 @@ public class OctaGridContext : DbContext
             return;
         }
 
-        foreach (var root in ChangeTracker.Entries<Workspace>().Where(w => w.State == EntityState.Unchanged && changed.Contains(w.Entity.Id)))
+        var roots = ChangeTracker.Entries<Entity>()
+            .Where(e => e.Entity is Workspace or Library && e.State == EntityState.Unchanged && changed.Contains(e.Entity.Id));
+        foreach (var root in roots.ToList())
         {
             root.State = EntityState.Modified;
         }

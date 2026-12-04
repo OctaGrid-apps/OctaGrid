@@ -10,6 +10,10 @@ namespace OctaGrid.Data.Events;
 /// The names below are stored with every event: never change or reuse one.
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
+[JsonDerivedType(typeof(LibraryFileAdded), "library-file.added")]
+[JsonDerivedType(typeof(LibraryFileChanged), "library-file.changed")]
+[JsonDerivedType(typeof(LibraryFileDeleted), "library-file.deleted")]
+[JsonDerivedType(typeof(LibraryFoldersChanged), "library.folders-changed")]
 [JsonDerivedType(typeof(PrintJobStarted), "print-job.started")]
 [JsonDerivedType(typeof(PrintJobFinished), "print-job.finished")]
 [JsonDerivedType(typeof(PrinterAdded), "printer.added")]

@@ -1,8 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Application.Events;
 using OctaGrid.Application.Identity;
+using OctaGrid.Application.Library;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Application.Telemetry;
@@ -18,7 +20,8 @@ public static class DependencyInjection
     /// </summary>
     /// <remarks>
     /// The host also registers an <c>OctaGridContext</c> provider, an <see cref="IAgentLink"/>, an
-    /// <see cref="IMessagePublisher"/> and an <see cref="ISecretKeySource"/>.
+    /// <see cref="IMessagePublisher"/>, an <see cref="ISecretKeySource"/> and an <see cref="ILibraryFileStore"/>. It may
+    /// register its own <see cref="ILibraryLimits"/> before this call.
     /// </remarks>
     public static IServiceCollection AddOctaGridApplication(this IServiceCollection services)
     {
@@ -37,6 +40,7 @@ public static class DependencyInjection
             .AddScoped<ExtensionsService>()
             .AddScoped<AgentProfilesService>()
             .AddScoped<DashboardsService>()
+            .AddScoped<LibraryService>()
             .AddScoped<PrinterStateService>()
             .AddScoped<WorkspacesService>();
 
@@ -48,7 +52,10 @@ public static class DependencyInjection
         services.AddSingleton<IOutboxSignal>(sp => sp.GetRequiredService<OutboxDispatcher>());
         services.AddScoped<IDomainEventHandler, EntityChangePublisher>();
         services.AddScoped<IDomainEventHandler, AgentProfilesPublisher>();
+        services.AddScoped<IDomainEventHandler, LibraryContentRemover>();
         services.AddSingleton<PrinterStateRecorder>();
+
+        services.TryAddSingleton<ILibraryLimits, DefaultLibraryLimits>();
 
         // The key comes from the host (ISecretKeySource).
         services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();

@@ -109,6 +109,46 @@ public class ThreeMfExtractorTests
         Assert.Null(metadata.NozzleDiameter);
     }
 
+    [Theory]
+    [InlineData("Metadata/plate_1.gcode", true)]
+    [InlineData("Metadata/plate_12.gcode", true)]
+    [InlineData("Metadata/plate_1.gcode.md5", false)]
+    [InlineData("Metadata/plate_.gcode", false)]
+    [InlineData("3D/3dmodel.model", false)]
+    public void A_file_is_sliced_when_it_holds_plate_gcode(string entry, bool sliced)
+    {
+        using var file = Archive((entry, [1]));
+
+        Assert.Equal(sliced, ThreeMfExtractor.Read(file).HasPlateGcode);
+    }
+
+    [Theory]
+    [InlineData("Infinity")]
+    [InlineData("NaN")]
+    [InlineData("1e999")]
+    public void A_value_that_is_not_a_finite_number_is_not_recorded(string value)
+    {
+        var sliceInfo = Encoding.UTF8.GetBytes($"""
+            <config>
+              <plate>
+                <metadata key="index" value="1"/>
+                <metadata key="prediction" value="{value}"/>
+                <metadata key="weight" value="{value}"/>
+                <filament id="1" type="PLA" used_g="{value}" nozzle_diameter="{value}"/>
+              </plate>
+            </config>
+            """);
+
+        var summary = BambuSliceInfo.ReadSummary(sliceInfo);
+        var plate = Assert.Single(BambuSliceInfo.ReadPlates(sliceInfo));
+
+        Assert.Null(summary.NozzleDiameter);
+        Assert.Null(summary.EstimatedTimeSeconds);
+        Assert.Null(summary.FilamentWeightGrams);
+        Assert.Null(plate.EstimatedTimeSeconds);
+        Assert.Null(plate.WeightGrams);
+    }
+
     private static MemoryStream Archive(params (string Name, byte[] Content)[] entries)
     {
         var stream = new MemoryStream();

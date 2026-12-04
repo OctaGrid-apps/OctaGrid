@@ -152,13 +152,16 @@ public static class BambuSliceInfo
 
     private static double? ParseDouble(string? value) => Parse(value) is { } number && number > 0 ? number : null;
 
+    // "NaN", "Infinity" and values too large to hold parse, but are not measurements and cannot be sent as JSON.
     private static double? Parse(string? value) =>
-        double.TryParse(value?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+        double.TryParse(value?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number)
+            ? number
+            : null;
 
     // Null when no value is a number, so "not recorded" differs from zero.
     private static double? Sum(IEnumerable<string?> values)
     {
         var numbers = values.Select(Parse).OfType<double>().ToList();
-        return numbers.Count > 0 ? numbers.Sum() : null;
+        return numbers.Count > 0 && numbers.Sum() is var sum && double.IsFinite(sum) ? sum : null;
     }
 }

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261203125823_InitialCreate : Migration
+public partial class _20261204203619_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -132,6 +132,27 @@ public partial class _20261203125823_InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "Libraries",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                Version = table.Column<long>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Libraries", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Libraries_Workspaces_WorkspaceId",
+                    column: x => x.WorkspaceId,
+                    principalTable: "Workspaces",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "WorkspaceMembers",
             columns: table => new
             {
@@ -215,6 +236,36 @@ public partial class _20261203125823_InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "LibraryFolders",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                LibraryId = table.Column<Guid>(type: "TEXT", nullable: false),
+                ParentId = table.Column<Guid>(type: "TEXT", nullable: true),
+                Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                NormalizedName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                Version = table.Column<long>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_LibraryFolders", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_LibraryFolders_Libraries_LibraryId",
+                    column: x => x.LibraryId,
+                    principalTable: "Libraries",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_LibraryFolders_LibraryFolders_ParentId",
+                    column: x => x.ParentId,
+                    principalTable: "LibraryFolders",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
             name: "DashboardWidgets",
             columns: table => new
             {
@@ -294,6 +345,40 @@ public partial class _20261203125823_InitialCreate : Migration
                     onDelete: ReferentialAction.Cascade);
             });
 
+        migrationBuilder.CreateTable(
+            name: "LibraryFiles",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
+                FolderId = table.Column<Guid>(type: "TEXT", nullable: false),
+                AddedByUserId = table.Column<Guid>(type: "TEXT", nullable: false),
+                Name = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
+                NormalizedName = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
+                Kind = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
+                SizeBytes = table.Column<long>(type: "INTEGER", nullable: false),
+                Sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                MaterialType = table.Column<string>(type: "TEXT", maxLength: 200, nullable: true),
+                NozzleDiameter = table.Column<double>(type: "REAL", nullable: true),
+                EstimatedTimeSeconds = table.Column<double>(type: "REAL", nullable: true),
+                FilamentWeightGrams = table.Column<double>(type: "REAL", nullable: true),
+                Plates = table.Column<string>(type: "TEXT", nullable: false),
+                ThumbnailContentType = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                Version = table.Column<long>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_LibraryFiles", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_LibraryFiles_LibraryFolders_FolderId",
+                    column: x => x.FolderId,
+                    principalTable: "LibraryFolders",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
         migrationBuilder.CreateIndex(
             name: "IX_Agents_TokenPrefix",
             table: "Agents",
@@ -329,6 +414,34 @@ public partial class _20261203125823_InitialCreate : Migration
             name: "IX_ExternalLogins_UserId",
             table: "ExternalLogins",
             column: "UserId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Libraries_WorkspaceId",
+            table: "Libraries",
+            column: "WorkspaceId",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_LibraryFiles_FolderId_NormalizedName",
+            table: "LibraryFiles",
+            columns: new[] { "FolderId", "NormalizedName" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_LibraryFiles_WorkspaceId",
+            table: "LibraryFiles",
+            column: "WorkspaceId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_LibraryFolders_LibraryId",
+            table: "LibraryFolders",
+            column: "LibraryId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_LibraryFolders_ParentId_NormalizedName",
+            table: "LibraryFolders",
+            columns: new[] { "ParentId", "NormalizedName" },
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_OutboxMessages_EventId",
@@ -386,6 +499,9 @@ public partial class _20261203125823_InitialCreate : Migration
             name: "ExternalLogins");
 
         migrationBuilder.DropTable(
+            name: "LibraryFiles");
+
+        migrationBuilder.DropTable(
             name: "OutboxMessages");
 
         migrationBuilder.DropTable(
@@ -401,10 +517,16 @@ public partial class _20261203125823_InitialCreate : Migration
             name: "Dashboards");
 
         migrationBuilder.DropTable(
+            name: "LibraryFolders");
+
+        migrationBuilder.DropTable(
             name: "Printers");
 
         migrationBuilder.DropTable(
             name: "Users");
+
+        migrationBuilder.DropTable(
+            name: "Libraries");
 
         migrationBuilder.DropTable(
             name: "Agents");

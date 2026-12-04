@@ -15,7 +15,9 @@ public enum Permission
     /// <summary>Start, pause, resume and stop a print.</summary>
     ControlPrint,
 
-    /// <summary>Upload files to a printer and delete them from it.</summary>
+    /// <summary>
+    /// Upload files to a printer and delete them from it, and everything in the file library, including reading it.
+    /// </summary>
     ManageFiles,
 
     /// <summary>Send console commands to a printer.</summary>
