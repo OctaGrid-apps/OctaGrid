@@ -49,7 +49,8 @@ public static partial class GcodeReader
     {
         foreach (var line in text.AsSpan().EnumerateLines())
         {
-            if (!line.StartsWith("; ") || line.IndexOf(" = ") is var separator && separator < 0)
+            // The key starts at 2: a banner such as "; = = =" has its first " = " before that.
+            if (!line.StartsWith("; ") || line.IndexOf(" = ") is var separator && separator < 2)
             {
                 continue;
             }
@@ -129,10 +130,11 @@ public static partial class GcodeReader
         return Convert.TryFromBase64String(largest, picture, out var written) && written > 0 ? picture[..written] : null;
     }
 
-    [GeneratedRegex(@"^(?:(?<d>\d{1,4})d ?)?(?:(?<h>\d{1,2})h ?)?(?:(?<m>\d{1,2})m ?)?(?:(?<s>\d{1,2})s)?$")]
+    // [0-9], not \d, which also matches digits of other scripts that Parse refuses.
+    [GeneratedRegex(@"^(?:(?<d>[0-9]{1,4})d ?)?(?:(?<h>[0-9]{1,2})h ?)?(?:(?<m>[0-9]{1,2})m ?)?(?:(?<s>[0-9]{1,2})s)?$")]
     private static partial Regex Duration();
 
     // QOI pictures ("thumbnail_QOI") are left out: nothing here can show them.
-    [GeneratedRegex(@"^; thumbnail(?:_JPG)? begin (?<width>\d{1,5})x(?<height>\d{1,5}) \d+")]
+    [GeneratedRegex(@"^; thumbnail(?:_JPG)? begin (?<width>[0-9]{1,5})x(?<height>[0-9]{1,5}) \d+")]
     private static partial Regex ThumbnailBegin();
 }

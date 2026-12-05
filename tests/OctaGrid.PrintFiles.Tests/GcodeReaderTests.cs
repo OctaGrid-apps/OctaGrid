@@ -56,6 +56,10 @@ public class GcodeReaderTests
     [InlineData("; thumbnail begin 32x32 4\n; ****\n; thumbnail end")]
     [InlineData("; thumbnail begin 999999999999x2 4\n; iVBO\n; thumbnail end")]
     [InlineData("; thumbnail begin 32x32 4\n; iVBO")]
+    [InlineData("; = = = =")]
+    [InlineData("; = ")]
+    [InlineData("; estimated printing time (normal mode) = ١h")]
+    [InlineData("; thumbnail begin ٣x2 4\n; iVBO\n; thumbnail end")]
     public async Task Values_that_make_no_sense_are_left_out(string comments)
     {
         var content = await Read(comments + "\n");
