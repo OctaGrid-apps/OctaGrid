@@ -189,6 +189,15 @@ While the state is `Offline`, a condition that is missing from a snapshot counts
 that cannot reach the printer cannot know that a problem went away. The "resolved" event is recorded once the printer
 reports again without it.
 
+## Receiving files from the library
+
+Files in the user's library can be sent to a printer ("Send to printer" on the Library page). A connector that can store
+a file on its printer lists the file name endings it takes in `ConnectorDescriptor.UploadExtensions` (for example
+`[".gcode"]`, or `[".gcode.3mf", ".3mf"]`). A file is offered to a printer only when its name ends with one of them,
+compared without regard to case; with the default, an empty list, no file is offered. Sending stores the file through
+`IPrinterSession` as the Files capability does for any upload, and never
+starts a print.
+
 ## Reporting the console
 
 Raw console output (for example G-code responses such as `ok` or a temperature report) is not state and does not belong in

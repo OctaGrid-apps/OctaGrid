@@ -44,6 +44,8 @@ internal sealed class DesignLibraryClient : ILibraryClient
 
     public Task<PrintThumbnail?> GetThumbnailAsync(Guid fileId, CancellationToken cancellationToken) => Task.FromResult<PrintThumbnail?>(null);
 
+    public Task SendToPrinterAsync(Guid fileId, Guid printerId, CancellationToken cancellationToken) => Task.CompletedTask;
+
     public Task<LibraryFolderResponse> CreateFolderAsync(Guid parentFolderId, string name, CancellationToken cancellationToken) =>
         Task.FromResult(new LibraryFolderResponse(Guid.NewGuid(), parentFolderId, name));
 

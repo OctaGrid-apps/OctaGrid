@@ -1,0 +1,41 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Dialogs.PrinterChoiceView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    Width="420"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:PrinterChoiceViewModel">
+
+    <Grid RowDefinitions="Auto,Auto" RowSpacing="{DynamicResource Gap.Form}">
+        <ListBox
+            MaxHeight="320"
+            AutomationProperties.Name="Printer"
+            ItemsSource="{Binding Printers}"
+            SelectedItem="{Binding Selected}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LibraryPrinterChoice">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Classes="caption secondary"
+                            Text="{Binding ConnectorName}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel
+            Grid.Row="1"
+            HorizontalAlignment="Right"
+            Classes="inline">
+            <Button Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button
+                Classes="primary"
+                Command="{Binding ConfirmCommand}"
+                Content="Send" />
+        </StackPanel>
+    </Grid>
+</UserControl>

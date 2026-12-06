@@ -323,6 +323,8 @@ public class LibraryViewModelTests
             return Task.FromResult(Files[0] with { FolderId = folderId });
         }
 
+        public Task SendToPrinterAsync(Guid fileId, Guid printerId, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task DeleteFileAsync(Guid fileId, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<Stream> OpenFileAsync(Guid fileId, CancellationToken cancellationToken) => Task.FromResult<Stream>(new MemoryStream([1]));

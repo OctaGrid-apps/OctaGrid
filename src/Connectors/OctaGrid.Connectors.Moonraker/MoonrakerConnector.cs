@@ -25,7 +25,10 @@ public sealed class MoonrakerConnector(ILoggerFactory? loggerFactory = null) : I
             new SettingField("apiKey", "API key", Required: false, Secret: true,
                 Help: "Only needed when Moonraker requires authorization."),
         ],
-        []);
+        [])
+    {
+        UploadExtensions = [".gcode"],
+    };
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) =>
         new MoonrakerClient(profile, _loggerFactory);

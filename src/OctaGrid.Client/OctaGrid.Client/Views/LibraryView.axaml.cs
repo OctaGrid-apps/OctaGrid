@@ -35,6 +35,8 @@ public partial class LibraryView : ContentPage
         // The owner of the page supplies its view model (see NavigationRailItem.PageDataContext).
         Loaded += async (_, _) =>
         {
+            RestartProgressBars();
+
             if (DataContext is LibraryViewModel viewModel)
             {
                 await viewModel.LoadDataCommand.ExecuteAsync(null);
@@ -90,6 +92,21 @@ public partial class LibraryView : ContentPage
         if (target is not null)
         {
             await library.SaveCopyCommand.ExecuteAsync(new LibrarySaveRequest(row, target.OpenWriteAsync));
+        }
+    }
+
+    // An indeterminate bar that was shown while the page was away stays frozen when the page comes back; turning the
+    // animation off and on again starts it.
+    private void RestartProgressBars()
+    {
+        foreach (var name in new[] { "AddProgress", "SendProgress" })
+        {
+            if (this.FindControl<ProgressBar>(name) is { } bar)
+            {
+                // Deliberately set twice: assigning true to a bar that is already true does not restart it.
+                bar.IsIndeterminate = false;
+                bar.IsIndeterminate = true;
+            }
         }
     }
 

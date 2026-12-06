@@ -42,6 +42,9 @@ internal sealed class LocalLibraryClient : ILibraryClient
     public Task<PrintThumbnail?> GetThumbnailAsync(Guid fileId, CancellationToken cancellationToken) =>
         _calls.Run<LibraryService, PrintThumbnail?>((library, userId) => library.GetThumbnail(userId, fileId, cancellationToken), cancellationToken);
 
+    public Task SendToPrinterAsync(Guid fileId, Guid printerId, CancellationToken cancellationToken) =>
+        _calls.Run<LibraryService, string>((library, userId) => library.Send(userId, fileId, printerId, cancellationToken), cancellationToken);
+
     public Task<LibraryFolderResponse> CreateFolderAsync(Guid parentFolderId, string name, CancellationToken cancellationToken) =>
         _calls.Run<LibraryService, LibraryFolderResponse>((library, userId) => library.CreateFolder(userId, parentFolderId, name, cancellationToken), cancellationToken);
 

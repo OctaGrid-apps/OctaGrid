@@ -27,6 +27,13 @@ public interface ILibraryClient
     /// <returns>Null when the file has no thumbnail.</returns>
     Task<PrintThumbnail?> GetThumbnailAsync(Guid fileId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Stores a file on a printer. It does not start a print. The printer has to belong to the file's workspace and
+    /// its connector has to take the file's format.
+    /// </summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The printer cannot receive the file.</exception>
+    Task SendToPrinterAsync(Guid fileId, Guid printerId, CancellationToken cancellationToken);
+
     Task<LibraryFolderResponse> CreateFolderAsync(Guid parentFolderId, string name, CancellationToken cancellationToken);
 
     Task RenameFolderAsync(Guid folderId, string name, CancellationToken cancellationToken);
