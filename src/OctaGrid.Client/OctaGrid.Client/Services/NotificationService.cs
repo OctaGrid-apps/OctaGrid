@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
@@ -6,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -15,9 +17,13 @@ public class NotificationService : INotificationService
 {
     private static readonly TimeSpan DisplayTime = TimeSpan.FromSeconds(5);
 
+    private static readonly TimeSpan CountdownStep = TimeSpan.FromMilliseconds(50);
+
     private readonly ILogger<NotificationService> _logger;
 
     private readonly TimeProvider _time;
+
+    private readonly ConcurrentDictionary<object, ToastContent> _tracked = new();
 
     private Action? _detach;
 
@@ -65,16 +71,29 @@ public class NotificationService : INotificationService
             manager.Height = topLevel.Bounds.Height;
         }
 
+        // A title bar drawn in the client area covers the top of the overlay layer, with the window's buttons in it.
+        // TODO(BeardVis): confirm WindowDecorationMargin is the title bar's height under the drawn title bar on Windows and zero with system decorations (Linux) and without a Window (WASM).
+        void KeepBelowTitleBar()
+        {
+            var top = topLevel is Window window ? window.WindowDecorationMargin.Top : 0;
+            manager.Margin = new Thickness(0, top, 0, 0);
+        }
+
         void OnPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
         {
             if (e.Property == Visual.BoundsProperty)
             {
                 Resize();
             }
+            else if (e.Property == Window.WindowDecorationMarginProperty)
+            {
+                KeepBelowTitleBar();
+            }
         }
 
         topLevel.PropertyChanged += OnPropertyChanged;
         Resize();
+        KeepBelowTitleBar();
 
         overlayLayer.Children.Add(manager);
         _manager = manager;
@@ -94,6 +113,62 @@ public class NotificationService : INotificationService
 
     public void ShowWarning(string title, string message) => Show(title, message, NotificationType.Warning);
 
+    public async Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, CancellationToken cancellationToken = default, object? subject = null)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var content = new ToastContent(title, message, NotificationType.Information)
+        {
+            IsTracking = true,
+            IsIndeterminate = true,
+            CancelCommand = new RelayCommand(cancellation.Cancel),
+        };
+
+        if (subject is not null)
+        {
+            _tracked[subject] = content;
+        }
+
+        var card = _manager is null ? null : await Dispatcher.UIThread.InvokeAsync(() => ShowCard(content, displayTime: null));
+        if (card is null)
+        {
+            _logger.LogDebug("Progress notification '{Title}' is not shown: WindowNotificationManager is not attached yet", title);
+        }
+
+        var finished = false;
+
+        // Closing the toast stops the task: a task that goes on with nothing to show it would be lost to the user.
+        void OnClosed(object? sender, RoutedEventArgs e)
+        {
+            if (!finished)
+            {
+                cancellation.Cancel();
+            }
+        }
+
+        card?.NotificationClosed += OnClosed;
+        try
+        {
+            await work(new ToastProgress(content), cancellation.Token);
+        }
+        finally
+        {
+            finished = true;
+            if (subject is not null)
+            {
+                _tracked.TryRemove(new KeyValuePair<object, ToastContent>(subject, content));
+            }
+
+            Dispatcher.UIThread.Post(() => content.IsFinished = true);
+            if (card is not null)
+            {
+                card.NotificationClosed -= OnClosed;
+                Dispatcher.UIThread.Post(card.Close);
+            }
+        }
+    }
+
+    public ToastContent? FindProgress(object subject) => _tracked.GetValueOrDefault(subject);
+
     private void Show(string title, string message, NotificationType type)
     {
         if (_manager is null)
@@ -102,33 +177,55 @@ public class NotificationService : INotificationService
             return;
         }
 
-        Dispatcher.UIThread.Post(() => ShowOnUiThread(title, message, type));
+        Dispatcher.UIThread.Post(() => ShowCard(new ToastContent(title, message, type) { IsCountingDown = true, Fraction = 1 }, DisplayTime));
     }
 
-    private void ShowOnUiThread(string title, string message, NotificationType type)
+    // The manager closes a toast on a timer that cannot be paused, so the toast is shown without an expiry and
+    // DismissTimer closes it instead, holding its time while the pointer is over it.
+    private NotificationCard? ShowCard(ToastContent content, TimeSpan? displayTime)
     {
         if (_manager is not { } manager)
         {
-            return;
+            return null;
         }
 
-        // The manager closes a toast on a timer that cannot be paused, so the toast is shown without an expiry and
-        // DismissTimer closes it instead, holding its time while the pointer is over it.
-        var notification = new Notification(title, message, type, TimeSpan.Zero);
-        manager.Show(notification);
+        manager.Show(content, content.Type, TimeSpan.Zero);
 
         // Before the manager's template is applied its toasts are never shown, so there is no card to time.
-        var card = manager.GetVisualDescendants().OfType<NotificationCard>().FirstOrDefault(c => ReferenceEquals(c.Content, notification));
-        if (card is not null)
+        var card = manager.GetVisualDescendants().OfType<NotificationCard>().FirstOrDefault(c => ReferenceEquals(c.Content, content));
+        if (card is not null && content.IsTracking)
         {
-            DismissTimer.Start(card, DisplayTime, _time);
+            card.Classes.Add("progress");
         }
+
+        if (card is not null && displayTime is { } time)
+        {
+            DismissTimer.Start(card, content, time, _time);
+        }
+
+        return card;
+    }
+
+    private sealed class ToastProgress : IProgress<double?>
+    {
+        private readonly ToastContent _content;
+
+        public ToastProgress(ToastContent content)
+        {
+            _content = content;
+        }
+
+        public void Report(double? value) => Dispatcher.UIThread.Post(() => _content.Report(value));
     }
 
     /// <summary>Closes a toast once it has been shown for its display time without the pointer over it.</summary>
     private sealed class DismissTimer
     {
         private readonly NotificationCard _card;
+
+        private readonly ToastContent _content;
+
+        private readonly TimeSpan _displayTime;
 
         private readonly TimeProvider _time;
 
@@ -138,16 +235,20 @@ public class NotificationService : INotificationService
 
         private ITimer? _timer;
 
-        private DismissTimer(NotificationCard card, TimeSpan displayTime, TimeProvider time)
+        private ITimer? _ticker;
+
+        private DismissTimer(NotificationCard card, ToastContent content, TimeSpan displayTime, TimeProvider time)
         {
             _card = card;
+            _content = content;
+            _displayTime = displayTime;
             _time = time;
             _remaining = displayTime;
         }
 
-        public static void Start(NotificationCard card, TimeSpan displayTime, TimeProvider time)
+        public static void Start(NotificationCard card, ToastContent content, TimeSpan displayTime, TimeProvider time)
         {
-            var dismissTimer = new DismissTimer(card, displayTime, time);
+            var dismissTimer = new DismissTimer(card, content, displayTime, time);
             card.PropertyChanged += dismissTimer.OnCardPropertyChanged;
             card.NotificationClosed += dismissTimer.OnCardClosed;
             dismissTimer.Run();
@@ -159,6 +260,7 @@ public class NotificationService : INotificationService
             ITimer? timer = null;
             timer = _time.CreateTimer(_ => Dispatcher.UIThread.Post(() => OnDue(timer)), null, _remaining, Timeout.InfiniteTimeSpan);
             _timer = timer;
+            _ticker = _time.CreateTimer(_ => Dispatcher.UIThread.Post(ShowTimeLeft), null, CountdownStep, CountdownStep);
         }
 
         private void Pause()
@@ -170,8 +272,17 @@ public class NotificationService : INotificationService
 
             _timer.Dispose();
             _timer = null;
+            _ticker?.Dispose();
+            _ticker = null;
             var left = _dueAt - _time.GetUtcNow();
             _remaining = left > TimeSpan.Zero ? left : TimeSpan.Zero;
+            ShowTimeLeft();
+        }
+
+        private void ShowTimeLeft()
+        {
+            var left = _timer is null ? _remaining : _dueAt - _time.GetUtcNow();
+            _content.Fraction = Math.Clamp(left / _displayTime, 0, 1);
         }
 
         // A timer that was paused or replaced may still have posted its callback, so only the current one closes the toast.
@@ -209,6 +320,8 @@ public class NotificationService : INotificationService
         {
             _timer?.Dispose();
             _timer = null;
+            _ticker?.Dispose();
+            _ticker = null;
             _card.PropertyChanged -= OnCardPropertyChanged;
             _card.NotificationClosed -= OnCardClosed;
         }

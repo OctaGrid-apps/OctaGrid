@@ -102,3 +102,57 @@ public class FileUploadTests
         Assert.False(_picker.IsUploading);
     }
 }
+
+/// <summary>An upload that runs on while the user is on another page: the file list opened later still shows it.</summary>
+[Collection(UiCollection.Name)]
+public class FileUploadOnReturnTests
+{
+    [Fact]
+    public async Task A_file_list_opened_while_an_upload_runs_shows_it_and_reloads_when_it_ends()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var notifications = new NotificationService();
+            var printerId = Guid.NewGuid();
+            var commands = new PrinterPageTabsTests.FakeCommands();
+            var printerHasIt = new TaskCompletionSource();
+            var upload = notifications.RunWithProgressAsync("File uploading", "part.gcode", (_, _) => printerHasIt.Task, subject: printerId);
+
+            var reopened = new FilePickerViewModel(printerId, commands, new ByteArrayImageCache(), notifications: notifications);
+
+            Assert.True(reopened.IsUploading);
+            Assert.Equal("part.gcode", reopened.UploadingFileName);
+
+            commands.Files.Add(new PrintMetadata("part.gcode", 3, null, null, null));
+            printerHasIt.SetResult();
+            await upload;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await reopened.LoadDataCommand.ExecutionTask!;
+
+            Assert.False(reopened.IsUploading);
+            Assert.Equal("part.gcode", Assert.Single(reopened.Files).Metadata.FileName);
+            Assert.Null(notifications.FindProgress(printerId));
+        });
+    }
+
+    [Fact]
+    public async Task A_file_list_that_was_left_does_not_reload_when_the_upload_ends()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var notifications = new NotificationService();
+            var printerId = Guid.NewGuid();
+            var commands = new PrinterPageTabsTests.FakeCommands();
+            var printerHasIt = new TaskCompletionSource();
+            var upload = notifications.RunWithProgressAsync("File uploading", "part.gcode", (_, _) => printerHasIt.Task, subject: printerId);
+            var left = new FilePickerViewModel(printerId, commands, new ByteArrayImageCache(), notifications: notifications);
+
+            left.StopFollowingUpload();
+            printerHasIt.SetResult();
+            await upload;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(0, commands.FileRequests);
+        });
+    }
+}

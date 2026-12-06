@@ -149,7 +149,7 @@
                                 Content="Cancel" />
                         </Grid>
                         <ProgressBar
-                            x:Name="AddProgress"
+                            controls:ProgressBarRestart.RestartsWhenAttached="True"
                             AutomationProperties.Name="{Binding AddStatus}"
                             IsIndeterminate="True" />
                     </StackPanel>
@@ -160,7 +160,7 @@
                             Text="{Binding SendStatus}"
                             TextTrimming="CharacterEllipsis" />
                         <ProgressBar
-                            x:Name="SendProgress"
+                            controls:ProgressBarRestart.RestartsWhenAttached="True"
                             AutomationProperties.Name="{Binding SendStatus}"
                             IsIndeterminate="True" />
                     </StackPanel>

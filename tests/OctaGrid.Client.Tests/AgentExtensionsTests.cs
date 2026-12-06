@@ -197,6 +197,11 @@ public sealed class AgentExtensionsTests
 
         public void ShowWarning(string title, string message) { }
 
+        public Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, CancellationToken cancellationToken = default, object? subject = null) =>
+            work(new Progress<double?>(), cancellationToken);
+
+        public ToastContent? FindProgress(object subject) => null;
+
         public void ShowError(string title, string message) { }
     }
 

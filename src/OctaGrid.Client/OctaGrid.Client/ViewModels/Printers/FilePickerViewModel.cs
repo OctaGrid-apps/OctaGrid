@@ -52,6 +52,72 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
 
         // Set after the saved order is applied, so opening a list does not write it back.
         _settings = settings;
+
+        // An upload started from a page that was left is still running: show it, and show the files once it ends.
+        if (notifications?.FindProgress(printerId) is { } running)
+        {
+            Follow(running);
+        }
+    }
+
+    private UploadFollower? _follower;
+
+    private void Follow(ToastContent running)
+    {
+        UploadingFileName = running.Message;
+        _follower = new UploadFollower(this, running);
+    }
+
+    /// <summary>
+    /// Stops waiting for an upload that was already running when this list was opened. Called when the list is left, so
+    /// it does not reload after nobody is looking at it.
+    /// </summary>
+    public void StopFollowingUpload()
+    {
+        _follower?.Detach();
+        _follower = null;
+    }
+
+    private void OnFollowedUploadFinished()
+    {
+        _follower = null;
+        UploadingFileName = null;
+        if (LoadDataCommand.CanExecute(null))
+        {
+            _ = LoadDataCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    // The upload's toast outlives every list that is opened while it runs, so it holds the list weakly: one that is left
+    // without calling StopFollowingUpload is not kept alive by it.
+    private sealed class UploadFollower
+    {
+        private readonly WeakReference<FilePickerViewModel> _picker;
+
+        private readonly ToastContent _running;
+
+        public UploadFollower(FilePickerViewModel picker, ToastContent running)
+        {
+            _picker = new WeakReference<FilePickerViewModel>(picker);
+            _running = running;
+            running.PropertyChanged += OnRunningChanged;
+        }
+
+        public void Detach() => _running.PropertyChanged -= OnRunningChanged;
+
+        private void OnRunningChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(ToastContent.IsFinished) || !_running.IsFinished)
+            {
+                return;
+            }
+
+            Detach();
+            if (_picker.TryGetTarget(out var picker))
+            {
+                picker.OnFollowedUploadFinished();
+            }
+        }
     }
 
     /// <summary>What the user may do with the files. Buttons for anything else are not shown.</summary>
@@ -404,7 +470,16 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         try
         {
             _logger.LogInformation("Uploading file '{FileName}' to printer {PrinterId}", fileName, _printerId);
-            await _printerCommands.UploadFileAsync(_printerId, request.Stream, fileName, cancellationToken);
+            Task Upload(IProgress<double?> progress, CancellationToken token)
+            {
+                // Once the agent has it all, the printer still has to take it, which nothing reports: no longer a share.
+                var content = new ProgressReadStream(request.Stream, share => progress.Report(share is >= 1 ? null : share), leaveOpen: true);
+                return _printerCommands.UploadFileAsync(_printerId, content, fileName, token);
+            }
+
+            await (_notifications is { } notifications
+                ? notifications.RunWithProgressAsync("File uploading", fileName, Upload, cancellationToken, _printerId)
+                : Upload(new Progress<double?>(), cancellationToken));
         }
         catch (OperationCanceledException)
         {

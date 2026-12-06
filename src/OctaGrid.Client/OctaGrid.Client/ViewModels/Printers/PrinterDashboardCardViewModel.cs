@@ -195,10 +195,13 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         var dashboardViewModel = CreateFilesViewModel();
         _ = dashboardViewModel.LoadDataCommand.ExecuteAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-        var result = await this.ShowOverlayDialogAsync(null, dashboardViewModel);
-        if (result is null)
+        try
         {
-            return;
+            await this.ShowOverlayDialogAsync(null, dashboardViewModel);
+        }
+        finally
+        {
+            dashboardViewModel.StopFollowingUpload();
         }
     }
 
@@ -289,7 +292,16 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
                 var dashboardViewModel = CreateFilesViewModel();
                 _ = dashboardViewModel.LoadDataCommand.ExecuteAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-                var result = await this.ShowOverlayDialogAsync(null, dashboardViewModel);
+                PrintMetadata? result;
+                try
+                {
+                    result = await this.ShowOverlayDialogAsync(null, dashboardViewModel);
+                }
+                finally
+                {
+                    dashboardViewModel.StopFollowingUpload();
+                }
+
                 if (result is null)
                 {
                     return;

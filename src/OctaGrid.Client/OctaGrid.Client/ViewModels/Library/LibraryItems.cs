@@ -28,7 +28,13 @@ public sealed record LibraryAddRequest(IReadOnlyList<LibraryUpload> Files, Guid?
 }
 
 /// <summary>A copy to save: the file, and how to create where it goes.</summary>
-public sealed record LibrarySaveRequest(LibraryFileRowViewModel File, Func<Task<Stream>> CreateTargetAsync);
+/// <param name="File">The file to copy.</param>
+/// <param name="CreateTargetAsync">Opens the target for writing. This empties a file that is already there.</param>
+/// <param name="DeleteTargetAsync">
+/// Removes the target, called when the copy stops before it is whole so that no half of a file is left. Without it the
+/// half is left.
+/// </param>
+public sealed record LibrarySaveRequest(LibraryFileRowViewModel File, Func<Task<Stream>> CreateTargetAsync, Func<Task>? DeleteTargetAsync = null);
 
 /// <summary>A file or folder dragged onto a folder.</summary>
 /// <param name="Item">A <see cref="LibraryFileRowViewModel"/> or <see cref="LibraryFolderRowViewModel"/>.</param>
