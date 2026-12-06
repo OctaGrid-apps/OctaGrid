@@ -70,6 +70,34 @@ public class BambuUploadTests
     }
 
     [Fact]
+    public async Task A_card_that_does_not_rename_over_a_file_still_gets_the_new_one()
+    {
+        _files["/" + Name] = "old"u8.ToArray();
+        _setUp = card => card.RefusesRenameOverFile = true;
+
+        await Upload(Pool(), Content());
+
+        Assert.Equal("sliced", Stored());
+        Assert.Single(_files);
+    }
+
+    [Fact]
+    public async Task A_replacement_the_card_refuses_twice_keeps_the_old_file_and_leaves_no_part()
+    {
+        _files["/" + Name] = "old"u8.ToArray();
+        _setUp = card =>
+        {
+            card.RefusesRenameOverFile = true;
+            card.RefusedRenamesInto = ("/" + Name, 2);
+        };
+
+        await Assert.ThrowsAsync<StorageUnavailableException>(() => Upload(Pool(), Content()));
+
+        Assert.Equal("old", Stored());
+        Assert.Single(_files);
+    }
+
+    [Fact]
     public async Task A_cancelled_upload_leaves_nothing_behind()
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -142,11 +170,18 @@ public class BambuUploadTests
 
         public bool RefusesRename { get; set; }
 
+        public bool RefusesRenameOverFile { get; set; }
+
+        /// <summary>The first renames to a path that fail.</summary>
+        public (string Path, int Count) RefusedRenamesInto { get; set; }
+
         public Task DeleteIfExistsAsync(string path, CancellationToken cancellationToken)
         {
             _files.Remove(path);
             return Task.CompletedTask;
         }
+
+        public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) => Task.FromResult(_files.ContainsKey(path));
 
         public async Task SendAsync(Stream content, string path, CancellationToken cancellationToken)
         {
@@ -168,7 +203,13 @@ public class BambuUploadTests
 
         public Task RenameAsync(string from, string to, CancellationToken cancellationToken)
         {
-            if (RefusesRename)
+            if (to == RefusedRenamesInto.Path && RefusedRenamesInto.Count > 0)
+            {
+                RefusedRenamesInto = (to, RefusedRenamesInto.Count - 1);
+                throw new IOException("The rename was refused.");
+            }
+
+            if (RefusesRename || (RefusesRenameOverFile && _files.ContainsKey(to)))
             {
                 throw new IOException("The rename was refused.");
             }

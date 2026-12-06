@@ -17,7 +17,9 @@ internal interface IBambuCard
     /// <summary>The size of a file in bytes.</summary>
     Task<long> SizeAsync(string path, CancellationToken cancellationToken);
 
-    /// <summary>Renames a file, replacing one that has the new name.</summary>
+    Task<bool> ExistsAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>Renames a file. A card may refuse when a file has the new name already.</summary>
     Task RenameAsync(string from, string to, CancellationToken cancellationToken);
 }
 
@@ -47,24 +49,9 @@ internal sealed class BambuFtpCard : IBambuCard
 
     public Task<long> SizeAsync(string path, CancellationToken cancellationToken) => _client.GetFileSize(path, -1, cancellationToken);
 
-    public async Task RenameAsync(string from, string to, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _client.Rename(from, to, cancellationToken);
-        }
-        catch (FtpCommandException) when (!cancellationToken.IsCancellationRequested)
-        {
-            // Not every card's file system renames over a file; only then is the old one removed first.
-            if (!await _client.FileExists(to, cancellationToken))
-            {
-                throw;
-            }
+    public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) => _client.FileExists(path, cancellationToken);
 
-            await _client.DeleteFile(to, cancellationToken);
-            await _client.Rename(from, to, cancellationToken);
-        }
-    }
+    public Task RenameAsync(string from, string to, CancellationToken cancellationToken) => _client.Rename(from, to, cancellationToken);
 }
 
 /// <summary>
@@ -120,7 +107,7 @@ internal static class BambuUpload
                     }
                 }
 
-                await sd.RenameAsync(part, "/" + fileName, cancellationToken);
+                await ReplaceAsync(sd, part, "/" + fileName, logger, cancellationToken);
                 return true;
             }, cancellationToken);
         }
@@ -154,6 +141,65 @@ internal static class BambuUpload
             || Encoding.UTF8.GetByteCount(fileName) > MaxNameBytes)
         {
             throw new ValidationException("fileName", "The printer's SD card cannot store a file with this name. Rename it and try again.");
+        }
+    }
+
+    // Not every card's file system renames over a file. The old file is moved aside, never deleted, until the new one
+    // has its name: when that fails, the old one is put back.
+    private static async Task ReplaceAsync(IBambuCard sd, string part, string target, ILogger logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await sd.RenameAsync(part, target, cancellationToken);
+            return;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            if (!await sd.ExistsAsync(target, cancellationToken))
+            {
+                throw;
+            }
+        }
+
+        var aside = $"/octagrid-{Guid.NewGuid():N}.old";
+        await sd.RenameAsync(target, aside, cancellationToken);
+        try
+        {
+            await sd.RenameAsync(part, target, cancellationToken);
+        }
+        catch
+        {
+            await PutBackQuietlyAsync(sd, aside, target, logger);
+            throw;
+        }
+
+        await CleanUpQuietlyAsync(timeout => sd.DeleteIfExistsAsync(aside, timeout), aside, logger);
+    }
+
+    private static Task PutBackQuietlyAsync(IBambuCard sd, string aside, string target, ILogger logger) =>
+        CleanUpQuietlyAsync(
+            async timeout =>
+            {
+                // A file at the target means the new one got its name after all: it stays, and so does the old one.
+                if (!await sd.ExistsAsync(target, timeout))
+                {
+                    await sd.RenameAsync(aside, target, timeout);
+                }
+            },
+            aside,
+            logger);
+
+    private static async Task CleanUpQuietlyAsync(Func<CancellationToken, Task> action, string path, ILogger logger)
+    {
+        // Its own time limit: the upload's token may be what ended it.
+        using var timeout = new CancellationTokenSource(CleanUpTimeout);
+        try
+        {
+            await action(timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not finish handling '{Path}' on the printer's SD card; it may be left there", path);
         }
     }
 
