@@ -155,9 +155,9 @@ public class PrinterPageTabsTests
 
         public void ShowError(string title, string message) => Errors.Add((title, message));
 
-        public void ShowInfo(string title, string message)
-        {
-        }
+        public List<(string Title, string Message)> Infos { get; } = [];
+
+        public void ShowInfo(string title, string message) => Infos.Add((title, message));
 
         public List<(string Title, string Message)> Successes { get; } = [];
 

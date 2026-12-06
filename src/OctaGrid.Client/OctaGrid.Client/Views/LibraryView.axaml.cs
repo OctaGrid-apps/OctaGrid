@@ -106,7 +106,7 @@ public partial class LibraryView : ContentPage
             request = new LibraryAddRequest([new LibraryUpload(items[0].Name, () => Task.FromException<Stream>(ex))], folderId);
         }
 
-        await library.AddFilesCommand.ExecuteAsync(request);
+        await library.AddAsync(request);
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)

@@ -113,16 +113,22 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private void DismissProblems() => AddProblems = [];
 
-    // ExecuteAsync does not check CanExecute, so a second drop while one is added is refused here.
-    [RelayCommand(IncludeCancelCommand = true)]
-    private async Task AddFiles(LibraryAddRequest request, CancellationToken cancellationToken)
+    /// <summary>Adds what was picked or dropped, unless files are still being added.</summary>
+    internal Task AddAsync(LibraryAddRequest request)
     {
+        // Refused before the command: ExecuteAsync cancels the running add's token before the method body runs.
         if (IsAdding)
         {
             _notifications.ShowInfo("Still adding files", "Add these when the current files are done.");
-            return;
+            return Task.CompletedTask;
         }
 
+        return AddFilesCommand.ExecuteAsync(request);
+    }
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task AddFiles(LibraryAddRequest request, CancellationToken cancellationToken)
+    {
         if (_library is not { } library)
         {
             return;
@@ -263,20 +269,17 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private Task Move(LibraryMoveRequest request, CancellationToken cancellationToken) => MoveAsync(request, cancellationToken);
 
-    [RelayCommand]
-    private async Task SaveCopy(LibrarySaveRequest request, CancellationToken cancellationToken)
+    // Several downloads run side by side. No token parameter: with one, ExecuteAsync cancels the previous call's.
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task SaveCopy(LibrarySaveRequest request)
     {
         try
         {
             // The source first: when it cannot be read, the user's target file is left alone.
-            await using var source = await _client.OpenFileAsync(request.File.File.Id, cancellationToken);
+            await using var source = await _client.OpenFileAsync(request.File.File.Id, CancellationToken.None);
             await using var target = await request.CreateTargetAsync();
-            await source.CopyToAsync(target, cancellationToken);
+            await source.CopyToAsync(target, CancellationToken.None);
             _notifications.ShowSuccess("File downloaded", request.File.Name);
-        }
-        catch (OperationCanceledException)
-        {
-            _logger.LogDebug("Saving a copy of library file {FileId} was cancelled", request.File.File.Id);
         }
         catch (Exception ex)
         {

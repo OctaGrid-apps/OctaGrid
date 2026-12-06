@@ -144,13 +144,34 @@ public class LibraryViewModelTests
         var stored = new TaskCompletionSource();
         _library.BeforeAdd = () => stored.Task;
         var page = await Loaded();
-        var first = page.AddFilesCommand.ExecuteAsync(new LibraryAddRequest([Upload("a.gcode")]));
+        var first = page.AddAsync(new LibraryAddRequest([Upload("a.gcode"), Upload("b.gcode")]));
 
-        await page.AddFilesCommand.ExecuteAsync(new LibraryAddRequest([Upload("b.gcode")]));
+        await page.AddAsync(new LibraryAddRequest([Upload("c.gcode")]));
         stored.SetResult();
         await first;
 
-        Assert.Equal("a.gcode", Assert.Single(_library.Files).Name);
+        Assert.Equal(["a.gcode", "b.gcode"], _library.Files.Select(f => f.Name));
+        Assert.Single(_notifications.Infos);
+    }
+
+    [Fact]
+    public async Task A_second_download_does_not_stop_the_first()
+    {
+        _library.AddFile("a.gcode");
+        _library.AddFile("b.gcode");
+        var page = await Loaded();
+        var chosen = new TaskCompletionSource<Stream>();
+        var first = new MemoryStream();
+        var second = new MemoryStream();
+        var downloading = page.SaveCopyCommand.ExecuteAsync(new LibrarySaveRequest(page.Files[0], () => chosen.Task));
+
+        await page.SaveCopyCommand.ExecuteAsync(new LibrarySaveRequest(page.Files[1], () => Task.FromResult<Stream>(second)));
+        chosen.SetResult(first);
+        await downloading;
+
+        Assert.Equal<byte>([1], first.ToArray());
+        Assert.Equal<byte>([1], second.ToArray());
+        Assert.Equal(2, _notifications.Successes.Count);
     }
 
     [Fact]
@@ -281,6 +302,7 @@ public class LibraryViewModelTests
                 await wait();
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             if (Refused.TryGetValue(fileName, out var failure))
             {
                 throw failure;
