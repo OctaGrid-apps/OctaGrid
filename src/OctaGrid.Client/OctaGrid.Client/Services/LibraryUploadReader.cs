@@ -23,6 +23,7 @@ internal static class LibraryUploadReader
     {
         var files = new List<LibraryUpload>();
         var skipped = 0;
+        var tooDeep = 0;
         var truncated = false;
 
         async Task Add(Entry entry, IReadOnlyList<string> folders)
@@ -34,9 +35,10 @@ internal static class LibraryUploadReader
 
             if (entry.Children is { } children)
             {
+                // Only this folder is left out; what comes after it is still added.
                 if (folders.Count >= MaxDepth)
                 {
-                    truncated = true;
+                    tooDeep++;
                     return;
                 }
 
@@ -70,7 +72,7 @@ internal static class LibraryUploadReader
             await Add(entry, []);
         }
 
-        return new LibraryAddRequest(files, folderId) { Skipped = skipped, Truncated = truncated };
+        return new LibraryAddRequest(files, folderId) { Skipped = skipped, TooDeep = tooDeep, Truncated = truncated };
     }
 
     private static bool IsAccepted(string name) =>

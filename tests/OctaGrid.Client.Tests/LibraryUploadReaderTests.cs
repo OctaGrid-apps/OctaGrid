@@ -45,17 +45,20 @@ public class LibraryUploadReaderTests
     }
 
     [Fact]
-    public async Task Folders_nested_deeper_than_the_library_allows_are_not_walked()
+    public async Task A_folder_nested_deeper_than_the_library_allows_is_left_out_and_the_rest_is_added()
     {
-        var folder = Folder("deepest", File("a.gcode"));
+        var deep = Folder("deepest", File("deep.gcode"));
         for (var i = 0; i < 9; i++)
         {
-            folder = Folder($"{i}", folder);
+            deep = Folder($"{i}", deep);
         }
 
-        var request = await LibraryUploadReader.ReadAsync([folder], folderId: null);
+        var others = Enumerable.Range(0, 20).Select(i => File($"{i}.gcode")).ToArray();
 
-        Assert.Empty(request.Files);
-        Assert.True(request.Truncated);
+        var request = await LibraryUploadReader.ReadAsync([Folder("Parts", [deep, .. others])], folderId: null);
+
+        Assert.Equal(20, request.Files.Count);
+        Assert.Equal(1, request.TooDeep);
+        Assert.False(request.Truncated);
     }
 }

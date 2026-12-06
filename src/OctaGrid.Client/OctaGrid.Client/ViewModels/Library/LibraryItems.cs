@@ -20,6 +20,9 @@ public sealed record LibraryAddRequest(IReadOnlyList<LibraryUpload> Files, Guid?
     /// <summary>Files of a dropped folder left out because the library does not keep their kind.</summary>
     public int Skipped { get; init; }
 
+    /// <summary>Folders left out, with what is in them, because they are nested deeper than the library allows.</summary>
+    public int TooDeep { get; init; }
+
     /// <summary>Whether there were more files than are added at once.</summary>
     public bool Truncated { get; init; }
 }

@@ -176,6 +176,11 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
             problems.Add($"Files that are not G-code or 3MF were left out: {request.Skipped}.");
         }
 
+        if (request.TooDeep > 0)
+        {
+            problems.Add($"Folders nested deeper than the library allows were left out: {request.TooDeep}.");
+        }
+
         if (request.Truncated)
         {
             problems.Add("There were more files than can be added at once. Add the rest separately.");

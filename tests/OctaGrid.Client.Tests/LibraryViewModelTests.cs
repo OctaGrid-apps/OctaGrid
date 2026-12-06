@@ -102,11 +102,12 @@ public class LibraryViewModelTests
         _library.Refused["bad.gcode"] = new ValidationException("file", "The file is empty.");
         var page = await Loaded();
 
-        await page.AddFilesCommand.ExecuteAsync(new LibraryAddRequest([Upload("a.gcode"), Upload("bad.gcode"), Upload("b.gcode")]) { Skipped = 2 });
+        await page.AddFilesCommand.ExecuteAsync(new LibraryAddRequest([Upload("a.gcode"), Upload("bad.gcode"), Upload("b.gcode")]) { Skipped = 2, TooDeep = 1 });
 
         Assert.Equal(["a.gcode", "b.gcode"], page.Files.Select(f => f.Name));
         Assert.Equal("bad.gcode: The file is empty.", page.AddProblems[0]);
         Assert.Contains("left out: 2", page.AddProblems[1], StringComparison.Ordinal);
+        Assert.Contains("deeper", page.AddProblems[2], StringComparison.Ordinal);
         Assert.Equal("2 files added.", Assert.Single(_notifications.Successes).Message);
         Assert.False(page.IsAdding);
     }
