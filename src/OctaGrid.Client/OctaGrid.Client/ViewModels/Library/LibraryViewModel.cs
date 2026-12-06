@@ -8,6 +8,7 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Library;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
 
@@ -22,6 +23,9 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     private readonly ApplicationState _appState;
     private readonly IByteArrayImageCache _images;
     private readonly ILibraryClient _client;
+    private readonly ConnectorCatalog? _connectors;
+    private readonly IPrinterCommandsClient? _printerCommands;
+    private readonly IPrintersClient? _printers;
     private readonly ILogger<LibraryViewModel> _logger;
     private readonly INotificationService _notifications;
 
@@ -36,9 +40,15 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         ApplicationState appState,
         IByteArrayImageCache images,
         INotificationService notifications,
-        ILogger<LibraryViewModel>? logger = null)
+        ILogger<LibraryViewModel>? logger = null,
+        IPrintersClient? printers = null,
+        IPrinterCommandsClient? printerCommands = null,
+        ConnectorCatalog? connectors = null)
     {
         _client = client;
+        _printers = printers;
+        _printerCommands = printerCommands;
+        _connectors = connectors;
         _appState = appState;
         _images = images;
         _notifications = notifications;
@@ -98,6 +108,13 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     public partial IReadOnlyList<string> AddProblems { get; private set; } = [];
 
     public bool HasAddProblems => AddProblems.Count > 0;
+
+    /// <summary>The file being sent to a printer and where; null while none is.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSending))]
+    public partial string? SendStatus { get; private set; }
+
+    public bool IsSending => SendStatus is not null;
 
     partial void OnSearchTextChanged(string value) => ShowContent();
 
@@ -267,6 +284,87 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         if (await this.ShowOverlayDialogAsync("Delete file", confirm) == true)
         {
             await ChangeAsync("File not deleted", () => _client.DeleteFileAsync(file.File.Id, cancellationToken), cancellationToken);
+        }
+    }
+
+    // No token parameter: with one, running the command again would cancel the send in progress. The command is
+    // disabled while it runs, so only one send runs at a time.
+    [RelayCommand]
+    private async Task SendToPrinter(LibraryFileRowViewModel file)
+    {
+        var cancellationToken = CancellationToken.None;
+        if (_appState.SelectedWorkspace is not { } workspace || _printers is null || _connectors is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var candidates = await PrintersThatTakeAsync(workspace.Id, file.Name, cancellationToken);
+            if (candidates.Count == 0)
+            {
+                _notifications.ShowInfo("No printer for this file", $"None of the printers in this workspace can receive {file.Name}.");
+                return;
+            }
+
+            if (await this.ShowOverlayDialogAsync($"Send \"{file.Name}\"", new PrinterChoiceViewModel(candidates)) is not { } printer)
+            {
+                return;
+            }
+
+            if (await AlreadyOnPrinterAsync(printer.PrinterId, file.Name, cancellationToken)
+                && await this.ShowOverlayDialogAsync(
+                    "Replace file",
+                    new ConfirmViewModel($"{printer.Name} already has a file named \"{file.Name}\". Replace it?", "Replace")) != true)
+            {
+                return;
+            }
+
+            SendStatus = $"Sending \"{file.Name}\" to {printer.Name}…";
+            await _client.SendToPrinterAsync(file.File.Id, printer.PrinterId, cancellationToken);
+            _notifications.ShowSuccess("File sent", $"{file.Name} is on {printer.Name}.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send library file {FileId} to a printer", file.File.Id);
+            _notifications.ShowError("File not sent", ex is AppException ? ex.Message : Unexpected);
+        }
+        finally
+        {
+            SendStatus = null;
+        }
+    }
+
+    private async Task<IReadOnlyList<LibraryPrinterChoice>> PrintersThatTakeAsync(Guid workspaceId, string fileName, CancellationToken cancellationToken)
+    {
+        var printers = await _printers!.GetPrintersListAsync(workspaceId, new GetPrintersQuery(null), cancellationToken);
+        return printers
+            .Where(p => p.AgentId is not null)
+            .Select(p => (Printer: p, Connector: _connectors!.ForAgent(p.AgentId!.Value)
+                .FirstOrDefault(c => string.Equals(c.Id, p.ConnectorId, StringComparison.OrdinalIgnoreCase))))
+            .Where(p => p.Connector?.AcceptsUpload(fileName) == true)
+            .Select(p => new LibraryPrinterChoice(p.Printer.Id, p.Printer.Name, p.Connector!.DisplayName))
+            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    // When the printer's files cannot be listed the send goes ahead without the question, as the upload reports its own failure.
+    private async Task<bool> AlreadyOnPrinterAsync(Guid printerId, string fileName, CancellationToken cancellationToken)
+    {
+        if (_printerCommands is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var files = await _printerCommands.GetPrinterFilesAsync(printerId, cancellationToken);
+            return files.Any(f => string.Equals(f.FileName, fileName, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Could not list the files of printer {PrinterId} before sending a file", printerId);
+            return false;
         }
     }
 

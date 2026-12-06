@@ -21,4 +21,17 @@ public sealed record ConnectorDescriptor(
     ConnectorCapabilities Capabilities,
     IReadOnlyList<SettingField> Settings,
     IReadOnlyList<CustomCommandDescriptor> CustomCommands,
-    string? IconUri = null);
+    string? IconUri = null)
+{
+    /// <summary>
+    /// File name endings the printer accepts as an upload, such as <c>.gcode</c> or <c>.gcode.3mf</c>, compared without
+    /// regard to case. Empty when the printer accepts none, which is also what a connector that does not set it
+    /// declares: the app offers it no files from the library.
+    /// </summary>
+    public IReadOnlyList<string> UploadExtensions { get; init; } = [];
+
+    /// <summary>Whether the printer accepts a file with this name as an upload.</summary>
+    /// <param name="fileName">The name of the file, including its extension.</param>
+    public bool AcceptsUpload(string fileName) =>
+        UploadExtensions.Any(extension => extension.Length > 0 && fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+}

@@ -26,7 +26,10 @@ public sealed class BambuLabConnector(ILoggerFactory? loggerFactory = null) : IC
             new SettingField("serialNumber", "Serial number", Required: false,
                 Help: "Optional. Detected automatically when left empty."),
         ],
-        []);
+        [])
+    {
+        UploadExtensions = [".gcode.3mf", ".3mf"],
+    };
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) =>
         new MqttClient(profile, _loggerFactory.CreateLogger<MqttClient>());

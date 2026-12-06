@@ -28,6 +28,7 @@ public sealed class LibraryService
     private readonly OctaGridContext _context;
     private readonly ILibraryLimits _limits;
     private readonly ILogger<LibraryService> _logger;
+    private readonly PrinterCommandsService _printers;
     private readonly ILibraryFileStore _store;
 
     public LibraryService(
@@ -35,12 +36,14 @@ public sealed class LibraryService
         WorkspaceAccess access,
         ILibraryFileStore store,
         ILibraryLimits limits,
+        PrinterCommandsService printers,
         ILogger<LibraryService>? logger = null)
     {
         _context = context;
         _access = access;
         _store = store;
         _limits = limits;
+        _printers = printers;
         _logger = logger ?? NullLogger<LibraryService>.Instance;
     }
 
@@ -179,6 +182,44 @@ public sealed class LibraryService
         Remove(file);
         await Save(cancellationToken);
         _logger.LogInformation("Deleted library file {FileId} by user {UserId}", file.Id, userId);
+    }
+
+    /// <summary>
+    /// Copies a file to a printer of the same workspace under its own name. It never starts a print.
+    /// </summary>
+    /// <returns>The name the file has on the printer.</returns>
+    /// <exception cref="ValidationException">
+    /// The printer belongs to another workspace, has no agent, or its connector does not accept this kind of file.
+    /// </exception>
+    /// <exception cref="NotFoundException">There is no such file or printer.</exception>
+    /// <exception cref="AgentUnavailableException">The printer's agent cannot be reached.</exception>
+    public async Task<string> Send(Guid userId, Guid fileId, Guid printerId, CancellationToken cancellationToken)
+    {
+        var file = await LoadFile(userId, fileId, cancellationToken);
+        var printer = await _context.Printers
+            .AsNoTracking()
+            .Where(p => p.Id == printerId)
+            .Select(p => new { p.WorkspaceId, p.ConnectorId, p.AgentId })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException(nameof(Printer), printerId);
+        await _access.Require(userId, printer.WorkspaceId, Permission.ManageFiles, cancellationToken);
+        if (printer.WorkspaceId != file.WorkspaceId)
+        {
+            throw new ValidationException("printerId", "The printer belongs to another workspace than the file.");
+        }
+
+        var agentId = printer.AgentId ?? throw new ValidationException("printerId", "The printer has no agent to connect to it.");
+        var connector = (await _printers.GetConnectors(userId, agentId, cancellationToken))
+            .FirstOrDefault(c => string.Equals(c.Id, printer.ConnectorId, StringComparison.OrdinalIgnoreCase));
+        if (connector?.AcceptsUpload(file.Name) != true)
+        {
+            throw new ValidationException("printerId", $"This printer cannot receive {file.Name}.");
+        }
+
+        await using var content = await _store.OpenReadAsync(new LibraryFileKey(file.WorkspaceId, file.Id), cancellationToken);
+        await _printers.UploadFile(userId, printerId, content, file.Name, cancellationToken);
+        _logger.LogInformation("Sent library file {FileId} to printer {PrinterId} by user {UserId}", file.Id, printerId, userId);
+        return file.Name;
     }
 
     /// <summary>The file's content. The caller disposes the stream.</summary>

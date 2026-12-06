@@ -16,7 +16,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 - **Multi-Printer Dashboard**: Monitor multiple printers simultaneously with real-time temperature graphs, progress bars, and print statuses.
 - **Local-First Architecture**: Runs fully locally with an embedded in-process agent and SQLite database—no cloud connection required.
 - **File Management & G-code Preview**: Browse, upload, delete, and inspect files on your printers with embedded thumbnail generation.
-- **File Library**: Keep G-code and 3MF files on your computer, organized in folders, with search and drag and drop. Sending them to printers is not available yet.
+- **File Library**: Keep G-code and 3MF files on your computer, organized in folders, with search and drag and drop. Send a file to a printer from the library with "Send to printer" (Moonraker takes G-code, Bambu Lab takes 3MF).
 - **Modern Fluent Design**: Native Windows 11 Mica backdrop support, Dark/Light themes, and responsive navigation.
 
 ---

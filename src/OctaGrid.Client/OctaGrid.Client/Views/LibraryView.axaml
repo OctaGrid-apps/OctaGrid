@@ -148,7 +148,21 @@
                                 Command="{Binding AddFilesCancelCommand}"
                                 Content="Cancel" />
                         </Grid>
-                        <ProgressBar AutomationProperties.Name="{Binding AddStatus}" IsIndeterminate="True" />
+                        <ProgressBar
+                            x:Name="AddProgress"
+                            AutomationProperties.Name="{Binding AddStatus}"
+                            IsIndeterminate="True" />
+                    </StackPanel>
+
+                    <StackPanel Classes="field" IsVisible="{Binding IsSending}">
+                        <TextBlock
+                            Classes="small"
+                            Text="{Binding SendStatus}"
+                            TextTrimming="CharacterEllipsis" />
+                        <ProgressBar
+                            x:Name="SendProgress"
+                            AutomationProperties.Name="{Binding SendStatus}"
+                            IsIndeterminate="True" />
                     </StackPanel>
 
                     <Border
@@ -341,6 +355,14 @@
                                                         <MenuItem Click="Download_Click" Header="Download">
                                                             <MenuItem.Icon>
                                                                 <PathIcon Data="{StaticResource arrow-download-regular}" />
+                                                            </MenuItem.Icon>
+                                                        </MenuItem>
+                                                        <MenuItem
+                                                            Command="{Binding Owner.SendToPrinterCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Send to printer...">
+                                                            <MenuItem.Icon>
+                                                                <PathIcon Data="{StaticResource print-regular}" />
                                                             </MenuItem.Icon>
                                                         </MenuItem>
                                                         <MenuItem

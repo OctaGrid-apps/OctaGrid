@@ -4,6 +4,7 @@ using OctaGrid.Application.Services;
 using OctaGrid.Application.Telemetry;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
@@ -77,6 +78,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["library.file.rename"] = (Permission.ManageFiles, (s, u) => s.Library.RenameFile(u, s.Files.File.Id, "renamed.gcode", s.Files.File.Version, None)),
         ["library.file.move"] = (Permission.ManageFiles, (s, u) => s.Library.MoveFile(u, s.Files.File.Id, s.Files.FolderId, s.Files.File.Version, None)),
         ["library.file.delete"] = (Permission.ManageFiles, (s, u) => s.Library.DeleteFile(u, s.Files.File.Id, None)),
+        ["library.file.send"] = (Permission.ManageFiles, (s, u) => s.Library.Send(u, s.Files.File.Id, s.PrinterId, None)),
         ["library.file.open"] = (Permission.ManageFiles, async (s, u) => await (await s.Library.OpenFile(u, s.Files.File.Id, None)).DisposeAsync()),
         ["library.file.thumbnail"] = (Permission.ManageFiles, (s, u) => s.Library.GetThumbnail(u, s.Files.File.Id, None)),
         ["library.folder.create"] = (Permission.ManageFiles, (s, u) => s.Library.CreateFolder(u, s.Files.FolderId, "New", None)),
@@ -131,8 +133,13 @@ public sealed class RoleEnforcementTests : IDisposable
         var files = await AddLibraryContent();
         var userId = _fixture.AddMember(role);
 
+        // The printer's connector takes G-code, so that sending the library's file is allowed to succeed.
+        _fixture.Link.Connectors.Add(new ConnectorDescriptor(Connector, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, [], []) { UploadExtensions = [".gcode"] });
+
         await using var context = _fixture.NewContext();
-        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context), files), userId));
+        var access = TestAccess.For(context);
+        var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link);
+        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context, printers: commands), files), userId));
 
         if (_policy.For(role).Contains(needs))
         {
