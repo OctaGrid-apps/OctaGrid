@@ -1,6 +1,7 @@
 using OctaGrid.Agent.Core;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
+using OctaGrid.Application.Library;
 using OctaGrid.Application.Services;
 using OctaGrid.Client.Contracts;
 
@@ -17,6 +18,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
     private readonly AgentWorker _agent;
     private readonly LocalAgentNotifications _notifications;
     private readonly OutboxDispatcher _outbox;
+    private readonly LibraryContentRetries _contentRetries;
     private readonly PrinterStateRecorder _printerStates;
     private readonly LocalCalls _calls;
     private readonly LocalAgent _localAgent;
@@ -27,7 +29,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
         LocalCalls calls,
         LocalAgent localAgent,
         PrinterStateRecorder printerStates,
-        OutboxDispatcher outbox)
+        OutboxDispatcher outbox,
+        LibraryContentRetries contentRetries)
     {
         _agent = agent;
         _notifications = notifications;
@@ -35,6 +38,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
         _localAgent = localAgent;
         _printerStates = printerStates;
         _outbox = outbox;
+        _contentRetries = contentRetries;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -49,6 +53,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
         var background = Task.WhenAll(
             _notifications.RunAsync(listening, stopping.Token),
             _outbox.RunAsync(stopping.Token),
+            _contentRetries.RunAsync(stopping.Token),
             _printerStates.RunAsync(stopping.Token));
         try
         {

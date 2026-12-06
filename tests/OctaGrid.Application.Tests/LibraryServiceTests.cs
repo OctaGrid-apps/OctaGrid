@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Library;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
@@ -265,12 +266,36 @@ public sealed class LibraryServiceTests : IAsyncLifetime
         await Run(s => s.DeleteFile(_userId, file.Id, Token));
 
         Assert.Empty((await Get()).Files);
-        var remover = new LibraryContentRemover(_folder.Store);
+        var remover = new LibraryContentRemover(_folder.Store, new LibraryContentRetries(StoreScopes(_folder.Store)));
         var deleted = new LibraryFileDeleted(file.Id, _workspaceId);
         await remover.HandleAsync(deleted, Token);
         await remover.HandleAsync(deleted, Token);
         Assert.Empty(_folder.Files());
     }
+
+    [Fact]
+    public async Task A_content_delete_that_fails_does_not_fail_the_event_and_is_tried_again()
+    {
+        var file = await Add("cube.gcode.3mf", SlicedThreeMf());
+        await Run(s => s.DeleteFile(_userId, file.Id, Token));
+        var store = new UnavailableStore(_folder.Store) { Down = true };
+        var retries = new LibraryContentRetries(StoreScopes(store));
+        var remover = new LibraryContentRemover(store, retries);
+
+        await remover.HandleAsync(new LibraryFileDeleted(file.Id, _workspaceId), Token);
+
+        Assert.Equal(2, retries.PendingCount);
+        Assert.NotEmpty(_folder.Files());
+        Assert.Equal(2, await retries.RetryPendingAsync(Token));
+
+        store.Down = false;
+
+        Assert.Equal(0, await retries.RetryPendingAsync(Token));
+        Assert.Empty(_folder.Files());
+    }
+
+    private static IServiceScopeFactory StoreScopes(ILibraryFileStore store) =>
+        new ServiceCollection().AddSingleton(store).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
 
     [Fact]
     public async Task RenameFile_renames_and_a_change_to_the_old_version_conflicts()
@@ -410,6 +435,29 @@ public sealed class LibraryServiceTests : IAsyncLifetime
         }
 
         public Task<LibraryLimits> ForWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken) => Task.FromResult(_limits);
+    }
+
+    private sealed class UnavailableStore : ILibraryFileStore
+    {
+        private readonly ILibraryFileStore _inner;
+
+        public UnavailableStore(ILibraryFileStore inner)
+        {
+            _inner = inner;
+        }
+
+        public bool Down { get; set; }
+
+        public Task<StagedFile> StageAsync(Stream content, long maxBytes, CancellationToken cancellationToken) =>
+            _inner.StageAsync(content, maxBytes, cancellationToken);
+
+        public Task CommitAsync(StagedFile staged, LibraryFileKey key, CancellationToken cancellationToken) =>
+            _inner.CommitAsync(staged, key, cancellationToken);
+
+        public Task<Stream> OpenReadAsync(LibraryFileKey key, CancellationToken cancellationToken) => _inner.OpenReadAsync(key, cancellationToken);
+
+        public Task DeleteAsync(LibraryFileKey key, CancellationToken cancellationToken) =>
+            Down ? throw new StorageUnavailableException("The disk is gone.") : _inner.DeleteAsync(key, cancellationToken);
     }
 
     private sealed class FailingSecondCommit : ILibraryFileStore
