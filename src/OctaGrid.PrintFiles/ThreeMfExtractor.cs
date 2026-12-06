@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using OctaGrid.Extensions.Models;
@@ -88,8 +89,8 @@ public static class ThreeMfExtractor
 
     private static double? ExtractDoubleFromJsonElement(JsonElement elem) => elem.ValueKind switch
     {
-        JsonValueKind.Number when elem.TryGetDouble(out var d) => d,
-        JsonValueKind.String when TryParseDouble(elem.GetString(), out var d) => d,
+        JsonValueKind.Number when elem.TryGetDouble(out var d) && double.IsFinite(d) => d,
+        JsonValueKind.String when TryParseDouble(elem.GetString(), out var d) && double.IsFinite(d) => d,
         JsonValueKind.Array when elem.GetArrayLength() > 0 => ExtractDoubleFromJsonElement(elem[0]),
         _ => null
     };
@@ -109,7 +110,8 @@ public static class ThreeMfExtractor
 
         try
         {
-            using var jsonDoc = JsonDocument.Parse(content);
+            // A byte array is parsed as it is, unlike a stream, so a byte order mark some tools write has to go first.
+            using var jsonDoc = JsonDocument.Parse(content.AsMemory(content.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? Encoding.UTF8.Preamble.Length : 0));
             var root = jsonDoc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {

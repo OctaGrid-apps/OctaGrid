@@ -110,6 +110,33 @@ public class ThreeMfExtractorTests
     }
 
     [Theory]
+    [InlineData("""["nan"]""")]
+    [InlineData("""["Infinity"]""")]
+    [InlineData("\"1e999\"")]
+    [InlineData("1e999")]
+    public void A_nozzle_in_project_settings_that_is_not_a_finite_number_is_not_recorded(string nozzle)
+    {
+        using var file = Archive(("Metadata/project_settings.config", Encoding.UTF8.GetBytes($$"""{ "nozzle_diameter": {{nozzle}}, "filament_type": ["PLA"] }""")));
+
+        var (metadata, _) = ThreeMfExtractor.ExtractFromStream(file, "project.3mf");
+
+        Assert.Null(metadata.NozzleDiameter);
+        Assert.Equal("PLA", metadata.MaterialType);
+    }
+
+    [Fact]
+    public void Project_settings_that_start_with_a_byte_order_mark_are_read()
+    {
+        byte[] settings = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes("""{ "nozzle_diameter": ["0.4"], "filament_type": ["PLA"] }""")];
+        using var file = Archive(("Metadata/project_settings.config", settings));
+
+        var (metadata, _) = ThreeMfExtractor.ExtractFromStream(file, "project.3mf");
+
+        Assert.Equal(0.4, metadata.NozzleDiameter);
+        Assert.Equal("PLA", metadata.MaterialType);
+    }
+
+    [Theory]
     [InlineData("Metadata/plate_1.gcode", true)]
     [InlineData("Metadata/plate_12.gcode", true)]
     [InlineData("Metadata/plate_1.gcode.md5", false)]
