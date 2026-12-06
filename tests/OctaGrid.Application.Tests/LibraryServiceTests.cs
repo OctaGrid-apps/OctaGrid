@@ -297,6 +297,21 @@ public sealed class LibraryServiceTests : IAsyncLifetime
     private static IServiceScopeFactory StoreScopes(ILibraryFileStore store) =>
         new ServiceCollection().AddSingleton(store).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
 
+    [Theory]
+    [InlineData("", "Enter a name.")]
+    [InlineData("   ", "Enter a name.")]
+    [InlineData("a/b.gcode", "slashes")]
+    [InlineData("a\nb.gcode", "control characters")]
+    [InlineData("cube.stl", "Only .gcode and .3mf")]
+    [InlineData(".gcode", "before its extension")]
+    public async Task AddFile_says_why_a_name_is_refused(string name, string reason)
+    {
+        var error = await Assert.ThrowsAsync<ValidationException>(() => Add(name));
+
+        Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+        Assert.Equal(["name"], error.Errors.Keys);
+    }
+
     [Fact]
     public async Task RenameFile_renames_and_a_change_to_the_old_version_conflicts()
     {

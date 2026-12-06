@@ -33,7 +33,7 @@ public sealed class FolderLibraryFileStore : ILibraryFileStore
             {
                 var buffer = new byte[BufferSize];
                 int read;
-                while ((read = await content.ReadAsync(buffer, cancellationToken)) > 0)
+                while ((read = await ReadSourceAsync(content, buffer, cancellationToken)) > 0)
                 {
                     size += read;
                     if (size > maxBytes)
@@ -59,6 +59,19 @@ public sealed class FolderLibraryFileStore : ILibraryFileStore
             {
                 await new StagedFile(path, 0, string.Empty).DisposeAsync();
             }
+        }
+    }
+
+    // The user's file, not the library's disk: a failure here must not send them to check the library's storage.
+    private static async Task<int> ReadSourceAsync(Stream content, byte[] buffer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await content.ReadAsync(buffer, cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new ValidationException("file", "The file could not be read. Check that it is still available and try again.");
         }
     }
 

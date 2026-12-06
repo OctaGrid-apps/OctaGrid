@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Application.Library;
+using OctaGrid.Application.Validation;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
@@ -20,6 +21,9 @@ namespace OctaGrid.Application.Services;
 /// </summary>
 public sealed class LibraryService
 {
+    private static readonly LibraryFileNameValidator FileNameValidator = new();
+    private static readonly LibraryFolderNameValidator FolderNameValidator = new();
+
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
     private readonly ILibraryLimits _limits;
@@ -65,7 +69,7 @@ public sealed class LibraryService
     public async Task<LibraryFileResponse> AddFile(Guid userId, Guid folderId, Stream content, string fileName, CancellationToken cancellationToken)
     {
         var workspaceId = await RequireForFolder(userId, folderId, cancellationToken);
-        var name = LibraryNames.File(fileName);
+        var name = ValidFileName(fileName);
         var limits = await _limits.ForWorkspaceAsync(workspaceId, cancellationToken);
 
         await using var staged = await _store.StageAsync(content, limits.MaxFileBytes, cancellationToken);
@@ -128,7 +132,7 @@ public sealed class LibraryService
         var file = await LoadFile(userId, fileId, cancellationToken);
         EnsureCurrent(file, version);
 
-        var newName = LibraryNames.File(name);
+        var newName = ValidFileName(name);
         var extension = LibraryNames.ExtensionOf(file.Name);
         if (!string.Equals(LibraryNames.ExtensionOf(newName), extension, StringComparison.OrdinalIgnoreCase))
         {
@@ -202,7 +206,7 @@ public sealed class LibraryService
     public async Task<LibraryFolderResponse> CreateFolder(Guid userId, Guid parentFolderId, string name, CancellationToken cancellationToken)
     {
         var library = await LoadLibraryOf(userId, parentFolderId, cancellationToken);
-        var folder = library.AddFolder(parentFolderId, LibraryNames.Folder(name));
+        var folder = library.AddFolder(parentFolderId, ValidFolderName(name));
 
         // The id is set by the factory, so EF has to be told the folder is new.
         _context.LibraryFolders.Add(folder);
@@ -214,7 +218,7 @@ public sealed class LibraryService
     public async Task RenameFolder(Guid userId, Guid folderId, string name, CancellationToken cancellationToken)
     {
         var library = await LoadLibraryOf(userId, folderId, cancellationToken);
-        library.RenameFolder(folderId, LibraryNames.Folder(name));
+        library.RenameFolder(folderId, ValidFolderName(name));
         await Save(cancellationToken);
         _logger.LogInformation("Renamed library folder {FolderId} by user {UserId}", folderId, userId);
     }
@@ -308,6 +312,14 @@ public sealed class LibraryService
         await _access.Require(userId, file.WorkspaceId, Permission.ManageFiles, cancellationToken);
         return file;
     }
+
+    // The name without surrounding spaces. One message is reported, as the UI shows the exception's message.
+    private static string ValidFileName(string name) => Checked(FileNameValidator.Validate(name), name);
+
+    private static string ValidFolderName(string name) => Checked(FolderNameValidator.Validate(name), name);
+
+    private static string Checked(FluentValidation.Results.ValidationResult result, string name) =>
+        result.IsValid ? name.Trim() : throw new ValidationException("name", result.Errors[0].ErrorMessage);
 
     private async Task<string> FreeName(Guid folderId, string name, Guid? except, CancellationToken cancellationToken)
     {

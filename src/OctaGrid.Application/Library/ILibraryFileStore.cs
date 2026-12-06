@@ -22,7 +22,8 @@ public interface ILibraryFileStore
     /// Receives content into a temporary place, measuring and hashing it. Nothing is stored until
     /// <see cref="CommitAsync"/>; disposing the result without it removes the content.
     /// </summary>
-    /// <exception cref="ValidationException">The content is larger than <paramref name="maxBytes"/>.</exception>
+    /// <exception cref="ValidationException">The content is larger than <paramref name="maxBytes"/>, or cannot be read.</exception>
+    /// <exception cref="StorageUnavailableException">The storage could not receive the content.</exception>
     Task<StagedFile> StageAsync(Stream content, long maxBytes, CancellationToken cancellationToken);
 
     /// <summary>Keeps staged content under <paramref name="key"/>.</summary>
