@@ -16,6 +16,7 @@ internal static class DesignData
     private static readonly InMemorySettingsStore Settings = new(new ClientSettings { IsSafetyDisclaimerAccepted = true });
     private static readonly DesignPrinterCommandsClient PrinterCommands = new();
     private static readonly DesignExtensionsClient Extensions = new();
+    private static readonly DesignLibraryClient LibraryClient = new();
     private static readonly NullUpdateService Updates = new();
     private static readonly NotificationService Notifications = new();
     private static readonly ByteArrayImageCache Images = new();
@@ -39,8 +40,10 @@ internal static class DesignData
         new(Client, new DesignOctaGridClient { HasPrinters = false }, State, PrinterCommands, Images, Settings, Notifications);
 
     public static MainViewModel Main => new(
-        Client, Client, Updates, Settings, State, Notifications,
-        Dashboards, Printers, Agents, Workspaces, SettingsPage);
+        Client, Client, LibraryClient, Updates, Settings, State, Notifications,
+        Dashboards, Printers, Library, Agents, Workspaces, SettingsPage);
+
+    public static LibraryViewModel Library => new(LibraryClient, State, Images, Notifications);
 
     public static PrinterPageViewModel PrinterPage => new(
         new PrinterDashboardCardViewModel(

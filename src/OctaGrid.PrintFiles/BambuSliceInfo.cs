@@ -1,29 +1,39 @@
 using System.Globalization;
-using System.Xml;
 using System.Xml.Linq;
 using OctaGrid.Extensions.Models;
 
-namespace OctaGrid.Connectors.BambuLab;
+namespace OctaGrid.PrintFiles;
 
 /// <summary>A filament a plate prints with.</summary>
 /// <param name="Id">The filament's number in the project, from 1. The start command maps filaments by it.</param>
 /// <param name="Type">The filament type, such as "PLA".</param>
 /// <param name="Color">The colour as six upper-case hex digits (RRGGBB), or empty when the file has none.</param>
-internal sealed record BambuPlateFilament(int Id, string Type, string Color);
+public sealed record BambuPlateFilament(int Id, string Type, string Color);
 
 /// <summary>A sliced plate of a .gcode.3mf.</summary>
 /// <param name="Index">The plate's number, from 1: its G-code is <c>Metadata/plate_&lt;Index&gt;.gcode</c>.</param>
 /// <param name="Filaments">The filaments the plate uses.</param>
 /// <param name="EstimatedTimeSeconds">The slicer's estimate of the print time.</param>
 /// <param name="WeightGrams">The filament the plate uses, in grams.</param>
-internal sealed record BambuPlate(
+public sealed record BambuPlate(
     int Index,
     IReadOnlyList<BambuPlateFilament> Filaments,
     double? EstimatedTimeSeconds = null,
     double? WeightGrams = null);
 
-/// <summary>Reads the sliced plates from <c>Metadata/slice_info.config</c>, which lists only plates that have G-code.</summary>
-internal static class BambuSliceInfo
+/// <summary>What a whole sliced file prints, over all its plates. A value is null when the file does not record it.</summary>
+/// <param name="MaterialType">The filament types, for example "PLA, PETG".</param>
+/// <param name="NozzleDiameter">The nozzle diameter in millimetres.</param>
+/// <param name="EstimatedTimeSeconds">The slicer's estimate of the print time.</param>
+/// <param name="FilamentWeightGrams">The filament used, in grams.</param>
+public sealed record SliceSummary(
+    string? MaterialType = null,
+    double? NozzleDiameter = null,
+    double? EstimatedTimeSeconds = null,
+    double? FilamentWeightGrams = null);
+
+/// <summary>Reads <c>Metadata/slice_info.config</c>, which lists only plates that have G-code.</summary>
+public static class BambuSliceInfo
 {
     /// <summary>The entry of a .gcode.3mf that describes its sliced plates.</summary>
     public const string EntryName = "Metadata/slice_info.config";
@@ -78,22 +88,45 @@ internal static class BambuSliceInfo
     }
 
     /// <summary>The sliced plates of the entry's content; none when it is not valid XML.</summary>
-    public static IReadOnlyList<BambuPlate> ReadPlates(byte[] sliceInfo)
+    public static IReadOnlyList<BambuPlate> ReadPlates(byte[] sliceInfo) =>
+        SafeXml.Load(sliceInfo) is { } document ? ReadPlates(document) : [];
+
+    /// <summary>The totals of the entry's content; all null when it is not valid XML.</summary>
+    public static SliceSummary ReadSummary(byte[] sliceInfo)
     {
-        try
+        if (SafeXml.Load(sliceInfo) is not { } document)
         {
-            using var stream = new MemoryStream(sliceInfo, writable: false);
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            return ReadPlates(XDocument.Load(reader));
+            return new SliceSummary();
         }
-        catch (XmlException)
-        {
-            return [];
-        }
+
+        var filaments = document.Descendants("filament").ToList();
+        var materials = filaments
+            .Select(f => ((string?)f.Attribute("type"))?.Trim())
+            .Where(type => !string.IsNullOrEmpty(type))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // Slicers record the nozzle on a filament, on a nozzle element, or as one list for the file.
+        var nozzle = filaments.Select(f => (string?)f.Attribute("nozzle_diameter"))
+                .FirstOrDefault(d => !string.IsNullOrWhiteSpace(d))
+            ?? document.Descendants("nozzle").Select(n => (string?)n.Attribute("nozzle_diameter"))
+                .FirstOrDefault(d => !string.IsNullOrWhiteSpace(d))
+            ?? document.Descendants("metadata")
+                .FirstOrDefault(m => (string?)m.Attribute("key") == "nozzle_diameters")
+                ?.Attribute("value")?.Value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault();
+
+        return new SliceSummary(
+            materials.Count > 0 ? string.Join(", ", materials) : null,
+            Parse(nozzle),
+            Sum(document.Descendants("metadata")
+                .Where(m => (string?)m.Attribute("key") == "prediction")
+                .Select(m => (string?)m.Attribute("value"))),
+            Sum(filaments.Select(f => (string?)f.Attribute("used_g"))));
     }
 
-    /// <summary>The sliced plates in the order the file lists them. Plates without a valid index are skipped.</summary>
-    public static IReadOnlyList<BambuPlate> ReadPlates(XDocument sliceInfo) =>
+    // The sliced plates in the order the file lists them. Plates without a valid index are skipped.
+    private static List<BambuPlate> ReadPlates(XDocument sliceInfo) =>
         sliceInfo.Descendants("plate")
             .Select(plate => (Index: ParseInt(Metadata(plate, "index")), Plate: plate))
             .Where(p => p.Index > 0)
@@ -105,7 +138,7 @@ internal static class BambuSliceInfo
                     .Select(f => new BambuPlateFilament(
                         f.Id,
                         ((string?)f.Filament.Attribute("type"))?.Trim() ?? string.Empty,
-                        BambuAmsTracker.NormalizeColor((string?)f.Filament.Attribute("color")) ?? string.Empty))
+                        HexColor.Normalize((string?)f.Filament.Attribute("color")) ?? string.Empty))
                     .ToList(),
                 ParseDouble(Metadata(p.Plate, "prediction")),
                 ParseDouble(Metadata(p.Plate, "weight"))))
@@ -117,6 +150,18 @@ internal static class BambuSliceInfo
     private static int ParseInt(string? value) =>
         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : 0;
 
-    private static double? ParseDouble(string? value) =>
-        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;
+    private static double? ParseDouble(string? value) => Parse(value) is { } number && number > 0 ? number : null;
+
+    // "NaN", "Infinity" and values too large to hold parse, but are not measurements and cannot be sent as JSON.
+    private static double? Parse(string? value) =>
+        double.TryParse(value?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number)
+            ? number
+            : null;
+
+    // Null when no value is a number, so "not recorded" differs from zero.
+    private static double? Sum(IEnumerable<string?> values)
+    {
+        var numbers = values.Select(Parse).OfType<double>().ToList();
+        return numbers.Count > 0 && numbers.Sum() is var sum && double.IsFinite(sum) ? sum : null;
+    }
 }

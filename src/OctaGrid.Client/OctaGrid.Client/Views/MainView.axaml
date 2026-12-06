@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="OctaGrid.Client.Views.MainView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -35,6 +35,13 @@
             Icon="{StaticResource print-regular}"
             PageDataContext="{Binding PrintersPage}"
             PageType="{x:Type views:PrinterListView}" />
+
+        <controls:NavigationRailItem
+            Header="Library"
+            Icon="{StaticResource folder-regular}"
+            IsVisible="{Binding IsLibraryVisible}"
+            PageDataContext="{Binding LibraryPage}"
+            PageType="{x:Type views:LibraryView}" />
 
         <controls:NavigationRailItem
             Header="Agents"

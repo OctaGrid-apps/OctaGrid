@@ -14,4 +14,10 @@ public static class EntityTypes
 
     /// <summary>A workspace.</summary>
     public const string Workspace = "workspace";
+
+    /// <summary>A file in a workspace's library.</summary>
+    public const string LibraryFile = "library-file";
+
+    /// <summary>The folder tree of a workspace's library.</summary>
+    public const string Library = "library";
 }

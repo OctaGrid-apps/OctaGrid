@@ -58,7 +58,8 @@ public sealed class DependencyRuleTests
     [Theory]
     [InlineData("OctaGrid.Extensions.Models")]
     [InlineData("OctaGrid.Protocol", "OctaGrid.Extensions.Models")]
-    [InlineData("OctaGrid.Connectors.BambuLab", "OctaGrid.Extensions.Abstractions", "OctaGrid.Extensions.Models")]
+    [InlineData("OctaGrid.PrintFiles", "OctaGrid.Extensions.Models")]
+    [InlineData("OctaGrid.Connectors.BambuLab", "OctaGrid.Extensions.Abstractions", "OctaGrid.Extensions.Models", "OctaGrid.PrintFiles")]
     [InlineData("OctaGrid.Connectors.Moonraker", "OctaGrid.Extensions.Abstractions", "OctaGrid.Extensions.Models")]
     public void A_shared_contract_project_references_only_what_it_may(string project, params string[] allowed)
     {

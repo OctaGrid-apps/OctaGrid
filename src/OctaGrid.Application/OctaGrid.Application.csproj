@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OctaGrid.Data\OctaGrid.Data.csproj" />
+    <ProjectReference Include="..\OctaGrid.PrintFiles\OctaGrid.PrintFiles.csproj" />
     <ProjectReference Include="..\OctaGrid.Protocol\OctaGrid.Protocol.csproj" />
   </ItemGroup>
 

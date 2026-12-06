@@ -1,4 +1,5 @@
 using OctaGrid.Extensions.Models;
+using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 

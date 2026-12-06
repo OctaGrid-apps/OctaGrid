@@ -35,6 +35,7 @@ public class PageWiringTests
             {
                 [typeof(DashboardsView)] = main.DashboardsPage,
                 [typeof(PrinterListView)] = main.PrintersPage,
+                [typeof(LibraryView)] = main.LibraryPage,
                 [typeof(AgentListView)] = main.AgentsPage,
                 [typeof(WorkspaceListView)] = main.WorkspacesPage,
                 [typeof(SettingsView)] = main.SettingsPage,

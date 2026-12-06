@@ -1,12 +1,10 @@
 using System.Buffers.Binary;
-using System.Globalization;
 using System.IO.Compression;
 using System.Text;
-using System.Xml;
-using System.Xml.Linq;
 using FluentFTP;
 using Microsoft.Extensions.Logging;
 using OctaGrid.Extensions.Models;
+using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
@@ -27,7 +25,6 @@ public static class TailThreeMfFtpReader
     // over-read to avoid a 2nd request when local extra field > CD extra field
     private const long MergeGapBytes = 64 * 1024;
 
-    private const string SliceInfoPath = "Metadata/slice_info.config";
     private const long SmallFileThreshold = 1024 * 1024;
     private const int TailHintMargin = 8 * 1024;
     private const int TailHintStep = 16 * 1024;
@@ -121,14 +118,14 @@ public static class TailThreeMfFtpReader
     // Fast path
     // ---------------------------------------------------------------------
 
-    private static PrintMetadata BuildMetadata(FtpListItem item, string? material, double? nozzle, double? timeSeconds, double? weightGrams) =>
+    private static PrintMetadata BuildMetadata(FtpListItem item, SliceSummary summary) =>
         new(
             FileName: item.Name,
             FileSize: item.Size,
-            MaterialType: material,
-            NozzleDiameter: nozzle,
-            EstimatedTimeSeconds: timeSeconds,
-            FilamentWeightGrams: weightGrams);
+            MaterialType: summary.MaterialType,
+            NozzleDiameter: summary.NozzleDiameter,
+            EstimatedTimeSeconds: summary.EstimatedTimeSeconds,
+            FilamentWeightGrams: summary.FilamentWeightGrams);
 
     private static async Task<(PrintMetadata Metadata, byte[]? Thumbnail)?> DownloadSmallAsync(
         AsyncFtpClient ftp,
@@ -314,62 +311,6 @@ public static class TailThreeMfFtpReader
         }
 
         return result;
-    }
-
-    // ---------------------------------------------------------------------
-    // Metadata
-    // ---------------------------------------------------------------------
-    private static (string? Mat, double? Nozzle, double? Time, double? Weight) ParseSliceInfoDoc(Stream stream)
-    {
-        try
-        {
-            var settings = new XmlReaderSettings
-            {
-                DtdProcessing = DtdProcessing.Prohibit,
-                XmlResolver = null,
-            };
-
-            using var reader = XmlReader.Create(stream, settings);
-            var doc = XDocument.Load(reader);
-
-            double totalPrediction = 0;
-            var hasPrediction = false;
-
-            foreach (var meta in doc.Descendants("metadata"))
-            {
-                if ((string?)meta.Attribute("key") == "prediction" &&
-                    double.TryParse((string?)meta.Attribute("value"),
-                        NumberStyles.Float, CultureInfo.InvariantCulture, out var val))
-                {
-                    totalPrediction += val;
-                    hasPrediction = true;
-                }
-            }
-
-            var filamentTypes = doc.Descendants("filament")
-                .Select(f => (string?)f.Attribute("type"))
-                .Where(t => !string.IsNullOrWhiteSpace(t))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var nozzleStr = doc.Descendants("filament")
-                    .Select(f => (string?)f.Attribute("nozzle_diameter"))
-                    .FirstOrDefault(d => !string.IsNullOrWhiteSpace(d))
-                ?? doc.Descendants("metadata")
-                    .FirstOrDefault(m => (string?)m.Attribute("key") == "nozzle_diameters")
-                    ?.Attribute("value")?.Value.Split(',', ';').FirstOrDefault();
-
-            double? nozzle = double.TryParse(nozzleStr?.Trim(),
-                NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null;
-
-            var material = filamentTypes.Count > 0 ? string.Join(", ", filamentTypes) : null;
-
-            return (material, nozzle, hasPrediction ? totalPrediction : null, ThreeMfExtractor.SumFilamentWeight(doc));
-        }
-        catch (XmlException)
-        {
-            return (null, null, null, null);
-        }
     }
 
     private static async Task<Dictionary<string, byte[]>> ReadEntriesAsync(
@@ -631,7 +572,7 @@ public static class TailThreeMfFtpReader
 
         // 4. Choose entries to read
         var wanted = new List<ZipEntryRef>(2);
-        var hasSlice = entries.TryGetValue(SliceInfoPath, out var sliceEntry);
+        var hasSlice = entries.TryGetValue(BambuSliceInfo.EntryName, out var sliceEntry);
         if (hasSlice)
         {
             wanted.Add(sliceEntry);
@@ -647,16 +588,9 @@ public static class TailThreeMfFtpReader
         var payloads = await ReadEntriesAsync(ftp, path, fileSize, wanted, tail, tailOffset, logger, ct);
         UpdateTailHint(fileSize, wanted, logger);
 
-        string? material = null;
-        double? nozzle = null;
-        double? time = null;
-        double? weight = null;
-
-        if (hasSlice && payloads.TryGetValue(sliceEntry.Name, out var sliceData))
-        {
-            using var ms = new MemoryStream(sliceData, writable: false);
-            (material, nozzle, time, weight) = ParseSliceInfoDoc(ms);
-        }
+        var summary = hasSlice && payloads.TryGetValue(sliceEntry.Name, out var sliceData)
+            ? BambuSliceInfo.ReadSummary(sliceData)
+            : new SliceSummary();
 
         byte[]? thumbnail = null;
         if (thumbEntry is { } t)
@@ -664,7 +598,7 @@ public static class TailThreeMfFtpReader
             payloads.TryGetValue(t.Name, out thumbnail);
         }
 
-        return (BuildMetadata(item, material, nozzle, time, weight), thumbnail);
+        return (BuildMetadata(item, summary), thumbnail);
     }
 
     private static bool TryFindEocd(byte[] tail, out long cdOffset, out long cdSize)

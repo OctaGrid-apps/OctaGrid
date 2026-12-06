@@ -1,0 +1,35 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Dialogs.FolderChoiceView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    Width="420"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:FolderChoiceViewModel">
+
+    <Grid RowDefinitions="Auto,Auto" RowSpacing="{DynamicResource Gap.Form}">
+        <ListBox
+            MaxHeight="320"
+            AutomationProperties.Name="Destination folder"
+            ItemsSource="{Binding Folders}"
+            SelectedItem="{Binding Selected}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LibraryFolderChoice">
+                    <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel
+            Grid.Row="1"
+            HorizontalAlignment="Right"
+            Classes="inline">
+            <Button Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button
+                Classes="primary"
+                Command="{Binding ConfirmCommand}"
+                Content="Move" />
+        </StackPanel>
+    </Grid>
+</UserControl>

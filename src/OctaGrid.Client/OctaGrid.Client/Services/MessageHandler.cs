@@ -47,6 +47,10 @@ internal sealed class MessageHandler : IClientMessageHandler
                 Post(new PrinterEntityDelete(entity), entity.EntityId);
             }
         }
+        if (entity.EntityType is EntityTypes.LibraryFile or EntityTypes.Library)
+        {
+            Post(new LibraryEntityChanged(entity), entity.EntityId);
+        }
         if (entity.EntityType == EntityTypes.Workspace)
         {
             Post(new WorkspaceEntityChanged(entity), entity.EntityId);

@@ -49,6 +49,7 @@ public partial class App : Application
             services.AddTransient<StartupViewModel>();
             services.AddTransient<MainViewModel>();
             services.AddTransient<AgentListViewModel>();
+            services.AddTransient<LibraryViewModel>();
             services.AddTransient<PrinterListViewModel>();
             services.AddTransient<WorkspaceListViewModel>();
             services.AddTransient<DashboardsViewModel>();

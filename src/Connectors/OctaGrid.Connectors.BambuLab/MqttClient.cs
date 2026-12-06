@@ -15,6 +15,7 @@ using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
 using NotFoundException =OctaGrid.Extensions.Models.Exceptions.NotFoundException;
 using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
 using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationException;
+using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
@@ -582,9 +583,24 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         throw new NotImplementedException();
     }
 
-    // TODO(BeardVis): upload to the SD card over FTPS, then drop this refusal.
-    public Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken) =>
-        throw new ValidationException("fileName", "OctaGrid cannot upload files to Bambu Lab printers yet.");
+    public async Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
+    {
+        if (_ftp is null)
+        {
+            throw new NotFoundException("The printer's LAN access code is not configured.");
+        }
+
+        if (HasNoSdCard)
+        {
+            throw new StorageUnavailableException("This printer has no SD card. Insert one to upload files.");
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        _logger.LogInformation("Uploading '{FileName}' to Bambu printer {PrinterId}", fileName, PrinterId);
+        await BambuUpload.RunAsync(_ftp, client => new BambuFtpCard(client), content, fileName, _logger, cancellationToken);
+        _logger.LogInformation("Uploaded '{FileName}' to Bambu printer {PrinterId} in {ElapsedMs}ms",
+            fileName, PrinterId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
 
     private static string Describe(Exception ex, string host, int port) => ex switch
     {

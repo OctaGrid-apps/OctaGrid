@@ -8,6 +8,7 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Protocol.Dashboards;
+using OctaGrid.Protocol.Permissions;
 
 namespace OctaGrid.Client.ViewModels;
 
@@ -15,6 +16,8 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
 {
     private readonly IAppSettingsStore _appSettings;
     private readonly IDashboardsClient _dashboardsClient;
+    private readonly ILibraryClient _libraryClient;
+    private bool _isLibraryAvailable;
     private readonly ILogger<MainViewModel> _logger;
     private readonly INotificationService _notifications;
     private readonly IUpdateService _updateService;
@@ -24,12 +27,14 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     public MainViewModel(
         IWorkspacesClient workspacesClient,
         IDashboardsClient dashboardsClient,
+        ILibraryClient libraryClient,
         IUpdateService updateService,
         IAppSettingsStore appSettings,
         ApplicationState appState,
         INotificationService notifications,
         DashboardsViewModel dashboardsPage,
         PrinterListViewModel printersPage,
+        LibraryViewModel libraryPage,
         AgentListViewModel agentsPage,
         WorkspaceListViewModel workspacesPage,
         SettingsViewModel settingsPage,
@@ -38,6 +43,8 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         _notifications = notifications;
         DashboardsPage = dashboardsPage;
         PrintersPage = printersPage;
+        LibraryPage = libraryPage;
+        _libraryClient = libraryClient;
         AgentsPage = agentsPage;
         WorkspacesPage = workspacesPage;
         SettingsPage = settingsPage;
@@ -60,6 +67,10 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
             {
                 IsUpdateAvailable = AppStateService.IsUpdateAvailable;
             }
+            else if (e.PropertyName == nameof(ApplicationState.SelectedWorkspace))
+            {
+                OnPropertyChanged(nameof(IsLibraryVisible));
+            }
         };
     }
 
@@ -68,6 +79,16 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
 
     [ObservableProperty]
     public partial ApplicationState AppStateService { get; set; }
+
+    /// <summary>
+    /// The library is shown when the backend has one and the user may manage the files of the workspace: everything in
+    /// it needs that permission, reading included.
+    /// </summary>
+    public bool IsLibraryVisible =>
+        _isLibraryAvailable && WorkspacePermissions.Allows(AppStateService.SelectedWorkspace?.Permissions, Permission.ManageFiles);
+
+    /// <summary>The page shown under "Library".</summary>
+    public LibraryViewModel LibraryPage { get; }
 
     /// <summary>The page shown under "Dashboard"; given to the navigation item as its data context.</summary>
     public DashboardsViewModel DashboardsPage { get; }
@@ -87,7 +108,7 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     // The page closes by its back button or by choosing something in the rail; either way it must stop listening.
     partial void OnPrinterPageChanged(PrinterPageViewModel? oldValue, PrinterPageViewModel? newValue) => oldValue?.Stop();
 
-    private IEnumerable<ViewModelBase> Pages => [DashboardsPage, PrintersPage, AgentsPage, WorkspacesPage, SettingsPage];
+    private IEnumerable<ViewModelBase> Pages => [DashboardsPage, PrintersPage, LibraryPage, AgentsPage, WorkspacesPage, SettingsPage];
 
     /// <summary>The page shown under "Printers".</summary>
     public PrinterListViewModel PrintersPage { get; }
@@ -186,6 +207,8 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         try
         {
             await LoadWorkspacesAsync(cancellationToken);
+            _isLibraryAvailable = await _libraryClient.IsAvailableAsync(cancellationToken);
+            OnPropertyChanged(nameof(IsLibraryVisible));
 
             // The designer has no overlay layer to show the dialog in, and nobody to answer it.
             if (!Avalonia.Controls.Design.IsDesignMode && !_appSettings.ClientSettings.IsSafetyDisclaimerAccepted)

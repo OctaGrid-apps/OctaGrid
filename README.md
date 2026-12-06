@@ -16,6 +16,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 - **Multi-Printer Dashboard**: Monitor multiple printers simultaneously with real-time temperature graphs, progress bars, and print statuses.
 - **Local-First Architecture**: Runs fully locally with an embedded in-process agent and SQLite database—no cloud connection required.
 - **File Management & G-code Preview**: Browse, upload, delete, and inspect files on your printers with embedded thumbnail generation.
+- **File Library**: Keep G-code and 3MF files on your computer, organized in folders, with search and drag and drop. Sending them to printers is not available yet.
 - **Modern Fluent Design**: Native Windows 11 Mica backdrop support, Dark/Light themes, and responsive navigation.
 
 ---
@@ -52,11 +53,11 @@ All local data, configuration, and printer profiles are safely stored in `%AppDa
 
 ### Uninstalling
 
-Uninstalling the installed version removes the app and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, dashboards and settings stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
+Uninstalling the installed version removes the app and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, dashboards, settings and library files (`%LocalAppData%\OctaGrid.Data\library`) stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
 
 To remove OctaGrid completely, after uninstalling delete:
 - `%AppData%\OctaGrid` (database, settings, logs, extensions)
-- `%LocalAppData%\OctaGrid.Data` (connector data and file caches)
+- `%LocalAppData%\OctaGrid.Data` (connector data, file caches and library files)
 - In **Credential Manager > Windows Credentials**, the entries `OctaGrid/secrets-key` (the key that encrypts printer credentials) and `OctaGrid`
 
 The portable version has no uninstaller: delete its folder, then the items above.

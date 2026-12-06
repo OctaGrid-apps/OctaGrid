@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using OctaGrid.Agent.Hosting;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application;
+using OctaGrid.Application.Library;
 using OctaGrid.Application.Telemetry;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Data;
@@ -22,6 +23,7 @@ public static class DependencyInjection
 
         // The Local adapters below are singletons and open one scope per call, as a server does per request.
         services.AddOctaGridApplication();
+        services.AddSingleton<ILibraryFileStore>(_ => new FolderLibraryFileStore(LocalModeFolders.Library));
 
         services.AddSingleton<IMessagePublisher, LocalMessageHandler>();
 
@@ -45,6 +47,7 @@ public static class DependencyInjection
         services.AddSingleton<LocalCalls>();
 
         services.AddSingleton<IExtensionsClient, LocalExtensionsClient>();
+        services.AddSingleton<ILibraryClient, LocalLibraryClient>();
         services.AddSingleton<IClientStartup, LocalClientStartup>();
         services.AddSingleton<IClientRuntime, LocalClientRuntime>();
         services.AddSingleton<IPrinterCommandsClient, LocalPrinterCommandsClient>();

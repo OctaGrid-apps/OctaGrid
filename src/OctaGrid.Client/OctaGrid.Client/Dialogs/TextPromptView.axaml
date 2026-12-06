@@ -1,0 +1,36 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Dialogs.TextPromptView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    Width="420"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:TextPromptViewModel">
+
+    <Grid RowDefinitions="*,Auto" RowSpacing="{DynamicResource Gap.Form}">
+        <StackPanel Classes="field">
+            <Label Content="{Binding Label}" Target="input" />
+            <TextBox
+                x:Name="input"
+                AutomationProperties.Name="{Binding Label}"
+                Text="{Binding Text}">
+                <TextBox.KeyBindings>
+                    <KeyBinding Command="{Binding ConfirmCommand}" Gesture="Enter" />
+                    <KeyBinding Command="{Binding CancelCommand}" Gesture="Escape" />
+                </TextBox.KeyBindings>
+            </TextBox>
+        </StackPanel>
+
+        <StackPanel
+            Grid.Row="1"
+            HorizontalAlignment="Right"
+            Classes="inline">
+            <Button Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button
+                Classes="primary"
+                Command="{Binding ConfirmCommand}"
+                Content="{Binding ConfirmText}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

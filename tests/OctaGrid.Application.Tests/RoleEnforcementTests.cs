@@ -7,6 +7,7 @@ using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
+using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.Workspaces;
@@ -71,10 +72,23 @@ public sealed class RoleEnforcementTests : IDisposable
         ["extensions.dev-folder.set"] = (Permission.ManageExtensions, (s, u) => s.Extensions.SetDeveloperFolder(u, s.AgentId, "C:/dev", None)),
         ["extensions.dev-folder.reload"] = (Permission.ManageExtensions, (s, u) => s.Extensions.ReloadDeveloperExtensions(u, s.AgentId, None)),
 
+        ["library.get"] = (Permission.ManageFiles, (s, u) => s.Library.GetLibrary(u, s.WorkspaceId, None)),
+        ["library.file.add"] = (Permission.ManageFiles, (s, u) => s.Library.AddFile(u, s.Files.FolderId, new MemoryStream("G28"u8.ToArray()), "new.gcode", None)),
+        ["library.file.rename"] = (Permission.ManageFiles, (s, u) => s.Library.RenameFile(u, s.Files.File.Id, "renamed.gcode", s.Files.File.Version, None)),
+        ["library.file.move"] = (Permission.ManageFiles, (s, u) => s.Library.MoveFile(u, s.Files.File.Id, s.Files.FolderId, s.Files.File.Version, None)),
+        ["library.file.delete"] = (Permission.ManageFiles, (s, u) => s.Library.DeleteFile(u, s.Files.File.Id, None)),
+        ["library.file.open"] = (Permission.ManageFiles, async (s, u) => await (await s.Library.OpenFile(u, s.Files.File.Id, None)).DisposeAsync()),
+        ["library.file.thumbnail"] = (Permission.ManageFiles, (s, u) => s.Library.GetThumbnail(u, s.Files.File.Id, None)),
+        ["library.folder.create"] = (Permission.ManageFiles, (s, u) => s.Library.CreateFolder(u, s.Files.FolderId, "New", None)),
+        ["library.folder.rename"] = (Permission.ManageFiles, (s, u) => s.Library.RenameFolder(u, s.Files.FolderId, "Renamed", None)),
+        ["library.folder.move"] = (Permission.ManageFiles, (s, u) => s.Library.MoveFolder(u, s.Files.OtherFolderId, s.Files.FolderId, None)),
+        ["library.folder.delete"] = (Permission.ManageFiles, (s, u) => s.Library.DeleteFolder(u, s.Files.FolderId, None)),
+
         ["workspace.update"] = (Permission.ManageWorkspace, (s, u) => s.Workspaces.Update(u, s.WorkspaceId, new UpdateWorkspaceRequest("Renamed"), None)),
     };
 
     private readonly AgentLinkFixture _fixture = new();
+    private readonly TempLibraryFolder _library = new();
     private readonly RolePermissionPolicy _policy = new();
 
     private static CancellationToken None => CancellationToken.None;
@@ -93,7 +107,11 @@ public sealed class RoleEnforcementTests : IDisposable
         return cases;
     }
 
-    public void Dispose() => _fixture.Dispose();
+    public void Dispose()
+    {
+        _fixture.Dispose();
+        _library.Dispose();
+    }
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -110,10 +128,11 @@ public sealed class RoleEnforcementTests : IDisposable
             dashboardId = (await dashboards.Create(_fixture.UserId, _fixture.WorkspaceId, new CreateDashboardRequest("Second", DashboardType.List), None)).Id;
         }
 
+        var files = await AddLibraryContent();
         var userId = _fixture.AddMember(role);
 
         await using var context = _fixture.NewContext();
-        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId), userId));
+        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context), files), userId));
 
         if (_policy.For(role).Contains(needs))
         {
@@ -126,11 +145,27 @@ public sealed class RoleEnforcementTests : IDisposable
         }
     }
 
+    // A folder with nothing in it, another, and a file at the top.
+    private async Task<LibraryContent> AddLibraryContent()
+    {
+        await using var context = _fixture.NewContext();
+        var library = _library.Service(context);
+        var root = (await library.GetLibrary(_fixture.UserId, _fixture.WorkspaceId, None)).RootFolderId;
+        var folder = await library.CreateFolder(_fixture.UserId, root, "Folder", None);
+        var other = await library.CreateFolder(_fixture.UserId, root, "Other", None);
+        var file = await library.AddFile(_fixture.UserId, root, new MemoryStream("G28"u8.ToArray()), "a.gcode", None);
+        return new LibraryContent(folder.Id, other.Id, file);
+    }
+
+    private sealed record LibraryContent(Guid FolderId, Guid OtherFolderId, LibraryFileResponse File);
+
     /// <summary>The services over one context, and the things in the workspace an action can be tried on.</summary>
     private sealed class Scene
     {
-        public Scene(AgentLinkFixture fixture, OctaGridContext context, Guid printerId, Guid dashboardId)
+        public Scene(AgentLinkFixture fixture, OctaGridContext context, Guid printerId, Guid dashboardId, LibraryService library, LibraryContent files)
         {
+            Library = library;
+            Files = files;
             var access = TestAccess.For(context);
             WorkspaceId = fixture.WorkspaceId;
             AgentId = fixture.AgentId;
@@ -147,6 +182,10 @@ public sealed class RoleEnforcementTests : IDisposable
         }
 
         public Guid AgentId { get; }
+
+        public LibraryService Library { get; }
+
+        public LibraryContent Files { get; }
 
         public AgentsService Agents { get; }
 
