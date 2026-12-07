@@ -31,6 +31,19 @@ public class SettingsStoreTests
     }
 
     [Fact]
+    public void Update_whose_save_fails_keeps_the_previous_settings_and_raises_no_event()
+    {
+        var store = new FailingSettingsStore();
+        var raised = 0;
+        store.SettingsChanged += (_, _) => raised++;
+
+        Assert.Throws<IOException>(() => store.Update(s => s with { AskToSelectClientMode = true }));
+
+        Assert.False(store.ClientSettings.AskToSelectClientMode);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
     public void Startup_settings_keep_the_values_from_launch()
     {
         var store = new InMemorySettingsStore();
@@ -40,4 +53,9 @@ public class SettingsStoreTests
         Assert.Equal(ClientMode.Remote, store.ClientSettings.Mode);
         Assert.Equal(ClientMode.Undefined, store.StartupSettings.Mode);
     }
+}
+
+file sealed class FailingSettingsStore : InMemorySettingsStore
+{
+    protected override void Persist(ClientSettings settings) => throw new IOException("Disk full.");
 }

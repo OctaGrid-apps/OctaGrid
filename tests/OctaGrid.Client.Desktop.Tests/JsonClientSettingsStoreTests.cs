@@ -83,6 +83,28 @@ public sealed class JsonClientSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_failed_save_keeps_the_previous_file_and_settings()
+    {
+        NewStore().Update(s => s with { ElementTheme = ElementTheme.Light });
+        var previousText = File.ReadAllText(SettingsPath);
+        var store = NewStore();
+        _ = store.ClientSettings;
+        var raised = 0;
+        store.SettingsChanged += (_, _) => raised++;
+
+        using (new FileStream(SettingsPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.ThrowsAny<Exception>(() => store.Update(s => s with { ElementTheme = ElementTheme.Dark }));
+        }
+
+        Assert.Equal(ElementTheme.Light, store.ClientSettings.ElementTheme);
+        Assert.Equal(0, raised);
+        Assert.Equal(previousText, File.ReadAllText(SettingsPath));
+        Assert.Equal(ElementTheme.Light, NewStore().ClientSettings.ElementTheme);
+        Assert.Equal(["settings.json"], Directory.GetFiles(_folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
     public void An_update_that_changes_nothing_does_not_touch_the_file()
     {
         var store = NewStore();
