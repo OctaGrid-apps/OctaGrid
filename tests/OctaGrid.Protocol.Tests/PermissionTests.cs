@@ -23,12 +23,12 @@ public sealed class PermissionTests
     [Fact]
     public void A_permission_is_sent_as_its_name()
     {
-        Permission[] permissions = [Permission.View, Permission.SendCommands];
+        IReadOnlyList<Permission> permissions = [Permission.View, Permission.SendCommands];
 
-        var json = JsonSerializer.Serialize(permissions);
+        var json = JsonSerializer.Serialize(permissions, ProtocolJson.Options);
 
         Assert.Equal("""["View","SendCommands"]""", json);
-        Assert.Equal(permissions, JsonSerializer.Deserialize<Permission[]>(json));
+        Assert.Equal(permissions, JsonSerializer.Deserialize<IReadOnlyList<Permission>>(json, ProtocolJson.Options));
     }
 
     [Fact]
@@ -36,8 +36,8 @@ public sealed class PermissionTests
     {
         var withPermissions = new WorkspaceResponse(Guid.NewGuid(), "Lab", 3, [Permission.View, Permission.ControlPrint]);
 
-        var back = JsonSerializer.Deserialize<WorkspaceResponse>(JsonSerializer.Serialize(withPermissions))!;
-        var fromAnOlderBackend = JsonSerializer.Deserialize<WorkspaceResponse>("""{"Id":"00000000-0000-0000-0000-000000000001","Name":"Lab","Version":3}""")!;
+        var back = JsonSerializer.Deserialize<WorkspaceResponse>(JsonSerializer.Serialize(withPermissions, ProtocolJson.Options), ProtocolJson.Options)!;
+        var fromAnOlderBackend = JsonSerializer.Deserialize<WorkspaceResponse>("""{"Id":"00000000-0000-0000-0000-000000000001","Name":"Lab","Version":3}""", ProtocolJson.Options)!;
 
         Assert.Equal(withPermissions.Permissions, back.Permissions);
         Assert.Null(fromAnOlderBackend.Permissions);

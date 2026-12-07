@@ -1,0 +1,416 @@
+#nullable enable
+OctaGrid.Extensions.Models.CommandResult
+OctaGrid.Extensions.Models.CommandResult.CommandResult() -> void
+OctaGrid.Extensions.Models.CommandResult.CommandResult(bool Success, string? Message = null) -> void
+OctaGrid.Extensions.Models.CommandResult.Deconstruct(out bool Success, out string? Message) -> void
+OctaGrid.Extensions.Models.CommandResult.Equals(OctaGrid.Extensions.Models.CommandResult other) -> bool
+OctaGrid.Extensions.Models.CommandResult.Message.get -> string?
+OctaGrid.Extensions.Models.CommandResult.Message.init -> void
+OctaGrid.Extensions.Models.CommandResult.Success.get -> bool
+OctaGrid.Extensions.Models.CommandResult.Success.init -> void
+OctaGrid.Extensions.Models.ConnectionTestResult
+OctaGrid.Extensions.Models.ConnectionTestResult.ConnectionTestResult() -> void
+OctaGrid.Extensions.Models.ConnectionTestResult.ConnectionTestResult(bool Success, string? Error = null) -> void
+OctaGrid.Extensions.Models.ConnectionTestResult.Deconstruct(out bool Success, out string? Error) -> void
+OctaGrid.Extensions.Models.ConnectionTestResult.Equals(OctaGrid.Extensions.Models.ConnectionTestResult other) -> bool
+OctaGrid.Extensions.Models.ConnectionTestResult.Error.get -> string?
+OctaGrid.Extensions.Models.ConnectionTestResult.Error.init -> void
+OctaGrid.Extensions.Models.ConnectionTestResult.Success.get -> bool
+OctaGrid.Extensions.Models.ConnectionTestResult.Success.init -> void
+OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.Console = 32 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.ConsoleCommands = 64 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.CustomCommands = 8 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.Discovery = 16 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.Files = 2 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.None = 0 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.PrintControl = 1 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.Thumbnails = 4 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorDescriptor
+OctaGrid.Extensions.Models.ConnectorDescriptor.<Clone>$() -> OctaGrid.Extensions.Models.ConnectorDescriptor!
+OctaGrid.Extensions.Models.ConnectorDescriptor.AcceptsUpload(string! fileName) -> bool
+OctaGrid.Extensions.Models.ConnectorDescriptor.Capabilities.get -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorDescriptor.Capabilities.init -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.ConnectorDescriptor(string! Id, string! DisplayName, string! Version, string! Publisher, OctaGrid.Extensions.Models.ConnectorCapabilities Capabilities, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>! Settings, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.CustomCommandDescriptor!>! CustomCommands, string? IconUri = null) -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.CustomCommands.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.CustomCommandDescriptor!>!
+OctaGrid.Extensions.Models.ConnectorDescriptor.CustomCommands.init -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.Deconstruct(out string! Id, out string! DisplayName, out string! Version, out string! Publisher, out OctaGrid.Extensions.Models.ConnectorCapabilities Capabilities, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>! Settings, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.CustomCommandDescriptor!>! CustomCommands, out string? IconUri) -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.DisplayName.get -> string!
+OctaGrid.Extensions.Models.ConnectorDescriptor.DisplayName.init -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.Equals(OctaGrid.Extensions.Models.ConnectorDescriptor? other) -> bool
+OctaGrid.Extensions.Models.ConnectorDescriptor.IconUri.get -> string?
+OctaGrid.Extensions.Models.ConnectorDescriptor.IconUri.init -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.Id.get -> string!
+OctaGrid.Extensions.Models.ConnectorDescriptor.Id.init -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.Publisher.get -> string!
+OctaGrid.Extensions.Models.ConnectorDescriptor.Publisher.init -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.Settings.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>!
+OctaGrid.Extensions.Models.ConnectorDescriptor.Settings.init -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.UploadExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Extensions.Models.ConnectorDescriptor.UploadExtensions.init -> void
+OctaGrid.Extensions.Models.ConnectorDescriptor.Version.get -> string!
+OctaGrid.Extensions.Models.ConnectorDescriptor.Version.init -> void
+OctaGrid.Extensions.Models.ConsoleCommandRules
+OctaGrid.Extensions.Models.CustomCommandDescriptor
+OctaGrid.Extensions.Models.CustomCommandDescriptor.<Clone>$() -> OctaGrid.Extensions.Models.CustomCommandDescriptor!
+OctaGrid.Extensions.Models.CustomCommandDescriptor.CustomCommandDescriptor(string! Id, string! Name, string? Description, OctaGrid.Extensions.Models.CustomCommandRisk Risk, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>! Parameters) -> void
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Deconstruct(out string! Id, out string! Name, out string? Description, out OctaGrid.Extensions.Models.CustomCommandRisk Risk, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>! Parameters) -> void
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Description.get -> string?
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Description.init -> void
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Equals(OctaGrid.Extensions.Models.CustomCommandDescriptor? other) -> bool
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Id.get -> string!
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Id.init -> void
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Name.get -> string!
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Name.init -> void
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Parameters.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>!
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Parameters.init -> void
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Risk.get -> OctaGrid.Extensions.Models.CustomCommandRisk
+OctaGrid.Extensions.Models.CustomCommandDescriptor.Risk.init -> void
+OctaGrid.Extensions.Models.CustomCommandRisk
+OctaGrid.Extensions.Models.CustomCommandRisk.High = 2 -> OctaGrid.Extensions.Models.CustomCommandRisk
+OctaGrid.Extensions.Models.CustomCommandRisk.Low = 0 -> OctaGrid.Extensions.Models.CustomCommandRisk
+OctaGrid.Extensions.Models.CustomCommandRisk.Medium = 1 -> OctaGrid.Extensions.Models.CustomCommandRisk
+OctaGrid.Extensions.Models.DiscoveredPrinter
+OctaGrid.Extensions.Models.DiscoveredPrinter.<Clone>$() -> OctaGrid.Extensions.Models.DiscoveredPrinter!
+OctaGrid.Extensions.Models.DiscoveredPrinter.Address.get -> string!
+OctaGrid.Extensions.Models.DiscoveredPrinter.Address.init -> void
+OctaGrid.Extensions.Models.DiscoveredPrinter.ConnectorId.get -> string!
+OctaGrid.Extensions.Models.DiscoveredPrinter.ConnectorId.init -> void
+OctaGrid.Extensions.Models.DiscoveredPrinter.Deconstruct(out string! ConnectorId, out string! Name, out string! Address, out string? Model, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! SuggestedSettings) -> void
+OctaGrid.Extensions.Models.DiscoveredPrinter.DiscoveredPrinter(string! ConnectorId, string! Name, string! Address, string? Model, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! SuggestedSettings) -> void
+OctaGrid.Extensions.Models.DiscoveredPrinter.Equals(OctaGrid.Extensions.Models.DiscoveredPrinter? other) -> bool
+OctaGrid.Extensions.Models.DiscoveredPrinter.Model.get -> string?
+OctaGrid.Extensions.Models.DiscoveredPrinter.Model.init -> void
+OctaGrid.Extensions.Models.DiscoveredPrinter.Name.get -> string!
+OctaGrid.Extensions.Models.DiscoveredPrinter.Name.init -> void
+OctaGrid.Extensions.Models.DiscoveredPrinter.SuggestedSettings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+OctaGrid.Extensions.Models.DiscoveredPrinter.SuggestedSettings.init -> void
+OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException
+OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException.AgentId.get -> System.Guid
+OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException.AgentUnavailableException(System.Guid agentId, string! detail) -> void
+OctaGrid.Extensions.Models.Exceptions.AppException
+OctaGrid.Extensions.Models.Exceptions.AppException.AppException(string! detail) -> void
+OctaGrid.Extensions.Models.Exceptions.AppException.AppException(string! detail, System.Exception! innerException) -> void
+OctaGrid.Extensions.Models.Exceptions.AuthenticationException
+OctaGrid.Extensions.Models.Exceptions.AuthenticationException.AuthenticationException(string! detail = "Invalid email or password.") -> void
+OctaGrid.Extensions.Models.Exceptions.ConflictException
+OctaGrid.Extensions.Models.Exceptions.ConflictException.ConflictException(System.Exception? innerException = null) -> void
+OctaGrid.Extensions.Models.Exceptions.ForbiddenException
+OctaGrid.Extensions.Models.Exceptions.ForbiddenException.ForbiddenException(string! detail = "You do not have permission to do this.") -> void
+OctaGrid.Extensions.Models.Exceptions.NotFoundException
+OctaGrid.Extensions.Models.Exceptions.NotFoundException.NotFoundException(string! detail) -> void
+OctaGrid.Extensions.Models.Exceptions.NotFoundException.NotFoundException(string! entity, object! key) -> void
+OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException
+OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException.StorageUnavailableException(string! detail) -> void
+OctaGrid.Extensions.Models.Exceptions.ValidationException
+OctaGrid.Extensions.Models.Exceptions.ValidationException.Errors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+OctaGrid.Extensions.Models.Exceptions.ValidationException.Failures.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+OctaGrid.Extensions.Models.Exceptions.ValidationException.ValidationException(System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>! failures) -> void
+OctaGrid.Extensions.Models.Exceptions.ValidationException.ValidationException(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! errors) -> void
+OctaGrid.Extensions.Models.Exceptions.ValidationException.ValidationException(string! field, string! message) -> void
+OctaGrid.Extensions.Models.ExtensionId
+OctaGrid.Extensions.Models.PlateFilament
+OctaGrid.Extensions.Models.PlateFilament.<Clone>$() -> OctaGrid.Extensions.Models.PlateFilament!
+OctaGrid.Extensions.Models.PlateFilament.Color.get -> string?
+OctaGrid.Extensions.Models.PlateFilament.Color.init -> void
+OctaGrid.Extensions.Models.PlateFilament.Deconstruct(out string! Type, out string? Color, out string? Source) -> void
+OctaGrid.Extensions.Models.PlateFilament.Equals(OctaGrid.Extensions.Models.PlateFilament? other) -> bool
+OctaGrid.Extensions.Models.PlateFilament.PlateFilament(string! Type, string? Color = null, string? Source = null) -> void
+OctaGrid.Extensions.Models.PlateFilament.Source.get -> string?
+OctaGrid.Extensions.Models.PlateFilament.Source.init -> void
+OctaGrid.Extensions.Models.PlateFilament.Type.get -> string!
+OctaGrid.Extensions.Models.PlateFilament.Type.init -> void
+OctaGrid.Extensions.Models.PrintMetadata
+OctaGrid.Extensions.Models.PrintMetadata.<Clone>$() -> OctaGrid.Extensions.Models.PrintMetadata!
+OctaGrid.Extensions.Models.PrintMetadata.Deconstruct(out string! FileName, out long FileSize, out string? MaterialType, out double? NozzleDiameter, out double? EstimatedTimeSeconds, out System.DateTimeOffset? ModifiedAt, out double? FilamentWeightGrams, out bool DetailsPending) -> void
+OctaGrid.Extensions.Models.PrintMetadata.DetailsPending.get -> bool
+OctaGrid.Extensions.Models.PrintMetadata.DetailsPending.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.Equals(OctaGrid.Extensions.Models.PrintMetadata? other) -> bool
+OctaGrid.Extensions.Models.PrintMetadata.EstimatedTimeSeconds.get -> double?
+OctaGrid.Extensions.Models.PrintMetadata.EstimatedTimeSeconds.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.FilamentWeightGrams.get -> double?
+OctaGrid.Extensions.Models.PrintMetadata.FilamentWeightGrams.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.FileName.get -> string!
+OctaGrid.Extensions.Models.PrintMetadata.FileName.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.FileSize.get -> long
+OctaGrid.Extensions.Models.PrintMetadata.FileSize.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.MaterialType.get -> string?
+OctaGrid.Extensions.Models.PrintMetadata.MaterialType.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.ModifiedAt.get -> System.DateTimeOffset?
+OctaGrid.Extensions.Models.PrintMetadata.ModifiedAt.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.NozzleDiameter.get -> double?
+OctaGrid.Extensions.Models.PrintMetadata.NozzleDiameter.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.PrintMetadata(string! FileName, long FileSize, string? MaterialType, double? NozzleDiameter, double? EstimatedTimeSeconds, System.DateTimeOffset? ModifiedAt = null, double? FilamentWeightGrams = null, bool DetailsPending = false) -> void
+OctaGrid.Extensions.Models.PrintPlate
+OctaGrid.Extensions.Models.PrintPlate.<Clone>$() -> OctaGrid.Extensions.Models.PrintPlate!
+OctaGrid.Extensions.Models.PrintPlate.Deconstruct(out int Number, out string? Name, out double? EstimatedTimeSeconds, out double? FilamentWeightGrams, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PlateFilament!>? Filaments, out OctaGrid.Extensions.Models.PrintThumbnail? Thumbnail, out string? Problem) -> void
+OctaGrid.Extensions.Models.PrintPlate.Equals(OctaGrid.Extensions.Models.PrintPlate? other) -> bool
+OctaGrid.Extensions.Models.PrintPlate.EstimatedTimeSeconds.get -> double?
+OctaGrid.Extensions.Models.PrintPlate.EstimatedTimeSeconds.init -> void
+OctaGrid.Extensions.Models.PrintPlate.FilamentWeightGrams.get -> double?
+OctaGrid.Extensions.Models.PrintPlate.FilamentWeightGrams.init -> void
+OctaGrid.Extensions.Models.PrintPlate.Filaments.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PlateFilament!>?
+OctaGrid.Extensions.Models.PrintPlate.Filaments.init -> void
+OctaGrid.Extensions.Models.PrintPlate.Name.get -> string?
+OctaGrid.Extensions.Models.PrintPlate.Name.init -> void
+OctaGrid.Extensions.Models.PrintPlate.Number.get -> int
+OctaGrid.Extensions.Models.PrintPlate.Number.init -> void
+OctaGrid.Extensions.Models.PrintPlate.PrintPlate(int Number, string? Name = null, double? EstimatedTimeSeconds = null, double? FilamentWeightGrams = null, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PlateFilament!>? Filaments = null, OctaGrid.Extensions.Models.PrintThumbnail? Thumbnail = null, string? Problem = null) -> void
+OctaGrid.Extensions.Models.PrintPlate.Problem.get -> string?
+OctaGrid.Extensions.Models.PrintPlate.Problem.init -> void
+OctaGrid.Extensions.Models.PrintPlate.Thumbnail.get -> OctaGrid.Extensions.Models.PrintThumbnail?
+OctaGrid.Extensions.Models.PrintPlate.Thumbnail.init -> void
+OctaGrid.Extensions.Models.PrintStartChoices
+OctaGrid.Extensions.Models.PrintStartChoices.<Clone>$() -> OctaGrid.Extensions.Models.PrintStartChoices!
+OctaGrid.Extensions.Models.PrintStartChoices.Deconstruct(out int? Plate, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Options) -> void
+OctaGrid.Extensions.Models.PrintStartChoices.Equals(OctaGrid.Extensions.Models.PrintStartChoices? other) -> bool
+OctaGrid.Extensions.Models.PrintStartChoices.Options.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+OctaGrid.Extensions.Models.PrintStartChoices.Options.init -> void
+OctaGrid.Extensions.Models.PrintStartChoices.Plate.get -> int?
+OctaGrid.Extensions.Models.PrintStartChoices.Plate.init -> void
+OctaGrid.Extensions.Models.PrintStartChoices.PrintStartChoices(int? Plate = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Options = null) -> void
+OctaGrid.Extensions.Models.PrintStartPlan
+OctaGrid.Extensions.Models.PrintStartPlan.<Clone>$() -> OctaGrid.Extensions.Models.PrintStartPlan!
+OctaGrid.Extensions.Models.PrintStartPlan.Deconstruct(out string! FileName, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintPlate!>! Plates, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>! Options) -> void
+OctaGrid.Extensions.Models.PrintStartPlan.Equals(OctaGrid.Extensions.Models.PrintStartPlan? other) -> bool
+OctaGrid.Extensions.Models.PrintStartPlan.FileName.get -> string!
+OctaGrid.Extensions.Models.PrintStartPlan.FileName.init -> void
+OctaGrid.Extensions.Models.PrintStartPlan.Options.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>!
+OctaGrid.Extensions.Models.PrintStartPlan.Options.init -> void
+OctaGrid.Extensions.Models.PrintStartPlan.Plates.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintPlate!>!
+OctaGrid.Extensions.Models.PrintStartPlan.Plates.init -> void
+OctaGrid.Extensions.Models.PrintStartPlan.PrintStartPlan(string! FileName, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintPlate!>! Plates, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.SettingField!>! Options) -> void
+OctaGrid.Extensions.Models.PrintStatus
+OctaGrid.Extensions.Models.PrintStatus.CurrentLayer.get -> int?
+OctaGrid.Extensions.Models.PrintStatus.CurrentLayer.set -> void
+OctaGrid.Extensions.Models.PrintStatus.FileName.get -> string?
+OctaGrid.Extensions.Models.PrintStatus.FileName.set -> void
+OctaGrid.Extensions.Models.PrintStatus.LayersCount.get -> int?
+OctaGrid.Extensions.Models.PrintStatus.LayersCount.set -> void
+OctaGrid.Extensions.Models.PrintStatus.PrintDuration.get -> System.TimeSpan?
+OctaGrid.Extensions.Models.PrintStatus.PrintDuration.set -> void
+OctaGrid.Extensions.Models.PrintStatus.PrintStatus() -> void
+OctaGrid.Extensions.Models.PrintStatus.PrintStatus(OctaGrid.Extensions.Models.PrintStatus! original) -> void
+OctaGrid.Extensions.Models.PrintStatus.Progress.get -> double?
+OctaGrid.Extensions.Models.PrintStatus.Progress.set -> void
+OctaGrid.Extensions.Models.PrintStatus.RemainingTime.get -> System.TimeSpan?
+OctaGrid.Extensions.Models.PrintStatus.RemainingTime.set -> void
+OctaGrid.Extensions.Models.PrintStatus.TotalDuration.get -> System.TimeSpan?
+OctaGrid.Extensions.Models.PrintStatus.TotalDuration.set -> void
+OctaGrid.Extensions.Models.PrintThumbnail
+OctaGrid.Extensions.Models.PrintThumbnail.<Clone>$() -> OctaGrid.Extensions.Models.PrintThumbnail!
+OctaGrid.Extensions.Models.PrintThumbnail.ContentType.get -> string!
+OctaGrid.Extensions.Models.PrintThumbnail.ContentType.init -> void
+OctaGrid.Extensions.Models.PrintThumbnail.Data.get -> byte[]!
+OctaGrid.Extensions.Models.PrintThumbnail.Data.init -> void
+OctaGrid.Extensions.Models.PrintThumbnail.Deconstruct(out string! ContentType, out byte[]! Data) -> void
+OctaGrid.Extensions.Models.PrintThumbnail.Equals(OctaGrid.Extensions.Models.PrintThumbnail? other) -> bool
+OctaGrid.Extensions.Models.PrintThumbnail.PrintThumbnail(string! ContentType, byte[]! Data) -> void
+OctaGrid.Extensions.Models.PrinterCondition
+OctaGrid.Extensions.Models.PrinterCondition.Code.get -> string!
+OctaGrid.Extensions.Models.PrinterCondition.Code.init -> void
+OctaGrid.Extensions.Models.PrinterCondition.Deconstruct(out string! Code, out OctaGrid.Extensions.Models.PrinterSeverity Severity, out string! Message) -> void
+OctaGrid.Extensions.Models.PrinterCondition.Message.get -> string!
+OctaGrid.Extensions.Models.PrinterCondition.Message.init -> void
+OctaGrid.Extensions.Models.PrinterCondition.PrinterCondition(OctaGrid.Extensions.Models.PrinterCondition! original) -> void
+OctaGrid.Extensions.Models.PrinterCondition.PrinterCondition(string! Code, OctaGrid.Extensions.Models.PrinterSeverity Severity, string! Message) -> void
+OctaGrid.Extensions.Models.PrinterCondition.Severity.get -> OctaGrid.Extensions.Models.PrinterSeverity
+OctaGrid.Extensions.Models.PrinterCondition.Severity.init -> void
+OctaGrid.Extensions.Models.PrinterProfile
+OctaGrid.Extensions.Models.PrinterProfile.<Clone>$() -> OctaGrid.Extensions.Models.PrinterProfile!
+OctaGrid.Extensions.Models.PrinterProfile.ConnectorId.get -> string!
+OctaGrid.Extensions.Models.PrinterProfile.ConnectorId.init -> void
+OctaGrid.Extensions.Models.PrinterProfile.Deconstruct(out System.Guid PrinterId, out string! ConnectorId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings) -> void
+OctaGrid.Extensions.Models.PrinterProfile.Equals(OctaGrid.Extensions.Models.PrinterProfile? other) -> bool
+OctaGrid.Extensions.Models.PrinterProfile.Get(string! key) -> string?
+OctaGrid.Extensions.Models.PrinterProfile.PrinterId.get -> System.Guid
+OctaGrid.Extensions.Models.PrinterProfile.PrinterId.init -> void
+OctaGrid.Extensions.Models.PrinterProfile.PrinterProfile(System.Guid PrinterId, string! ConnectorId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings) -> void
+OctaGrid.Extensions.Models.PrinterProfile.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+OctaGrid.Extensions.Models.PrinterProfile.Settings.init -> void
+OctaGrid.Extensions.Models.PrinterSeverity
+OctaGrid.Extensions.Models.PrinterSeverity.Error = 2 -> OctaGrid.Extensions.Models.PrinterSeverity
+OctaGrid.Extensions.Models.PrinterSeverity.Info = 0 -> OctaGrid.Extensions.Models.PrinterSeverity
+OctaGrid.Extensions.Models.PrinterSeverity.Warning = 1 -> OctaGrid.Extensions.Models.PrinterSeverity
+OctaGrid.Extensions.Models.PrinterTelemetry
+OctaGrid.Extensions.Models.PrinterTelemetry.BedTargetTemperature.get -> double?
+OctaGrid.Extensions.Models.PrinterTelemetry.BedTargetTemperature.set -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.BedTemperature.get -> double?
+OctaGrid.Extensions.Models.PrinterTelemetry.BedTemperature.set -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.Conditions.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterCondition!>!
+OctaGrid.Extensions.Models.PrinterTelemetry.Conditions.set -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.Deconstruct(out System.Guid PrinterId) -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.NozzleTargetTemperature.get -> double?
+OctaGrid.Extensions.Models.PrinterTelemetry.NozzleTargetTemperature.set -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.NozzleTemperature.get -> double?
+OctaGrid.Extensions.Models.PrinterTelemetry.NozzleTemperature.set -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.PrintStatus.get -> OctaGrid.Extensions.Models.PrintStatus!
+OctaGrid.Extensions.Models.PrinterTelemetry.PrintStatus.set -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.PrinterId.get -> System.Guid
+OctaGrid.Extensions.Models.PrinterTelemetry.PrinterId.init -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.PrinterTelemetry(OctaGrid.Extensions.Models.PrinterTelemetry! original) -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.PrinterTelemetry(System.Guid PrinterId) -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.State.get -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.PrinterTelemetry.State.set -> void
+OctaGrid.Extensions.Models.SettingField
+OctaGrid.Extensions.Models.SettingField.<Clone>$() -> OctaGrid.Extensions.Models.SettingField!
+OctaGrid.Extensions.Models.SettingField.Choices.get -> System.Collections.Generic.IReadOnlyList<string!>?
+OctaGrid.Extensions.Models.SettingField.Choices.init -> void
+OctaGrid.Extensions.Models.SettingField.Deconstruct(out string! Key, out string! Label, out OctaGrid.Extensions.Models.SettingFieldType Type, out bool Required, out bool Secret, out string? DefaultValue, out string? Help, out System.Collections.Generic.IReadOnlyList<string!>? Choices) -> void
+OctaGrid.Extensions.Models.SettingField.DefaultValue.get -> string?
+OctaGrid.Extensions.Models.SettingField.DefaultValue.init -> void
+OctaGrid.Extensions.Models.SettingField.Equals(OctaGrid.Extensions.Models.SettingField? other) -> bool
+OctaGrid.Extensions.Models.SettingField.Help.get -> string?
+OctaGrid.Extensions.Models.SettingField.Help.init -> void
+OctaGrid.Extensions.Models.SettingField.Key.get -> string!
+OctaGrid.Extensions.Models.SettingField.Key.init -> void
+OctaGrid.Extensions.Models.SettingField.Label.get -> string!
+OctaGrid.Extensions.Models.SettingField.Label.init -> void
+OctaGrid.Extensions.Models.SettingField.Required.get -> bool
+OctaGrid.Extensions.Models.SettingField.Required.init -> void
+OctaGrid.Extensions.Models.SettingField.Secret.get -> bool
+OctaGrid.Extensions.Models.SettingField.Secret.init -> void
+OctaGrid.Extensions.Models.SettingField.SettingField(string! Key, string! Label, OctaGrid.Extensions.Models.SettingFieldType Type = OctaGrid.Extensions.Models.SettingFieldType.Text, bool Required = true, bool Secret = false, string? DefaultValue = null, string? Help = null, System.Collections.Generic.IReadOnlyList<string!>? Choices = null) -> void
+OctaGrid.Extensions.Models.SettingField.Type.get -> OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.SettingField.Type.init -> void
+OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.SettingFieldType.Boolean = 3 -> OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.SettingFieldType.Choice = 4 -> OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.SettingFieldType.Number = 2 -> OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.SettingFieldType.Text = 0 -> OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.SettingFieldType.Url = 1 -> OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Cancelled = 5 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Completed = 6 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Connecting = 9 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Error = 7 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Failed = 8 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Idle = 1 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Offline = 0 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Paused = 4 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Preparing = 2 -> OctaGrid.Extensions.Models.UniversalPrinterState
+OctaGrid.Extensions.Models.UniversalPrinterState.Printing = 3 -> OctaGrid.Extensions.Models.UniversalPrinterState
+abstract OctaGrid.Extensions.Models.Exceptions.AppException.Title.get -> string!
+abstract OctaGrid.Extensions.Models.Exceptions.AppException.TypeUri.get -> string!
+const OctaGrid.Extensions.Models.ConsoleCommandRules.MaxLength = 256 -> int
+const OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException.Uri = "/errors/agent-unavailable" -> string!
+const OctaGrid.Extensions.Models.Exceptions.AuthenticationException.Uri = "/errors/authentication" -> string!
+const OctaGrid.Extensions.Models.Exceptions.ConflictException.Uri = "/errors/conflict" -> string!
+const OctaGrid.Extensions.Models.Exceptions.ForbiddenException.Uri = "/errors/forbidden" -> string!
+const OctaGrid.Extensions.Models.Exceptions.NotFoundException.Uri = "/errors/not-found" -> string!
+const OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException.Uri = "/errors/storage-unavailable" -> string!
+const OctaGrid.Extensions.Models.Exceptions.ValidationException.Uri = "/errors/validation" -> string!
+const OctaGrid.Extensions.Models.ExtensionId.MaxLength = 100 -> int
+override OctaGrid.Extensions.Models.CommandResult.GetHashCode() -> int
+override OctaGrid.Extensions.Models.ConnectionTestResult.GetHashCode() -> int
+override OctaGrid.Extensions.Models.ConnectorDescriptor.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.ConnectorDescriptor.GetHashCode() -> int
+override OctaGrid.Extensions.Models.ConnectorDescriptor.ToString() -> string!
+override OctaGrid.Extensions.Models.CustomCommandDescriptor.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.CustomCommandDescriptor.GetHashCode() -> int
+override OctaGrid.Extensions.Models.CustomCommandDescriptor.ToString() -> string!
+override OctaGrid.Extensions.Models.DiscoveredPrinter.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.DiscoveredPrinter.GetHashCode() -> int
+override OctaGrid.Extensions.Models.DiscoveredPrinter.ToString() -> string!
+override OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException.TypeUri.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.AuthenticationException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.AuthenticationException.TypeUri.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.ConflictException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.ConflictException.TypeUri.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.ForbiddenException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.ForbiddenException.TypeUri.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.NotFoundException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.NotFoundException.TypeUri.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException.TypeUri.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.ValidationException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.ValidationException.TypeUri.get -> string!
+override OctaGrid.Extensions.Models.PlateFilament.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PlateFilament.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PlateFilament.ToString() -> string!
+override OctaGrid.Extensions.Models.PrintMetadata.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrintMetadata.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrintMetadata.ToString() -> string!
+override OctaGrid.Extensions.Models.PrintPlate.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrintPlate.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrintPlate.ToString() -> string!
+override OctaGrid.Extensions.Models.PrintStartChoices.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrintStartChoices.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrintStartChoices.ToString() -> string!
+override OctaGrid.Extensions.Models.PrintStartPlan.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrintStartPlan.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrintStartPlan.ToString() -> string!
+override OctaGrid.Extensions.Models.PrintStatus.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrintStatus.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrintStatus.ToString() -> string!
+override OctaGrid.Extensions.Models.PrintThumbnail.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrintThumbnail.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrintThumbnail.ToString() -> string!
+override OctaGrid.Extensions.Models.PrinterCondition.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrinterCondition.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrinterCondition.ToString() -> string!
+override OctaGrid.Extensions.Models.PrinterProfile.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrinterProfile.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrinterProfile.ToString() -> string!
+override OctaGrid.Extensions.Models.PrinterTelemetry.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrinterTelemetry.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrinterTelemetry.ToString() -> string!
+override OctaGrid.Extensions.Models.SettingField.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.SettingField.GetHashCode() -> int
+override OctaGrid.Extensions.Models.SettingField.ToString() -> string!
+static OctaGrid.Extensions.Models.CommandResult.Fail(string! message) -> OctaGrid.Extensions.Models.CommandResult
+static OctaGrid.Extensions.Models.CommandResult.Ok(string? message = null) -> OctaGrid.Extensions.Models.CommandResult
+static OctaGrid.Extensions.Models.CommandResult.operator !=(OctaGrid.Extensions.Models.CommandResult left, OctaGrid.Extensions.Models.CommandResult right) -> bool
+static OctaGrid.Extensions.Models.CommandResult.operator ==(OctaGrid.Extensions.Models.CommandResult left, OctaGrid.Extensions.Models.CommandResult right) -> bool
+static OctaGrid.Extensions.Models.ConnectionTestResult.Fail(string! error) -> OctaGrid.Extensions.Models.ConnectionTestResult
+static OctaGrid.Extensions.Models.ConnectionTestResult.Ok() -> OctaGrid.Extensions.Models.ConnectionTestResult
+static OctaGrid.Extensions.Models.ConnectionTestResult.operator !=(OctaGrid.Extensions.Models.ConnectionTestResult left, OctaGrid.Extensions.Models.ConnectionTestResult right) -> bool
+static OctaGrid.Extensions.Models.ConnectionTestResult.operator ==(OctaGrid.Extensions.Models.ConnectionTestResult left, OctaGrid.Extensions.Models.ConnectionTestResult right) -> bool
+static OctaGrid.Extensions.Models.ConnectorDescriptor.operator !=(OctaGrid.Extensions.Models.ConnectorDescriptor? left, OctaGrid.Extensions.Models.ConnectorDescriptor? right) -> bool
+static OctaGrid.Extensions.Models.ConnectorDescriptor.operator ==(OctaGrid.Extensions.Models.ConnectorDescriptor? left, OctaGrid.Extensions.Models.ConnectorDescriptor? right) -> bool
+static OctaGrid.Extensions.Models.ConsoleCommandRules.IsLineBreakOrControl(char c) -> bool
+static OctaGrid.Extensions.Models.ConsoleCommandRules.TryNormalize(string? input, out string! command, out string? error) -> bool
+static OctaGrid.Extensions.Models.CustomCommandDescriptor.operator !=(OctaGrid.Extensions.Models.CustomCommandDescriptor? left, OctaGrid.Extensions.Models.CustomCommandDescriptor? right) -> bool
+static OctaGrid.Extensions.Models.CustomCommandDescriptor.operator ==(OctaGrid.Extensions.Models.CustomCommandDescriptor? left, OctaGrid.Extensions.Models.CustomCommandDescriptor? right) -> bool
+static OctaGrid.Extensions.Models.DiscoveredPrinter.operator !=(OctaGrid.Extensions.Models.DiscoveredPrinter? left, OctaGrid.Extensions.Models.DiscoveredPrinter? right) -> bool
+static OctaGrid.Extensions.Models.DiscoveredPrinter.operator ==(OctaGrid.Extensions.Models.DiscoveredPrinter? left, OctaGrid.Extensions.Models.DiscoveredPrinter? right) -> bool
+static OctaGrid.Extensions.Models.ExtensionId.IsValid(string? id) -> bool
+static OctaGrid.Extensions.Models.PlateFilament.operator !=(OctaGrid.Extensions.Models.PlateFilament? left, OctaGrid.Extensions.Models.PlateFilament? right) -> bool
+static OctaGrid.Extensions.Models.PlateFilament.operator ==(OctaGrid.Extensions.Models.PlateFilament? left, OctaGrid.Extensions.Models.PlateFilament? right) -> bool
+static OctaGrid.Extensions.Models.PrintMetadata.operator !=(OctaGrid.Extensions.Models.PrintMetadata? left, OctaGrid.Extensions.Models.PrintMetadata? right) -> bool
+static OctaGrid.Extensions.Models.PrintMetadata.operator ==(OctaGrid.Extensions.Models.PrintMetadata? left, OctaGrid.Extensions.Models.PrintMetadata? right) -> bool
+static OctaGrid.Extensions.Models.PrintPlate.operator !=(OctaGrid.Extensions.Models.PrintPlate? left, OctaGrid.Extensions.Models.PrintPlate? right) -> bool
+static OctaGrid.Extensions.Models.PrintPlate.operator ==(OctaGrid.Extensions.Models.PrintPlate? left, OctaGrid.Extensions.Models.PrintPlate? right) -> bool
+static OctaGrid.Extensions.Models.PrintStartChoices.operator !=(OctaGrid.Extensions.Models.PrintStartChoices? left, OctaGrid.Extensions.Models.PrintStartChoices? right) -> bool
+static OctaGrid.Extensions.Models.PrintStartChoices.operator ==(OctaGrid.Extensions.Models.PrintStartChoices? left, OctaGrid.Extensions.Models.PrintStartChoices? right) -> bool
+static OctaGrid.Extensions.Models.PrintStartPlan.operator !=(OctaGrid.Extensions.Models.PrintStartPlan? left, OctaGrid.Extensions.Models.PrintStartPlan? right) -> bool
+static OctaGrid.Extensions.Models.PrintStartPlan.operator ==(OctaGrid.Extensions.Models.PrintStartPlan? left, OctaGrid.Extensions.Models.PrintStartPlan? right) -> bool
+static OctaGrid.Extensions.Models.PrintStatus.operator !=(OctaGrid.Extensions.Models.PrintStatus? left, OctaGrid.Extensions.Models.PrintStatus? right) -> bool
+static OctaGrid.Extensions.Models.PrintStatus.operator ==(OctaGrid.Extensions.Models.PrintStatus? left, OctaGrid.Extensions.Models.PrintStatus? right) -> bool
+static OctaGrid.Extensions.Models.PrintThumbnail.operator !=(OctaGrid.Extensions.Models.PrintThumbnail? left, OctaGrid.Extensions.Models.PrintThumbnail? right) -> bool
+static OctaGrid.Extensions.Models.PrintThumbnail.operator ==(OctaGrid.Extensions.Models.PrintThumbnail? left, OctaGrid.Extensions.Models.PrintThumbnail? right) -> bool
+static OctaGrid.Extensions.Models.PrinterCondition.operator !=(OctaGrid.Extensions.Models.PrinterCondition? left, OctaGrid.Extensions.Models.PrinterCondition? right) -> bool
+static OctaGrid.Extensions.Models.PrinterCondition.operator ==(OctaGrid.Extensions.Models.PrinterCondition? left, OctaGrid.Extensions.Models.PrinterCondition? right) -> bool
+static OctaGrid.Extensions.Models.PrinterProfile.operator !=(OctaGrid.Extensions.Models.PrinterProfile? left, OctaGrid.Extensions.Models.PrinterProfile? right) -> bool
+static OctaGrid.Extensions.Models.PrinterProfile.operator ==(OctaGrid.Extensions.Models.PrinterProfile? left, OctaGrid.Extensions.Models.PrinterProfile? right) -> bool
+static OctaGrid.Extensions.Models.PrinterTelemetry.operator !=(OctaGrid.Extensions.Models.PrinterTelemetry? left, OctaGrid.Extensions.Models.PrinterTelemetry? right) -> bool
+static OctaGrid.Extensions.Models.PrinterTelemetry.operator ==(OctaGrid.Extensions.Models.PrinterTelemetry? left, OctaGrid.Extensions.Models.PrinterTelemetry? right) -> bool
+static OctaGrid.Extensions.Models.SettingField.operator !=(OctaGrid.Extensions.Models.SettingField? left, OctaGrid.Extensions.Models.SettingField? right) -> bool
+static OctaGrid.Extensions.Models.SettingField.operator ==(OctaGrid.Extensions.Models.SettingField? left, OctaGrid.Extensions.Models.SettingField? right) -> bool
+virtual OctaGrid.Extensions.Models.PrintStatus.<Clone>$() -> OctaGrid.Extensions.Models.PrintStatus!
+virtual OctaGrid.Extensions.Models.PrintStatus.EqualityContract.get -> System.Type!
+virtual OctaGrid.Extensions.Models.PrintStatus.Equals(OctaGrid.Extensions.Models.PrintStatus? other) -> bool
+virtual OctaGrid.Extensions.Models.PrintStatus.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual OctaGrid.Extensions.Models.PrinterCondition.<Clone>$() -> OctaGrid.Extensions.Models.PrinterCondition!
+virtual OctaGrid.Extensions.Models.PrinterCondition.EqualityContract.get -> System.Type!
+virtual OctaGrid.Extensions.Models.PrinterCondition.Equals(OctaGrid.Extensions.Models.PrinterCondition? other) -> bool
+virtual OctaGrid.Extensions.Models.PrinterCondition.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual OctaGrid.Extensions.Models.PrinterTelemetry.<Clone>$() -> OctaGrid.Extensions.Models.PrinterTelemetry!
+virtual OctaGrid.Extensions.Models.PrinterTelemetry.EqualityContract.get -> System.Type!
+virtual OctaGrid.Extensions.Models.PrinterTelemetry.Equals(OctaGrid.Extensions.Models.PrinterTelemetry? other) -> bool
+virtual OctaGrid.Extensions.Models.PrinterTelemetry.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~override OctaGrid.Extensions.Models.CommandResult.Equals(object obj) -> bool
+~override OctaGrid.Extensions.Models.CommandResult.ToString() -> string
+~override OctaGrid.Extensions.Models.ConnectionTestResult.Equals(object obj) -> bool
+~override OctaGrid.Extensions.Models.ConnectionTestResult.ToString() -> string

@@ -1,0 +1,96 @@
+#nullable enable
+OctaGrid.Extensions.Abstractions.CapabilityInspector
+OctaGrid.Extensions.Abstractions.DiscoveryOptions
+OctaGrid.Extensions.Abstractions.DiscoveryOptions.<Clone>$() -> OctaGrid.Extensions.Abstractions.DiscoveryOptions!
+OctaGrid.Extensions.Abstractions.DiscoveryOptions.Deconstruct(out System.TimeSpan Timeout, out System.Collections.Generic.IReadOnlyList<string!>! NetworkInterfaces) -> void
+OctaGrid.Extensions.Abstractions.DiscoveryOptions.DiscoveryOptions(System.TimeSpan Timeout, System.Collections.Generic.IReadOnlyList<string!>! NetworkInterfaces) -> void
+OctaGrid.Extensions.Abstractions.DiscoveryOptions.Equals(OctaGrid.Extensions.Abstractions.DiscoveryOptions? other) -> bool
+OctaGrid.Extensions.Abstractions.DiscoveryOptions.NetworkInterfaces.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Extensions.Abstractions.DiscoveryOptions.NetworkInterfaces.init -> void
+OctaGrid.Extensions.Abstractions.DiscoveryOptions.Timeout.get -> System.TimeSpan
+OctaGrid.Extensions.Abstractions.DiscoveryOptions.Timeout.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionKinds
+OctaGrid.Extensions.Abstractions.ExtensionManifest
+OctaGrid.Extensions.Abstractions.ExtensionManifest.<Clone>$() -> OctaGrid.Extensions.Abstractions.ExtensionManifest!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Alias.get -> string?
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Alias.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Assembly.get -> string?
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Assembly.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Deconstruct(out string! Id, out string! Name, out string! Version, out string! Publisher, out string! Kind, out string! Host, out string? Assembly, out string? EntryType, out string? Alias, out System.Collections.Generic.IReadOnlyList<string!>? Permissions, out string? ProjectUrl) -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.EntryType.get -> string?
+OctaGrid.Extensions.Abstractions.ExtensionManifest.EntryType.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Equals(OctaGrid.Extensions.Abstractions.ExtensionManifest? other) -> bool
+OctaGrid.Extensions.Abstractions.ExtensionManifest.ExtensionManifest(string! Id, string! Name, string! Version, string! Publisher, string! Kind, string! Host, string? Assembly = null, string? EntryType = null, string? Alias = null, System.Collections.Generic.IReadOnlyList<string!>? Permissions = null, string? ProjectUrl = null) -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Host.get -> string!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Host.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Id.get -> string!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Id.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Kind.get -> string!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Kind.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Name.get -> string!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Name.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Permissions.get -> System.Collections.Generic.IReadOnlyList<string!>?
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Permissions.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.ProjectUrl.get -> string?
+OctaGrid.Extensions.Abstractions.ExtensionManifest.ProjectUrl.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Publisher.get -> string!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Publisher.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Validate() -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Version.get -> string!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Version.init -> void
+OctaGrid.Extensions.Abstractions.ExtensionManifest.Warnings() -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Extensions.Abstractions.ExtensionManifest.WebProjectUrl.get -> string?
+OctaGrid.Extensions.Abstractions.IConnector
+OctaGrid.Extensions.Abstractions.IConnector.CreateSession(OctaGrid.Extensions.Models.PrinterProfile! profile, OctaGrid.Extensions.Abstractions.IConnectorContext! context) -> OctaGrid.Extensions.Abstractions.IPrinterSession!
+OctaGrid.Extensions.Abstractions.IConnector.Descriptor.get -> OctaGrid.Extensions.Models.ConnectorDescriptor!
+OctaGrid.Extensions.Abstractions.IConnectorContext
+OctaGrid.Extensions.Abstractions.IConnectorContext.DataDirectory.get -> string!
+OctaGrid.Extensions.Abstractions.IConnectorContext.Logger.get -> Microsoft.Extensions.Logging.ILogger!
+OctaGrid.Extensions.Abstractions.IConsoleInput
+OctaGrid.Extensions.Abstractions.IConsoleInput.SendCommandAsync(string! command, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IConsoleOutput
+OctaGrid.Extensions.Abstractions.IConsoleOutput.SetConsoleSink(OctaGrid.Extensions.Abstractions.IConsoleSink! sink) -> void
+OctaGrid.Extensions.Abstractions.IConsoleSink
+OctaGrid.Extensions.Abstractions.IConsoleSink.WriteLine(string! text) -> void
+OctaGrid.Extensions.Abstractions.ICustomCommands
+OctaGrid.Extensions.Abstractions.ICustomCommands.ExecuteAsync(string! commandId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! arguments, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<OctaGrid.Extensions.Models.CommandResult>!
+OctaGrid.Extensions.Abstractions.IFileDetails
+OctaGrid.Extensions.Abstractions.IFileDetails.GetFileDetailsAsync(System.Collections.Generic.IReadOnlyList<string!>! fileNames, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintMetadata!>!>!
+OctaGrid.Extensions.Abstractions.IFileStorage
+OctaGrid.Extensions.Abstractions.IFileStorage.DeleteFileAsync(string! fileName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IFileStorage.ListFilesAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintMetadata!>!>!
+OctaGrid.Extensions.Abstractions.IFileStorage.UploadFileAsync(System.IO.Stream! content, string! fileName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrintControl
+OctaGrid.Extensions.Abstractions.IPrintControl.PausePrintAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrintControl.ResumePrintAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrintControl.StartPrintAsync(string! fileName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrintControl.StopPrintAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrintStartOptions
+OctaGrid.Extensions.Abstractions.IPrintStartOptions.GetStartPlanAsync(string! fileName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<OctaGrid.Extensions.Models.PrintStartPlan!>!
+OctaGrid.Extensions.Abstractions.IPrintStartOptions.StartPrintAsync(string! fileName, OctaGrid.Extensions.Models.PrintStartChoices! choices, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrinterDiscovery
+OctaGrid.Extensions.Abstractions.IPrinterDiscovery.ScanAsync(OctaGrid.Extensions.Abstractions.DiscoveryOptions! options, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<OctaGrid.Extensions.Models.DiscoveredPrinter!>!
+OctaGrid.Extensions.Abstractions.IPrinterSession
+OctaGrid.Extensions.Abstractions.IPrinterSession.RunAsync(OctaGrid.Extensions.Abstractions.ITelemetrySink! telemetry, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrinterSession.TestConnectionAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<OctaGrid.Extensions.Models.ConnectionTestResult>!
+OctaGrid.Extensions.Abstractions.ITelemetrySink
+OctaGrid.Extensions.Abstractions.ITelemetrySink.Send(OctaGrid.Extensions.Models.PrinterTelemetry! telemetry) -> void
+OctaGrid.Extensions.Abstractions.IThumbnails
+OctaGrid.Extensions.Abstractions.IThumbnails.GetThumbnailAsync(string! fileName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<OctaGrid.Extensions.Models.PrintThumbnail?>!
+const OctaGrid.Extensions.Abstractions.ExtensionKinds.Connector = "connector" -> string!
+const OctaGrid.Extensions.Abstractions.ExtensionManifest.FileName = "octagrid-extension.json" -> string!
+override OctaGrid.Extensions.Abstractions.DiscoveryOptions.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Abstractions.DiscoveryOptions.GetHashCode() -> int
+override OctaGrid.Extensions.Abstractions.DiscoveryOptions.ToString() -> string!
+override OctaGrid.Extensions.Abstractions.ExtensionManifest.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Abstractions.ExtensionManifest.GetHashCode() -> int
+override OctaGrid.Extensions.Abstractions.ExtensionManifest.ToString() -> string!
+static OctaGrid.Extensions.Abstractions.CapabilityInspector.Detect(OctaGrid.Extensions.Abstractions.IConnector! connector, OctaGrid.Extensions.Abstractions.IPrinterSession! session) -> OctaGrid.Extensions.Models.ConnectorCapabilities
+static OctaGrid.Extensions.Abstractions.CapabilityInspector.Detect(OctaGrid.Extensions.Abstractions.IPrinterSession! session) -> OctaGrid.Extensions.Models.ConnectorCapabilities
+static OctaGrid.Extensions.Abstractions.CapabilityInspector.FindMismatch(OctaGrid.Extensions.Abstractions.IConnector! connector, OctaGrid.Extensions.Abstractions.IPrinterSession! session) -> string?
+static OctaGrid.Extensions.Abstractions.DiscoveryOptions.operator !=(OctaGrid.Extensions.Abstractions.DiscoveryOptions? left, OctaGrid.Extensions.Abstractions.DiscoveryOptions? right) -> bool
+static OctaGrid.Extensions.Abstractions.DiscoveryOptions.operator ==(OctaGrid.Extensions.Abstractions.DiscoveryOptions? left, OctaGrid.Extensions.Abstractions.DiscoveryOptions? right) -> bool
+static OctaGrid.Extensions.Abstractions.ExtensionManifest.IsWebAddress(string! value) -> bool
+static OctaGrid.Extensions.Abstractions.ExtensionManifest.Parse(string! json) -> OctaGrid.Extensions.Abstractions.ExtensionManifest!
+static OctaGrid.Extensions.Abstractions.ExtensionManifest.operator !=(OctaGrid.Extensions.Abstractions.ExtensionManifest? left, OctaGrid.Extensions.Abstractions.ExtensionManifest? right) -> bool
+static OctaGrid.Extensions.Abstractions.ExtensionManifest.operator ==(OctaGrid.Extensions.Abstractions.ExtensionManifest? left, OctaGrid.Extensions.Abstractions.ExtensionManifest? right) -> bool

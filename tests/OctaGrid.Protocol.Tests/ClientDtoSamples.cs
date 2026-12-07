@@ -1,0 +1,79 @@
+using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Agents;
+using OctaGrid.Protocol.Dashboards;
+using OctaGrid.Protocol.Extensions;
+using OctaGrid.Protocol.Library;
+using OctaGrid.Protocol.Messaging;
+using OctaGrid.Protocol.Permissions;
+using OctaGrid.Protocol.Printers;
+using OctaGrid.Protocol.Workspaces;
+
+namespace OctaGrid.Protocol.Tests;
+
+/// <summary>
+/// One filled-in instance of every request, response and message between client and backend (the types of
+/// <c>OctaGrid.Protocol</c> outside the agent link). A test checks that none is missing, so a new one cannot be added
+/// without also being serialized in the tests. Optional values are set, so a value that is lost on the way shows.
+/// </summary>
+internal static class ClientDtoSamples
+{
+    private static readonly Guid Id = Guid.Parse("00000000-0000-0000-0000-0000000000d1");
+    private static readonly Guid OtherId = Guid.Parse("00000000-0000-0000-0000-0000000000d2");
+    private static readonly DateTimeOffset At = new(2026, 11, 12, 10, 30, 0, TimeSpan.Zero);
+
+    public static IReadOnlyList<object> All { get; } =
+    [
+        new CreateAgentRequest("Workshop"),
+        new UpdateAgentRequest("Garage"),
+        new AgentResponse(Id, "Workshop", AgentLifecycleState.Active, "og_ab12", 4) { Connection = AgentConnectionState.Online },
+        new CreateDashboardRequest("Farm", DashboardType.Layout),
+        new UpdateDashboardRequest("Farm 2"),
+        new DashboardResponse(Id, "Farm", DashboardType.Layout, IsDefault: true, 2),
+        new ExtensionInfo(
+            "acme.printer", "Acme printer", "1.2.0", "Acme", "connector", ExtensionSource.UserFolder, ExtensionState.Loaded,
+            "Loaded.", ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files, CanUninstall: true, ActivePrinters: 2,
+            Permissions: ["network"], ProjectUrl: "https://example.com/acme"),
+        ExtensionInstallResult.Ok("acme.printer", "Installed."),
+        new LibraryFolderResponse(Id, OtherId, "Benchies"),
+        new LibraryFileResponse(Id, OtherId, "benchy.gcode.3mf", LibraryFileFormat.SlicedThreeMf, 1024, At, 3)
+        {
+            MaterialType = "PLA",
+            NozzleDiameter = 0.4,
+            EstimatedTimeSeconds = 3600,
+            FilamentWeightGrams = 12.5,
+            Plates = [new PrintPlate(1, "Benchy", 3600, 12.5, [new PlateFilament("PLA", "FFFFFF", "AMS A1")])],
+            HasThumbnail = true,
+        },
+        new LibraryResponse(
+            Id,
+            [new LibraryFolderResponse(Id, null, "Library")],
+            [new LibraryFileResponse(OtherId, Id, "cube.gcode", LibraryFileFormat.Gcode, 10, At, 1)],
+            TotalBytes: 10),
+        new AgentConnectorsChanged(Id),
+        new ConsoleLine(42, At, "ok"),
+        new ConsolePage([new ConsoleLine(42, At, "ok")], 42, Truncated: true, OtherId),
+        new EntityChanged(EntityTypes.Printer, Id, 7, ChangeKind.Deleted, OtherId),
+        new PrinterBackfill(
+            Id,
+            new PrinterTelemetry(Id) { State = UniversalPrinterState.Printing, NozzleTemperature = 210 },
+            [new TelemetrySample(At, [new TelemetryReading(TelemetryReadingKeys.Bed, 60, 60)])]),
+        new PrinterEvent(7, At, PrinterSeverity.Warning, "connection.failed", "No answer"),
+        new PrinterEventPage([new PrinterEvent(7, At, PrinterSeverity.Warning, "connection.failed", "No answer")], 7, false, OtherId),
+        new TelemetrySample(At, [new TelemetryReading(TelemetryReadingKeys.Nozzle, 24.5, null)]),
+        new TelemetryReading(TelemetryReadingKeys.Nozzle, 210, 215),
+        new CreatePrinterRequest(
+            "X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" },
+            new Dictionary<string, string> { ["accessCode"] = "12345678" }, Enabled: false, AgentId: Id),
+        new UpdatePrinterRequest("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.6" }, null, Enabled: false),
+        new UpdatePrinterIdentityRequest("X1C Carbon"),
+        new GetPrintersQuery(Enabled: true),
+        new PrinterResponse(
+            Id, "X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" }, ["accessCode"], Enabled: true, 5,
+            AgentId: OtherId, State: UniversalPrinterState.Paused),
+        new UserResponse(Id, "Local user", "local@example.com"),
+        new CreateWorkspaceRequest("Lab"),
+        new UpdateWorkspaceRequest("Lab 2"),
+        new WorkspaceResponse(Id, "Lab", 3, [Permission.View, Permission.ControlPrint]),
+        new WorkspaceSummaryResponse(Id, "Lab", "Owner", 2, 1, 4, [Permission.ManageWorkspace]),
+    ];
+}

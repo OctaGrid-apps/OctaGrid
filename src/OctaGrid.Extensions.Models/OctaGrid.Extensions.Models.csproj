@@ -9,5 +9,11 @@
     <Description>Model types shared by OctaGrid and its extensions: connector descriptors, printer telemetry and print files.</Description>
     <PackageTags>octagrid;3d-printing;extensions;connector</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
 </Project>
