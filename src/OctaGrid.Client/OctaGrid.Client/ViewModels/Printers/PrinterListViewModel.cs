@@ -50,8 +50,8 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial ObservableCollection<IPrinterListItem> Printers { get; set; } = [];
 
-    /// <summary>The connectors that are available, used to name them in the list.</summary>
-    private IReadOnlyList<ConnectorDescriptor> Connectors => _connectors?.Connectors ?? [];
+    private PrinterListItem ToListItem(PrinterResponse printer) =>
+        printer.ToPrinterListItem(_connectors?.Find(printer.AgentId, printer.ConnectorId));
 
     [RelayCommand]
     private async Task ChangePrinterEnabled(PrinterListItem printer, CancellationToken cancellationToken)
@@ -191,11 +191,11 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             if (printer is null)
             {
                 var insertIndex = Printers.IndexOf(AddPrinterListItem.Instance);
-                Printers.Insert(insertIndex, response.ToPrinterListItem(Connectors));
+                Printers.Insert(insertIndex, ToListItem(response));
             }
             else
             {
-                Printers[Printers.IndexOf(printer)] = response.ToPrinterListItem(Connectors);
+                Printers[Printers.IndexOf(printer)] = ToListItem(response);
             }
         }
         catch (Exception ex)
@@ -217,7 +217,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var response = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
-            IEnumerable<IPrinterListItem> items = response.Select(p => p.ToPrinterListItem(Connectors));
+            IEnumerable<IPrinterListItem> items = response.Select(ToListItem);
             Printers = new ObservableCollection<IPrinterListItem>(items.Append(AddPrinterListItem.Instance));
             _logger.LogDebug("Loaded {PrinterCount} printer(s) for workspace {WorkspaceId}", response.Count, workspaceId);
         }

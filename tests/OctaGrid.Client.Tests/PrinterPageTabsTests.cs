@@ -28,12 +28,15 @@ public class PrinterPageTabsTests
 
         public List<ConnectorDescriptor> ConnectorList { get; } = [];
 
-        /// <summary>A catalog that knows <see cref="ConnectorList"/> as the connectors of one agent.</summary>
+        /// <summary>The agent whose connectors <see cref="Catalog"/> knows; the test's printers belong to it.</summary>
+        public Guid AgentId { get; } = Guid.NewGuid();
+
+        /// <summary>A catalog that knows <see cref="ConnectorList"/> as the connectors of <see cref="AgentId"/>.</summary>
         public ConnectorCatalog Catalog()
         {
             var design = new DesignOctaGridClient();
             var catalog = new ConnectorCatalog(this, new AgentDirectory(design, design));
-            catalog.Set(Guid.NewGuid(), ConnectorList.ToList());
+            catalog.Set(AgentId, ConnectorList.ToList());
             return catalog;
         }
 
@@ -178,7 +181,7 @@ public class PrinterPageTabsTests
     {
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, [], []));
-        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = UniversalPrinterState.Idle, ConnectorId = ConnectorId };
+        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = UniversalPrinterState.Idle, ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog())
         {
             // No one answers a dialog in a headless test: the user confirms with the defaults.
@@ -400,7 +403,7 @@ public class PrinterPageTabsTests
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(
             ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands, [], []));
-        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId };
+        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var page = new PrinterPageViewModel(new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog()), () => { }, store);
 
         Assert.True(page.PrinterConsole.IsExpertMode);
@@ -421,7 +424,7 @@ public class PrinterPageTabsTests
         var store = new InMemorySettingsStore(new ClientSettings { IsExpertMode = true });
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console, [], []));
-        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId };
+        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var page = new PrinterPageViewModel(new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog()), () => { }, store);
 
         Assert.True(page.HasConsole);

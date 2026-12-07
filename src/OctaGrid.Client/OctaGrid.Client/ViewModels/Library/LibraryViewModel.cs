@@ -358,9 +358,7 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     {
         var printers = await _printers!.GetPrintersListAsync(workspaceId, new GetPrintersQuery(null), cancellationToken);
         return printers
-            .Where(p => p.AgentId is not null)
-            .Select(p => (Printer: p, Connector: _connectors!.ForAgent(p.AgentId!.Value)
-                .FirstOrDefault(c => string.Equals(c.Id, p.ConnectorId, StringComparison.OrdinalIgnoreCase))))
+            .Select(p => (Printer: p, Connector: _connectors!.Find(p.AgentId, p.ConnectorId)))
             .Where(p => p.Connector?.AcceptsUpload(fileName) == true)
             .Select(p => new LibraryPrinterChoice(p.Printer.Id, p.Printer.Name, p.Connector!.DisplayName))
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)

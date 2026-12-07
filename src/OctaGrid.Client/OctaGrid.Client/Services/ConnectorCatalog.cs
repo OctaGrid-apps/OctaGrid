@@ -57,6 +57,10 @@ public sealed class ConnectorCatalog
     /// <summary>
     /// Every known connector once, by id; the first agent that offers it describes it. Empty until the first
     /// <see cref="RefreshAsync(CancellationToken)"/> finished.
+    /// <para>
+    /// Only for lists that do not depend on an agent (filters, the connector picker). What a printer can do depends
+    /// on its own agent's version of the connector: use <see cref="Find"/> for that.
+    /// </para>
     /// </summary>
     public IReadOnlyList<ConnectorDescriptor> Connectors =>
         _byAgent.OrderBy(pair => pair.Key)
@@ -64,9 +68,14 @@ public sealed class ConnectorCatalog
             .DistinctBy(c => c.Id, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    /// <summary>The connector with that id, or null when no agent offers it.</summary>
-    public ConnectorDescriptor? Find(string connectorId) =>
-        Connectors.FirstOrDefault(c => string.Equals(c.Id, connectorId, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// The connector with that id as the agent offers it, or null when the printer has no agent, the agent was not
+    /// read yet or does not offer it.
+    /// </summary>
+    public ConnectorDescriptor? Find(Guid? agentId, string connectorId) =>
+        agentId is { } id
+            ? ForAgent(id).FirstOrDefault(c => string.Equals(c.Id, connectorId, StringComparison.OrdinalIgnoreCase))
+            : null;
 
     /// <summary>The connectors one agent offers, or none when it was not read yet.</summary>
     public IReadOnlyList<ConnectorDescriptor> ForAgent(Guid agentId) => _byAgent.GetValueOrDefault(agentId, []);

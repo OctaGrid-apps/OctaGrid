@@ -6,9 +6,10 @@ namespace OctaGrid.Client.Models;
 internal static class Extensions
 {
     /// <summary>Builds a list entry, naming the connector and picking the address from its settings.</summary>
-    public static PrinterListItem ToPrinterListItem(this PrinterResponse printer, IReadOnlyList<ConnectorDescriptor> connectors)
+    /// <param name="printer">The printer to list.</param>
+    /// <param name="connector">The printer's connector as its agent offers it, or null when that agent offers none.</param>
+    public static PrinterListItem ToPrinterListItem(this PrinterResponse printer, ConnectorDescriptor? connector)
     {
-        var connector = connectors.FirstOrDefault(c => string.Equals(c.Id, printer.ConnectorId, StringComparison.OrdinalIgnoreCase));
         return new PrinterListItem(
             printer.Id,
             printer.Name,
