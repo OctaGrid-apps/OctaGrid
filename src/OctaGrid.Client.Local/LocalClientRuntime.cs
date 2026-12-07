@@ -65,8 +65,15 @@ internal sealed class LocalClientRuntime : IClientRuntime
         finally
         {
             await stopping.CancelAsync();
-            await background;
-            await _agent.DisposeAsync();
+            try
+            {
+                await background;
+            }
+            finally
+            {
+                // Also after a loop failed: the agent's printer sessions must end with the app.
+                await _agent.DisposeAsync();
+            }
         }
     }
 }
