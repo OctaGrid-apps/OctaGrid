@@ -75,8 +75,8 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     private void Cancel()
     {
         _logger.LogDebug("EditPrinter dialog cancelled by user");
-        this.ReturnResultFromOverlayDialog(null);
         Cleanup();
+        this.ReturnResultFromOverlayDialog(null);
     }
 
     [RelayCommand]
@@ -87,13 +87,14 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         {
             _logger.LogDebug("EditPrinter dialog confirmed for printer '{PrinterName}' ({ConnectorId})",
                 Item.Name, Item.ConnectorId);
-            this.ReturnResultFromOverlayDialog(Item.ToPrinter());
             Cleanup();
+            this.ReturnResultFromOverlayDialog(Item.ToPrinter());
         }
     }
 
     private void Cleanup()
     {
+        TestConnectionCommand.Cancel();
         if (Item is not null)
         {
             Item.ErrorsChanged -= OnItemErrorsChanged;

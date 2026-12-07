@@ -168,14 +168,22 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
     }
 
     [RelayCommand]
-    private void Close() => this.ReturnResultFromOverlayDialog(true);
+    private void Close()
+    {
+        InstallCommand.Cancel();
+        this.ReturnResultFromOverlayDialog(true);
+    }
 
-    /// <summary>Installs a package the user picked on the selected agent. It is not run until approved.</summary>
+    /// <summary>
+    /// Installs a package the user picked on the selected agent. It is not run until approved. Closing the dialog
+    /// cancels an install that is still running.
+    /// </summary>
     /// <param name="openPackage">
     /// Opens the package (a <c>.octaext</c> or <c>.zip</c> file, or a folder the view zipped). It is called here, so a
     /// package that cannot be read is reported like any other failure.
     /// </param>
-    public async Task InstallAsync(Func<CancellationToken, Task<Stream>> openPackage)
+    [RelayCommand]
+    private async Task Install(Func<CancellationToken, Task<Stream>> openPackage, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(openPackage);
 
@@ -184,8 +192,8 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
             ExtensionInstallResult result;
             try
             {
-                await using var package = await openPackage(CancellationToken.None);
-                result = await _client.InstallExtensionAsync(agentId, package, CancellationToken.None);
+                await using var package = await openPackage(cancellationToken);
+                result = await _client.InstallExtensionAsync(agentId, package, cancellationToken);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -194,7 +202,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
             }
 
             Report(result, "Extensions");
-        });
+        }, cancellationToken);
     }
 
     private async Task LoadAgentsAsync(CancellationToken cancellationToken)
@@ -295,8 +303,9 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
         }
     }
 
-    // Runs one action on the selected agent while the list is locked, then shows what the agent actually did.
-    private async Task RunAsync(string action, Func<Guid, Task> work)
+    // Runs one action on the selected agent while the list is locked, then shows what the agent actually did. An
+    // action cancelled because the user closed the dialog is not reported, and there is no list left to refresh.
+    private async Task RunAsync(string action, Func<Guid, Task> work, CancellationToken cancellationToken = default)
     {
         if (SelectedAgent is not { } agent)
         {
@@ -308,6 +317,10 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
         {
             await work(agent.Id);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("Cancelled the extension {Action} on agent {AgentId}", action, agent.Id);
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to {Action} an extension on agent {AgentId}", action, agent.Id);
@@ -315,7 +328,11 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
         }
         finally
         {
-            await RefreshAsync();
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await RefreshAsync();
+            }
+
             IsBusy = false;
         }
     }

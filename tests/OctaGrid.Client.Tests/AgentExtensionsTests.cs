@@ -131,7 +131,7 @@ public sealed class AgentExtensionsTests
         var viewModel = NewViewModel();
         await viewModel.LoadCommand.ExecuteAsync(null);
 
-        await viewModel.InstallAsync(_ => Task.FromResult<Stream>(new MemoryStream([1, 2, 3])));
+        await viewModel.InstallCommand.ExecuteAsync(_ => Task.FromResult<Stream>(new MemoryStream([1, 2, 3])));
 
         Assert.Contains(("install", WorkshopAgent), _extensions.Calls);
         Assert.Equal([1, 2, 3], _extensions.LastPackage);
@@ -144,7 +144,7 @@ public sealed class AgentExtensionsTests
         var viewModel = NewViewModel();
         await viewModel.LoadCommand.ExecuteAsync(null);
 
-        await viewModel.InstallAsync(_ => throw new IOException("locked"));
+        await viewModel.InstallCommand.ExecuteAsync(_ => throw new IOException("locked"));
 
         Assert.DoesNotContain(_extensions.Calls, c => c.Call == "install");
         Assert.False(viewModel.IsBusy);
@@ -205,7 +205,7 @@ public sealed class AgentExtensionsTests
         public void ShowError(string title, string message) { }
     }
 
-    private sealed class FakeAgents : IWorkspacesClient, IAgentsClient
+    internal sealed class FakeAgents : IWorkspacesClient, IAgentsClient
     {
         private readonly List<(WorkspaceResponse Workspace, List<AgentResponse> Agents)> _workspaces = [];
 
@@ -231,7 +231,7 @@ public sealed class AgentExtensionsTests
         public Task<AgentResponse> UpdateAgentAsync(Guid agentId, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class RecordingExtensionsClient : IExtensionsClient
+    internal sealed class RecordingExtensionsClient : IExtensionsClient
     {
         private readonly Dictionary<Guid, string?> _developerFolders = [];
 
@@ -240,6 +240,9 @@ public sealed class AgentExtensionsTests
         public List<(string Call, Guid AgentId)> Calls { get; } = [];
 
         public byte[]? LastPackage { get; private set; }
+
+        /// <summary>Awaited by every install before it reads the package: an agent still busy with it.</summary>
+        public Func<CancellationToken, Task>? InstallGate { get; set; }
 
         public Task<IReadOnlyList<ExtensionInfo>> GetExtensionsAsync(Guid agentId, CancellationToken cancellationToken)
         {
@@ -256,6 +259,11 @@ public sealed class AgentExtensionsTests
         public async Task<ExtensionInstallResult> InstallExtensionAsync(Guid agentId, Stream package, CancellationToken cancellationToken)
         {
             Calls.Add(("install", agentId));
+            if (InstallGate is not null)
+            {
+                await InstallGate(cancellationToken);
+            }
+
             using var copy = new MemoryStream();
             await package.CopyToAsync(copy, cancellationToken);
             LastPackage = copy.ToArray();
