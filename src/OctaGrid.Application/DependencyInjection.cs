@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IDomainEventHandler, AgentProfilesPublisher>();
         services.AddScoped<IDomainEventHandler, LibraryContentRemover>();
         services.AddSingleton<LibraryContentRetries>();
+        services.AddSingleton<AgentProfileRetries>();
         services.AddSingleton<PrinterStateRecorder>();
 
         services.TryAddSingleton<ILibraryLimits, DefaultLibraryLimits>();
