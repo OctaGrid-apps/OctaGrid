@@ -7,7 +7,7 @@ namespace OctaGrid.Protocol.Tests;
 /// <summary>Which stream each agent notification travels on. Remote mode sends the two over different transports.</summary>
 public sealed class AgentNotificationChannelTests
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = ProtocolJson.Options;
 
     [Fact]
     public void Only_telemetry_travels_on_the_telemetry_channel()
@@ -24,7 +24,7 @@ public sealed class AgentNotificationChannelTests
     {
         foreach (var notification in AgentMessageSamples.Notifications)
         {
-            var json = JsonSerializer.Serialize(notification, Json);
+            var json = JsonSerializer.Serialize<AgentNotification>(notification, Json);
 
             Assert.DoesNotContain("\"channel\"", json, StringComparison.OrdinalIgnoreCase);
         }

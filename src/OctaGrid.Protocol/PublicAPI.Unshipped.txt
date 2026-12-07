@@ -1,0 +1,4 @@
+#nullable enable
+OctaGrid.Protocol.ProtocolJson
+static OctaGrid.Protocol.ProtocolJson.Options.get -> System.Text.Json.JsonSerializerOptions!
+static OctaGrid.Protocol.ProtocolJson.TypeInfoResolver.get -> System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver!

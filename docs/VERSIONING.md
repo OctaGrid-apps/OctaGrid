@@ -62,6 +62,9 @@ tag matching `publicReleaseRefSpec` get the clean version.
    - next pre-alpha: `"version": "1.0.18-pre-alpha"`
    - first preview of 1.1: `"version": "1.1.0-preview.1"`
    - stable: `"version": "1.1.0"`
+   Then move the entries of each `PublicAPI.Unshipped.txt` (`Extensions.Models`,
+   `Extensions.Abstractions`, `Protocol`) into its `PublicAPI.Shipped.txt`, leaving only
+   `#nullable enable` in the unshipped file.
 2. **Commit** — conventional commits are used to generate release notes, so merge the
    release commit like any other change:
    ```bash

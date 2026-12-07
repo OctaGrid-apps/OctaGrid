@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OctaGrid.Protocol;
 using OctaGrid.Protocol.AgentLink;
 
 namespace OctaGrid.Testing;
@@ -10,7 +11,7 @@ namespace OctaGrid.Testing;
 internal static class AgentWire
 {
     /// <summary>The JSON agent messages are written in.</summary>
-    public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web);
+    public static JsonSerializerOptions Json => ProtocolJson.Options;
 
     /// <summary>A request as the agent receives it.</summary>
     public static AgentRequestEnvelope Cross(AgentRequestEnvelope envelope) => RoundTrip(envelope);
