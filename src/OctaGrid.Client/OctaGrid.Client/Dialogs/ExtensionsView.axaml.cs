@@ -43,7 +43,7 @@ public partial class ExtensionsView : UserControl
         if (files.Count == 1)
         {
             var file = files[0];
-            await viewModel.InstallAsync(_ => file.OpenReadAsync());
+            await viewModel.InstallCommand.ExecuteAsync(_ => file.OpenReadAsync());
         }
     }
 
@@ -82,7 +82,7 @@ public partial class ExtensionsView : UserControl
         if (folders.Count == 1)
         {
             var folder = folders[0];
-            await viewModel.InstallAsync(ct => ExtensionFolderPackage.ZipAsync(folder, ct));
+            await viewModel.InstallCommand.ExecuteAsync(ct => ExtensionFolderPackage.ZipAsync(folder, ct));
         }
     }
 }
