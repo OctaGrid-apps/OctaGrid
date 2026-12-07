@@ -42,6 +42,7 @@ public partial class App : Application
             services.AddSingleton<AgentDirectory>();
             services.AddSingleton<ConnectorCatalog>();
             services.AddSingleton<WorkspacePermissions>();
+            services.AddSingleton<ClientRuntimeHost>();
 
             // ViewModels: registered here so Views resolve them from the container instead of
             // `new`-ing them up, which is what lets each ViewModel declare its real dependencies
@@ -198,6 +199,7 @@ public partial class App : Application
             {
                 ApplyAppearance(mainWindow, changed);
             };
+            StopRuntimesBeforeClosing(mainWindow, services.GetRequiredService<ClientRuntimeHost>());
             desktop.MainWindow = mainWindow;
             _ = startup.StartAsync(_cts.Token);
 
@@ -233,14 +235,41 @@ public partial class App : Application
         logger.LogInformation("Framework initialization completed");
     }
 
+    /// <summary>
+    /// The first close is held until the runtimes have stopped, so printer sessions end before the process does. The
+    /// window then closes for real; closing again while they stop does nothing more.
+    /// </summary>
+    private void StopRuntimesBeforeClosing(Window window, ClientRuntimeHost runtimes)
+    {
+        var stopping = false;
+        var stopped = false;
+        window.Closing += async (_, e) =>
+        {
+            if (stopped)
+            {
+                return;
+            }
+
+            e.Cancel = true;
+            if (stopping)
+            {
+                return;
+            }
+
+            stopping = true;
+            Logger.LogInformation("Main window closing: stopping client runtimes");
+            await _cts.CancelAsync();
+            await runtimes.StopAsync(ClientRuntimeHost.StopTimeout);
+            stopped = true;
+            window.Close();
+        };
+    }
+
     private void ShowMainView(Window window, IServiceProvider services, IReadOnlyList<string>? args, ClientSettings settings, ILogger logger)
     {
         // Each mode registers what it needs running: Local hosts the in-process agent,
         // Remote holds the server connection. App stays mode-agnostic.
-        foreach (var runtime in services.GetServices<IClientRuntime>())
-        {
-            _ = RunRuntimeAsync(runtime, logger, _cts.Token);
-        }
+        services.GetRequiredService<ClientRuntimeHost>().Start();
 
         _ = StartDeveloperModeAsync(services, args, settings, logger);
         _ = LoadConnectorsAsync(services, logger, _cts.Token);
@@ -299,25 +328,6 @@ public partial class App : Application
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to load the connectors of the agents");
-        }
-    }
-
-    private static async Task RunRuntimeAsync(IClientRuntime runtime, ILogger logger, CancellationToken cancellationToken)
-    {
-        var runtimeName = runtime.GetType().Name;
-        try
-        {
-            logger.LogInformation("Client runtime {Runtime} starting", runtimeName);
-            await runtime.StartAsync(cancellationToken);
-            logger.LogInformation("Client runtime {Runtime} finished", runtimeName);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            logger.LogInformation("Client runtime {Runtime} stopped due to cancellation", runtimeName);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Client runtime {Runtime} stopped unexpectedly", runtimeName);
         }
     }
 }
