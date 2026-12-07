@@ -314,6 +314,29 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         Assert.Empty(Directory.GetFiles(_uploadFolder));
     }
 
+    [Theory]
+    [InlineData("pause")]
+    [InlineData("resume")]
+    [InlineData("stop")]
+    [InlineData("delete")]
+    public async Task A_command_for_a_printer_without_a_session_is_an_error_not_an_ack(string command)
+    {
+        var unknown = Guid.NewGuid();
+        AgentRequest request = command switch
+        {
+            "pause" => new PausePrintRequest(unknown),
+            "resume" => new ResumePrintRequest(unknown),
+            "stop" => new StopPrintRequest(unknown),
+            "delete" => new DeletePrinterFileRequest(unknown, "a.gcode"),
+            _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
+        };
+
+        var answer = await Send(request);
+
+        Assert.False(answer.Succeeded);
+        Assert.Equal(NotFoundException.Uri, answer.Error!.TypeUri);
+    }
+
     [Fact]
     public async Task Using_an_unknown_upload_is_an_error()
     {

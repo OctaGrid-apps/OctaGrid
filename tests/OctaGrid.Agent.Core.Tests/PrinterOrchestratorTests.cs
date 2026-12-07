@@ -613,16 +613,50 @@ public class PrinterOrchestratorTests
     }
 
     [Fact]
-    public async Task Operations_for_an_unknown_printer_do_nothing()
+    public async Task Reads_for_an_unknown_printer_return_nothing()
     {
         var (orchestrator, _, _, _) = Create();
         var unknown = Guid.NewGuid();
         var ct = CancellationToken.None;
 
-        await orchestrator.PausePrintJobAsync(unknown, ct);
-
         Assert.Empty(await orchestrator.GetPrinterFilesAsync(unknown, ct));
         Assert.Null(await orchestrator.GetThumbnailAsync(unknown, "a.gcode", ct));
+    }
+
+    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete"];
+
+    private static Task Command(PrinterOrchestrator orchestrator, string command, Guid printerId, CancellationToken ct) =>
+        command switch
+        {
+            "pause" => orchestrator.PausePrintJobAsync(printerId, ct),
+            "resume" => orchestrator.ResumePrintJobAsync(printerId, ct),
+            "stop" => orchestrator.StopPrintJobAsync(printerId, ct),
+            "delete" => orchestrator.DeleteFileAsync(printerId, "a.gcode", ct),
+            _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
+        };
+
+    [Theory]
+    [MemberData(nameof(PrinterCommands))]
+    public async Task A_command_for_a_printer_without_a_session_fails_instead_of_doing_nothing(string command)
+    {
+        var (orchestrator, _, _, _) = Create();
+
+        await Assert.ThrowsAsync<NotFoundException>(() => Command(orchestrator, command, Guid.NewGuid(), CancellationToken.None));
+        await orchestrator.DisposeAsync();
+    }
+
+    [Theory]
+    [MemberData(nameof(PrinterCommands))]
+    public async Task A_command_the_connector_cannot_do_fails_instead_of_doing_nothing(string command)
+    {
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(new FakeConnector(Id, _ => new MinimalSession())), new FakeTelemetry(),
+            dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"));
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+
+        await Assert.ThrowsAsync<ValidationException>(() => Command(orchestrator, command, profile.PrinterId, CancellationToken.None));
+        await orchestrator.DisposeAsync();
     }
 
     [Fact]
@@ -654,7 +688,7 @@ public class PrinterOrchestratorTests
     }
 
     [Fact]
-    public async Task A_connector_without_a_capability_is_skipped_not_failed()
+    public async Task A_connector_without_a_capability_reads_as_empty_and_refuses_to_start()
     {
         var connector = new FakeConnector(Id, _ => new MinimalSession());
         var orchestrator = new PrinterOrchestrator(
@@ -663,8 +697,6 @@ public class PrinterOrchestratorTests
         var profile = Profile();
         var ct = CancellationToken.None;
         await orchestrator.ApplyProfilesAsync([profile]);
-
-        await orchestrator.DeleteFileAsync(profile.PrinterId, "a.gcode", ct);
 
         Assert.Empty(await orchestrator.GetPrinterFilesAsync(profile.PrinterId, ct));
         Assert.Null(await orchestrator.GetThumbnailAsync(profile.PrinterId, "a.gcode", ct));

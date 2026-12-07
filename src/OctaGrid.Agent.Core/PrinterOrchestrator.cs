@@ -106,12 +106,12 @@ public class PrinterOrchestrator : IAsyncDisposable
     public int ActiveSessionCount(string connectorId) =>
         _sessions.Values.Count(s => string.Equals(s.Profile.ConnectorId, connectorId, StringComparison.OrdinalIgnoreCase));
 
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector has no file storage.</exception>
     public async Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken)
     {
-        if (TryGetCapability<IFileStorage>(printerId, $"delete file '{fileName}'", out var files))
-        {
-            await files.DeleteFileAsync(fileName, cancellationToken);
-        }
+        await RequireCapability<IFileStorage>(printerId, "fileName", "This printer's connector cannot delete files.")
+            .DeleteFileAsync(fileName, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -192,20 +192,18 @@ public class PrinterOrchestrator : IAsyncDisposable
         return thumbnail;
     }
 
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot control prints.</exception>
     public async Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken)
     {
-        if (TryGetCapability<IPrintControl>(printerId, "pause print job", out var control))
-        {
-            await control.PausePrintAsync(cancellationToken);
-        }
+        await PrintControl(printerId).PausePrintAsync(cancellationToken);
     }
 
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot control prints.</exception>
     public async Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken)
     {
-        if (TryGetCapability<IPrintControl>(printerId, "resume print job", out var control))
-        {
-            await control.ResumePrintAsync(cancellationToken);
-        }
+        await PrintControl(printerId).ResumePrintAsync(cancellationToken);
     }
 
     /// <summary>
@@ -331,12 +329,11 @@ public class PrinterOrchestrator : IAsyncDisposable
             : throw new ValidationException("fileName", "This printer's connector cannot start prints.");
     }
 
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot control prints.</exception>
     public async Task StopPrintJobAsync(Guid printerId, CancellationToken cancellationToken)
     {
-        if (TryGetCapability<IPrintControl>(printerId, "stop print job", out var control))
-        {
-            await control.StopPrintAsync(cancellationToken);
-        }
+        await PrintControl(printerId).StopPrintAsync(cancellationToken);
     }
 
     /// <summary>
@@ -347,17 +344,8 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// <exception cref="ValidationException">The printer's connector has no file storage.</exception>
     public async Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken)
     {
-        if (!_sessions.TryGetValue(printerId, out var session))
-        {
-            throw new NotFoundException("The printer is not connected.");
-        }
-
-        if (session.Session is not IFileStorage files)
-        {
-            throw new ValidationException("fileName", "This printer's connector cannot store files.");
-        }
-
-        await files.UploadFileAsync(stream, fileName, cancellationToken);
+        await RequireCapability<IFileStorage>(printerId, "fileName", "This printer's connector cannot store files.")
+            .UploadFileAsync(stream, fileName, cancellationToken);
     }
 
     /// <summary>
@@ -370,6 +358,24 @@ public class PrinterOrchestrator : IAsyncDisposable
         && string.Equals(a.ConnectorId, b.ConnectorId, StringComparison.OrdinalIgnoreCase)
         && a.Settings.Count == b.Settings.Count
         && a.Settings.All(kv => b.Settings.TryGetValue(kv.Key, out var other) && other == kv.Value);
+
+    private IPrintControl PrintControl(Guid printerId) =>
+        RequireCapability<IPrintControl>(printerId, "printerId", "This printer's connector cannot control prints.");
+
+    /// <summary>
+    /// For a command: one that cannot reach the printer fails, because a reply without an error tells the user the
+    /// printer did it.
+    /// </summary>
+    private T RequireCapability<T>(Guid printerId, string field, string unsupported)
+        where T : class
+    {
+        if (!_sessions.TryGetValue(printerId, out var session))
+        {
+            throw new NotFoundException("The printer is not connected.");
+        }
+
+        return session.Session as T ?? throw new ValidationException(field, unsupported);
+    }
 
     private bool TryGetCapability<T>(Guid printerId, string operation, out T capability)
         where T : class
