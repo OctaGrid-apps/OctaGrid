@@ -1,17 +1,22 @@
-namespace OctaGrid.Client.Contracts;
+using OctaGrid.Client.Local;
 
-public static class OctaGridDataPaths
+namespace OctaGrid.Client.Desktop;
+
+/// <summary>The Desktop app's data folder under the user's roaming app data, and the files it keeps there.</summary>
+internal static class DesktopDataPaths
 {
     private static readonly Lazy<string> LazyDataFolder = new(InitializeDataFolder);
 
-    public static string DatabasePath => Path.Combine(DataFolder, "octagrid.db");
     public static string DataFolder => LazyDataFolder.Value;
 
-    /// <summary>Where users put extensions: <c>&lt;id&gt;/&lt;version&gt;/octagrid-extension.json</c> or a developer's build folder.</summary>
-    public static string ExtensionsFolder => Path.Combine(DataFolder, "extensions");
-
     public static string LogsFolder => Path.Combine(DataFolder, "logs");
+
     public static string SettingsPath => Path.Combine(DataFolder, "octaGrid.config.json");
+
+    public static LocalModeDataPaths LocalMode() => new(
+        DatabasePath: Path.Combine(DataFolder, "octagrid.db"),
+        ExtensionsFolder: Path.Combine(DataFolder, "extensions"),
+        ExtensionsStateFile: Path.Combine(DataFolder, "extensions.json"));
 
     private static string InitializeDataFolder()
     {

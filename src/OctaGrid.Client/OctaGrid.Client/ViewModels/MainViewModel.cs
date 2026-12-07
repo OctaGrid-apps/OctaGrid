@@ -126,20 +126,15 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The page shown under "Workspaces" (Remote mode).</summary>
     public WorkspaceListViewModel WorkspacesPage { get; }
 
-    /// <summary>Lets notifications appear in the window once the view has one.</summary>
-    public void AttachNotifications(Avalonia.Controls.TopLevel topLevel) => _notifications.Attach(topLevel);
-
     private async Task CheckForUpdatesOnStartupAsync(CancellationToken cancellationToken)
     {
         try
         {
             _logger.LogInformation("Checking for updates on app startup...");
             var updateInfo = await _updateService.CheckForUpdatesAsync(cancellationToken);
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                AppStateService.AvailableUpdate = updateInfo;
-                IsUpdateAvailable = updateInfo.IsUpdateAvailable;
-            });
+            // Started from LoadData, which runs on the UI thread (the view and UI-thread messages call it), so this continues there.
+            AppStateService.AvailableUpdate = updateInfo;
+            IsUpdateAvailable = updateInfo.IsUpdateAvailable;
 
             if (updateInfo.IsUpdateAvailable)
             {

@@ -34,7 +34,7 @@ public static class Extensions
     // only Client.Desktop is allowed to reference Client.Local (SQLite, the printer agent).
     public static IServiceCollection AddLocalMode(this IServiceCollection services)
     {
-        services.AddOctaGridClientLocal();
+        services.AddOctaGridClientLocal(DesktopDataPaths.LocalMode);
         App.RegisterAppServices(services);
         return services;
     }

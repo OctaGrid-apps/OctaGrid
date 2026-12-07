@@ -32,7 +32,7 @@ internal sealed class Program
 
         DesktopLogging.Initialize();
         Log.Information("Starting OctaGrid Desktop {Version}...", Helper.GetInfoVersion());
-        Log.Information("Logs directory: {LogsDirectory}", Helper.LogsDirectory);
+        Log.Information("Logs directory: {LogsDirectory}", DesktopDataPaths.LogsFolder);
 
         try
         {
@@ -49,6 +49,7 @@ internal sealed class Program
             services.AddSingleton<IDeveloperModePolicy, SettingsDeveloperModePolicy>();
             services.AddSingleton<ISecretKeySource, WindowsSecretKeySource>();
             services.AddSingleton<IBackdropCapabilities, WindowsBackdropCapabilities>();
+            services.AddSingleton<ILogsFolderLauncher, DesktopLogsFolderLauncher>();
 
             if (PackageEnvironment.IsRunningAsPackaged())
             {

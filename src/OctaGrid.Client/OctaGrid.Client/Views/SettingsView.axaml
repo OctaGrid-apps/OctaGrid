@@ -286,7 +286,8 @@
                     <controls:SettingsCard
                         Description="Application logs"
                         Header="Logs"
-                        Icon="{StaticResource folder-regular}">
+                        Icon="{StaticResource folder-regular}"
+                        IsVisible="{Binding CanOpenLogsFolder}">
                         <Button Command="{Binding OpenLogsFolderCommand}" Content="Open logs folder" />
                     </controls:SettingsCard>
                 </controls:SettingsGroup>

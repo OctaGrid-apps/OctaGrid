@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 
@@ -19,7 +18,7 @@ public class JsonClientSettingsStore : InMemorySettingsStore
     public JsonClientSettingsStore(ILogger<JsonClientSettingsStore>? logger = null, string? settingsFilePath = null)
     {
         _logger = logger ?? NullLogger<JsonClientSettingsStore>.Instance;
-        _settingsFilePath = settingsFilePath ?? OctaGridDataPaths.SettingsPath;
+        _settingsFilePath = settingsFilePath ?? DesktopDataPaths.SettingsPath;
     }
 
     public override ClientSettings ClientSettings

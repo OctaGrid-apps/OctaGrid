@@ -16,10 +16,11 @@ namespace OctaGrid.Client.Local;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddOctaGridClientLocal(this IServiceCollection services)
+    /// <param name="services">The container to register Local mode in.</param>
+    /// <param name="paths">Where the host keeps Local mode's data; read on first use, so registering touches no files.</param>
+    public static IServiceCollection AddOctaGridClientLocal(this IServiceCollection services, Func<LocalModeDataPaths> paths)
     {
-        // The path is read when the first context is created, not here, so registering Local mode touches no files.
-        services.AddOctaGridSqlite(GetDatabasePath);
+        services.AddOctaGridSqlite(() => paths().DatabasePath);
 
         // The Local adapters below are singletons and open one scope per call, as a server does per request.
         services.AddOctaGridApplication();
@@ -36,10 +37,11 @@ public static class DependencyInjection
 
         // The in-process agent, and the link the rest of Local mode reaches it through. Nothing below
         // talks to the agent directly: requests and what the agent reports both go over IAgentLink.
-        services.AddOctaGridAgent(() => new AgentHostingOptions(
-            OctaGridDataPaths.ExtensionsFolder,
-            Path.Combine(OctaGridDataPaths.DataFolder, "extensions.json"),
-            FileCacheFolder: LocalModeFolders.FileCache));
+        services.AddOctaGridAgent(() =>
+        {
+            var current = paths();
+            return new AgentHostingOptions(current.ExtensionsFolder, current.ExtensionsStateFile, FileCacheFolder: LocalModeFolders.FileCache);
+        });
 
         services.AddSingleton<LocalAgent>();
         services.AddSingleton<IAgentLink, InProcessAgentLink>();
@@ -55,6 +57,4 @@ public static class DependencyInjection
 
         return services;
     }
-
-    private static string GetDatabasePath() => OctaGridDataPaths.DatabasePath;
 }

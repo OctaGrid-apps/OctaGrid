@@ -21,7 +21,7 @@ public sealed class LocalModeCompositionTests
         services.AddSingleton<ICurrentUserAccessor, FakeCurrentUser>();
         services.AddSingleton<IClientMessageHandler, FakeMessageHandler>();
         services.AddSingleton<ISecretKeySource, FakeKeySource>();
-        services.AddOctaGridClientLocal();
+        services.AddOctaGridClientLocal(() => throw new InvalidOperationException("Registering must not read the data paths."));
 
         // Fails when a singleton takes the scoped DbContext (or a service that uses it) in its constructor.
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions

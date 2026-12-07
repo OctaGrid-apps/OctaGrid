@@ -16,11 +16,6 @@ public partial class MainView : UserControl
                 return;
             }
 
-            if (TopLevel.GetTopLevel(this) is { } topLevel)
-            {
-                viewModel.AttachNotifications(topLevel);
-            }
-
             await viewModel.LoadDataCommand.ExecuteAsync(null);
         };
     }

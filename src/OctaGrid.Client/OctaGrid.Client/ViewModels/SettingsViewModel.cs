@@ -1,7 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -21,7 +18,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     private readonly IExtensionsClient? _extensionsClient;
     private readonly ILogger<SettingsViewModel> _logger;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly ILogsFolderLauncher? _logsFolder;
     private readonly INotificationService? _notifications;
+    private readonly IReleaseNotesViewer? _releaseNotes;
+    private readonly IAppRestarter? _restarter;
     private readonly IUpdateService _updateService;
 
     public SettingsViewModel(
@@ -33,7 +33,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         INotificationService? notifications = null,
         ILoggerFactory? loggerFactory = null,
         IBackdropCapabilities? backdropCapabilities = null,
-        AgentDirectory? agentDirectory = null)
+        AgentDirectory? agentDirectory = null,
+        ILogsFolderLauncher? logsFolder = null,
+        IReleaseNotesViewer? releaseNotes = null,
+        IAppRestarter? restarter = null)
     {
         _appSettings = appSettingsStore;
         _backdropCapabilities = backdropCapabilities ?? new NullBackdropCapabilities();
@@ -42,6 +45,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         _extensionsClient = extensionsClient;
         _agentDirectory = agentDirectory;
         _notifications = notifications;
+        _logsFolder = logsFolder;
+        _releaseNotes = releaseNotes;
+        _restarter = restarter;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = logger ?? NullLogger<SettingsViewModel>.Instance;
 
@@ -229,51 +235,20 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial string UpdateStatusText { get; set; } = "Check for updates";
 
-    /// <summary>
-    /// Wraps the release notes in a page whose text follows the app theme. The page has no background of its own:
-    /// the dialog's <see cref="NativeWebDialog.DefaultBackground"/> paints the window and the web view behind it.
-    /// </summary>
-    internal static string BuildReleaseNotesHtml(string notes, bool dark, string foreground, string link) =>
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
-        $"<meta name=\"color-scheme\" content=\"{(dark ? "dark" : "light")}\">" +
-        "<style>" +
-        $"body {{ color: {foreground}; font-family: 'Segoe UI', system-ui, sans-serif; margin: 16px; line-height: 1.5; }}" +
-        $"a {{ color: {link}; }}" +
-        "code, pre { background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 4px; padding: 1px 4px; }" +
-        "hr { border: 0; border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent); }" +
-        "</style></head><body>" + notes + "</body></html>";
+    /// <summary>Whether this host can show its log files.</summary>
+    public bool CanOpenLogsFolder => _logsFolder is not null;
 
-    private static string Hex(Avalonia.Media.Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
-
-    [RelayCommand]
-    private static async Task OpenLogsFolder(CancellationToken cancellationToken)
+    [RelayCommand(CanExecute = nameof(CanOpenLogsFolder))]
+    private async Task OpenLogsFolder(CancellationToken cancellationToken)
     {
-        var folderPath = Helper.LogsDirectory;
-
-        if (!Directory.Exists(folderPath))
+        try
         {
-            return;
+            await _logsFolder!.OpenAsync(cancellationToken);
         }
-
-        if (App.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            var topLevel = TopLevel.GetTopLevel(desktop.MainWindow);
-            if (topLevel?.Launcher != null)
-            {
-                await topLevel.Launcher.LaunchUriAsync(new Uri(folderPath));
-            }
+            _logger.LogError(ex, "Failed to open the logs folder");
         }
-    }
-
-    /// <summary>Reads a color from the theme resources for the current theme variant.</summary>
-    private static Avalonia.Media.Color ThemeColor(string resourceKey, Avalonia.Media.Color fallback)
-    {
-        var app = Avalonia.Application.Current;
-        return app is not null
-            && app.TryGetResource(resourceKey, app.ActualThemeVariant, out var value)
-            && value is Avalonia.Media.ISolidColorBrush brush
-                ? brush.Color
-                : fallback;
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyUpdate), IncludeCancelCommand = true)]
@@ -468,13 +443,6 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
 
         _logger.LogInformation("Setting ElementTheme changed to {Theme}", value.Value);
         _appSettings.Update(s => s with { ElementTheme = value.Value });
-
-        Avalonia.Application.Current!.RequestedThemeVariant = value.Value switch
-        {
-            ElementTheme.Dark => ThemeVariant.Dark,
-            ElementTheme.Light => ThemeVariant.Light,
-            _ => ThemeVariant.Default
-        };
     }
 
     // Turning it off needs no question. Turning it on shows what it does first, and the switch goes back if the user declines:
@@ -710,14 +678,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     }
 
     [RelayCommand]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static")]
-    private void RestartApp()
-    {
-        if (App.Current?.ApplicationLifetime is { } lifetime)
-        {
-            lifetime.Restart();
-        }
-    }
+    private void RestartApp() => _restarter?.Restart();
 
     [RelayCommand(CanExecute = nameof(HasReleaseNotes))]
     private void ShowReleaseNotes()
@@ -730,29 +691,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
 
         try
         {
-            var dark = Avalonia.Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
-            var background = ThemeColor("OverlayDialogBackground", dark ? Avalonia.Media.Color.Parse("#171B25") : Avalonia.Media.Colors.White);
-            var foreground = ThemeColor("SystemControlForegroundBaseHighBrush", dark ? Avalonia.Media.Colors.White : Avalonia.Media.Colors.Black);
-            var link = ThemeColor("NavigationRailAccentBrush", foreground);
-            var html = BuildReleaseNotesHtml(notes, dark, Hex(foreground), Hex(link));
-
-            var dialog = new NativeWebDialog
-            {
-                Title = $"What's new in {AvailableUpdate?.TargetVersion}",
-                CanUserResize = true,
-                DefaultBackground = background,
-            };
-            dialog.NavigateToString(html);
-
-            var owner = (App.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-            if (owner is not null)
-            {
-                dialog.Show(owner);
-            }
-            else
-            {
-                dialog.Show();
-            }
+            _releaseNotes?.Show(AvailableUpdate?.TargetVersion, notes);
         }
         catch (Exception ex)
         {
