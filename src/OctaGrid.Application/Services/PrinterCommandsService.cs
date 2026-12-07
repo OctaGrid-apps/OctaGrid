@@ -105,6 +105,10 @@ public sealed class PrinterCommandsService
     /// without an agent, is tested by the agent it would be created with: <paramref name="agentId"/>, or else the
     /// only agent of <paramref name="workspaceId"/>. The user must be allowed to use that agent.
     /// </summary>
+    /// <exception cref="ValidationException">
+    /// <paramref name="printerId"/> is given with another connector than the printer's: its saved secrets are not
+    /// sent to a connector they were not entered for.
+    /// </exception>
     public async Task<ConnectionTestResult> TestConnection(
         Guid userId,
         Guid workspaceId,
@@ -119,7 +123,7 @@ public sealed class PrinterCommandsService
         {
             // Authorizes the user before the saved secrets are read.
             target = await _routing.AssignedAgentOf(userId, id, Permission.ManagePrinters, cancellationToken);
-            settings = (await _secrets.ReadSavedAsync(id, cancellationToken)).With(settings).Values;
+            settings = (await _secrets.ReadSavedAsync(id, connectorId, cancellationToken)).With(settings).Values;
         }
 
         if (target is null)

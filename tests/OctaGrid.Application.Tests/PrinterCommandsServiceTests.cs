@@ -181,6 +181,26 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         Assert.Equal("123456", settings["apiKey"]);
     }
 
+    [Theory]
+    [InlineData("octagrid.moonraker")]
+    [InlineData("acme.other")]
+    public async Task The_saved_secrets_of_a_printer_are_not_sent_to_another_connector(string otherConnector)
+    {
+        var printer = await _fixture.CreatePrinter();
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<ValidationException>(() => NewService(context).TestConnection(
+            _fixture.UserId,
+            _fixture.WorkspaceId,
+            otherConnector,
+            new Dictionary<string, string> { ["url"] = "192.168.1.9" },
+            printer.Id,
+            agentId: null,
+            CancellationToken.None));
+
+        Assert.Empty(_fixture.Link.Sent);
+    }
+
     [Fact]
     public async Task A_saved_printer_cannot_be_tested_by_a_user_outside_its_workspace()
     {
