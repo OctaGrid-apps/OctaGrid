@@ -39,7 +39,7 @@ public static class DesktopLogging
 
     public static ILogger Initialize()
     {
-        var directory = Directory.CreateDirectory(Helper.LogsDirectory);
+        var directory = Directory.CreateDirectory(DesktopDataPaths.LogsFolder);
         var logFilePath = Path.Combine(directory.FullName, "octagrid-.log");
 
         var logger = new LoggerConfiguration()

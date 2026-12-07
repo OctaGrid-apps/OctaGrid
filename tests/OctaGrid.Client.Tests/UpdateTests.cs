@@ -98,7 +98,7 @@ public class UpdateTests
     [InlineData(false)]
     public void The_release_notes_page_takes_its_colors_from_the_theme_and_leaves_the_background_to_the_dialog(bool dark)
     {
-        var html = SettingsViewModel.BuildReleaseNotesHtml("<p>Notes</p>", dark, "#112233", "#445566");
+        var html = ReleaseNotesViewer.BuildHtml("<p>Notes</p>", dark, "#112233", "#445566");
 
         Assert.Contains("color: #112233", html);
         Assert.Contains("a { color: #445566", html);

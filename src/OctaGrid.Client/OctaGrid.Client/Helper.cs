@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
-using OctaGrid.Client.Contracts;
 
 namespace OctaGrid.Client;
 
@@ -12,8 +11,6 @@ public static partial class Helper
     // pre-release label and optional build metadata.
     [GeneratedRegex(@"^v?(\d+\.\d+\.\d+)(?:\.\d+)?(-[0-9A-Za-z.-]+)?(?:\+.*)?$", RegexOptions.CultureInvariant)]
     private static partial Regex VersionPattern();
-
-    public static string LogsDirectory => OctaGridDataPaths.LogsFolder;
 
     /// <summary>The version shown to users, for example <c>v1.0.20-pre-alpha</c>: the same as the release tag.</summary>
     public static string GetAppVersion() => $"v{ToReleaseVersion(GetInfoVersion())}";
@@ -46,6 +43,4 @@ public static partial class Helper
             ? assembly.GetName().Version?.ToString(3) ?? DefaultVersion
             : infoVersion;
     }
-
-    public static string LocalDataFolder() => OctaGridDataPaths.DataFolder;
 }

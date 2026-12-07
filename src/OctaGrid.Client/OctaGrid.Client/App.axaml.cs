@@ -43,6 +43,8 @@ public partial class App : Application
             services.AddSingleton<ConnectorCatalog>();
             services.AddSingleton<WorkspacePermissions>();
             services.AddSingleton<ClientRuntimeHost>();
+            services.AddSingleton<IAppRestarter, AppRestarter>();
+            services.AddSingleton<IReleaseNotesViewer, ReleaseNotesViewer>();
 
             // ViewModels: registered here so Views resolve them from the container instead of
             // `new`-ing them up, which is what lets each ViewModel declare its real dependencies
@@ -103,6 +105,8 @@ public partial class App : Application
 
         _appliedSettings = settings;
         window.ApplyTheme(settings, _backdropCapabilities.IsTransparencySupported);
+        // Windows other than the main one (release notes, dialogs) follow the app's variant, not the main window's.
+        RequestedThemeVariant = window.RequestedThemeVariant;
         UpdateSolidBackdrop(window);
     }
 
@@ -193,6 +197,7 @@ public partial class App : Application
             // The window opens at once with the startup view, and shows the main view once the mode is ready.
             var startup = services.GetRequiredService<StartupViewModel>();
             var mainWindow = new MainWindow { DataContext = startup };
+            AttachNotificationsWhenLoaded(mainWindow, services);
             // Posted, so a failure to build the main view reaches the unhandled-error reporter instead of the startup task.
             startup.Ready += (_, _) => Dispatcher.UIThread.Post(() => ShowMainView(mainWindow, services, desktop.Args, settings, logger));
             settingsStore.SettingsChanged += (_, changed) =>
@@ -217,22 +222,36 @@ public partial class App : Application
         else if (ApplicationLifetime is IActivityApplicationLifetime singleViewFactoryApplicationLifetime)
         {
             logger.LogInformation("Configuring activity application lifetime main view factory");
-            singleViewFactoryApplicationLifetime.MainViewFactory = () => new MainView
+            singleViewFactoryApplicationLifetime.MainViewFactory = () =>
             {
-                DataContext = services.GetRequiredService<MainViewModel>()
+                var view = new MainView { DataContext = services.GetRequiredService<MainViewModel>() };
+                AttachNotificationsWhenLoaded(view, services);
+                return view;
             };
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewPlatform)
         {
             logger.LogInformation("Configuring single view application lifetime main view");
-            singleViewPlatform.MainView = new MainView
-            {
-                DataContext = services.GetRequiredService<MainViewModel>()
-            };
+            var view = new MainView { DataContext = services.GetRequiredService<MainViewModel>() };
+            AttachNotificationsWhenLoaded(view, services);
+            singleViewPlatform.MainView = view;
         }
 
         base.OnFrameworkInitializationCompleted();
         logger.LogInformation("Framework initialization completed");
+    }
+
+    /// <summary>Notifications need the view's overlay layer, which exists only once the view is loaded.</summary>
+    private static void AttachNotificationsWhenLoaded(Control view, IServiceProvider services)
+    {
+        var notifications = services.GetRequiredService<INotificationService>();
+        view.Loaded += (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(view) is { } topLevel)
+            {
+                notifications.Attach(topLevel);
+            }
+        };
     }
 
     /// <summary>
