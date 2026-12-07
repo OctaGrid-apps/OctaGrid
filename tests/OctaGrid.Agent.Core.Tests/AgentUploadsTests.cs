@@ -101,8 +101,8 @@ public sealed class AgentUploadsTests : IDisposable
         var id = uploads.Begin(null);
         await uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct);
 
-        uploads.Abort(id);
-        uploads.Abort(id);
+        await uploads.AbortAsync(id);
+        await uploads.AbortAsync(id);
 
         Assert.Empty(FilesOnDisk());
         await Assert.ThrowsAsync<ValidationException>(() => uploads.CompleteAsync(id, null, Ct));
@@ -131,7 +131,7 @@ public sealed class AgentUploadsTests : IDisposable
 
         await Assert.ThrowsAsync<ValidationException>(() => uploads.AppendAsync(abandoned, 1, new byte[] { 2 }, Ct));
         Assert.Single(FilesOnDisk());
-        uploads.Abort(fresh);
+        await uploads.AbortAsync(fresh);
     }
 
     [Fact]
@@ -144,5 +144,93 @@ public sealed class AgentUploadsTests : IDisposable
         uploads.Dispose();
 
         Assert.Empty(FilesOnDisk());
+    }
+
+    [Fact]
+    public async Task A_completion_cancelled_before_the_handoff_leaves_no_file()
+    {
+        using var uploads = new AgentUploads(_folder);
+        var id = uploads.Begin(null);
+        await uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => uploads.CompleteAsync(id, null, new CancellationToken(canceled: true)));
+
+        Assert.Empty(FilesOnDisk());
+    }
+
+    [Fact]
+    public async Task A_completion_that_cannot_rename_the_file_leaves_no_upload_behind()
+    {
+        using var uploads = new AgentUploads(_folder);
+        var id = uploads.Begin(null);
+        await uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct);
+        var taken = Path.Combine(_folder, $"{id:N}.octaext");
+        await File.WriteAllBytesAsync(taken, [9], Ct);
+
+        await Assert.ThrowsAsync<IOException>(() => uploads.CompleteAsync(id, ".octaext", Ct));
+
+        Assert.Equal(new[] { taken }, FilesOnDisk());
+    }
+
+    [Fact]
+    public async Task An_abort_during_a_write_waits_for_the_write_then_discards_the_upload()
+    {
+        HeldStream? stream = null;
+        using var uploads = new AgentUploads(_folder) { OpenFile = path => stream = new HeldStream(path) };
+        var id = uploads.Begin(null);
+
+        var append = uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct);
+        await stream!.Writing;
+        var abort = uploads.AbortAsync(id);
+        Assert.False(abort.IsCompleted);
+
+        stream.Release();
+        await append;
+        await abort;
+
+        Assert.False(stream.DisposedDuringWrite);
+        Assert.Empty(FilesOnDisk());
+        await Assert.ThrowsAsync<ValidationException>(() => uploads.AppendAsync(id, 1, new byte[] { 2 }, Ct));
+    }
+
+    /// <summary>A file stream whose writes wait until the test lets them finish.</summary>
+    private sealed class HeldStream : FileStream
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _writing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _inWrite;
+
+        public HeldStream(string path)
+            : base(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true)
+        {
+        }
+
+        public bool DisposedDuringWrite { get; private set; }
+
+        public Task Writing => _writing.Task;
+
+        public void Release() => _release.TrySetResult();
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            _inWrite = true;
+            _writing.TrySetResult();
+            await _release.Task;
+            await base.WriteAsync(buffer, cancellationToken);
+            _inWrite = false;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            DisposedDuringWrite |= _inWrite;
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync()
+        {
+            DisposedDuringWrite |= _inWrite;
+            return base.DisposeAsync();
+        }
     }
 }
