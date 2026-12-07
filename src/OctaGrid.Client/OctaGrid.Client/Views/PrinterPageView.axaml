@@ -389,7 +389,7 @@
                                     Classes="body secondary"
                                     Text="{Binding Files.UploadStatus}"
                                     TextWrapping="Wrap" />
-                                <ProgressBar AutomationProperties.Name="{Binding Files.UploadStatus}" IsIndeterminate="True" />
+                                <ProgressBar AutomationProperties.Name="{Binding Files.UploadStatus}" controls:ProgressBarRestart.RestartsWhenAttached="True" IsIndeterminate="True" />
                             </StackPanel>
                             <TextBlock
                                 Classes="body secondary"

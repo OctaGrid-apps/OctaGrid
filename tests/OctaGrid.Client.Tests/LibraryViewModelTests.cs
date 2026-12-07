@@ -175,6 +175,57 @@ public class LibraryViewModelTests
         Assert.Equal(2, _notifications.Successes.Count);
     }
 
+    [Theory]
+    [InlineData(typeof(OperationCanceledException), 0)]
+    [InlineData(typeof(IOException), 1)]
+    public async Task A_copy_that_stops_before_it_is_whole_removes_the_unfinished_file(Type stop, int errors)
+    {
+        _library.AddFile("a.gcode");
+        var page = await Loaded();
+        var removed = false;
+        var target = new StoppingStream((Exception)Activator.CreateInstance(stop)!);
+
+        await page.SaveCopyCommand.ExecuteAsync(new LibrarySaveRequest(page.Files[0], () => Task.FromResult<Stream>(target), () =>
+        {
+            removed = true;
+            return Task.CompletedTask;
+        }));
+
+        Assert.True(removed);
+        Assert.Equal(errors, _notifications.Errors.Count);
+        Assert.Empty(_notifications.Successes);
+    }
+
+    [Fact]
+    public async Task A_copy_that_is_whole_is_kept()
+    {
+        _library.AddFile("a.gcode");
+        var page = await Loaded();
+        var removed = false;
+
+        await page.SaveCopyCommand.ExecuteAsync(new LibrarySaveRequest(page.Files[0], () => Task.FromResult<Stream>(new MemoryStream()), () =>
+        {
+            removed = true;
+            return Task.CompletedTask;
+        }));
+
+        Assert.False(removed);
+        Assert.Single(_notifications.Successes);
+    }
+
+    private sealed class StoppingStream : MemoryStream
+    {
+        private readonly Exception _stop;
+
+        public StoppingStream(Exception stop)
+        {
+            _stop = stop;
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            throw _stop;
+    }
+
     [Fact]
     public async Task A_change_that_fails_is_reported_and_the_library_is_read_again()
     {

@@ -102,6 +102,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         Item.PropertyChanged -= OnItemPropertyChanged;
         Files.PropertyChanged -= OnFilesPropertyChanged;
         Files.StopLoadingThumbnails();
+        Files.StopFollowingUpload();
         _appSettings.SettingsChanged -= OnSettingsChanged;
         PrinterEvents.Stop();
         PrinterConsole.Stop();

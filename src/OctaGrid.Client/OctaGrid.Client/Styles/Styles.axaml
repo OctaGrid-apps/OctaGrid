@@ -13,7 +13,8 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
 <Styles
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:OctaGrid.Client.Controls">
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:services="using:OctaGrid.Client.Services">
 
     <Design.PreviewWith>
         <Border
@@ -286,6 +287,74 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
     </Style>
     <Style Selector="ToggleButton.chip:disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Opacity" Value="0.4" />
+    </Style>
+
+    <!--
+        Toasts. They sit on an opaque surface so the page behind does not show through the text (NotificationService
+        keeps them below a title bar drawn in the window's client area). The bar under the text is a countdown to the toast's closing, or the
+        progress of the task it follows; the countdown carries nothing a screen reader needs, so it is left out of the
+        automation tree. A toast that follows a task has Cancel and no close button: both would do the same.
+    -->
+    <Style Selector="NotificationCard">
+        <Setter Property="Background" Value="{DynamicResource OverlayDialogBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OverlayDialogBorderBrush}" />
+    </Style>
+
+    <Style Selector="NotificationCard.progress /template/ Button#CloseButton">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <Style Selector="NotificationCard /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="ContentTemplate">
+            <DataTemplate x:DataType="services:ToastContent">
+                <StackPanel Classes="gap-2">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                        <StackPanel Classes="gap-0_5" VerticalAlignment="Center">
+                            <TextBlock Classes="lead" Text="{Binding Title}" />
+                            <TextBlock
+                                Classes="small secondary"
+                                IsVisible="{Binding HasMessage}"
+                                Text="{Binding Message}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="NoWrap" />
+                        </StackPanel>
+                        <Button
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Classes="toast-cancel"
+                            Command="{Binding CancelCommand}"
+                            Content="Cancel"
+                            IsVisible="{Binding IsCancellable}" />
+                    </Grid>
+                    <ProgressBar
+                        AutomationProperties.AccessibilityView="Raw"
+                        Classes="toast"
+                        IsVisible="{Binding IsCountingDown}"
+                        Maximum="1"
+                        Minimum="0"
+                        Value="{Binding Fraction}" />
+                    <ProgressBar
+                        AutomationProperties.Name="Progress"
+                        Classes="toast"
+                        IsIndeterminate="{Binding IsIndeterminate}"
+                        IsVisible="{Binding IsTracking}"
+                        Maximum="1"
+                        Minimum="0"
+                        Value="{Binding Fraction}" />
+                </StackPanel>
+            </DataTemplate>
+        </Setter>
+    </Style>
+
+    <Style Selector="Button.toast-cancel">
+        <Setter Property="Padding" Value="{DynamicResource Padding.ButtonSm}" />
+        <Setter Property="MinHeight" Value="{DynamicResource ControlHeightSm}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <Style Selector="ProgressBar.toast">
+        <Setter Property="MinHeight" Value="{DynamicResource Space1}" />
     </Style>
 
     <Style Selector="TextBox.search">

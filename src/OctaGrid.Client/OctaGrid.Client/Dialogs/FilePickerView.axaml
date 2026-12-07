@@ -76,7 +76,7 @@
                     Classes="body secondary"
                     Text="{Binding UploadStatus}"
                     TextWrapping="Wrap" />
-                <ProgressBar AutomationProperties.Name="{Binding UploadStatus}" IsIndeterminate="True" />
+                <ProgressBar AutomationProperties.Name="{Binding UploadStatus}" controls:ProgressBarRestart.RestartsWhenAttached="True" IsIndeterminate="True" />
             </StackPanel>
         </StackPanel>
 

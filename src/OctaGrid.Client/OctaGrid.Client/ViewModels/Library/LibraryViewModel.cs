@@ -161,27 +161,37 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         AddStatus = "Adding files…";
         try
         {
-            for (var i = 0; i < request.Files.Count && !cancellationToken.IsCancellationRequested; i++)
+            var (title, subject) = request.Files.Count == 1
+                ? ("File uploading", request.Files[0].Name)
+                : ("Files uploading", $"{request.Files.Count} files");
+            await _notifications.RunWithProgressAsync(title, subject, async (progress, token) =>
             {
-                var upload = request.Files[i];
-                AddStatus = $"Adding {i + 1} of {request.Files.Count}: {upload.Name}";
-                try
+                for (var i = 0; i < request.Files.Count && !token.IsCancellationRequested; i++)
                 {
-                    var folderId = await EnsureFoldersAsync(target, upload.Folders, folders, cancellationToken);
-                    await using var content = await upload.OpenAsync();
-                    await _client.AddFileAsync(folderId, content, upload.Name, cancellationToken);
-                    added++;
+                    var index = i;
+                    var upload = request.Files[i];
+                    AddStatus = $"Adding {i + 1} of {request.Files.Count}: {upload.Name}";
+                    progress.Report((double)index / request.Files.Count);
+                    try
+                    {
+                        var folderId = await EnsureFoldersAsync(target, upload.Folders, folders, token);
+                        await using var content = new ProgressReadStream(
+                            await upload.OpenAsync(),
+                            share => progress.Report(share is { } done ? (index + done) / request.Files.Count : (double)index / request.Files.Count));
+                        await _client.AddFileAsync(folderId, content, upload.Name, token);
+                        added++;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Failed to add a file to library folder {FolderId}", target);
+                        problems.Add($"{upload.Name}: {(ex is AppException ? ex.Message : Unexpected)}");
+                    }
                 }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to add a file to library folder {FolderId}", target);
-                    problems.Add($"{upload.Name}: {(ex is AppException ? ex.Message : Unexpected)}");
-                }
-            }
+            }, cancellationToken);
         }
         finally
         {
@@ -321,8 +331,17 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
             }
 
             SendStatus = $"Sending \"{file.Name}\" to {printer.Name}…";
-            await _client.SendToPrinterAsync(file.File.Id, printer.PrinterId, cancellationToken);
+            await _notifications.RunWithProgressAsync(
+                "File uploading",
+                file.Name,
+                (_, token) => _client.SendToPrinterAsync(file.File.Id, printer.PrinterId, token),
+                cancellationToken,
+                printer.PrinterId);
             _notifications.ShowSuccess("File sent", $"{file.Name} is on {printer.Name}.");
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Sending library file {FileId} to a printer was cancelled", file.File.Id);
         }
         catch (Exception ex)
         {
@@ -376,18 +395,57 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SaveCopy(LibrarySaveRequest request)
     {
+        var targetOpened = false;
+        var saved = false;
         try
         {
-            // The source first: when it cannot be read, the user's target file is left alone.
-            await using var source = await _client.OpenFileAsync(request.File.File.Id, CancellationToken.None);
-            await using var target = await request.CreateTargetAsync();
-            await source.CopyToAsync(target, CancellationToken.None);
+            await _notifications.RunWithProgressAsync("File downloading", request.File.Name, async (progress, cancellationToken) =>
+            {
+                // The source first: when it cannot be read, the user's target file is left alone.
+                await using var source = await _client.OpenFileAsync(request.File.File.Id, cancellationToken);
+                await using (var target = await request.CreateTargetAsync())
+                {
+                    targetOpened = true;
+                    await source.CopyToAsync(target, progress, cancellationToken);
+                }
+
+                saved = true;
+            });
             _notifications.ShowSuccess("File downloaded", request.File.Name);
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Saving a copy of library file {FileId} was cancelled", request.File.File.Id);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to save a copy of library file {FileId}", request.File.File.Id);
             _notifications.ShowError("File not downloaded", ex is AppException ? ex.Message : Unexpected);
+        }
+        finally
+        {
+            if (targetOpened && !saved)
+            {
+                await DiscardTargetAsync(request);
+            }
+        }
+    }
+
+    // Opening the target emptied a file the user chose to replace, so the half that is left is worth no more than nothing.
+    private async Task DiscardTargetAsync(LibrarySaveRequest request)
+    {
+        if (request.DeleteTargetAsync is not { } delete)
+        {
+            return;
+        }
+
+        try
+        {
+            await delete();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not remove the unfinished copy of library file {FileId}", request.File.File.Id);
         }
     }
 

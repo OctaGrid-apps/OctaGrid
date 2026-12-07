@@ -62,7 +62,7 @@ internal sealed class MoonrakerFileClient(Uri baseAddress, ILogger<MoonrakerFile
             logger?.LogWarning("Timed out querying Moonraker metadata for file '{FileName}'", fileName);
             return default;
         }
-        catch (Exception ex) when (ex is ConnectionLostException or ObjectDisposedException or RemoteInvocationException)
+        catch (Exception ex) when (ex is ConnectionLostException or ObjectDisposedException or RemoteRpcException)
         {
             logger?.LogDebug(ex, "Failed to query Moonraker metadata for file '{FileName}'", fileName);
             return default;
