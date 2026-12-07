@@ -384,7 +384,7 @@ public class PrinterFormTests
             ["apiKey"],
             true, 3);
 
-        var item = response.ToPrinterListItem([Bambu]);
+        var item = response.ToPrinterListItem(Bambu);
 
         Assert.Equal("Bambu Lab (LAN mode)", item.ConnectorName);
         Assert.Equal("192.168.1.9", item.Address);
@@ -400,7 +400,7 @@ public class PrinterFormTests
             [],
             true, 1);
 
-        var item = response.ToPrinterListItem([Bambu]);
+        var item = response.ToPrinterListItem(null);
 
         Assert.Equal("acme.gone", item.ConnectorName);
         Assert.Equal("10.0.0.1", item.Address);
@@ -414,7 +414,7 @@ public class PrinterFormTests
             Guid.NewGuid(), "P", "octagrid.bambu-mqtt",
             new Dictionary<string, string>(), [], true, 1);
 
-        Assert.True(response.ToPrinterListItem([Bambu]).IsConnectorAvailable);
+        Assert.True(response.ToPrinterListItem(Bambu).IsConnectorAvailable);
     }
 
     [Fact]

@@ -36,7 +36,6 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     private List<PrinterDashboardCardViewModel> _allPrinters = [];
     private bool _isStale = true;
     private bool _isUpdatingFilters;
-    private HashSet<string> _loadedConnectors = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>What the user may do in the selected workspace. Buttons for anything else are not shown.</summary>
     public WorkspacePermissions Permissions { get; }
@@ -281,14 +280,14 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             // Cleared before the request, so a change that arrives while it runs marks the page stale again.
             _isStale = false;
             var printers = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: true), cancellationToken);
-            var availableConnectors = AvailableConnectors();
             var existing = _allPrinters.ToDictionary(card => card.Item.Id);
             var cards = printers.Select(printer =>
             {
-                var isAvailable = availableConnectors.Contains(printer.ConnectorId);
+                var isAvailable = IsConnectorAvailable(printer.AgentId, printer.ConnectorId);
                 // A card that still fits keeps what it already knows (state, thumbnail), so nothing has to be asked again.
                 if (existing.Remove(printer.Id, out var card)
                     && string.Equals(card.Item.ConnectorId, printer.ConnectorId, StringComparison.OrdinalIgnoreCase)
+                    && card.Item.AgentId == printer.AgentId
                     && card.Item.IsConnectorAvailable == isAvailable)
                 {
                     card.Item.Name = printer.Name;
@@ -306,6 +305,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                     Id = printer.Id,
                     Name = printer.Name,
                     ConnectorId = printer.ConnectorId,
+                    AgentId = printer.AgentId,
                     IsConnectorAvailable = isAvailable,
                 }, _printerCommands, _imageCache, _loggerFactory, temperatureHistory: _temperatureHistories?.GetOrCreate(printer.Id), permissions: Permissions, watcher: _watcher, connectors: _connectors, settings: _settings, notifications: _notifications);
                 created.Item.PropertyChanged += OnPrinterPropertyChanged;
@@ -319,7 +319,6 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             }
 
             _allPrinters = cards;
-            _loadedConnectors = availableConnectors;
 
             // The dashboard shows enabled printers only; asking for all of them tells "none added" from "none enabled".
             var hasAnyPrinter = printers.Count > 0
@@ -351,7 +350,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private Task Show(CancellationToken cancellationToken)
     {
-        if (!_isStale && _loadedConnectors.SetEquals(AvailableConnectors()))
+        if (!_isStale && !ConnectorsChanged())
         {
             return Task.CompletedTask;
         }
@@ -361,7 +360,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     private async Task ReloadForConnectorsAsync()
     {
-        if (_appState.SelectedWorkspace is null || _loadedConnectors.SetEquals(AvailableConnectors()))
+        if (_appState.SelectedWorkspace is null || !ConnectorsChanged())
         {
             return;
         }
@@ -377,8 +376,10 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
-    private HashSet<string> AvailableConnectors() =>
-        (_connectors?.Connectors ?? []).Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    private bool IsConnectorAvailable(Guid? agentId, string connectorId) => _connectors?.Find(agentId, connectorId) is not null;
+
+    private bool ConnectorsChanged() =>
+        _allPrinters.Any(card => card.Item.IsConnectorAvailable != IsConnectorAvailable(card.Item.AgentId, card.Item.ConnectorId));
 
     /// <summary>Opens the dialog that creates, renames and deletes dashboards and picks the default one.</summary>
     [RelayCommand]

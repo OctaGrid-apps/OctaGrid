@@ -57,7 +57,9 @@ public sealed class ConnectorCatalogTests
         Assert.Equal([Bambu], catalog.ForAgent(first));
         Assert.Equal([Bambu, Moonraker], catalog.ForAgent(second));
         Assert.Equal(["octagrid.bambu-mqtt", "octagrid.moonraker"], catalog.Connectors.Select(c => c.Id).Order());
-        Assert.Equal("Moonraker", catalog.Find("OCTAGRID.MOONRAKER")?.DisplayName);
+        Assert.Equal("Moonraker", catalog.Find(second, "OCTAGRID.MOONRAKER")?.DisplayName);
+        Assert.Null(catalog.Find(first, "octagrid.moonraker"));
+        Assert.Null(catalog.Find(null, "octagrid.bambu-mqtt"));
     }
 
     [Fact]

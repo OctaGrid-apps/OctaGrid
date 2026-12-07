@@ -78,9 +78,9 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     /// <summary>What the user may do with this printer. Buttons for anything else are not shown.</summary>
     public WorkspacePermissions Permissions { get; }
 
-    /// <summary>The connector's display name, or its id while no connector with that id is loaded.</summary>
+    /// <summary>The connector's display name, or its id while the printer's agent offers no connector with that id.</summary>
     internal string ConnectorName =>
-        _connectors?.Find(Item.ConnectorId)?.DisplayName ?? Item.ConnectorId;
+        Connector?.DisplayName ?? Item.ConnectorId;
 
     /// <summary>True when the printer's connector can report a console. Printers without one show no Console tab.</summary>
     internal bool SupportsConsole => Supports(ConnectorCapabilities.Console);
@@ -332,8 +332,10 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         }
     }
 
+    private ConnectorDescriptor? Connector => _connectors?.Find(Item.AgentId, Item.ConnectorId);
+
     private bool Supports(ConnectorCapabilities capabilities) =>
-        _connectors?.Find(Item.ConnectorId)?.Capabilities.HasFlag(capabilities) == true;
+        Connector?.Capabilities.HasFlag(capabilities) == true;
 
     /// <summary>
     /// Asks for the job's picture when the job changed, or when the state changed while it still has none: a job's
