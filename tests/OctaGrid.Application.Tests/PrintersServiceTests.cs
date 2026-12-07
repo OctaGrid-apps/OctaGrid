@@ -277,7 +277,7 @@ public sealed class PrintersServiceTests : IDisposable
         var created = await CreatePrinter(secrets: new Dictionary<string, string> { ["apiKey"] = "saved" });
 
         await using var context = NewContext();
-        var settings = (await Secrets(context).ReadSavedAsync(created.Id, CancellationToken.None))
+        var settings = (await Secrets(context).ReadSavedAsync(created.Id, created.ConnectorId, CancellationToken.None))
             .With(new Dictionary<string, string> { ["url"] = "10.0.0.9", ["apiKey"] = "" })
             .Values;
 
@@ -290,7 +290,7 @@ public sealed class PrintersServiceTests : IDisposable
         var created = await CreatePrinter(secrets: new Dictionary<string, string> { ["apiKey"] = "saved", ["token"] = "saved-token" });
 
         await using var context = NewContext();
-        var settings = (await Secrets(context).ReadSavedAsync(created.Id, CancellationToken.None))
+        var settings = (await Secrets(context).ReadSavedAsync(created.Id, created.ConnectorId, CancellationToken.None))
             .With(new Dictionary<string, string> { ["url"] = "10.0.0.9", ["token"] = "typed" })
             .Values;
 
