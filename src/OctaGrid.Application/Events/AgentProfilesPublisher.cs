@@ -10,18 +10,25 @@ namespace OctaGrid.Application.Events;
 
 /// <summary>
 /// Sends an agent its printers again whenever a saved change affects one of them, so its set always equals the
-/// saved printers assigned to it. Sending them when an agent connects is the link host's part.
+/// saved printers assigned to it. Sending them when an agent connects is the link host's part. A send that fails is
+/// handed to <see cref="AgentProfileRetries"/>.
 /// </summary>
 public sealed class AgentProfilesPublisher : IDomainEventHandler
 {
     private readonly OctaGridContext _context;
     private readonly ILogger<AgentProfilesPublisher> _logger;
     private readonly AgentProfilesService _profiles;
+    private readonly AgentProfileRetries _retries;
 
-    public AgentProfilesPublisher(OctaGridContext context, AgentProfilesService profiles, ILogger<AgentProfilesPublisher>? logger = null)
+    public AgentProfilesPublisher(
+        OctaGridContext context,
+        AgentProfilesService profiles,
+        AgentProfileRetries retries,
+        ILogger<AgentProfilesPublisher>? logger = null)
     {
         _context = context;
         _profiles = profiles;
+        _retries = retries;
         _logger = logger ?? NullLogger<AgentProfilesPublisher>.Instance;
     }
 
@@ -52,9 +59,9 @@ public sealed class AgentProfilesPublisher : IDomainEventHandler
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // Not retried: a failed event holds back the events after it.
-                // The next change or reconnect sends the complete set again.
-                _logger.LogError(ex, "Could not send agent {AgentId} its printers", agentId);
+                // Retried apart from the outbox: a failed event would hold back the events after it.
+                _logger.LogWarning(ex, "Could not send agent {AgentId} its printers; it is tried again later", agentId);
+                _retries.Schedule(agentId);
             }
         }
     }

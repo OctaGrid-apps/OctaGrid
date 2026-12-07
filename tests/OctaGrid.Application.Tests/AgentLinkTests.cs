@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
 using OctaGrid.Application.Services;
@@ -235,22 +236,51 @@ public sealed class AgentLinkTests : IDisposable
         _fixture.Link.Unreachable.Add(_fixture.AgentId);
 
         await using var context = _fixture.NewContext();
-        await Publisher(context).HandleAsync(new PrinterRemoved(printer.Id, _fixture.WorkspaceId, _fixture.AgentId), CancellationToken.None);
+        var retries = Retries();
+        await Publisher(context, retries).HandleAsync(new PrinterRemoved(printer.Id, _fixture.WorkspaceId, _fixture.AgentId), CancellationToken.None);
 
         Assert.Empty(_fixture.Link.Sent);
+        Assert.Equal(0, retries.PendingCount);
     }
 
     [Fact]
-    public async Task An_agent_that_refuses_its_printers_does_not_fail_the_event()
+    public async Task An_agent_that_refuses_its_printers_does_not_fail_the_event_and_gets_them_on_a_retry()
     {
         var printer = await _fixture.CreatePrinter();
+        _fixture.Link.Sent.Clear();
         _fixture.Link.Refused = typeof(ApplyPrinterProfilesRequest);
+        var retries = Retries();
 
         await using var context = _fixture.NewContext();
         var exception = await Record.ExceptionAsync(() =>
-            Publisher(context).HandleAsync(new PrinterChanged(printer.Id, _fixture.WorkspaceId), CancellationToken.None));
+            Publisher(context, retries).HandleAsync(new PrinterChanged(printer.Id, _fixture.WorkspaceId), CancellationToken.None));
 
         Assert.Null(exception);
+        Assert.Equal(1, retries.PendingCount);
+        Assert.Equal(1, await retries.RetryPendingAsync(CancellationToken.None));
+
+        _fixture.Link.Refused = null;
+
+        Assert.Equal(0, await retries.RetryPendingAsync(CancellationToken.None));
+        var sent = Assert.Single(_fixture.Link.Sent);
+        Assert.Equal(_fixture.AgentId, sent.AgentId);
+        Assert.Equal(printer.Id, Assert.Single(Assert.IsType<ApplyPrinterProfilesRequest>(sent.Request).Profiles).PrinterId);
+    }
+
+    [Fact]
+    public async Task A_waiting_retry_is_dropped_when_the_agent_disconnects_because_connecting_sends_the_printers()
+    {
+        var printer = await _fixture.CreatePrinter();
+        _fixture.Link.Sent.Clear();
+        _fixture.Link.Refused = typeof(ApplyPrinterProfilesRequest);
+        var retries = Retries();
+        await using var context = _fixture.NewContext();
+        await Publisher(context, retries).HandleAsync(new PrinterChanged(printer.Id, _fixture.WorkspaceId), CancellationToken.None);
+
+        _fixture.Link.Unreachable.Add(_fixture.AgentId);
+
+        Assert.Equal(0, await retries.RetryPendingAsync(CancellationToken.None));
+        Assert.Empty(_fixture.Link.Sent);
     }
 
     [Fact]
@@ -265,6 +295,14 @@ public sealed class AgentLinkTests : IDisposable
     private PrinterCommandsService Commands(Data.OctaGridContext context) =>
         new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link);
 
-    private AgentProfilesPublisher Publisher(Data.OctaGridContext context) =>
-        new(context, new AgentProfilesService(_fixture.Profiles(context), _fixture.Link));
+    private AgentProfilesPublisher Publisher(Data.OctaGridContext context, AgentProfileRetries? retries = null) =>
+        new(context, new AgentProfilesService(_fixture.Profiles(context), _fixture.Link), retries ?? Retries());
+
+    private AgentProfileRetries Retries() =>
+        new(new ServiceCollection()
+            .AddScoped(_ => _fixture.NewContext())
+            .AddScoped(sp => _fixture.Profiles(sp.GetRequiredService<Data.OctaGridContext>()))
+            .AddScoped(sp => new AgentProfilesService(sp.GetRequiredService<PrinterProfiles>(), _fixture.Link))
+            .BuildServiceProvider()
+            .GetRequiredService<IServiceScopeFactory>());
 }

@@ -19,6 +19,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
     private readonly LocalAgentNotifications _notifications;
     private readonly OutboxDispatcher _outbox;
     private readonly LibraryContentRetries _contentRetries;
+    private readonly AgentProfileRetries _profileRetries;
     private readonly PrinterStateRecorder _printerStates;
     private readonly LocalCalls _calls;
     private readonly LocalAgent _localAgent;
@@ -30,7 +31,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
         LocalAgent localAgent,
         PrinterStateRecorder printerStates,
         OutboxDispatcher outbox,
-        LibraryContentRetries contentRetries)
+        LibraryContentRetries contentRetries,
+        AgentProfileRetries profileRetries)
     {
         _agent = agent;
         _notifications = notifications;
@@ -39,6 +41,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
         _printerStates = printerStates;
         _outbox = outbox;
         _contentRetries = contentRetries;
+        _profileRetries = profileRetries;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -54,6 +57,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
             _notifications.RunAsync(listening, stopping.Token),
             _outbox.RunAsync(stopping.Token),
             _contentRetries.RunAsync(stopping.Token),
+            _profileRetries.RunAsync(stopping.Token),
             _printerStates.RunAsync(stopping.Token));
         try
         {
