@@ -185,7 +185,7 @@ public sealed class AgentRequestDispatcher : IDisposable
                 await _uploads.AppendAsync(r.UploadId, r.Sequence, r.Data, ct);
                 return Ack;
             case AbortUploadRequest r:
-                _uploads.Abort(r.UploadId);
+                await _uploads.AbortAsync(r.UploadId);
                 return Ack;
 
             default:

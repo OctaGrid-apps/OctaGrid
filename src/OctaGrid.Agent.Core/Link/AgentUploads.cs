@@ -10,6 +10,11 @@ namespace OctaGrid.Agent.Core.Link;
 /// in a temporary file until the request that uses it arrives. Uploads are bounded in size and forgotten
 /// when nothing arrives for a while, so a sender that stops halfway leaves nothing behind.
 /// </summary>
+/// <remarks>
+/// Whoever removes an upload from the list owns its file: it either hands the file over (completion) or deletes it,
+/// also when it is cancelled or fails. The file is closed only while holding the upload's gate, so it is never closed
+/// under a piece that is being written.
+/// </remarks>
 public sealed class AgentUploads : IDisposable
 {
     /// <summary>The most bytes accepted in one piece.</summary>
@@ -46,6 +51,10 @@ public sealed class AgentUploads : IDisposable
         _logger = logger ?? NullLogger<AgentUploads>.Instance;
     }
 
+    /// <summary>Opens the temporary file of an upload; replaced by tests that need to hold a write.</summary>
+    internal Func<string, Stream> OpenFile { get; init; } =
+        path => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+
     /// <summary>Starts an upload.</summary>
     /// <param name="length">The total size when the sender knows it, so an upload that is too large is refused before it is sent.</param>
     /// <returns>The id the pieces and the request that uses the upload refer to.</returns>
@@ -62,8 +71,7 @@ public sealed class AgentUploads : IDisposable
         Directory.CreateDirectory(_folder);
         var id = Guid.NewGuid();
         var path = Path.Combine(_folder, $"{id:N}.upload");
-        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-        _uploads[id] = new Upload(path, stream, _time.GetUtcNow());
+        _uploads[id] = new Upload(path, OpenFile(path), _time.GetUtcNow());
         return id;
     }
 
@@ -123,33 +131,45 @@ public sealed class AgentUploads : IDisposable
             throw Unknown();
         }
 
-        await upload.Gate.WaitAsync(cancellationToken);
         try
         {
-            await upload.Stream!.DisposeAsync();
-            upload.Stream = null;
-        }
-        finally
-        {
-            upload.Gate.Release();
-        }
+            await upload.Gate.WaitAsync(cancellationToken);
+            try
+            {
+                await upload.Stream!.DisposeAsync();
+                upload.Stream = null;
+            }
+            finally
+            {
+                upload.Gate.Release();
+            }
 
-        var path = upload.Path;
-        if (!string.IsNullOrEmpty(extension))
-        {
-            path = Path.ChangeExtension(upload.Path, extension);
-            File.Move(upload.Path, path);
-        }
+            var path = upload.Path;
+            if (!string.IsNullOrEmpty(extension))
+            {
+                path = Path.ChangeExtension(upload.Path, extension);
+                File.Move(upload.Path, path);
+            }
 
-        return new ReceivedUpload(path, upload.Length, _logger);
+            return new ReceivedUpload(path, upload.Length, _logger);
+        }
+        catch
+        {
+            // Removed from the list above, so nothing else will ever delete it.
+            await DiscardAsync(upload);
+            throw;
+        }
     }
 
-    /// <summary>Discards an upload. Unknown ids are ignored, so aborting twice is harmless.</summary>
-    public void Abort(Guid uploadId)
+    /// <summary>
+    /// Discards an upload, after the piece that is being written, if any. Unknown ids are ignored, so aborting
+    /// twice is harmless.
+    /// </summary>
+    public async Task AbortAsync(Guid uploadId)
     {
         if (_uploads.TryRemove(uploadId, out var upload))
         {
-            Discard(upload);
+            await DiscardAsync(upload);
         }
     }
 
@@ -157,7 +177,12 @@ public sealed class AgentUploads : IDisposable
     {
         foreach (var id in _uploads.Keys)
         {
-            Abort(id);
+            if (_uploads.TryRemove(id, out var upload))
+            {
+                // Shutting down: waiting out one piece is bounded, and there is no caller to await.
+                upload.Gate.Wait();
+                Discard(upload);
+            }
         }
     }
 
@@ -171,14 +196,29 @@ public sealed class AgentUploads : IDisposable
         var cutoff = _time.GetUtcNow() - _idleTimeout;
         foreach (var (id, upload) in _uploads)
         {
-            if (upload.LastActivity < cutoff && _uploads.TryRemove(id, out var idle))
+            // A busy gate means a piece is being written: the upload is not idle after all.
+            if (upload.LastActivity < cutoff && upload.Gate.Wait(0))
             {
-                _logger.LogInformation("Discarding upload {UploadId}: nothing arrived for {IdleMinutes} minutes", id, _idleTimeout.TotalMinutes);
-                Discard(idle);
+                if (_uploads.TryRemove(id, out _))
+                {
+                    _logger.LogInformation("Discarding upload {UploadId}: nothing arrived for {IdleMinutes} minutes", id, _idleTimeout.TotalMinutes);
+                    Discard(upload);
+                }
+                else
+                {
+                    upload.Gate.Release();
+                }
             }
         }
     }
 
+    private async Task DiscardAsync(Upload upload)
+    {
+        await upload.Gate.WaitAsync(CancellationToken.None);
+        Discard(upload);
+    }
+
+    /// <summary>Closes and deletes the file of an upload that is out of the list. The caller holds the gate; it is released here.</summary>
     private void Discard(Upload upload)
     {
         try
@@ -191,11 +231,15 @@ public sealed class AgentUploads : IDisposable
         {
             _logger.LogWarning(ex, "Could not delete the temporary file of a discarded upload");
         }
+        finally
+        {
+            upload.Gate.Release();
+        }
     }
 
     private sealed class Upload
     {
-        public Upload(string path, FileStream stream, DateTimeOffset now)
+        public Upload(string path, Stream stream, DateTimeOffset now)
         {
             Path = path;
             Stream = stream;
@@ -212,6 +256,6 @@ public sealed class AgentUploads : IDisposable
 
         public string Path { get; }
 
-        public FileStream? Stream { get; set; }
+        public Stream? Stream { get; set; }
     }
 }
