@@ -25,7 +25,10 @@ public class InMemorySettingsStore : IAppSettingsStore
     /// <summary>The settings as they were when the application started.</summary>
     public virtual ClientSettings StartupSettings => _startupSettings;
 
-    /// <summary>Applies a change. Nothing happens (and no event is raised) when the result equals the current settings.</summary>
+    /// <summary>
+    /// Applies a change. Nothing happens (and no event is raised) when the result equals the current settings.
+    /// When saving fails the exception propagates and the current settings stay as they were.
+    /// </summary>
     public void Update(Func<ClientSettings, ClientSettings> update)
     {
         var current = ClientSettings;
@@ -35,12 +38,15 @@ public class InMemorySettingsStore : IAppSettingsStore
             return;
         }
 
-        _clientSettings = updated;
         Persist(updated);
+        _clientSettings = updated;
         SettingsChanged?.Invoke(this, updated);
     }
 
-    /// <summary>Called after a change was applied; stores that keep settings elsewhere save them here.</summary>
+    /// <summary>
+    /// Called before a change is applied; stores that keep settings elsewhere save them here.
+    /// Throwing rejects the change.
+    /// </summary>
     protected virtual void Persist(ClientSettings settings)
     {
     }

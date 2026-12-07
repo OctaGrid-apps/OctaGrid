@@ -39,14 +39,39 @@ public class JsonClientSettingsStore : InMemorySettingsStore
         }
     }
 
+    // A load treats a damaged file as defaults, so the live file is only ever replaced by a complete one.
     protected override void Persist(ClientSettings settings)
     {
-        using (var fs = new FileStream(_settingsFilePath, FileMode.Create, FileAccess.Write))
+        var temporaryPath = _settingsFilePath + ".tmp";
+        try
         {
-            JsonSerializer.Serialize(fs, settings, JsonSerializerOptions.Web);
+            using (var fs = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(fs, settings, JsonSerializerOptions.Web);
+                fs.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporaryPath, _settingsFilePath, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temporaryPath);
+            throw;
         }
 
         _logger.LogInformation("Saved updated client settings to {SettingsPath}", _settingsFilePath);
+    }
+
+    private void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not delete the temporary settings file {TemporaryPath}", path);
+        }
     }
 
     private void EnsureLoaded()
