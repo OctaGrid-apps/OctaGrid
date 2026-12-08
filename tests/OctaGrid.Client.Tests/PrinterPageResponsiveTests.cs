@@ -1,8 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OctaGrid.Client.DesignTime;
+using OctaGrid.Client.Models;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Client.Views;
 using OctaGrid.Extensions.Models;
@@ -140,6 +142,28 @@ public class PrinterPageResponsiveTests
 
             Assert.All(optional, p => Assert.False(p.IsEffectivelyVisible));
             Assert.True(size.IsEffectivelyVisible);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task Every_chart_toggle_stays_inside_the_page_when_a_printer_has_many_sensors()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, view, page) = Show(500);
+            page.TemperatureChart.Describe(
+                [.. Enumerable.Range(0, 10).Select(i => new ChartSensor($"temperature_sensor sensor_{i}", $"sensor_{i}", ShownByDefault: false))]);
+            Dispatcher.UIThread.RunJobs();
+
+            var toggles = view.GetVisualDescendants().OfType<ToggleButton>().Where(t => t.Classes.Contains("chip")).ToList();
+            Assert.Equal(10, toggles.Count);
+            Assert.All(toggles, t =>
+            {
+                var right = t.TranslatePoint(new Point(t.Bounds.Width, 0), view);
+                Assert.NotNull(right);
+                Assert.True(right.Value.X <= view.Bounds.Width, $"{t.Content} ends at {right.Value.X}, past {view.Bounds.Width}");
+            });
             window.Close();
         });
     }

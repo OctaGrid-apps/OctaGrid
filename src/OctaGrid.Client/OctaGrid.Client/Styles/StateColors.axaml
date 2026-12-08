@@ -1,4 +1,4 @@
-<ResourceDictionary
+﻿<ResourceDictionary
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls">
@@ -146,7 +146,7 @@
 
     <!--
         Chart series, readable on both the light and the dark theme. Chart.Series.<reading key> for keys with their own
-        colour; any other key gets one of the palette colours (ChartSeriesBrushes).
+        colour; the other lines take the palette colours in legend order (ChartSeriesBrushes).
     -->
     <SolidColorBrush x:Key="Chart.Series.nozzle" Color="#F2784B" />
     <SolidColorBrush x:Key="Chart.Series.bed" Color="#4C9AFF" />
@@ -154,6 +154,11 @@
     <SolidColorBrush x:Key="Chart.Palette.1" Color="#B07CE8" />
     <SolidColorBrush x:Key="Chart.Palette.2" Color="#E0B03A" />
     <SolidColorBrush x:Key="Chart.Palette.3" Color="#E36BA8" />
+    <SolidColorBrush x:Key="Chart.Palette.4" Color="#22B8CF" />
+    <SolidColorBrush x:Key="Chart.Palette.5" Color="#8FBF3F" />
+    <SolidColorBrush x:Key="Chart.Palette.6" Color="#A1785C" />
+    <SolidColorBrush x:Key="Chart.Palette.7" Color="#8E99AB" />
+    <SolidColorBrush x:Key="Chart.Palette.8" Color="#D64545" />
 
     <!--
         Printer state badges. Dark: dim tinted fill, bright text. Light: pale tinted fill,

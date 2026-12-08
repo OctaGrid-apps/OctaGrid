@@ -298,49 +298,47 @@
                                 BorderThickness="1"
                                 Classes="card">
                                 <StackPanel Classes="card-content">
-                                    <!--  The legend follows the title and moves below it when there is no room  -->
-                                    <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardContent}">
+                                    <Grid ColumnDefinitions="*,Auto">
                                         <TextBlock
                                             VerticalAlignment="Center"
                                             Classes="overline"
                                             Text="TEMPERATURE HISTORY" />
-                                        <!--  One toggle per line: unchecked hides it from the chart, for every printer  -->
-                                        <StackPanel VerticalAlignment="Center" Classes="inline">
-                                            <ItemsControl ItemsSource="{Binding TemperatureChart.Series}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <StackPanel Classes="inline" Orientation="Horizontal" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:TemperatureSeriesViewModel">
-                                                        <ToggleButton
-                                                            AutomationProperties.Name="{Binding Label, StringFormat='Show {0} in the chart'}"
-                                                            Classes="chip"
-                                                            IsChecked="{Binding IsVisible}">
-                                                            <StackPanel Classes="inline">
-                                                                <Ellipse
-                                                                    Width="8"
-                                                                    Height="8"
-                                                                    VerticalAlignment="Center"
-                                                                    Fill="{Binding Key, Converter={x:Static controls:ChartSeriesBrushes.Converter}}" />
-                                                                <TextBlock Classes="small" Text="{Binding Label}" />
-                                                            </StackPanel>
-                                                        </ToggleButton>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                Classes="small secondary"
-                                                Text="(dashed: target)" />
-                                        </StackPanel>
-                                    </WrapPanel>
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Classes="small secondary"
+                                            Text="(dashed: target)" />
+                                    </Grid>
+                                    <!--  One toggle per sensor, on as many lines as it takes, so every toggle stays reachable  -->
+                                    <ItemsControl ItemsSource="{Binding TemperatureChart.Series}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:TemperatureSeriesViewModel">
+                                                <ToggleButton
+                                                    AutomationProperties.Name="{Binding Label, StringFormat='Show {0} in the chart'}"
+                                                    Classes="chip"
+                                                    IsChecked="{Binding IsVisible}">
+                                                    <StackPanel Classes="inline">
+                                                        <Ellipse
+                                                            Width="8"
+                                                            Height="8"
+                                                            VerticalAlignment="Center"
+                                                            Fill="{Binding Line, Converter={x:Static controls:ChartSeriesBrushes.Converter}}" />
+                                                        <TextBlock Classes="small" Text="{Binding Label}" />
+                                                    </StackPanel>
+                                                </ToggleButton>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <controls:TemperatureChart
                                         Height="240"
                                         AutomationProperties.Name="Temperature history over the last 20 minutes"
                                         GridBrush="{DynamicResource CardBorderBrush}"
-                                        HiddenKeys="{Binding TemperatureChart.HiddenKeys}"
+                                        Lines="{Binding TemperatureChart.Lines}"
                                         ReadOutBackground="{DynamicResource OverlayDialogBackground}"
                                         Source="{Binding TemperatureChart.History}"
                                         TextBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
@@ -389,7 +387,10 @@
                                     Classes="body secondary"
                                     Text="{Binding Files.UploadStatus}"
                                     TextWrapping="Wrap" />
-                                <ProgressBar AutomationProperties.Name="{Binding Files.UploadStatus}" controls:ProgressBarRestart.RestartsWhenAttached="True" IsIndeterminate="True" />
+                                <ProgressBar
+                                    controls:ProgressBarRestart.RestartsWhenAttached="True"
+                                    AutomationProperties.Name="{Binding Files.UploadStatus}"
+                                    IsIndeterminate="True" />
                             </StackPanel>
                             <TextBlock
                                 Classes="body secondary"

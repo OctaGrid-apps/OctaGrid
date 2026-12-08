@@ -12,8 +12,8 @@ using OctaGrid.Protocol.Messaging;
 namespace OctaGrid.Client.Controls;
 
 /// <summary>
-/// Line chart of a <see cref="TemperatureHistory" />: one solid line per reading key (hotend, bed, and whatever else the
-/// printer reports), its target dashed in the same colour, minus the keys in <see cref="HiddenKeys" />. The time axis ends
+/// Line chart of a <see cref="TemperatureHistory" />: one solid line for each of its <see cref="Lines" />, its target dashed
+/// in the same colour. The time axis ends
 /// at the latest reading and grows with the history up to <see cref="TemperatureHistory.Window" />, after which the lines
 /// scroll left as new readings arrive. Pointing at the chart shows every visible value at that moment. Series colours come
 /// from the theme (<see cref="ChartSeriesBrushes" />), the rest from properties.
@@ -55,15 +55,18 @@ public partial class TemperatureChart : Control, ICustomHitTest
 
     static TemperatureChart()
     {
-        AffectsRender<TemperatureChart>(GridBrushProperty, HiddenKeysProperty, ReadOutBackgroundProperty, TextBrushProperty);
+        AffectsRender<TemperatureChart>(GridBrushProperty, LinesProperty, ReadOutBackgroundProperty, TextBrushProperty);
     }
 
     [GeneratedStyledProperty]
     public partial IBrush? GridBrush { get; set; }
 
-    /// <summary>Reading keys that are not drawn. They still count for nothing else, so hiding one rescales the chart.</summary>
+    /// <summary>
+    /// The readings to draw, in the order the read-out lists them. Readings of other keys count for nothing, so leaving one
+    /// out rescales the chart.
+    /// </summary>
     [GeneratedStyledProperty]
-    public partial IReadOnlyCollection<string>? HiddenKeys { get; set; }
+    public partial IReadOnlyList<ChartLine>? Lines { get; set; }
 
     /// <summary>The background of the box that shows the values under the pointer.</summary>
     [GeneratedStyledProperty]
@@ -78,20 +81,13 @@ public partial class TemperatureChart : Control, ICustomHitTest
     /// <summary>The whole control answers the pointer, not only where a line is drawn.</summary>
     public bool HitTest(Point point) => new Rect(Bounds.Size).Contains(point);
 
-    /// <summary>The keys in the samples: the known ones in their usual order, then the others as they first appear.</summary>
-    internal static IReadOnlyList<string> SeriesKeys(IReadOnlyList<TelemetrySample> samples)
-    {
-        var seen = samples.SelectMany(s => s.Readings).Select(r => r.Key).Distinct().ToList();
-        return ReadingLabels.KnownOrder.Where(seen.Contains).Concat(seen.Except(ReadingLabels.KnownOrder)).ToList();
-    }
-
-    /// <summary>The top of the value axis: a multiple of the grid step above every visible value and target, never below 100.</summary>
-    internal static double CeilingFor(IReadOnlyList<TelemetrySample> samples, IReadOnlyCollection<string>? hidden)
+    /// <summary>The top of the value axis: a multiple of the grid step above every drawn value and target, never below 100.</summary>
+    internal static double CeilingFor(IReadOnlyList<TelemetrySample> samples, IReadOnlyCollection<string> keys)
     {
         var highest = 0.0;
         foreach (var reading in samples.SelectMany(s => s.Readings))
         {
-            if (hidden?.Contains(reading.Key) != true)
+            if (keys.Contains(reading.Key))
             {
                 highest = Math.Max(highest, Math.Max(reading.Value, reading.Target ?? 0));
             }
@@ -175,23 +171,22 @@ public partial class TemperatureChart : Control, ICustomHitTest
         return low > 0 && time - samples[low - 1].Time < samples[low].Time - time ? low - 1 : low;
     }
 
-    /// <summary>What the read-out says for a sample: its time, then each visible series with its target when one is set.</summary>
-    internal static IReadOnlyList<string> ReadOutLines(
-        TelemetrySample sample, IReadOnlyList<string> keys, IReadOnlyCollection<string>? hidden)
+    /// <summary>What the read-out says for a sample: its time, then each drawn line with its target when one is set.</summary>
+    internal static IReadOnlyList<string> ReadOutLines(TelemetrySample sample, IReadOnlyList<ChartLine> lines)
     {
-        var lines = new List<string> { sample.Time.ToLocalTime().ToString("T", CultureInfo.CurrentCulture) };
-        foreach (var key in keys.Where(k => hidden?.Contains(k) != true))
+        var text = new List<string> { sample.Time.ToLocalTime().ToString("T", CultureInfo.CurrentCulture) };
+        foreach (var line in lines)
         {
-            if (sample.Readings.FirstOrDefault(r => r.Key == key) is not { } reading)
+            if (Reading(sample, line.Key) is not { } reading)
             {
                 continue;
             }
 
             var target = reading.Target is > 0 ? $" → {reading.Target:0}°" : string.Empty;
-            lines.Add($"{ReadingLabels.For(key)}: {reading.Value:0.0}°{target}");
+            text.Add($"{line.Label}: {reading.Value:0.0}°{target}");
         }
 
-        return lines;
+        return text;
     }
 
     public override void Render(DrawingContext context)
@@ -207,10 +202,8 @@ public partial class TemperatureChart : Control, ICustomHitTest
         var recorded = Source?.Snapshot() ?? [];
         var end = AxisEnd(Now, recorded);
         var samples = WithLatestHeldUntil(recorded, end);
-        var hidden = HiddenKeys;
-        var keys = SeriesKeys(samples);
-        var visible = keys.Where(k => hidden?.Contains(k) != true).ToList();
-        var ceiling = CeilingFor(samples, hidden);
+        var visible = Lines ?? [];
+        var ceiling = CeilingFor(samples, visible.Select(l => l.Key).ToHashSet(StringComparer.Ordinal));
         var gridPen = new Pen(GridBrush, 1);
 
         for (var value = 0.0; value <= ceiling; value += StepFor(ceiling))
@@ -236,14 +229,14 @@ public partial class TemperatureChart : Control, ICustomHitTest
         using (context.PushClip(plot))
         {
             // Targets first, so the measured lines are drawn over them.
-            foreach (var key in visible)
+            foreach (var line in visible)
             {
-                DrawSeries(context, samples, X, Y, s => Reading(s, key)?.Target, ChartSeriesBrushes.For(key), dashed: true);
+                DrawSeries(context, samples, X, Y, s => Reading(s, line.Key)?.Target, ChartSeriesBrushes.For(line), dashed: true);
             }
 
-            foreach (var key in visible)
+            foreach (var line in visible)
             {
-                DrawSeries(context, samples, X, Y, s => Reading(s, key)?.Value, ChartSeriesBrushes.For(key), dashed: false);
+                DrawSeries(context, samples, X, Y, s => Reading(s, line.Key)?.Value, ChartSeriesBrushes.For(line), dashed: false);
             }
         }
 
@@ -251,7 +244,7 @@ public partial class TemperatureChart : Control, ICustomHitTest
         {
             var time = end - (plot.Right - pointer.X) / plot.Width * window;
             var sample = samples[NearestIndex(samples, time)];
-            DrawReadOut(context, plot, sample, X(sample.Time), Y, keys, hidden);
+            DrawReadOut(context, plot, sample, X(sample.Time), Y, visible);
         }
     }
 
@@ -361,16 +354,18 @@ public partial class TemperatureChart : Control, ICustomHitTest
         TelemetrySample sample,
         double x,
         Func<double, double> y,
-        IReadOnlyList<string> keys,
-        IReadOnlyCollection<string>? hidden)
+        IReadOnlyList<ChartLine> visible)
     {
         context.DrawLine(new Pen(TextBrush, 1), new Point(x, plot.Top), new Point(x, plot.Bottom));
-        foreach (var reading in sample.Readings.Where(r => hidden?.Contains(r.Key) != true))
+        foreach (var line in visible)
         {
-            context.DrawEllipse(ChartSeriesBrushes.For(reading.Key), null, new Point(x, y(reading.Value)), MarkerRadius, MarkerRadius);
+            if (Reading(sample, line.Key) is { } reading)
+            {
+                context.DrawEllipse(ChartSeriesBrushes.For(line), null, new Point(x, y(reading.Value)), MarkerRadius, MarkerRadius);
+            }
         }
 
-        var lines = ReadOutLines(sample, keys, hidden).Select(CreateText).ToList();
+        var lines = ReadOutLines(sample, visible).Select(CreateText).ToList();
         var width = lines.Max(l => l.Width) + 2 * ReadOutPadding;
         var height = lines.Sum(l => l.Height) + 2 * ReadOutPadding;
 

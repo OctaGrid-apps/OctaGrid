@@ -124,18 +124,6 @@ public class TemperatureHistoryTests
         Assert.Null(new TemperatureHistory().LastTime);
     }
 
-    [Fact]
-    public void Series_are_the_known_keys_in_their_order_then_others_as_they_appear()
-    {
-        var samples = new[]
-        {
-            new TelemetrySample(Start, [new TelemetryReading("chamber", 30, null), new TelemetryReading(TemperatureSensorIds.Bed, 60, 60)]),
-            new TelemetrySample(Start.AddSeconds(1), [new TelemetryReading(TemperatureSensorIds.Nozzle, 200, 210), new TelemetryReading("mcu", 40, null)]),
-        };
-
-        Assert.Equal([TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed, "chamber", "mcu"], TemperatureChart.SeriesKeys(samples));
-    }
-
     [Theory]
     [InlineData(0, 100)]
     [InlineData(60, 100)]
@@ -143,15 +131,15 @@ public class TemperatureHistoryTests
     [InlineData(300, 350)]
     public void The_chart_ceiling_is_a_grid_multiple_above_every_reading_and_at_least_100(double highest, double expected)
     {
-        Assert.Equal(expected, TemperatureChart.CeilingFor([Sample(0, highest)], hidden: null));
+        Assert.Equal(expected, TemperatureChart.CeilingFor([Sample(0, highest)], [TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed]));
     }
 
     [Fact]
-    public void A_hidden_series_does_not_raise_the_ceiling()
+    public void A_reading_that_is_not_drawn_does_not_raise_the_ceiling()
     {
         var samples = new[] { Sample(0, 215, nozzleTarget: 220, bed: 60, bedTarget: 60) };
 
-        Assert.Equal(100, TemperatureChart.CeilingFor(samples, [TemperatureSensorIds.Nozzle]));
+        Assert.Equal(100, TemperatureChart.CeilingFor(samples, [TemperatureSensorIds.Bed]));
     }
 
     [Fact]
@@ -241,18 +229,19 @@ public class TemperatureHistoryTests
     }
 
     [Fact]
-    public void The_read_out_lists_the_time_and_each_visible_series_with_its_target_when_one_is_set()
+    public void The_read_out_lists_the_time_and_each_drawn_line_by_its_label_with_its_target_when_one_is_set()
     {
         var sample = Sample(0, 200.44, nozzleTarget: 210, bed: 59.96, bedTarget: 0);
-        var keys = new[] { TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed };
+        var hotend = new ChartLine(TemperatureSensorIds.Nozzle, "Hotend", 0);
+        var bed = new ChartLine(TemperatureSensorIds.Bed, "Bed", 0);
 
         // The read-out follows the user's culture; the expected text is written with a decimal point.
         var culture = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         try
         {
-            var all = TemperatureChart.ReadOutLines(sample, keys, hidden: null);
-            var withoutBed = TemperatureChart.ReadOutLines(sample, keys, [TemperatureSensorIds.Bed]);
+            var all = TemperatureChart.ReadOutLines(sample, [hotend, bed]);
+            var withoutBed = TemperatureChart.ReadOutLines(sample, [hotend]);
 
             Assert.Equal(["Hotend: 200.4° → 210°", "Bed: 60.0°"], all.Skip(1));
             Assert.Equal(["Hotend: 200.4° → 210°"], withoutBed.Skip(1));
@@ -270,7 +259,7 @@ public class TemperatureHistoryTests
     }
 
     [Fact]
-    public async Task The_chart_draws_with_hidden_series_and_with_the_pointer_over_it()
+    public async Task The_chart_draws_the_lines_it_is_given_with_the_pointer_over_it()
     {
         await HeadlessUi.Run(() =>
         {
@@ -295,7 +284,7 @@ public class TemperatureHistoryTests
                 time.Advance(TimeSpan.FromSeconds(1));
             }
 
-            chart.HiddenKeys = [TemperatureSensorIds.Bed];
+            chart.Lines = [new ChartLine(TemperatureSensorIds.Nozzle, "Hotend", 0), new ChartLine("temperature_sensor mcu", "mcu", 3)];
             window.MouseMove(new Point(300, 100));
             Dispatcher.UIThread.RunJobs();
             window.MouseMove(new Point(490, 290));
