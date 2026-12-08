@@ -100,7 +100,7 @@ public sealed class PrinterEventLog
     /// resolved: the connector cannot see the printer, so nothing is recorded as resolved until the printer reports again.
     /// </para>
     /// <para>
-    /// Takes the snapshot as <see cref="PrinterTelemetrySanitizer"/> returned it: the conditions are not limited again here.
+    /// Takes the snapshot as <see cref="PrinterTelemetrySanitizer"/> returned it, so condition codes are already unique.
     /// </para>
     /// </summary>
     public void Observe(PrinterTelemetry telemetry)

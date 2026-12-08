@@ -122,7 +122,8 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     private void HandlePrinterTelemetry(object recipient, PrinterTelemetryData message)
     {
-        // TODO(OCT-69): show every nozzle of the list once the card has room for more than one (step 3).
+        // TODO(BeardVis): show every nozzle MainTemperatures.Nozzles returns once the card layout has room for several
+        // (OCT-69, step 3).
         if (MainTemperatures.Nozzles(message.Value) is [var nozzle, ..])
         {
             Show(nozzle, ref _nozzleSensorId, v => Item.NozzleTemperature = v, v => Item.NozzleTargetTemperature = v);

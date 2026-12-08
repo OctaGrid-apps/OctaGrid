@@ -8,16 +8,16 @@ namespace OctaGrid.Extensions.Models;
 /// Identifies the sensor within its printer. Saved choices (which sensors a chart shows) and the history are kept under
 /// it, so it must stay the same across reconnects and restarts, and is compared ordinally. Use
 /// <see cref="TemperatureSensorIds.Nozzle"/> and <see cref="TemperatureSensorIds.Bed"/> for the nozzle and bed of a
-/// printer with one tool. For other sensors use the name the printer itself gives the heater or sensor, so the same id
-/// can later be used to set its temperature. At most 64 characters; longer ids are dropped.
+/// printer with one tool, and the name the printer itself gives any other heater or sensor. At most 64 characters;
+/// longer ids are dropped.
 /// </param>
-/// <param name="Role">What the sensor measures, which decides where and whether the app shows it by default.</param>
+/// <param name="Role">What the sensor measures, such as a nozzle or the bed.</param>
 /// <param name="Current">The temperature now, in °C; null while the sensor exists but its value is not known.</param>
 public sealed record TemperatureSensor(string Id, TemperatureRole Role, double? Current)
 {
     /// <summary>
-    /// The name to show, such as "MCU" or "Chamber (top)"; null to let the app name it from <see cref="Role"/> and
-    /// <see cref="ToolId"/>. Longer names are cut to 64 characters.
+    /// The name to show, such as "MCU" or "Chamber (top)"; null when the printer gives none. Longer names are cut to 64
+    /// characters.
     /// </summary>
     public string? Name { get; init; }
 

@@ -11,7 +11,7 @@ namespace OctaGrid.Extensions.Models;
 /// <param name="Index">The tool's number on the printer, from 0, such as 1 for T1. Unique within the printer.</param>
 public sealed record PrinterTool(string Id, int Index)
 {
-    /// <summary>The name to show, such as "Left"; null to let the app name it from <see cref="Index"/>.</summary>
+    /// <summary>The name to show, such as "Left"; null when the printer gives none.</summary>
     public string? Name { get; init; }
 
     /// <summary>
