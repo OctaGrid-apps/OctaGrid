@@ -7,8 +7,9 @@ using OctaGrid.Extensions.Models;
 namespace OctaGrid.Agent.Core.Events;
 
 /// <summary>
-/// Sits between the connectors and the host's own sink: holds each snapshot to the host's limits
-/// (<see cref="PrinterTelemetrySanitizer"/>), records what changed in it, then passes it on.
+/// Sits between the connectors and the host's own sink: holds each snapshot to the event log's
+/// <see cref="PrinterEventLog.Limits"/> (<see cref="PrinterTelemetrySanitizer"/>), records what changed in it, then passes
+/// it on. The limits come from the log so the two can never disagree.
 /// </summary>
 public sealed class EventRecordingTelemetrySink : ITelemetrySink
 {
@@ -21,13 +22,12 @@ public sealed class EventRecordingTelemetrySink : ITelemetrySink
     public EventRecordingTelemetrySink(
         ITelemetrySink inner,
         PrinterEventLog log,
-        ILogger<EventRecordingTelemetrySink>? logger = null,
-        PrinterTelemetrySanitizer? sanitizer = null)
+        ILogger<EventRecordingTelemetrySink>? logger = null)
     {
         _inner = inner;
         _log = log;
         _logger = logger ?? NullLogger<EventRecordingTelemetrySink>.Instance;
-        _sanitizer = sanitizer ?? new PrinterTelemetrySanitizer();
+        _sanitizer = new PrinterTelemetrySanitizer(log.Limits);
     }
 
     /// <inheritdoc />

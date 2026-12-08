@@ -25,11 +25,13 @@ public sealed class PrinterEventLog
     public PrinterEventLog(
         TimeProvider? timeProvider = null,
         PrinterEventLogOptions? options = null,
-        ILogger<PrinterEventLog>? logger = null)
+        ILogger<PrinterEventLog>? logger = null,
+        PrinterTelemetryLimits? limits = null)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<PrinterEventLog>.Instance;
         Options = options ?? new PrinterEventLogOptions();
+        Limits = limits ?? new PrinterTelemetryLimits();
     }
 
     /// <summary>
@@ -42,6 +44,13 @@ public sealed class PrinterEventLog
 
     /// <summary>The limits this log enforces.</summary>
     public PrinterEventLogOptions Options { get; }
+
+    /// <summary>
+    /// How long codes and messages may be and how many conditions are kept: the same limits the snapshots are held to
+    /// (<see cref="EventRecordingTelemetrySink"/> cleans them with these), so an event's code is always the code of the
+    /// condition it records.
+    /// </summary>
+    public PrinterTelemetryLimits Limits { get; }
 
     /// <summary>
     /// Returns part of a printer's history, oldest first.
@@ -154,12 +163,12 @@ public sealed class PrinterEventLog
 
                 // What is remembered while the printer cannot be seen stays bounded, whatever the connector sends:
                 // keep what this snapshot reported, then the most serious of the rest.
-                if (journal.Conditions.Count > Options.MaxConditions)
+                if (journal.Conditions.Count > Limits.MaxConditions)
                 {
                     journal.Conditions = journal.Conditions.Values
                         .OrderByDescending(c => current.ContainsKey(c.Code))
                         .ThenByDescending(c => c.Severity)
-                        .Take(Options.MaxConditions)
+                        .Take(Limits.MaxConditions)
                         .ToDictionary(c => c.Code, StringComparer.Ordinal);
                 }
             }
@@ -239,8 +248,8 @@ public sealed class PrinterEventLog
     private PrinterEvent? RecordLocked(
         Journal journal, List<PrinterEvent> recorded, PrinterSeverity severity, string code, string message, bool rateLimited = true)
     {
-        code = Limit(code.Trim(), Options.MaxCodeLength);
-        message = Limit(message.Trim(), Options.MaxMessageLength);
+        code = Limit(code.Trim(), Limits.MaxCodeLength);
+        message = Limit(message.Trim(), Limits.MaxMessageLength);
         if (code.Length == 0 || message.Length == 0)
         {
             return null;

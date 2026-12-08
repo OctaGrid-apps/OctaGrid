@@ -17,10 +17,11 @@ public class PrinterEventLogTests
 
     private static readonly Guid Printer = Guid.NewGuid();
 
-    private static (PrinterEventLog Log, ManualTimeProvider Time) Create(PrinterEventLogOptions? options = null)
+    private static (PrinterEventLog Log, ManualTimeProvider Time) Create(
+        PrinterEventLogOptions? options = null, PrinterTelemetryLimits? limits = null)
     {
         var time = new ManualTimeProvider();
-        return (new PrinterEventLog(time, options), time);
+        return (new PrinterEventLog(time, options, limits: limits), time);
     }
 
     private static PrinterTelemetry Snapshot(
@@ -171,7 +172,7 @@ public class PrinterEventLogTests
     [Fact]
     public void Long_messages_and_codes_are_cut()
     {
-        var (log, _) = Create(new PrinterEventLogOptions(MaxMessageLength: 10, MaxCodeLength: 5));
+        var (log, _) = Create(limits: new PrinterTelemetryLimits(MaxMessageLength: 10, MaxCodeLength: 5));
 
         var recorded = log.Record(Printer, PrinterSeverity.Info, new string('c', 50), new string('m', 50));
 
@@ -335,7 +336,7 @@ public class PrinterEventLogTests
     [Fact]
     public void What_is_remembered_while_offline_stays_bounded_whatever_the_connector_sends()
     {
-        var (log, _) = Create(new PrinterEventLogOptions(MaxConditions: 3));
+        var (log, _) = Create(limits: new PrinterTelemetryLimits(MaxConditions: 3));
 
         for (var i = 1; i <= 20; i++)
         {

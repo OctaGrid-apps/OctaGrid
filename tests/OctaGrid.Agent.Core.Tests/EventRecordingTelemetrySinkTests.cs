@@ -26,9 +26,8 @@ public class EventRecordingTelemetrySinkTests
     public void Too_many_or_too_long_conditions_are_cut_before_they_reach_the_host()
     {
         var inner = new FakeTelemetry();
-        var log = new PrinterEventLog();
-        var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxConditions: 2, MaxMessageLength: 8));
-        var sink = new EventRecordingTelemetrySink(inner, log, sanitizer: sanitizer);
+        var log = new PrinterEventLog(limits: new PrinterTelemetryLimits(MaxConditions: 2, MaxMessageLength: 8));
+        var sink = new EventRecordingTelemetrySink(inner, log);
 
         sink.Send(new PrinterTelemetry(Printer)
         {
@@ -61,6 +60,28 @@ public class EventRecordingTelemetrySinkTests
         var recorded = Assert.Single(log.Get(Printer, null, 10).Events);
         Assert.Equal(forwarded.Code, recorded.Code);
         Assert.Equal(forwarded.Message, recorded.Message);
+    }
+
+    [Fact]
+    public void Codes_cut_to_the_limits_are_the_same_in_the_events_as_in_the_state_sent_on()
+    {
+        var inner = new FakeTelemetry();
+        var log = new PrinterEventLog(limits: new PrinterTelemetryLimits(MaxCodeLength: 16));
+        var sink = new EventRecordingTelemetrySink(inner, log);
+
+        sink.Send(new PrinterTelemetry(Printer)
+        {
+            Conditions =
+            [
+                new PrinterCondition("heater.nozzle.thermal_runaway", PrinterSeverity.Error, "Runaway"),
+                new PrinterCondition("heater.nozzle.thermal_fault", PrinterSeverity.Error, "Fault"),
+                new PrinterCondition("door.open", PrinterSeverity.Warning, "Door open"),
+            ]
+        });
+
+        var live = Assert.Single(inner.Sent).Conditions.Select(c => c.Code);
+        var recorded = log.Get(Printer, null, 10).Events.Select(e => e.Code).Where(c => c != "state.changed");
+        Assert.Equal(live, recorded);
     }
 
     [Fact]
