@@ -14,16 +14,21 @@ public class PrinterTelemetrySanitizerTests
         new(id, role, current);
 
     [Fact]
-    public void A_snapshot_without_tools_or_temperatures_that_fits_is_returned_as_it_is()
+    public void A_snapshot_without_conditions_tools_or_temperatures_is_returned_as_it_is()
     {
         var sanitizer = new PrinterTelemetrySanitizer();
-        var snapshot = new PrinterTelemetry(Printer)
-        {
-            State = UniversalPrinterState.Idle,
-            Conditions = [Condition("a", "Fine"), Condition("b", "Also fine")]
-        };
+        var snapshot = new PrinterTelemetry(Printer) { State = UniversalPrinterState.Idle };
 
         Assert.Same(snapshot, sanitizer.Sanitize(snapshot));
+    }
+
+    [Fact]
+    public void Conditions_that_fit_are_kept_as_they_are()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+        PrinterCondition[] conditions = [Condition("a", "Fine"), Condition("b", "Also fine")];
+
+        Assert.Equal(conditions, sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = conditions }).Conditions);
     }
 
     [Fact]
@@ -61,6 +66,18 @@ public class PrinterTelemetrySanitizerTests
 
         Assert.Equal(200, Assert.Single(sent.Temperatures).Current);
         Assert.Single(sent.Tools);
+    }
+
+    [Fact]
+    public void Clean_conditions_are_copied_too_so_a_connector_that_clears_its_list_cannot_change_what_was_sent()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+        List<PrinterCondition> conditions = [Condition("filament.low", "Low")];
+
+        var sent = sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = conditions });
+        conditions.Clear();
+
+        Assert.Equal("filament.low", Assert.Single(sent.Conditions).Code);
     }
 
     [Fact]

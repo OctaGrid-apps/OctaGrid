@@ -31,21 +31,24 @@ public sealed class PrinterTelemetrySanitizer
     /// a value that is not a finite number becomes null, an unknown role becomes <see cref="TemperatureRole.Other"/>,
     /// and a tool id that matches no kept tool becomes null; at most <see cref="PrinterTelemetryLimits.MaxTemperatures"/>.</item>
     /// </list>
-    /// Tools and temperatures are always copied into lists of the host's own, so a connector that changes its lists after
-    /// sending cannot change what was sent. Returns the same instance only when there is nothing to copy or change.
+    /// All three lists are always copied into lists of the host's own, so a connector that changes its lists after sending
+    /// cannot change what was sent. Returns the same instance only when all three are empty.
     /// </summary>
     public PrinterTelemetry Sanitize(PrinterTelemetry telemetry)
     {
         ArgumentNullException.ThrowIfNull(telemetry);
 
-        var conditions = IsClean(telemetry.Conditions) ? telemetry.Conditions : CleanConditions(telemetry.Conditions);
+        var hasConditions = telemetry.Conditions is not { Count: 0 };
         var hasTools = telemetry.Tools is not { Count: 0 };
         var hasTemperatures = telemetry.Temperatures is not { Count: 0 };
-        if (ReferenceEquals(conditions, telemetry.Conditions) && !hasTools && !hasTemperatures)
+        if (!hasConditions && !hasTools && !hasTemperatures)
         {
             return telemetry;
         }
 
+        PrinterCondition[] conditions = !hasConditions ? []
+            : IsClean(telemetry.Conditions) ? [.. telemetry.Conditions]
+            : CleanConditions(telemetry.Conditions);
         PrinterTool[] tools = hasTools ? CleanTools(telemetry.Tools) : [];
         TemperatureSensor[] temperatures = hasTemperatures ? CleanTemperatures(telemetry.Temperatures, tools) : [];
         return telemetry with { Conditions = conditions, Tools = tools, Temperatures = temperatures };
@@ -105,7 +108,7 @@ public sealed class PrinterTelemetrySanitizer
         return [.. cleaned];
     }
 
-    private List<PrinterCondition> CleanConditions(IReadOnlyList<PrinterCondition>? conditions)
+    private PrinterCondition[] CleanConditions(IReadOnlyList<PrinterCondition>? conditions)
     {
         var cleaned = new List<PrinterCondition>();
         var codes = new HashSet<string>(StringComparer.Ordinal);
@@ -124,10 +127,10 @@ public sealed class PrinterTelemetrySanitizer
             }
         }
 
-        return cleaned;
+        return [.. cleaned];
     }
 
-    // The cheap check for conditions: no allocation when they already fit, which is nearly always.
+    // Conditions that already fit are copied, not rebuilt.
     private bool IsClean(IReadOnlyList<PrinterCondition>? conditions)
     {
         if (conditions is null || conditions.Count > Limits.MaxConditions)
