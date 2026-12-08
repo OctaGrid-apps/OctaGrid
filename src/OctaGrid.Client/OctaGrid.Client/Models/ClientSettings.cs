@@ -33,8 +33,16 @@ public sealed record ClientSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public FileSortOrder? FileSortOrder { get; init; }
 
-    /// <summary>Reading keys (such as "bed") the user hid from the temperature chart; the same for every printer.</summary>
+    /// <summary>
+    /// Reading keys of nozzles and beds (such as "bed") the user hid from the temperature chart; the same for every printer.
+    /// </summary>
     public IReadOnlyList<string> HiddenChartSeries { get; init; } = [];
+
+    /// <summary>
+    /// Reading keys of other sensors (such as "temperature_sensor mcu_temp") the user turned on in the temperature chart,
+    /// which leaves them out until then; the same for every printer.
+    /// </summary>
+    public IReadOnlyList<string> ShownChartSeries { get; init; } = [];
 
     /// <summary>
     /// Shows controls that can interrupt a print or change how a printer behaves, such as sending G-code commands. Off

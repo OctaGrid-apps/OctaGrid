@@ -77,6 +77,10 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     /// </summary>
     public TemperatureHistory TemperatureHistory { get; }
 
+    /// <summary>The temperatures the printer reported last, as the chart lists them. A new list only when they changed.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<ChartSensor> Sensors { get; private set; } = [];
+
     /// <summary>What the user may do with this printer. Buttons for anything else are not shown.</summary>
     public WorkspacePermissions Permissions { get; }
 
@@ -132,6 +136,12 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         if (MainTemperatures.Bed(message.Value) is { } bed)
         {
             Show(bed, ref _bedSensorId, v => Item.BedTemperature = v, v => Item.BedTargetTemperature = v);
+        }
+
+        var sensors = ChartSensor.From(message.Value);
+        if (!sensors.SequenceEqual(Sensors))
+        {
+            Sensors = sensors;
         }
 
         ResolveStartedFileName(message.Value.State);

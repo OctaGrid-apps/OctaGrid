@@ -47,12 +47,13 @@ public partial class PrinterPageViewModel : ViewModelBase
         Files = card.CreateFilesViewModel();
         PrinterEvents = card.CreateEventsViewModel();
         PrinterConsole = card.CreateConsoleViewModel();
-        TemperatureChart = new TemperatureChartViewModel(card.TemperatureHistory, appSettings);
+        TemperatureChart = new TemperatureChartViewModel(card.TemperatureHistory, appSettings, card.Sensors);
         HasConsole = card.SupportsConsole;
         PrinterConsole.IsExpertMode = appSettings.ClientSettings.IsExpertMode;
         Files.IsOffline = IsPrinterOffline;
 
         Item.PropertyChanged += OnItemPropertyChanged;
+        Card.PropertyChanged += OnCardPropertyChanged;
         Files.PropertyChanged += OnFilesPropertyChanged;
         appSettings.SettingsChanged += OnSettingsChanged;
     }
@@ -90,6 +91,14 @@ public partial class PrinterPageViewModel : ViewModelBase
     [ObservableProperty]
     public partial int SelectedTabIndex { get; set; }
 
+    private void OnCardPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PrinterDashboardCardViewModel.Sensors))
+        {
+            TemperatureChart.Describe(Card.Sensors);
+        }
+    }
+
     /// <summary>Stops listening for the printer's events. Called when the page is closed, however it was closed.</summary>
     internal void Stop()
     {
@@ -100,6 +109,7 @@ public partial class PrinterPageViewModel : ViewModelBase
 
         _stopped = true;
         Item.PropertyChanged -= OnItemPropertyChanged;
+        Card.PropertyChanged -= OnCardPropertyChanged;
         Files.PropertyChanged -= OnFilesPropertyChanged;
         Files.StopLoadingThumbnails();
         Files.StopFollowingUpload();
