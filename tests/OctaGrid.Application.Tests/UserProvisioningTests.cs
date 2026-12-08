@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OctaGrid.Application.Identity;
 using OctaGrid.Data;
+using OctaGrid.Data.Sqlite;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 
@@ -24,7 +25,7 @@ public sealed class UserProvisioningTests : IDisposable
     public void Dispose() => _connection.Dispose();
 
     private OctaGridContext NewContext() =>
-        new(new DbContextOptionsBuilder<OctaGridContext>().UseSqlite(_connection).Options);
+        new(new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection).Options);
 
     private async Task<Protocol.UserResponse> Ensure(ExternalIdentity identity)
     {

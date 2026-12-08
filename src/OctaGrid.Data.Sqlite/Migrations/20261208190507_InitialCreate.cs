@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261204203619_InitialCreate : Migration
+public partial class _20261208190507_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -20,8 +20,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 EventId = table.Column<Guid>(type: "TEXT", nullable: false),
                 Type = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 Payload = table.Column<string>(type: "TEXT", nullable: false),
-                OccurredAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                ProcessedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true),
+                OccurredAt = table.Column<long>(type: "INTEGER", nullable: false),
+                ProcessedAt = table.Column<long>(type: "INTEGER", nullable: true),
                 Attempts = table.Column<int>(type: "INTEGER", nullable: false),
                 LastError = table.Column<string>(type: "TEXT", maxLength: 1000, nullable: true)
             },
@@ -37,8 +37,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 Id = table.Column<Guid>(type: "TEXT", nullable: false),
                 Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 Email = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -52,8 +52,8 @@ public partial class _20261204203619_InitialCreate : Migration
             {
                 Id = table.Column<Guid>(type: "TEXT", nullable: false),
                 Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -69,8 +69,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 UserId = table.Column<Guid>(type: "TEXT", nullable: false),
                 Issuer = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
                 Subject = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -92,8 +92,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
                 TokenPrefix = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -116,8 +116,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
                 Type = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
                 IsDefault = table.Column<bool>(type: "INTEGER", nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -137,8 +137,8 @@ public partial class _20261204203619_InitialCreate : Migration
             {
                 Id = table.Column<Guid>(type: "TEXT", nullable: false),
                 WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -160,9 +160,9 @@ public partial class _20261204203619_InitialCreate : Migration
                 WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
                 UserId = table.Column<Guid>(type: "TEXT", nullable: false),
                 Role = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                JoinedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                JoinedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -188,7 +188,7 @@ public partial class _20261204203619_InitialCreate : Migration
             {
                 AgentId = table.Column<Guid>(type: "TEXT", nullable: false),
                 State = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
-                ActivatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true)
+                ActivatedAt = table.Column<long>(type: "INTEGER", nullable: true)
             },
             constraints: table =>
             {
@@ -214,8 +214,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 ConnectorId = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 Settings = table.Column<string>(type: "TEXT", nullable: false),
                 ProtectedSecrets = table.Column<string>(type: "TEXT", nullable: true),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -244,8 +244,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 ParentId = table.Column<Guid>(type: "TEXT", nullable: true),
                 Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 NormalizedName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -278,8 +278,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 GridWidth = table.Column<int>(type: "INTEGER", nullable: false),
                 GridHeight = table.Column<int>(type: "INTEGER", nullable: false),
                 ConfigJson = table.Column<string>(type: "TEXT", maxLength: 4000, nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -305,8 +305,8 @@ public partial class _20261204203619_InitialCreate : Migration
             {
                 PrinterId = table.Column<Guid>(type: "TEXT", nullable: false),
                 State = table.Column<string>(type: "TEXT", maxLength: 50, nullable: true),
-                ObservedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true),
-                LastSeenAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true)
+                ObservedAt = table.Column<long>(type: "INTEGER", nullable: true),
+                LastSeenAt = table.Column<long>(type: "INTEGER", nullable: true)
             },
             constraints: table =>
             {
@@ -327,11 +327,11 @@ public partial class _20261204203619_InitialCreate : Migration
                 WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
                 PrinterId = table.Column<Guid>(type: "TEXT", nullable: false),
                 FileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
-                StartedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                EndedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true),
+                StartedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                EndedAt = table.Column<long>(type: "INTEGER", nullable: true),
                 Outcome = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
@@ -364,8 +364,8 @@ public partial class _20261204203619_InitialCreate : Migration
                 FilamentWeightGrams = table.Column<double>(type: "REAL", nullable: true),
                 Plates = table.Column<string>(type: "TEXT", nullable: false),
                 ThumbnailContentType = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
-                CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
             },
             constraints: table =>

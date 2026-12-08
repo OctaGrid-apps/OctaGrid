@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Library;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
+using OctaGrid.Data.Sqlite;
 using OctaGrid.Data.Events;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Library;
@@ -49,7 +50,7 @@ public sealed class LibraryServiceTests : IAsyncLifetime
     }
 
     private OctaGridContext NewContext() =>
-        new(new DbContextOptionsBuilder<OctaGridContext>().UseSqlite(_connection).Options);
+        new(new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection).Options);
 
     // Each call has its own context, as each request has its own scope.
     private async Task<T> Run<T>(Func<LibraryService, Task<T>> call, ILibraryFileStore? store = null, ILibraryLimits? limits = null)

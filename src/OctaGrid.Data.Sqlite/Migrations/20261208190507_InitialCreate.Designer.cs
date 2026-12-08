@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261204203619_InitialCreate")]
-partial class _20261204203619_InitialCreate
+[Migration("20261208190507_InitialCreate")]
+partial class _20261208190507_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -25,8 +25,8 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -37,8 +37,8 @@ partial class _20261204203619_InitialCreate
                     .HasMaxLength(32)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -61,8 +61,8 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("IsDefault")
                     .HasColumnType("INTEGER");
@@ -77,8 +77,8 @@ partial class _20261204203619_InitialCreate
                     .HasMaxLength(20)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -104,8 +104,8 @@ partial class _20261204203619_InitialCreate
                     .HasMaxLength(4000)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("DashboardId")
                     .HasColumnType("TEXT");
@@ -125,8 +125,8 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("PrinterId")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -151,8 +151,8 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Issuer")
                     .IsRequired()
@@ -164,8 +164,8 @@ partial class _20261204203619_InitialCreate
                     .HasMaxLength(256)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("UserId")
                     .HasColumnType("TEXT");
@@ -189,11 +189,11 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -218,8 +218,8 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("AddedByUserId")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<double?>("EstimatedTimeSeconds")
                     .HasColumnType("REAL");
@@ -268,8 +268,8 @@ partial class _20261204203619_InitialCreate
                     .HasMaxLength(64)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -293,8 +293,8 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("LibraryId")
                     .HasColumnType("TEXT");
@@ -312,8 +312,8 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid?>("ParentId")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -345,15 +345,15 @@ partial class _20261204203619_InitialCreate
                     .HasMaxLength(1000)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("OccurredAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("OccurredAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Payload")
                     .IsRequired()
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset?>("ProcessedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long?>("ProcessedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Type")
                     .IsRequired()
@@ -375,11 +375,11 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTimeOffset?>("EndedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long?>("EndedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("FileName")
                     .HasMaxLength(512)
@@ -392,11 +392,11 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("PrinterId")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("StartedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("StartedAt")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -427,8 +427,8 @@ partial class _20261204203619_InitialCreate
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("Enabled")
                     .ValueGeneratedOnAdd()
@@ -451,8 +451,8 @@ partial class _20261204203619_InitialCreate
                     .IsRequired()
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -475,8 +475,8 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Email")
                     .IsRequired()
@@ -488,8 +488,8 @@ partial class _20261204203619_InitialCreate
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -505,16 +505,16 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -530,19 +530,19 @@ partial class _20261204203619_InitialCreate
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTimeOffset>("JoinedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("JoinedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Role")
                     .IsRequired()
                     .HasMaxLength(50)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("UserId")
                     .HasColumnType("TEXT");
@@ -577,8 +577,8 @@ partial class _20261204203619_InitialCreate
                         b1.Property<Guid>("AgentId")
                             .HasColumnType("TEXT");
 
-                        b1.Property<DateTimeOffset?>("ActivatedAt")
-                            .HasColumnType("TEXT");
+                        b1.Property<long?>("ActivatedAt")
+                            .HasColumnType("INTEGER");
 
                         b1.Property<string>("State")
                             .IsRequired()
@@ -690,11 +690,11 @@ partial class _20261204203619_InitialCreate
                         b1.Property<Guid>("PrinterId")
                             .HasColumnType("TEXT");
 
-                        b1.Property<DateTimeOffset?>("LastSeenAt")
-                            .HasColumnType("TEXT");
+                        b1.Property<long?>("LastSeenAt")
+                            .HasColumnType("INTEGER");
 
-                        b1.Property<DateTimeOffset?>("ObservedAt")
-                            .HasColumnType("TEXT");
+                        b1.Property<long?>("ObservedAt")
+                            .HasColumnType("INTEGER");
 
                         b1.Property<string>("State")
                             .HasMaxLength(50)
