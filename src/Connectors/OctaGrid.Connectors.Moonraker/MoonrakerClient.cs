@@ -11,18 +11,14 @@ namespace OctaGrid.Connectors.Moonraker;
 
 internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IThumbnails, IConsoleOutput, IConsoleInput
 {
-    // print_stats.message holds why a print failed (state "error"); webhooks.state_message only explains Klipper itself.
-    internal static readonly object SubscribeParams = new
+    // Subscribed to besides the temperatures. print_stats.message holds why a print failed (state "error");
+    // webhooks.state_message only explains Klipper itself.
+    internal static readonly IReadOnlyDictionary<string, string[]> StatusObjects = new Dictionary<string, string[]>
     {
-        objects = new
-        {
-            webhooks = new[] { "state", "state_message" },
-            extruder = new[] { "temperature", "target" },
-            heater_bed = new[] { "temperature", "target" },
-            print_stats = new[] { "filename", "state", "message", "total_duration", "print_duration", "info" },
-            display_status = new[] { "progress" },
-            gcode_move = new[] { "gcode_position" }
-        }
+        ["webhooks"] = ["state", "state_message"],
+        ["print_stats"] = ["filename", "state", "message", "total_duration", "print_duration", "info"],
+        ["display_status"] = ["progress"],
+        ["gcode_move"] = ["gcode_position"],
     };
 
     private const string DefaultGCodeRoot = "gcodes";
@@ -40,6 +36,8 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     private readonly PrinterProfile _profile;
     private readonly TimeSpan _reconnectDelay = TimeSpan.FromSeconds(5);
     private readonly HttpMessageInvoker? _webSockets;
+    // One subscribe at a time: Klipper can become ready while the session's first subscribe is still running.
+    private readonly SemaphoreSlim _subscribing = new(1, 1);
     private IConsoleSink? _console;
     private JsonRpc? _jsonRpc;
     private MoonrakerListener? _listener;
@@ -436,6 +434,70 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
     }
 
+    // Finds the printer's sensors and subscribes to them and the print status. Moonraker answers a subscribe with the
+    // full status of what it now covers, and a new subscribe replaces the connection's previous one.
+    private async Task SubscribeAsync(JsonRpc rpc, MoonrakerListener listener, CancellationToken ct)
+    {
+        await _subscribing.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var sensors = await DiscoverSensorsAsync(rpc, ct).ConfigureAwait(false);
+            listener.UseSensors(sensors);
+
+            // Bounded: a peer that accepts the socket but never answers must not hang the session.
+            var subscribeCall = rpc.InvokeWithParameterObjectAsync<JsonElement>(
+                "printer.objects.subscribe", sensors.SubscribeParams(StatusObjects), CancellationToken.None);
+            var status = await subscribeCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false);
+            listener.OnStatusQueried(status);
+            _logger.LogDebug(
+                "Subscribed to Moonraker objects for printer {PrinterId} with {SensorCount} temperature sensors and {ToolCount} tools",
+                PrinterId, sensors.Sensors.Count, sensors.Tools.Count);
+        }
+        finally
+        {
+            _subscribing.Release();
+        }
+    }
+
+    private async Task<KlipperSensors> DiscoverSensorsAsync(JsonRpc rpc, CancellationToken ct)
+    {
+        try
+        {
+            var queryCall = rpc.InvokeWithParameterObjectAsync<JsonElement>(
+                "printer.objects.query", KlipperSensors.DiscoveryQuery, CancellationToken.None);
+            var answer = await queryCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false);
+            return KlipperSensors.Discover(answer);
+        }
+        catch (RemoteInvocationException ex)
+        {
+            // Klipper is not ready yet. Its ready notification starts another subscribe, which finds them then.
+            _logger.LogDebug(ex, "Moonraker printer {PrinterId} could not list its sensors yet; using the nozzle and bed", PrinterId);
+            return KlipperSensors.Default;
+        }
+    }
+
+    // After a Klipper restart: its configuration, and with it the sensors, may have changed.
+    private async Task SubscribeAgainAsync(JsonRpc? rpc, MoonrakerListener? listener, CancellationToken ct)
+    {
+        if (rpc is null || listener is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await SubscribeAsync(rpc, listener, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The session ended; the next one subscribes again.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to subscribe again to Moonraker printer {PrinterId} after Klippy became ready", PrinterId);
+        }
+    }
+
     private async Task RunSessionAsync(Guid printerId, ClientWebSocket ws, ITelemetrySink telemetry, CancellationToken ct)
     {
         JsonRpc? sessionRpc = null;
@@ -445,7 +507,8 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             telemetry,
             _loggerFactory.CreateLogger<MoonrakerListener>(),
             _console,
-            fileName => _ = LoadFileMetadataAsync(sessionRpc, sessionListener, fileName, ct));
+            fileName => _ = LoadFileMetadataAsync(sessionRpc, sessionListener, fileName, ct),
+            () => _ = SubscribeAgainAsync(sessionRpc, sessionListener, ct));
         _listener = sessionListener;
         var handler = new WebSocketMessageHandler(ws, new SystemTextJsonFormatter());
         var rpc = new JsonRpc(handler, _listener);
@@ -457,11 +520,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         // tears the connection down (and the fields are cleared) instead of leaking a dead session.
         try
         {
-            // Bounded: a peer that accepts the socket but never answers must not hang the session.
-            var subscribeCall = rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.objects.subscribe", SubscribeParams, CancellationToken.None);
-            var initialStatus = await subscribeCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false);
-            _listener.OnStatusQueried(initialStatus);
-            _logger.LogDebug("Subscribed to Moonraker objects for printer {PrinterId}", printerId);
+            await SubscribeAsync(rpc, sessionListener, ct).ConfigureAwait(false);
 
             // Completes when the connection drops. No polling needed.
             await rpc.Completion.WaitAsync(ct).ConfigureAwait(false);
