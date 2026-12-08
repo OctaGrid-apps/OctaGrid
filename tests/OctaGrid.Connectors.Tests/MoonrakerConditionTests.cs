@@ -229,7 +229,7 @@ public class MoonrakerConditionTests
     [Fact]
     public void The_subscription_asks_for_both_reasons()
     {
-        using var document = JsonDocument.Parse(JsonSerializer.Serialize(MoonrakerClient.SubscribeParams));
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(KlipperSensors.Default.SubscribeParams(MoonrakerClient.StatusObjects)));
         var objects = document.RootElement.GetProperty("objects");
 
         Assert.Contains("state_message", objects.GetProperty("webhooks").EnumerateArray().Select(e => e.GetString()));

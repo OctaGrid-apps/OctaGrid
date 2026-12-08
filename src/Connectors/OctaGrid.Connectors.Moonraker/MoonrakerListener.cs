@@ -15,11 +15,13 @@ public class MoonrakerListener
     private readonly PrinterTelemetry _printerTelemetry;
     private readonly ITelemetrySink _telemetry;
     private readonly Action<string>? _fileChanged;
+    private readonly Action? _klippyReady;
 
     // Status notifications and file metadata answers arrive on different threads.
     private readonly Lock _gate = new();
-    private readonly Heater _bed = new(TemperatureSensorIds.Bed, TemperatureRole.Bed);
-    private readonly Heater _nozzle = new(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle);
+    private KlipperSensors _layout = KlipperSensors.Default;
+    private Dictionary<string, Heater> _heaters = Heaters(KlipperSensors.Default);
+    private string? _activeExtruder;
     private LayerMetadata _fileLayers;
     private double? _slicerEstimateSeconds;
     private double? _printDurationSeconds;
@@ -34,17 +36,23 @@ public class MoonrakerListener
     /// Called with the new file name when the printer reports another print file, so the caller can ask for its metadata
     /// and pass it to <see cref="OnFileMetadata" />. Called on the notification thread; it must not block.
     /// </param>
+    /// <param name="klippyReady">
+    /// Called when Klipper is ready after a start or restart, so the caller can find its sensors again and subscribe to
+    /// them. Called on the notification thread; it must not block.
+    /// </param>
     public MoonrakerListener(
         Guid printerId,
         ITelemetrySink telemetry,
         ILogger<MoonrakerListener>? logger = null,
         IConsoleSink? console = null,
-        Action<string>? fileChanged = null)
+        Action<string>? fileChanged = null,
+        Action? klippyReady = null)
     {
         _printerId = printerId;
         _telemetry = telemetry;
         _console = console;
         _fileChanged = fileChanged;
+        _klippyReady = klippyReady;
         _logger = logger ?? NullLogger<MoonrakerListener>.Instance;
         _printerTelemetry = new PrinterTelemetry(_printerId);
     }
@@ -52,6 +60,22 @@ public class MoonrakerListener
     // The file/thumbnail flow (MoonrakerFileClient) asks for this instead of duplicating the
     // print_stats tracking that already happens below.
     public string? CurrentFileName => _printerTelemetry.PrintStatus.FileName;
+
+    /// <summary>
+    /// Reports the sensors in <paramref name="sensors" /> from now on. Their values come with the next status, so
+    /// nothing is sent until then.
+    /// </summary>
+    internal void UseSensors(KlipperSensors sensors)
+    {
+        lock (_gate)
+        {
+            _layout = sensors;
+            _heaters = Heaters(sensors);
+        }
+    }
+
+    private static Dictionary<string, Heater> Heaters(KlipperSensors sensors) =>
+        sensors.Sensors.ToDictionary(s => s.ObjectName, s => new Heater(s), StringComparer.Ordinal);
 
     /// <summary>
     /// Folds server.files.metadata's estimated time and layer details into telemetry. Called by MoonrakerClient after a
@@ -187,6 +211,15 @@ public class MoonrakerListener
     public void OnKlippyReady()
     {
         _logger.LogInformation("Klippy is ready on Moonraker printer {PrinterId}", _printerId);
+
+        try
+        {
+            _klippyReady?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to subscribe again to Moonraker printer {PrinterId} after Klippy became ready", _printerId);
+        }
     }
 
     [JsonRpcMethod("notify_klippy_shutdown")]
@@ -274,14 +307,17 @@ public class MoonrakerListener
             reasonsReported = true;
         }
 
-        if (status.TryGetProperty("extruder", out var extruder))
+        foreach (var (objectName, heater) in _heaters)
         {
-            changed |= _nozzle.Apply(extruder);
+            if (status.TryGetProperty(objectName, out var reported))
+            {
+                changed |= heater.Apply(reported);
+            }
         }
 
-        if (status.TryGetProperty("heater_bed", out var bed))
+        if (status.TryGetProperty("toolhead", out var toolhead))
         {
-            changed |= _bed.Apply(bed);
+            changed |= toolhead.Update("extruder", _activeExtruder, v => _activeExtruder = v);
         }
 
         if (status.TryGetProperty("display_status", out var display))
@@ -391,35 +427,62 @@ public class MoonrakerListener
         _printerTelemetry with
         {
             PrintStatus = _printerTelemetry.PrintStatus with { },
-            Temperatures = [.. new[] { _nozzle, _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
+            Tools = [.. _layout.Tools.Select(t => new PrinterTool(t.ObjectName, t.Index)
+            {
+                IsActive = t.ObjectName == _activeExtruder,
+                NozzleDiameter = t.NozzleDiameter,
+            })],
+            Temperatures = [.. _layout.Sensors
+                .Select(s => _heaters[s.ObjectName])
+                .Where(h => h.Reported)
+                .Select(h => h.ToSensor())]
         };
 
-    // A Klipper heater object. It is part of the snapshot once Klipper reported it, even before it has a value.
+    // A Klipper object with a temperature. It is part of the snapshot once Klipper reported it, even before it has a value.
     private sealed class Heater
     {
-        private readonly string _id;
-        private readonly TemperatureRole _role;
+        private readonly KlipperSensor _sensor;
         private double? _current;
         private double? _target;
 
-        public Heater(string id, TemperatureRole role)
+        public Heater(KlipperSensor sensor)
         {
-            _id = id;
-            _role = role;
+            _sensor = sensor;
         }
 
         public bool Reported { get; private set; }
 
-        public bool Apply(JsonElement heater)
+        public bool Apply(JsonElement reported)
         {
             var changed = !Reported;
             Reported = true;
-            changed |= heater.Update("temperature", _current, v => _current = v);
-            changed |= heater.Update("target", _target, v => _target = v);
+            changed |= Update(reported, "temperature", ref _current);
+            changed |= Update(reported, "target", ref _target);
             return changed;
         }
 
-        public TemperatureSensor ToSensor() => new(_id, _role, _current) { Target = _target };
+        public TemperatureSensor ToSensor() =>
+            new(_sensor.Id, _sensor.Role, _current) { Name = _sensor.Name, Target = _target, ToolId = _sensor.ToolId };
+
+        // A driver reports null while its motor is off, so null clears the value; a missing field leaves it as it was.
+        private static bool Update(JsonElement reported, string name, ref double? value)
+        {
+            if (reported.ValueKind != JsonValueKind.Object || !reported.TryGetProperty(name, out var field))
+            {
+                return false;
+            }
+
+            double? next = field.ValueKind == JsonValueKind.Number && field.TryGetDouble(out var number) && double.IsFinite(number)
+                ? Math.Round(number, 1)
+                : null;
+            if (next == value)
+            {
+                return false;
+            }
+
+            value = next;
+            return true;
+        }
     }
 }
 
