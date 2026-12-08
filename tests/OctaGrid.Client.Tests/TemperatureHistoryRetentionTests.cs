@@ -43,7 +43,7 @@ public class TemperatureHistoryRetentionTests
         var store = new TemperatureHistoryStore();
         var printer = Guid.NewGuid();
 
-        await HeadlessUi.Run(() => new MessageHandler(store).Handle(new PrinterTelemetry(printer) { NozzleTemperature = 24 }, Sample(0, 24)));
+        await HeadlessUi.Run(() => new MessageHandler(store).Handle(new PrinterTelemetry(printer) { Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, 24)] }, Sample(0, 24)));
 
         var sample = Assert.Single(store.GetOrCreate(printer).Snapshot());
         Assert.Equal(24, Value(sample));
@@ -55,7 +55,7 @@ public class TemperatureHistoryRetentionTests
         var store = new TemperatureHistoryStore();
         var printer = Guid.NewGuid();
 
-        await HeadlessUi.Run(() => new MessageHandler(store).Handle(new PrinterTelemetry(printer) { NozzleTemperature = 24 }, null));
+        await HeadlessUi.Run(() => new MessageHandler(store).Handle(new PrinterTelemetry(printer) { Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, 24)] }, null));
 
         Assert.Empty(store.GetOrCreate(printer).Snapshot());
     }

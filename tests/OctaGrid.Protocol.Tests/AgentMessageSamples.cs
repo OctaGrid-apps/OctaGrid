@@ -91,8 +91,11 @@ internal static class AgentMessageSamples
         [
             new PrinterBackfill(
                 PrinterId,
-                new PrinterTelemetry(PrinterId) { State = UniversalPrinterState.Idle, NozzleTemperature = 24.5 },
-                [new TelemetrySample(At, [new TelemetryReading(TelemetryReadingKeys.Nozzle, 24.5, 0)])]),
+                new PrinterTelemetry(PrinterId) {
+                    State = UniversalPrinterState.Idle,
+                    Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, 24.5) { Target = 0 }],
+                },
+                [new TelemetrySample(At, [new TelemetryReading(TemperatureSensorIds.Nozzle, 24.5, 0)])]),
         ]),
         new PrintStartPlanReply(new PrintStartPlan(
             "benchy.gcode.3mf",
@@ -107,8 +110,19 @@ internal static class AgentMessageSamples
     [
         new PrinterTelemetryReported(new PrinterTelemetry(PrinterId)
         {
-            NozzleTemperature = 210.5,
             State = UniversalPrinterState.Printing,
+            Tools =
+            [
+                new PrinterTool("extruder", 0) { Name = "Left", IsActive = true, NozzleDiameter = 0.4 },
+                new PrinterTool("extruder1", 1),
+            ],
+            Temperatures =
+            [
+                new TemperatureSensor("extruder", TemperatureRole.Nozzle, 210.5) { Target = 210, ToolId = "extruder" },
+                new TemperatureSensor("extruder1", TemperatureRole.Nozzle, null) { Target = 0, ToolId = "extruder1" },
+                new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 60.1),
+                new TemperatureSensor("temperature_sensor mcu_temp", TemperatureRole.Board, 41.2) { Name = "MCU" },
+            ],
             Conditions = [new PrinterCondition("filament.low", PrinterSeverity.Warning, "Filament is running low")],
             PrintStatus = new PrintStatus
             {
@@ -118,8 +132,9 @@ internal static class AgentMessageSamples
                 TotalDuration = TimeSpan.FromHours(26),
             },
         }, new TelemetrySample(At, [
-            new TelemetryReading(TelemetryReadingKeys.Nozzle, 210.5, 210),
-            new TelemetryReading(TelemetryReadingKeys.Bed, 60.1, null),
+            new TelemetryReading("extruder", 210.5, 210),
+            new TelemetryReading(TemperatureSensorIds.Bed, 60.1, null),
+            new TelemetryReading("temperature_sensor mcu_temp", 41.2, null),
         ])),
         new PrinterEventRecorded(PrinterId, StreamId, new PrinterEvent(8, At, PrinterSeverity.Error, "print.failed", "Print failed")),
         new PrinterConsoleLineRecorded(PrinterId, StreamId, new ConsoleLine(43, At, "T:210.5 /210.0")),

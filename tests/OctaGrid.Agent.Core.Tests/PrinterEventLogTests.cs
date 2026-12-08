@@ -17,10 +17,11 @@ public class PrinterEventLogTests
 
     private static readonly Guid Printer = Guid.NewGuid();
 
-    private static (PrinterEventLog Log, ManualTimeProvider Time) Create(PrinterEventLogOptions? options = null)
+    private static (PrinterEventLog Log, ManualTimeProvider Time) Create(
+        PrinterEventLogOptions? options = null, PrinterTelemetryLimits? limits = null)
     {
         var time = new ManualTimeProvider();
-        return (new PrinterEventLog(time, options), time);
+        return (new PrinterEventLog(time, options, limits: limits), time);
     }
 
     private static PrinterTelemetry Snapshot(
@@ -171,7 +172,7 @@ public class PrinterEventLogTests
     [Fact]
     public void Long_messages_and_codes_are_cut()
     {
-        var (log, _) = Create(new PrinterEventLogOptions(MaxMessageLength: 10, MaxCodeLength: 5));
+        var (log, _) = Create(limits: new PrinterTelemetryLimits(MaxMessageLength: 10, MaxCodeLength: 5));
 
         var recorded = log.Record(Printer, PrinterSeverity.Info, new string('c', 50), new string('m', 50));
 
@@ -335,7 +336,7 @@ public class PrinterEventLogTests
     [Fact]
     public void What_is_remembered_while_offline_stays_bounded_whatever_the_connector_sends()
     {
-        var (log, _) = Create(new PrinterEventLogOptions(MaxConditions: 3));
+        var (log, _) = Create(limits: new PrinterTelemetryLimits(MaxConditions: 3));
 
         for (var i = 1; i <= 20; i++)
         {
@@ -364,32 +365,6 @@ public class PrinterEventLogTests
         var messages = log.Get(Printer, null, 100).Events.Select(e => e.Message).ToList();
         Assert.Contains("Heater failed", messages);
         Assert.Contains("Resolved: Heater failed", messages);
-    }
-
-    [Fact]
-    public void Sanitize_returns_the_same_snapshot_when_nothing_needs_changing()
-    {
-        var (log, _) = Create();
-        var snapshot = Snapshot(UniversalPrinterState.Idle, Condition("a", "Fine"), Condition("b", "Also fine"));
-
-        Assert.Same(snapshot, log.Sanitize(snapshot));
-    }
-
-    [Fact]
-    public void Sanitize_trims_cuts_and_deduplicates_so_events_and_sent_state_agree()
-    {
-        var (log, _) = Create(new PrinterEventLogOptions(MaxCodeLength: 6, MaxMessageLength: 40));
-        var snapshot = Snapshot(UniversalPrinterState.Idle,
-            Condition(" filament.low ", "  Low  ", PrinterSeverity.Warning),
-            Condition("filament.low", "Low (again)", PrinterSeverity.Error),
-            Condition("abcdefghij", "x"));
-
-        var cleaned = log.Sanitize(snapshot);
-
-        Assert.Equal(["filam…", "abcde…"], cleaned.Conditions.Select(c => c.Code));
-        Assert.Equal("Low (again)", cleaned.Conditions[0].Message); // the most serious of the duplicates is kept
-        log.Observe(cleaned);
-        Assert.Equal(["Low (again)", "x"], log.Get(Printer, null, 10).Events.Select(e => e.Message).Where(m => !m.StartsWith("State changed", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -455,12 +430,14 @@ public class PrinterEventLogTests
     }
 
     [Fact]
-    public void A_snapshot_with_a_missing_condition_list_or_entry_is_handled()
+    public void A_sanitized_snapshot_with_a_missing_condition_list_or_entry_is_handled()
     {
         var (log, _) = Create();
+        var sanitizer = new PrinterTelemetrySanitizer();
 
-        log.Observe(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Printing, Conditions = null! });
-        log.Observe(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Paused, Conditions = [null!, Condition("ok", "Fine")] });
+        log.Observe(sanitizer.Sanitize(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Printing, Conditions = null! }));
+        log.Observe(sanitizer.Sanitize(
+            new PrinterTelemetry(Printer) { State = UniversalPrinterState.Paused, Conditions = [null!, Condition("ok", "Fine")] }));
 
         Assert.Equal(
             ["State changed to Printing.", "State changed to Paused.", "Fine"],

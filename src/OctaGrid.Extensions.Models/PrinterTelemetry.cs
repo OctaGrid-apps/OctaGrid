@@ -2,23 +2,12 @@ namespace OctaGrid.Extensions.Models;
 
 /// <summary>
 /// A snapshot of one printer's current state. It is sent often, so it carries only what is true now; what
-/// happened over time is a printer event. Connectors must not change a snapshot after sending it.
+/// happened over time is a printer event. Connectors must not change a snapshot after sending it, and give each
+/// snapshot lists of its own: a list that is changed after it was sent would change a snapshot already sent.
 /// </summary>
 /// <param name="PrinterId">The printer the snapshot is about.</param>
 public record PrinterTelemetry(Guid PrinterId)
 {
-    /// <summary>The nozzle's temperature now, in °C; null when not reported.</summary>
-    public double? NozzleTemperature { get; set; }
-
-    /// <summary>The temperature the nozzle is heating to, in °C; null when not reported.</summary>
-    public double? NozzleTargetTemperature { get; set; }
-
-    /// <summary>The bed's temperature now, in °C; null when not reported.</summary>
-    public double? BedTemperature { get; set; }
-
-    /// <summary>The temperature the bed is heating to, in °C; null when not reported.</summary>
-    public double? BedTargetTemperature { get; set; }
-
     /// <summary>What the printer is doing. <see cref="UniversalPrinterState.Offline"/> until the connector reports otherwise.</summary>
     public UniversalPrinterState State { get; set; } = UniversalPrinterState.Offline;
 
@@ -32,4 +21,21 @@ public record PrinterTelemetry(Guid PrinterId)
 
     /// <summary>The current or last print job.</summary>
     public PrintStatus PrintStatus { get; set; } = new PrintStatus();
+
+    /// <summary>
+    /// The printer's tools: heads with a nozzle of their own, such as the two extruders of an IDEX printer or the heads
+    /// of a toolchanger. Leave it empty for a printer with one nozzle, whatever feeds it (several spools through one
+    /// nozzle are one tool). Each snapshot holds the complete set. Any number of tools can be
+    /// <see cref="PrinterTool.IsActive"/>, such as both heads of an IDEX printer in copy or mirror mode. Ids and indexes
+    /// are unique: the host drops a tool that repeats an id or index, and keeps the first 16 tools.
+    /// </summary>
+    public IReadOnlyList<PrinterTool> Tools { get; init; } = [];
+
+    /// <summary>
+    /// Every temperature the printer reports: heaters, which have a <see cref="TemperatureSensor.Target"/>, and plain
+    /// sensors. Each snapshot holds the complete set, so a sensor that is left out is gone, not unchanged; a sensor
+    /// whose value is not known yet is listed with a null <see cref="TemperatureSensor.Current"/>. Ids are unique; the
+    /// host drops duplicates and entries it cannot use, and keeps the first 64.
+    /// </summary>
+    public IReadOnlyList<TemperatureSensor> Temperatures { get; init; } = [];
 }

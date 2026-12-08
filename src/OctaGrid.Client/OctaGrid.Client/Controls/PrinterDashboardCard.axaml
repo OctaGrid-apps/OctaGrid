@@ -188,12 +188,12 @@
                         <TextBlock
                             HorizontalAlignment="Center"
                             Classes="metric"
-                            Text="{Binding Item.NozzleTemperature, StringFormat='{}{0:F1}°'}" />
+                            Text="{Binding Item.NozzleTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
                         <TextBlock
                             HorizontalAlignment="Center"
                             VerticalAlignment="Bottom"
                             Classes="small secondary"
-                            Text="{Binding Item.NozzleTargetTemperature, StringFormat='{}{0:F1}°'}" />
+                            Text="{Binding Item.NozzleTargetTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
                     </StackPanel>
                 </Border>
                 <Border Background="{DynamicResource TileBackground}" Classes="tile">
@@ -205,12 +205,12 @@
                         <TextBlock
                             HorizontalAlignment="Center"
                             Classes="metric"
-                            Text="{Binding Item.BedTemperature, StringFormat='{}{0:F1}°'}" />
+                            Text="{Binding Item.BedTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
                         <TextBlock
                             HorizontalAlignment="Center"
                             VerticalAlignment="Bottom"
                             Classes="small secondary"
-                            Text="{Binding Item.BedTargetTemperature, StringFormat='{}{0:F1}°'}" />
+                            Text="{Binding Item.BedTargetTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
                     </StackPanel>
                 </Border>
             </UniformGrid>

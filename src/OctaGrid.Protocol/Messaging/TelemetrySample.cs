@@ -15,17 +15,10 @@ namespace OctaGrid.Protocol.Messaging;
 public sealed record TelemetrySample(DateTimeOffset Time, IReadOnlyList<TelemetryReading> Readings);
 
 /// <summary>One sensor's value in a <see cref="TelemetrySample"/>.</summary>
-/// <param name="Key">Which sensor; see <see cref="TelemetryReadingKeys"/>. Clients show keys they do not know as they are.</param>
+/// <param name="Key">
+/// Which sensor: its <see cref="TemperatureSensor.Id"/>, such as <see cref="TemperatureSensorIds.Nozzle"/>. Clients show keys
+/// they do not know as they are.
+/// </param>
 /// <param name="Value">The measured value; for temperatures, degrees Celsius.</param>
 /// <param name="Target">The value the printer is driving towards, or null when it has none or did not report it.</param>
 public sealed record TelemetryReading(string Key, double Value, double? Target);
-
-/// <summary>The keys of the readings the agent reports today.</summary>
-public static class TelemetryReadingKeys
-{
-    /// <summary>The hotend temperature.</summary>
-    public const string Nozzle = "nozzle";
-
-    /// <summary>The bed temperature.</summary>
-    public const string Bed = "bed";
-}

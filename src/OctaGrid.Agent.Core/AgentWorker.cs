@@ -52,7 +52,8 @@ public class AgentWorker : IAsyncDisposable
         _telemetry = new PrinterTelemetryLog(timeProvider);
         _orchestrator = new PrinterOrchestrator(
             extensions.Registry,
-            new EventRecordingTelemetrySink(new HistorySink(this), _events, factory.CreateLogger<EventRecordingTelemetrySink>()),
+            new EventRecordingTelemetrySink(
+                new HistorySink(this), _events, factory.CreateLogger<EventRecordingTelemetrySink>()),
             factory,
             _connectorDataRoot,
             console: _console,

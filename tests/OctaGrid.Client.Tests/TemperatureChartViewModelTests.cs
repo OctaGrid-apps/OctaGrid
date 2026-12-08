@@ -1,3 +1,4 @@
+using OctaGrid.Extensions.Models;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
@@ -24,12 +25,12 @@ public class TemperatureChartViewModelTests
     [Fact]
     public void Series_the_user_hid_before_start_out_hidden()
     {
-        var settings = new InMemorySettingsStore(new ClientSettings { HiddenChartSeries = [TelemetryReadingKeys.Bed] });
+        var settings = new InMemorySettingsStore(new ClientSettings { HiddenChartSeries = [TemperatureSensorIds.Bed] });
 
         var chart = new TemperatureChartViewModel(new TemperatureHistory(), settings);
 
-        Assert.False(chart.Series.Single(s => s.Key == TelemetryReadingKeys.Bed).IsVisible);
-        Assert.Equal([TelemetryReadingKeys.Bed], chart.HiddenKeys);
+        Assert.False(chart.Series.Single(s => s.Key == TemperatureSensorIds.Bed).IsVisible);
+        Assert.Equal([TemperatureSensorIds.Bed], chart.HiddenKeys);
     }
 
     [Fact]
@@ -39,13 +40,13 @@ public class TemperatureChartViewModelTests
         var chart = new TemperatureChartViewModel(new TemperatureHistory(), settings);
         var before = chart.HiddenKeys;
 
-        chart.Series.Single(s => s.Key == TelemetryReadingKeys.Nozzle).IsVisible = false;
+        chart.Series.Single(s => s.Key == TemperatureSensorIds.Nozzle).IsVisible = false;
 
         Assert.NotSame(before, chart.HiddenKeys);
-        Assert.Equal([TelemetryReadingKeys.Nozzle], chart.HiddenKeys);
-        Assert.Equal(["chamber", TelemetryReadingKeys.Nozzle], settings.ClientSettings.HiddenChartSeries);
+        Assert.Equal([TemperatureSensorIds.Nozzle], chart.HiddenKeys);
+        Assert.Equal(["chamber", TemperatureSensorIds.Nozzle], settings.ClientSettings.HiddenChartSeries);
 
-        chart.Series.Single(s => s.Key == TelemetryReadingKeys.Nozzle).IsVisible = true;
+        chart.Series.Single(s => s.Key == TemperatureSensorIds.Nozzle).IsVisible = true;
 
         Assert.Empty(chart.HiddenKeys);
         Assert.Equal(["chamber"], settings.ClientSettings.HiddenChartSeries);

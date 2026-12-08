@@ -233,17 +233,9 @@ OctaGrid.Extensions.Models.PrinterSeverity.Error = 2 -> OctaGrid.Extensions.Mode
 OctaGrid.Extensions.Models.PrinterSeverity.Info = 0 -> OctaGrid.Extensions.Models.PrinterSeverity
 OctaGrid.Extensions.Models.PrinterSeverity.Warning = 1 -> OctaGrid.Extensions.Models.PrinterSeverity
 OctaGrid.Extensions.Models.PrinterTelemetry
-OctaGrid.Extensions.Models.PrinterTelemetry.BedTargetTemperature.get -> double?
-OctaGrid.Extensions.Models.PrinterTelemetry.BedTargetTemperature.set -> void
-OctaGrid.Extensions.Models.PrinterTelemetry.BedTemperature.get -> double?
-OctaGrid.Extensions.Models.PrinterTelemetry.BedTemperature.set -> void
 OctaGrid.Extensions.Models.PrinterTelemetry.Conditions.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterCondition!>!
 OctaGrid.Extensions.Models.PrinterTelemetry.Conditions.set -> void
 OctaGrid.Extensions.Models.PrinterTelemetry.Deconstruct(out System.Guid PrinterId) -> void
-OctaGrid.Extensions.Models.PrinterTelemetry.NozzleTargetTemperature.get -> double?
-OctaGrid.Extensions.Models.PrinterTelemetry.NozzleTargetTemperature.set -> void
-OctaGrid.Extensions.Models.PrinterTelemetry.NozzleTemperature.get -> double?
-OctaGrid.Extensions.Models.PrinterTelemetry.NozzleTemperature.set -> void
 OctaGrid.Extensions.Models.PrinterTelemetry.PrintStatus.get -> OctaGrid.Extensions.Models.PrintStatus!
 OctaGrid.Extensions.Models.PrinterTelemetry.PrintStatus.set -> void
 OctaGrid.Extensions.Models.PrinterTelemetry.PrinterId.get -> System.Guid

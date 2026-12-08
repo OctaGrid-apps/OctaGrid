@@ -1,4 +1,4 @@
-using OctaGrid.Protocol.Messaging;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.Models;
 
@@ -6,13 +6,13 @@ namespace OctaGrid.Client.Models;
 public static class ReadingLabels
 {
     /// <summary>The keys in the order the chart and its legend list them; other keys follow in the order they appear.</summary>
-    public static IReadOnlyList<string> KnownOrder { get; } = [TelemetryReadingKeys.Nozzle, TelemetryReadingKeys.Bed];
+    public static IReadOnlyList<string> KnownOrder { get; } = [TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed];
 
     /// <summary>The label for a key.</summary>
     public static string For(string key) => key switch
     {
-        TelemetryReadingKeys.Nozzle => "Hotend",
-        TelemetryReadingKeys.Bed => "Bed",
+        TemperatureSensorIds.Nozzle => "Hotend",
+        TemperatureSensorIds.Bed => "Bed",
         _ => key,
     };
 }

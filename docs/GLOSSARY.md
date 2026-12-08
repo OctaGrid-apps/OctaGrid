@@ -19,6 +19,9 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Printer | A 3D printer as OctaGrid knows it: name, connector, settings, secrets, its agent. Never "device". | `Printer` (aggregate root) |
 | Printer state | What a printer is doing, in one vocabulary for every connector: `Offline`, `Connecting`, `Idle`, `Preparing`, `Printing`, `Paused`, `Completed`, `Cancelled`, `Failed` (the job ended badly) and `Error` (the printer is faulted). | `UniversalPrinterState` |
 | Telemetry | The live snapshot of a printer (state, temperatures, progress), streamed only for printers someone shows. | `PrinterTelemetry` |
+| Tool | A head with a nozzle of its own, on a printer that has several (IDEX, toolchanger, dual extruder). Not a spool slot: an AMS or MMU feeds one tool. Klipper's "toolhead" is the whole motion system, not this. | `PrinterTool`, `PrinterTelemetry.Tools` |
+| Temperature sensor | One temperature a printer reports: a heater (with a target) or a plain sensor, with a stable id and a role (nozzle, bed, chamber, board, ...). | `TemperatureSensor`, `TemperatureRole`, `PrinterTelemetry.Temperatures` |
+| Reading | One sensor's value in a telemetry history sample, keyed by the sensor's id. | `TelemetryReading` |
 | Status | The last printer state the backend kept, from state changes, so it is known without telemetry. | `PrinterStatus`, `PrinterResponse.State` |
 | State change | An agent's report that a printer's state changed. Sent for every printer. | `PrinterStateChanged` |
 | Print job | One print, from when a printer starts printing a file to its outcome. | `PrintJob` |

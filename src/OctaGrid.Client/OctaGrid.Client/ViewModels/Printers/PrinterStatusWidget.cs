@@ -8,7 +8,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public double BedTargetTemperature
+    public double? BedTargetTemperature
     {
         get;
         set
@@ -21,7 +21,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
-    public double BedTemperature
+    public double? BedTemperature
     {
         get;
         set
@@ -101,7 +101,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     } = string.Empty;
 
-    public double NozzleTargetTemperature
+    public double? NozzleTargetTemperature
     {
         get;
         set
@@ -114,7 +114,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
-    public double NozzleTemperature
+    public double? NozzleTemperature
     {
         get;
         set

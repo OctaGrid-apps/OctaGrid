@@ -23,15 +23,23 @@ public class PrinterTelemetryLogTests
         return (new PrinterTelemetryLog(time, options), time);
     }
 
-    private static PrinterTelemetry Heating(double? nozzle = null, double? nozzleTarget = null, double? bed = null, double? bedTarget = null) =>
-        new(Printer)
+    // A sensor is part of the snapshot when either of its values is given.
+    private static PrinterTelemetry Heating(
+        double? nozzle = null, double? nozzleTarget = null, double? bed = null, double? bedTarget = null, Guid? printer = null)
+    {
+        List<TemperatureSensor> sensors = [];
+        if (nozzle is not null || nozzleTarget is not null)
         {
-            State = UniversalPrinterState.Idle,
-            NozzleTemperature = nozzle,
-            NozzleTargetTemperature = nozzleTarget,
-            BedTemperature = bed,
-            BedTargetTemperature = bedTarget,
-        };
+            sensors.Add(new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, nozzle) { Target = nozzleTarget });
+        }
+
+        if (bed is not null || bedTarget is not null)
+        {
+            sensors.Add(new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, bed) { Target = bedTarget });
+        }
+
+        return new PrinterTelemetry(printer ?? Printer) { State = UniversalPrinterState.Idle, Temperatures = sensors };
+    }
 
     [Fact]
     public void A_snapshot_becomes_a_sample_with_a_reading_per_sensor_at_the_agent_time()
@@ -43,13 +51,30 @@ public class PrinterTelemetryLogTests
         Assert.NotNull(sample);
         Assert.Equal(time.GetUtcNow(), sample.Time);
         Assert.Equal(
-            [new TelemetryReading(TelemetryReadingKeys.Nozzle, 200.5, 210), new TelemetryReading(TelemetryReadingKeys.Bed, 59.9, 60)],
+            [new TelemetryReading(TemperatureSensorIds.Nozzle, 200.5, 210), new TelemetryReading(TemperatureSensorIds.Bed, 59.9, 60)],
             sample.Readings);
         Assert.Equal([sample], log.Get(Printer, null).History);
     }
 
     [Fact]
-    public void A_partial_snapshot_is_completed_from_the_last_known_values()
+    public void Every_sensor_with_a_value_becomes_a_reading_under_its_id()
+    {
+        var (log, _) = Create();
+
+        var sample = log.Record(new PrinterTelemetry(Printer)
+        {
+            Temperatures =
+            [
+                new TemperatureSensor("extruder1", TemperatureRole.Nozzle, null) { Target = 0 },
+                new TemperatureSensor("temperature_sensor mcu_temp", TemperatureRole.Board, 41.5),
+            ]
+        });
+
+        Assert.Equal([new TelemetryReading("temperature_sensor mcu_temp", 41.5, null)], sample!.Readings);
+    }
+
+    [Fact]
+    public void A_sensor_left_out_of_a_snapshot_is_gone_from_its_sample()
     {
         var (log, time) = Create();
         log.Record(Heating(nozzle: 25, nozzleTarget: 0, bed: 24, bedTarget: 0));
@@ -57,25 +82,22 @@ public class PrinterTelemetryLogTests
 
         var sample = log.Record(Heating(nozzle: 30));
 
-        Assert.Equal(
-            [new TelemetryReading(TelemetryReadingKeys.Nozzle, 30, 0), new TelemetryReading(TelemetryReadingKeys.Bed, 24, 0)],
-            sample!.Readings);
+        Assert.Equal([new TelemetryReading(TemperatureSensorIds.Nozzle, 30, null)], sample!.Readings);
     }
 
     [Fact]
-    public void A_snapshot_too_soon_after_the_last_sample_is_not_stored_but_still_updates_the_next_one()
+    public void A_snapshot_too_soon_after_the_last_sample_is_not_stored()
     {
         var (log, time) = Create();
         log.Record(Heating(nozzle: 25, bed: 24));
         time.Advance(TimeSpan.FromMilliseconds(400));
 
-        Assert.Null(log.Record(Heating(bed: 40)));
+        Assert.Null(log.Record(Heating(nozzle: 25, bed: 40)));
 
         time.Advance(TimeSpan.FromMilliseconds(600));
-        var sample = log.Record(Heating(nozzle: 26));
+        var sample = log.Record(Heating(nozzle: 26, bed: 41));
 
-        // Two samples: the first one, and the one a second later that also carries the bed value from in between.
-        Assert.Equal([25.0, 24.0, 26.0, 40.0], log.Get(Printer, null).History.SelectMany(s => s.Readings).Select(r => r.Value));
+        Assert.Equal([25.0, 24.0, 26.0, 41.0], log.Get(Printer, null).History.SelectMany(s => s.Readings).Select(r => r.Value));
         Assert.Same(sample, log.Get(Printer, null).History[^1]);
     }
 
@@ -87,19 +109,6 @@ public class PrinterTelemetryLogTests
         Assert.Null(log.Record(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Printing }));
         Assert.Null(log.Record(Heating(nozzleTarget: 210)));
         Assert.Empty(log.Get(Printer, null).History);
-    }
-
-    [Fact]
-    public void A_printer_that_went_offline_does_not_carry_old_readings_into_new_samples()
-    {
-        var (log, time) = Create();
-        log.Record(Heating(nozzle: 210, bed: 60));
-        log.Record(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Offline });
-        time.Advance(TimeSpan.FromSeconds(5));
-
-        var sample = log.Record(Heating(bed: 30));
-
-        Assert.Equal([new TelemetryReading(TelemetryReadingKeys.Bed, 30, null)], sample!.Readings);
     }
 
     [Fact]
@@ -146,7 +155,7 @@ public class PrinterTelemetryLogTests
         var (log, _) = Create();
         var other = Guid.NewGuid();
         log.Record(Heating(nozzle: 1));
-        log.Record(new PrinterTelemetry(other) { NozzleTemperature = 1 });
+        log.Record(Heating(nozzle: 1, printer: other));
 
         log.Retain([other]);
 

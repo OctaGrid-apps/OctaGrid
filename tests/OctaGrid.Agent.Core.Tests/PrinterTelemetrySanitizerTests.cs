@@ -1,0 +1,210 @@
+using OctaGrid.Agent.Core.Events;
+using OctaGrid.Extensions.Models;
+
+namespace OctaGrid.Agent.Core.Tests;
+
+public class PrinterTelemetrySanitizerTests
+{
+    private static readonly Guid Printer = Guid.NewGuid();
+
+    private static PrinterCondition Condition(string code, string message, PrinterSeverity severity = PrinterSeverity.Error) =>
+        new(code, severity, message);
+
+    private static TemperatureSensor Sensor(string id, double? current = 20, TemperatureRole role = TemperatureRole.Other) =>
+        new(id, role, current);
+
+    [Fact]
+    public void A_snapshot_without_conditions_tools_or_temperatures_is_returned_as_it_is()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+        var snapshot = new PrinterTelemetry(Printer) { State = UniversalPrinterState.Idle };
+
+        Assert.Same(snapshot, sanitizer.Sanitize(snapshot));
+    }
+
+    [Fact]
+    public void Conditions_that_fit_are_kept_as_they_are()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+        PrinterCondition[] conditions = [Condition("a", "Fine"), Condition("b", "Also fine")];
+
+        Assert.Equal(conditions, sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = conditions }).Conditions);
+    }
+
+    [Fact]
+    public void Conditions_are_trimmed_cut_and_deduplicated_keeping_the_most_serious()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxCodeLength: 6, MaxMessageLength: 40));
+        var snapshot = new PrinterTelemetry(Printer)
+        {
+            Conditions =
+            [
+                Condition(" filament.low ", "  Low  ", PrinterSeverity.Warning),
+                Condition("filament.low", "Low (again)", PrinterSeverity.Error),
+                Condition("abcdefghij", "x"),
+                Condition("  ", "no code"),
+            ]
+        };
+
+        var cleaned = sanitizer.Sanitize(snapshot).Conditions;
+
+        Assert.Equal(["filam…", "abcde…"], cleaned.Select(c => c.Code));
+        Assert.Equal("Low (again)", cleaned[0].Message);
+    }
+
+    [Fact]
+    public void The_lists_are_copied_so_a_connector_that_changes_its_list_after_sending_cannot_change_what_was_sent()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+        List<TemperatureSensor> sensors = [Sensor("nozzle", 200)];
+        List<PrinterTool> tools = [new PrinterTool("t0", 0)];
+
+        var sent = sanitizer.Sanitize(new PrinterTelemetry(Printer) { Tools = tools, Temperatures = sensors });
+        sensors[0] = Sensor("nozzle", 999);
+        sensors.Add(Sensor("other"));
+        tools.Clear();
+
+        Assert.Equal(200, Assert.Single(sent.Temperatures).Current);
+        Assert.Single(sent.Tools);
+    }
+
+    [Fact]
+    public void Clean_conditions_are_copied_too_so_a_connector_that_clears_its_list_cannot_change_what_was_sent()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+        List<PrinterCondition> conditions = [Condition("filament.low", "Low")];
+
+        var sent = sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = conditions });
+        conditions.Clear();
+
+        Assert.Equal("filament.low", Assert.Single(sent.Conditions).Code);
+    }
+
+    [Fact]
+    public void Sensors_that_cannot_be_used_or_repeat_an_id_are_dropped()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxIdLength: 8));
+
+        var cleaned = sanitizer.Sanitize(new PrinterTelemetry(Printer)
+        {
+            Temperatures =
+            [
+                Sensor("bed", 60),
+                Sensor("bed", 70),
+                Sensor("  "),
+                Sensor(" padded"),
+                Sensor("much-too-long"),
+                null!,
+                Sensor("chamber"),
+            ]
+        }).Temperatures;
+
+        Assert.Equal(["bed", "chamber"], cleaned.Select(s => s.Id));
+        Assert.Equal(60, cleaned[0].Current);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void A_value_that_is_not_a_finite_number_becomes_unknown_but_the_sensor_stays(double value)
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+
+        var sensor = Assert.Single(sanitizer.Sanitize(new PrinterTelemetry(Printer)
+        {
+            Temperatures = [new TemperatureSensor("nozzle", TemperatureRole.Nozzle, value) { Target = value }]
+        }).Temperatures);
+
+        Assert.Null(sensor.Current);
+        Assert.Null(sensor.Target);
+    }
+
+    [Fact]
+    public void An_unknown_role_becomes_other_and_names_are_trimmed_and_cut()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxNameLength: 5));
+
+        var cleaned = sanitizer.Sanitize(new PrinterTelemetry(Printer)
+        {
+            Temperatures =
+            [
+                new TemperatureSensor("a", (TemperatureRole)999, 20) { Name = "  Chamber top  " },
+                new TemperatureSensor("b", TemperatureRole.Board, 20) { Name = "   " },
+            ]
+        }).Temperatures;
+
+        Assert.Equal(TemperatureRole.Other, cleaned[0].Role);
+        Assert.Equal("Cham…", cleaned[0].Name);
+        Assert.Equal(TemperatureRole.Board, cleaned[1].Role);
+        Assert.Null(cleaned[1].Name);
+    }
+
+    [Fact]
+    public void Tools_that_repeat_an_id_or_index_are_dropped_and_every_active_tool_stays_active()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+
+        var tools = sanitizer.Sanitize(new PrinterTelemetry(Printer)
+        {
+            Tools =
+            [
+                new PrinterTool("t0", 0) { IsActive = true, NozzleDiameter = 0.4 },
+                new PrinterTool("t0", 5),
+                new PrinterTool("t1", 0),
+                new PrinterTool("t2", -1),
+                new PrinterTool("t3", 3) { IsActive = true, NozzleDiameter = double.NaN },
+                new PrinterTool("t4", 4) { NozzleDiameter = -0.4 },
+            ]
+        }).Tools;
+
+        Assert.Equal(["t0", "t3", "t4"], tools.Select(t => t.Id));
+        Assert.Equal([true, true, false], tools.Select(t => t.IsActive));
+        Assert.Equal([0.4, null, null], tools.Select(t => t.NozzleDiameter));
+    }
+
+    [Fact]
+    public void A_sensor_tool_id_that_matches_no_kept_tool_is_cleared()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+
+        var sensors = sanitizer.Sanitize(new PrinterTelemetry(Printer)
+        {
+            Tools = [new PrinterTool("t0", 0), new PrinterTool("t0", 1)],
+            Temperatures =
+            [
+                new TemperatureSensor("n0", TemperatureRole.Nozzle, 200) { ToolId = "t0" },
+                new TemperatureSensor("n1", TemperatureRole.Nozzle, 200) { ToolId = "t1" },
+            ]
+        }).Temperatures;
+
+        Assert.Equal(["t0", null], sensors.Select(s => s.ToolId));
+    }
+
+    [Fact]
+    public void Only_the_first_tools_and_sensors_up_to_the_limits_are_kept()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxTools: 2, MaxTemperatures: 3));
+
+        var cleaned = sanitizer.Sanitize(new PrinterTelemetry(Printer)
+        {
+            Tools = [.. Enumerable.Range(0, 5).Select(i => new PrinterTool($"t{i}", i))],
+            Temperatures = [.. Enumerable.Range(0, 100).Select(i => Sensor($"s{i}"))],
+        });
+
+        Assert.Equal(["t0", "t1"], cleaned.Tools.Select(t => t.Id));
+        Assert.Equal(["s0", "s1", "s2"], cleaned.Temperatures.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void Missing_lists_from_an_extension_become_empty()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+
+        var cleaned = sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = null!, Tools = null!, Temperatures = null! });
+
+        Assert.Empty(cleaned.Conditions);
+        Assert.Empty(cleaned.Tools);
+        Assert.Empty(cleaned.Temperatures);
+    }
+}

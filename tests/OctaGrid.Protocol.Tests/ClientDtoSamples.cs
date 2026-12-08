@@ -55,12 +55,15 @@ internal static class ClientDtoSamples
         new EntityChanged(EntityTypes.Printer, Id, 7, ChangeKind.Deleted, OtherId),
         new PrinterBackfill(
             Id,
-            new PrinterTelemetry(Id) { State = UniversalPrinterState.Printing, NozzleTemperature = 210 },
-            [new TelemetrySample(At, [new TelemetryReading(TelemetryReadingKeys.Bed, 60, 60)])]),
+            new PrinterTelemetry(Id) {
+                State = UniversalPrinterState.Printing,
+                Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, 210)],
+            },
+            [new TelemetrySample(At, [new TelemetryReading(TemperatureSensorIds.Bed, 60, 60)])]),
         new PrinterEvent(7, At, PrinterSeverity.Warning, "connection.failed", "No answer"),
         new PrinterEventPage([new PrinterEvent(7, At, PrinterSeverity.Warning, "connection.failed", "No answer")], 7, false, OtherId),
-        new TelemetrySample(At, [new TelemetryReading(TelemetryReadingKeys.Nozzle, 24.5, null)]),
-        new TelemetryReading(TelemetryReadingKeys.Nozzle, 210, 215),
+        new TelemetrySample(At, [new TelemetryReading(TemperatureSensorIds.Nozzle, 24.5, null)]),
+        new TelemetryReading(TemperatureSensorIds.Nozzle, 210, 215),
         new CreatePrinterRequest(
             "X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" },
             new Dictionary<string, string> { ["accessCode"] = "12345678" }, Enabled: false, AgentId: Id),

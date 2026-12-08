@@ -1,0 +1,25 @@
+namespace OctaGrid.Agent.Core.Events;
+
+/// <summary>
+/// What a connector may put into a snapshot, whatever an extension sends (see <see cref="PrinterTelemetrySanitizer"/>), and
+/// what the event history keeps of conditions. Set once, on the <see cref="PrinterEventLog"/>, so the events recorded and
+/// the live snapshot use the same codes.
+/// </summary>
+/// <param name="MaxConditions">
+/// Most conditions a snapshot may carry, the most serious kept; also how many the event log remembers while the printer
+/// cannot be seen.
+/// </param>
+/// <param name="MaxCodeLength">Longest condition or event code; longer ones are cut.</param>
+/// <param name="MaxMessageLength">Longest condition or event message; longer ones are cut and end with an ellipsis.</param>
+/// <param name="MaxTools">Most tools a snapshot may carry; the first are kept.</param>
+/// <param name="MaxTemperatures">Most temperature sensors a snapshot may carry; the first are kept.</param>
+/// <param name="MaxIdLength">Longest tool or sensor id. Longer ones are dropped, not cut, so two ids never become one.</param>
+/// <param name="MaxNameLength">Longest tool or sensor name; longer ones are cut and end with an ellipsis.</param>
+public sealed record PrinterTelemetryLimits(
+    int MaxConditions = 10,
+    int MaxCodeLength = 64,
+    int MaxMessageLength = 256,
+    int MaxTools = 16,
+    int MaxTemperatures = 64,
+    int MaxIdLength = 64,
+    int MaxNameLength = 64);

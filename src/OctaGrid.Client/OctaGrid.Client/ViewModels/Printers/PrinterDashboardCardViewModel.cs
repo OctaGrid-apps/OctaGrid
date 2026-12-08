@@ -26,6 +26,8 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     private readonly IAppSettingsStore? _settings;
     private readonly TimeProvider _timeProvider;
     private readonly IDisposable? _watch;
+    private string? _bedSensorId;
+    private string? _nozzleSensorId;
     private string? _previousFileName;
 
     // The job and state the thumbnail was last asked for. Asking on every report would read the printer's storage
@@ -100,26 +102,36 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     internal FilePickerViewModel CreateFilesViewModel() =>
         new(Item.Id, _printerCommands, _imageCache, _loggerFactory.CreateLogger<FilePickerViewModel>(), Permissions, _settings, _notifications);
 
+    // A value the shown sensor did not report keeps its last one. When the card moves to another sensor (another tool
+    // became active) it takes that sensor's values as they are, unknown ones included, so it never shows one sensor's
+    // reading under another.
+    private static void Show(TemperatureSensor sensor, ref string? shownId, Action<double?> setCurrent, Action<double?> setTarget)
+    {
+        var switched = sensor.Id != shownId;
+        shownId = sensor.Id;
+        if (switched || sensor.Current is not null)
+        {
+            setCurrent(sensor.Current);
+        }
+
+        if (switched || sensor.Target is not null)
+        {
+            setTarget(sensor.Target);
+        }
+    }
+
     private void HandlePrinterTelemetry(object recipient, PrinterTelemetryData message)
     {
-        if (message.Value.NozzleTemperature.HasValue)
+        // TODO(BeardVis): show every nozzle MainTemperatures.Nozzles returns once the card layout has room for several
+        // (OCT-69, step 3).
+        if (MainTemperatures.Nozzles(message.Value) is [var nozzle, ..])
         {
-            Item.NozzleTemperature = message.Value.NozzleTemperature.Value;
+            Show(nozzle, ref _nozzleSensorId, v => Item.NozzleTemperature = v, v => Item.NozzleTargetTemperature = v);
         }
 
-        if (message.Value.NozzleTargetTemperature.HasValue)
+        if (MainTemperatures.Bed(message.Value) is { } bed)
         {
-            Item.NozzleTargetTemperature = message.Value.NozzleTargetTemperature.Value;
-        }
-
-        if (message.Value.BedTemperature.HasValue)
-        {
-            Item.BedTemperature = message.Value.BedTemperature.Value;
-        }
-
-        if (message.Value.BedTargetTemperature.HasValue)
-        {
-            Item.BedTargetTemperature = message.Value.BedTargetTemperature.Value;
+            Show(bed, ref _bedSensorId, v => Item.BedTemperature = v, v => Item.BedTargetTemperature = v);
         }
 
         ResolveStartedFileName(message.Value.State);
