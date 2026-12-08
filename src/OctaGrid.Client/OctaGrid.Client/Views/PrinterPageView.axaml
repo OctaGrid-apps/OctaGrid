@@ -250,43 +250,22 @@
                                     Classes="card">
                                     <StackPanel Classes="card-content">
                                         <TextBlock Classes="overline" Text="TEMPERATURES" />
-                                        <UniformGrid
-                                            x:Name="TemperatureTiles"
-                                            ColumnSpacing="{DynamicResource Gap.CardContent}"
-                                            RowSpacing="{DynamicResource Gap.CardContent}">
-                                            <Border Background="{DynamicResource TileBackground}" Classes="tile">
-                                                <StackPanel Classes="gap-0_5">
-                                                    <TextBlock
-                                                        HorizontalAlignment="Left"
-                                                        Classes="overline"
-                                                        Text="HOTEND" />
-                                                    <TextBlock
-                                                        HorizontalAlignment="Center"
-                                                        Classes="metric"
-                                                        Text="{Binding Item.NozzleTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
-                                                    <TextBlock
-                                                        HorizontalAlignment="Center"
-                                                        Classes="small secondary"
-                                                        Text="{Binding Item.NozzleTargetTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
-                                                </StackPanel>
-                                            </Border>
-                                            <Border Background="{DynamicResource TileBackground}" Classes="tile">
-                                                <StackPanel Classes="gap-0_5">
-                                                    <TextBlock
-                                                        HorizontalAlignment="Left"
-                                                        Classes="overline"
-                                                        Text="BED" />
-                                                    <TextBlock
-                                                        HorizontalAlignment="Center"
-                                                        Classes="metric"
-                                                        Text="{Binding Item.BedTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
-                                                    <TextBlock
-                                                        HorizontalAlignment="Center"
-                                                        Classes="small secondary"
-                                                        Text="{Binding Item.BedTargetTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
-                                                </StackPanel>
-                                            </Border>
-                                        </UniformGrid>
+                                        <!--  One tile per nozzle, then the bed  -->
+                                        <ItemsControl ItemsSource="{Binding Item.Temperatures}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid
+                                                        x:Name="TemperatureTiles"
+                                                        ColumnSpacing="{DynamicResource Gap.CardContent}"
+                                                        RowSpacing="{DynamicResource Gap.CardContent}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:TemperatureTileViewModel">
+                                                    <controls:TemperatureTile />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </StackPanel>
                                 </Border>
                             </Grid>

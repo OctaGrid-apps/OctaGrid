@@ -1,6 +1,7 @@
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.DesignTime;
 
@@ -46,25 +47,36 @@ internal static class DesignData
     public static LibraryViewModel Library => new(LibraryClient, State, Images, Notifications);
 
     public static PrinterPageViewModel PrinterPage => new(
-        new PrinterDashboardCardViewModel(
-            new PrinterStatusWidget
-            {
-                Id = Guid.NewGuid(),
-                Name = "Voron 2.4",
-                NozzleTemperature = 215.3,
-                NozzleTargetTemperature = 215,
-                BedTemperature = 59.8,
-                BedTargetTemperature = 60,
-                PrintFileName = "benchy.gcode",
-                Progress = 0.42,
-                CurrentLayer = 84,
-                TotalLayerCount = 200,
-                State = OctaGrid.Extensions.Models.UniversalPrinterState.Printing,
-            },
-            PrinterCommands, Images),
+        new PrinterDashboardCardViewModel(PrintingIdex(), PrinterCommands, Images),
         () => { },
         Settings,
         Notifications);
+
+    /// <summary>A printer with two heads printing on the first while the second preheats.</summary>
+    public static PrinterStatusWidget PrintingIdex()
+    {
+        var printer = new PrinterStatusWidget
+        {
+            Id = Guid.NewGuid(),
+            Name = "IDEX",
+            PrintFileName = "benchy.gcode",
+            Progress = 0.42,
+            CurrentLayer = 84,
+            TotalLayerCount = 200,
+            State = UniversalPrinterState.Printing,
+        };
+        printer.ShowTemperatures(MainTemperatures.Of(new PrinterTelemetry(printer.Id)
+        {
+            Tools = [new PrinterTool("t0", 0) { IsActive = true }, new PrinterTool("t1", 1)],
+            Temperatures =
+            [
+                new TemperatureSensor("t0", TemperatureRole.Nozzle, 215.3) { Target = 215, ToolId = "t0" },
+                new TemperatureSensor("t1", TemperatureRole.Nozzle, 150.2) { Target = 150, ToolId = "t1" },
+                new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 59.8) { Target = 60 },
+            ],
+        }));
+        return printer;
+    }
 
     public static PrinterListViewModel Printers => new(Client, Notifications, State, PrinterCommands);
 

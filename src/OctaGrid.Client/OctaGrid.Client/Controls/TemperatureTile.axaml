@@ -1,0 +1,39 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.TemperatureTile"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:TemperatureTileViewModel">
+    <!--  One nozzle or the bed: its name, the measured value and the target below it  -->
+    <Border
+        AutomationProperties.Name="{Binding AccessibleName}"
+        Background="{DynamicResource TileBackground}"
+        Classes="tile">
+        <StackPanel Classes="gap-0_5">
+            <StackPanel Classes="inline">
+                <TextBlock
+                    HorizontalAlignment="Left"
+                    Classes="overline"
+                    Text="{Binding Title}"
+                    TextTrimming="CharacterEllipsis" />
+                <!--  The active tool, on a printer with several: the one printing, or printing next while idle  -->
+                <Ellipse
+                    Width="8"
+                    Height="8"
+                    VerticalAlignment="Center"
+                    Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                    IsVisible="{Binding IsActive}"
+                    ToolTip.Tip="Active tool" />
+            </StackPanel>
+            <TextBlock
+                HorizontalAlignment="Center"
+                Classes="metric"
+                Text="{Binding Current, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Classes="small secondary"
+                Text="{Binding Target, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
+        </StackPanel>
+    </Border>
+</UserControl>

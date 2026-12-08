@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using OctaGrid.Client.Models;
 using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.ViewModels;
@@ -7,32 +8,6 @@ namespace OctaGrid.Client.ViewModels;
 public class PrinterStatusWidget : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
-
-    public double? BedTargetTemperature
-    {
-        get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(BedTargetTemperature));
-            }
-        }
-    }
-
-    public double? BedTemperature
-    {
-        get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(BedTemperature));
-            }
-        }
-    }
 
     // Completed/Cancelled/Failed are last-job results: the printer is ready, so a new print can start.
     public bool CanStartPause => IsConnectorAvailable && State is UniversalPrinterState.Idle or UniversalPrinterState.Completed
@@ -100,32 +75,6 @@ public class PrinterStatusWidget : INotifyPropertyChanged
             }
         }
     } = string.Empty;
-
-    public double? NozzleTargetTemperature
-    {
-        get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(NozzleTargetTemperature));
-            }
-        }
-    }
-
-    public double? NozzleTemperature
-    {
-        get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(NozzleTemperature));
-            }
-        }
-    }
 
     public string? PrintFileName
     {
@@ -295,6 +244,63 @@ public class PrinterStatusWidget : INotifyPropertyChanged
                 OnPropertyChanged(nameof(TotalLayerCount));
             }
         }
+    }
+
+    /// <summary>
+    /// The nozzles in tool order, then the bed. A printer that has not reported yet shows an empty hotend and bed, so the
+    /// card keeps its shape while it loads.
+    /// </summary>
+    public ObservableCollection<TemperatureTileViewModel> Temperatures { get; } =
+    [
+        new(TemperatureSensorIds.Nozzle, SensorLabels.For(TemperatureSensorIds.Nozzle)!),
+        new(TemperatureSensorIds.Bed, SensorLabels.For(TemperatureSensorIds.Bed)!),
+    ];
+
+    /// <summary>
+    /// Shows the printer's temperatures as <see cref="MainTemperatures.Of" /> lists them. Each tile stays with its sensor,
+    /// so a tile never shows another sensor's reading; tiles of sensors the printer no longer reports go away. A snapshot
+    /// without any (one sent while the printer is offline) leaves the tiles as they are.
+    /// </summary>
+    public void ShowTemperatures(IReadOnlyList<MainTemperature> temperatures)
+    {
+        if (temperatures.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < temperatures.Count; i++)
+        {
+            var id = temperatures[i].Sensor.Id;
+            var at = IndexOf(id, from: i);
+            if (at < 0)
+            {
+                Temperatures.Insert(i, new TemperatureTileViewModel(id, temperatures[i].Label));
+            }
+            else if (at != i)
+            {
+                Temperatures.Move(at, i);
+            }
+
+            Temperatures[i].Show(temperatures[i]);
+        }
+
+        while (Temperatures.Count > temperatures.Count)
+        {
+            Temperatures.RemoveAt(Temperatures.Count - 1);
+        }
+    }
+
+    private int IndexOf(string sensorId, int from)
+    {
+        for (var i = from; i < Temperatures.Count; i++)
+        {
+            if (Temperatures[i].SensorId == sensorId)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     protected virtual void OnPropertyChanged(string propertyName)
