@@ -14,6 +14,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OctaGrid.Application\OctaGrid.Application.csproj" />
+    <!-- Every context in these tests runs on the model the app migrates to (UseOctaGridSqlite). -->
+    <ProjectReference Include="..\..\src\OctaGrid.Data.Sqlite\OctaGrid.Data.Sqlite.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -45,11 +45,10 @@ public sealed class PrinterStateService
         printer.ObserveState(change.Current, change.OccurredAt);
 
         // There is at most one; if a fault ever left more, the older ones are closed as of unknown outcome.
-        var running = (await _context.PrintJobs
-                .Where(j => j.PrinterId == change.PrinterId && j.Outcome == null)
-                .ToListAsync(cancellationToken))
+        var running = await _context.PrintJobs
+            .Where(j => j.PrinterId == change.PrinterId && j.Outcome == null)
             .OrderBy(j => j.StartedAt)
-            .ToList();
+            .ToListAsync(cancellationToken);
         foreach (var stale in running.SkipLast(1))
         {
             stale.Finish(PrintJobOutcome.Unknown, change.OccurredAt);

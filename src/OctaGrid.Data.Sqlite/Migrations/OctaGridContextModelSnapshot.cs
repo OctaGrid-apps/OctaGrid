@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208191347_InitialCreate";
+    public override string LastMigrationId => "20261208192003_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,8 +27,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -39,8 +39,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -63,8 +63,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("IsDefault")
                     .HasColumnType("INTEGER");
@@ -79,8 +79,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -106,8 +106,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(4000)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("DashboardId")
                     .HasColumnType("TEXT");
@@ -127,8 +127,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("PrinterId")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -153,8 +153,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Issuer")
                     .IsRequired()
@@ -166,8 +166,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(256)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("UserId")
                     .HasColumnType("TEXT");
@@ -191,11 +191,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -220,8 +220,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("AddedByUserId")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<double?>("EstimatedTimeSeconds")
                     .HasColumnType("REAL");
@@ -270,8 +270,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -295,8 +295,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("LibraryId")
                     .HasColumnType("TEXT");
@@ -314,8 +314,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("ParentId")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -347,15 +347,15 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(1000)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("OccurredAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("OccurredAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Payload")
                     .IsRequired()
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset?>("ProcessedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long?>("ProcessedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Type")
                     .IsRequired()
@@ -377,11 +377,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTimeOffset?>("EndedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long?>("EndedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("FileName")
                     .HasMaxLength(512)
@@ -399,11 +399,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("StartedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("StartedAt")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -434,8 +434,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("Enabled")
                     .ValueGeneratedOnAdd()
@@ -458,8 +458,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -482,8 +482,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Email")
                     .IsRequired()
@@ -495,8 +495,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -512,16 +512,16 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
@@ -537,19 +537,19 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTimeOffset>("JoinedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("JoinedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Role")
                     .IsRequired()
                     .HasMaxLength(50)
                     .HasColumnType("TEXT");
 
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("TEXT");
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("UserId")
                     .HasColumnType("TEXT");
@@ -584,8 +584,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                         b1.Property<Guid>("AgentId")
                             .HasColumnType("TEXT");
 
-                        b1.Property<DateTimeOffset?>("ActivatedAt")
-                            .HasColumnType("TEXT");
+                        b1.Property<long?>("ActivatedAt")
+                            .HasColumnType("INTEGER");
 
                         b1.Property<string>("State")
                             .IsRequired()
@@ -696,11 +696,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                         b1.Property<Guid>("PrinterId")
                             .HasColumnType("TEXT");
 
-                        b1.Property<DateTimeOffset?>("LastSeenAt")
-                            .HasColumnType("TEXT");
+                        b1.Property<long?>("LastSeenAt")
+                            .HasColumnType("INTEGER");
 
-                        b1.Property<DateTimeOffset?>("ObservedAt")
-                            .HasColumnType("TEXT");
+                        b1.Property<long?>("ObservedAt")
+                            .HasColumnType("INTEGER");
 
                         b1.Property<string>("State")
                             .HasMaxLength(50)

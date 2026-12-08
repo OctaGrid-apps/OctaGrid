@@ -4,6 +4,7 @@ using OctaGrid.Application.Agents;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
+using OctaGrid.Data.Sqlite;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -101,7 +102,7 @@ internal sealed class AgentLinkFixture : IDisposable
     public void Dispose() => _connection.Dispose();
 
     public OctaGridContext NewContext(IOutboxSignal? outboxSignal = null, TimeProvider? time = null) =>
-        new(new DbContextOptionsBuilder<OctaGridContext>().UseSqlite(_connection).Options, outboxSignal, time);
+        new(new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection).Options, outboxSignal, time);
 
     public PrintersService Printers(OctaGridContext context, TimeProvider? time = null) =>
         new(context, TestAccess.For(context), Routing(context), Secrets(context), time: time);

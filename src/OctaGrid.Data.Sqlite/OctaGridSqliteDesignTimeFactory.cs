@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -13,7 +14,7 @@ public sealed class OctaGridSqliteDesignTimeFactory : IDesignTimeDbContextFactor
     public OctaGridContext CreateDbContext(string[] args)
     {
         var options = new DbContextOptionsBuilder<OctaGridContext>()
-            .UseSqlite("Data Source=octagrid.db", b => b.MigrationsAssembly(OctaGridSqlite.MigrationsAssembly))
+            .UseOctaGridSqlite(new SqliteConnection("Data Source=octagrid.db"), contextOwnsConnection: true)
             .Options;
 
         return new OctaGridContext(options);

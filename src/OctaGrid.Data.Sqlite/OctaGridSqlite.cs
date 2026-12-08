@@ -1,5 +1,7 @@
+using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace OctaGrid.Data.Sqlite;
@@ -29,8 +31,30 @@ public static class OctaGridSqlite
                 DefaultTimeout = 30
             }.ToString();
 
-            options.UseSqlite(connectionString, b => b.MigrationsAssembly(MigrationsAssembly));
+            options.UseOctaGridSqlite(new SqliteConnection(connectionString), contextOwnsConnection: true);
         });
+    }
+
+    /// <summary>
+    /// Configures <see cref="OctaGridContext"/> for SQLite with the model the migrations were made from. Every
+    /// context on SQLite is configured through here, so tests run on the same model as the app.
+    /// </summary>
+    /// <param name="options">The options to configure.</param>
+    /// <param name="connection">The open or closed SQLite connection.</param>
+    /// <param name="contextOwnsConnection">
+    /// True to dispose the connection with the context; false (the default) leaves it to the caller, as for an
+    /// in-memory database that lives as long as its connection stays open.
+    /// </param>
+    public static TBuilder UseOctaGridSqlite<TBuilder>(this TBuilder options, DbConnection connection, bool contextOwnsConnection = false)
+        where TBuilder : DbContextOptionsBuilder
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(connection);
+
+        options
+            .UseSqlite(connection, contextOwnsConnection, b => b.MigrationsAssembly(MigrationsAssembly))
+            .ReplaceService<IModelCustomizer, UtcTicksModelCustomizer>();
+        return options;
     }
 
     /// <summary>Applies the pending migrations and the pragmas the app runs SQLite with.</summary>

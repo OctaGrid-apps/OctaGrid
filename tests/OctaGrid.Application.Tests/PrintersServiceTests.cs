@@ -5,6 +5,7 @@ using OctaGrid.Application.Agents;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
+using OctaGrid.Data.Sqlite;
 using OctaGrid.Data.Events;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -46,7 +47,7 @@ public sealed class PrintersServiceTests : IDisposable
     public void Dispose() => _connection.Dispose();
 
     private OctaGridContext NewContext() =>
-        new(new DbContextOptionsBuilder<OctaGridContext>().UseSqlite(_connection).Options);
+        new(new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection).Options);
 
     private PrintersService NewService(OctaGridContext context) => new(context, TestAccess.For(context), Routing(context), Secrets(context));
 
