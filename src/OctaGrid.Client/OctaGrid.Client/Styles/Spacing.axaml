@@ -1,4 +1,4 @@
-<!--
+﻿<!--
 OctaGrid.Client — spacing, radius and control-size tokens.
 See SPACING.md for the rules behind these values.
 
@@ -117,6 +117,8 @@ Merge into App.axaml:
     <!--  top padding under a divider  -->
     <Thickness x:Key="Padding.Tile">12</Thickness>
     <!--  Space3 · stat tiles inside a card  -->
+    <x:Double x:Key="Width.TemperatureTile">104</x:Double>
+    <!--  the narrowest a temperature tile gets: three fit side by side on a dashboard card, more scroll  -->
     <Thickness x:Key="Padding.Badge">8,2</Thickness>
     <!--  Space2 / Space0_5 · status pills  -->
     <Thickness x:Key="Padding.ScrollGutter">0,0,12,0</Thickness>

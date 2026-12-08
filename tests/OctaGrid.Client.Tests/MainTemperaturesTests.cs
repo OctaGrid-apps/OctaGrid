@@ -7,47 +7,42 @@ public class MainTemperaturesTests
 {
     private static readonly Guid Printer = Guid.NewGuid();
 
-    private static PrinterTelemetry TwoHeads(bool t0Active, double t0Target, bool t1Active, double t1Target) => new(Printer)
-    {
-        Tools = [new PrinterTool("t0", 0) { IsActive = t0Active }, new PrinterTool("t1", 1) { IsActive = t1Active }],
-        Temperatures =
-        [
-            new TemperatureSensor("n0", TemperatureRole.Nozzle, 200) { Target = t0Target, ToolId = "t0" },
-            new TemperatureSensor("n1", TemperatureRole.Nozzle, 30) { Target = t1Target, ToolId = "t1" },
-        ]
-    };
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(210)]
-    public void A_printer_with_one_tool_shows_its_nozzle_and_bed_whether_or_not_it_heats(double target)
+    [Fact]
+    public void A_printer_with_one_tool_shows_its_hotend_and_bed_and_nothing_else()
     {
         var telemetry = new PrinterTelemetry(Printer)
         {
             Temperatures =
             [
-                new TemperatureSensor("temperature_sensor mcu_temp", TemperatureRole.Board, 40),
-                new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, 210) { Target = target },
+                new TemperatureSensor("temperature_sensor mcu_temp", TemperatureRole.Board, 40) { Name = "mcu_temp" },
                 new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 60),
+                new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, 210),
             ]
         };
 
-        Assert.Equal([TemperatureSensorIds.Nozzle], MainTemperatures.Nozzles(telemetry).Select(s => s.Id));
-        Assert.Equal(60, MainTemperatures.Bed(telemetry)?.Current);
+        Assert.Equal(
+            [(TemperatureSensorIds.Nozzle, "Hotend", false), (TemperatureSensorIds.Bed, "Bed", false)],
+            MainTemperatures.Of(telemetry).Select(t => (t.Sensor.Id, t.Label, t.IsActive)));
     }
 
-    [Theory]
-    [InlineData(true, 0, false, 0, new[] { "n0" })]      // one head printing
-    [InlineData(true, 210, true, 210, new[] { "n0", "n1" })]  // IDEX copy or mirror mode
-    [InlineData(false, 0, true, 0, new[] { "n1" })]      // toolchanger after a change
-    [InlineData(false, 210, true, 0, new[] { "n1", "n0" })]   // the next head preheats: the printing one comes first
-    [InlineData(false, 0, false, 0, new[] { "n0" })]     // idle: the first nozzle, so the card is not empty
-    public void A_printer_with_several_heads_shows_the_nozzles_that_print_or_heat(
-        bool t0Active, double t0Target, bool t1Active, double t1Target, string[] expected)
+    [Fact]
+    public void Every_nozzle_is_shown_in_tool_order_named_after_its_tool_with_the_printing_ones_marked()
     {
-        var nozzles = MainTemperatures.Nozzles(TwoHeads(t0Active, t0Target, t1Active, t1Target));
+        var telemetry = new PrinterTelemetry(Printer)
+        {
+            Tools = [new PrinterTool("t2", 2), new PrinterTool("t0", 0) { IsActive = true }, new PrinterTool("t1", 1) { IsActive = true }],
+            Temperatures =
+            [
+                new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 60),
+                new TemperatureSensor("n2", TemperatureRole.Nozzle, 30) { ToolId = "t2" },
+                new TemperatureSensor("n0", TemperatureRole.Nozzle, 215) { ToolId = "t0" },
+                new TemperatureSensor("n1", TemperatureRole.Nozzle, 215) { ToolId = "t1" },
+            ]
+        };
 
-        Assert.Equal(expected, nozzles.Select(s => s.Id));
+        Assert.Equal(
+            [("n0", "Hotend T0", true), ("n1", "Hotend T1", true), ("n2", "Hotend T2", false), (TemperatureSensorIds.Bed, "Bed", false)],
+            MainTemperatures.Of(telemetry).Select(t => (t.Sensor.Id, t.Label, t.IsActive)));
     }
 
     [Fact]
@@ -55,7 +50,6 @@ public class MainTemperaturesTests
     {
         var telemetry = new PrinterTelemetry(Printer) { Temperatures = [new TemperatureSensor("chamber", TemperatureRole.Chamber, 30)] };
 
-        Assert.Empty(MainTemperatures.Nozzles(telemetry));
-        Assert.Null(MainTemperatures.Bed(telemetry));
+        Assert.Empty(MainTemperatures.Of(telemetry));
     }
 }

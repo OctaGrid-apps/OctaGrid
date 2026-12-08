@@ -12,33 +12,21 @@ public sealed record ChartSensor(string Key, string Label, bool ShownByDefault)
     /// </summary>
     public static IReadOnlyList<ChartSensor> From(PrinterTelemetry telemetry)
     {
-        var toolIndex = telemetry.Tools.ToDictionary(t => t.Id, t => t.Index, StringComparer.Ordinal);
-        int? IndexOf(TemperatureSensor s) => s.ToolId is { } id && toolIndex.TryGetValue(id, out var index) ? index : null;
+        var tools = telemetry.Tools.ToDictionary(t => t.Id, StringComparer.Ordinal);
+        PrinterTool? ToolOf(TemperatureSensor s) => s.ToolId is { } id && tools.TryGetValue(id, out var tool) ? tool : null;
 
         return telemetry.Temperatures
             .OrderBy(s => s.Role switch { TemperatureRole.Nozzle => 0, TemperatureRole.Bed => 1, _ => 2 })
-            .ThenBy(s => s.Role == TemperatureRole.Nozzle ? IndexOf(s) ?? 0 : 0)
+            .ThenBy(s => s.Role == TemperatureRole.Nozzle ? ToolOf(s)?.Index ?? 0 : 0)
             .Select(s => new ChartSensor(
                 s.Id,
-                LabelFor(s, IndexOf(s)),
+                SensorLabels.For(s, ToolOf(s)),
                 s.Role is TemperatureRole.Nozzle or TemperatureRole.Bed || IsMain(s.Id)))
             .ToList();
     }
 
     /// <summary>A key only the history has: a sensor the printer no longer reports, or one it has not described yet.</summary>
-    public static ChartSensor ForKey(string key) => new(key, KnownLabel(key) ?? key, IsMain(key));
-
-    private static string LabelFor(TemperatureSensor sensor, int? toolIndex) =>
-        KnownLabel(sensor.Id)
-        ?? (sensor.Role == TemperatureRole.Nozzle && toolIndex is { } index ? $"Hotend T{index}" : null)
-        ?? (string.IsNullOrWhiteSpace(sensor.Name) ? sensor.Id : sensor.Name.Trim());
-
-    private static string? KnownLabel(string key) => key switch
-    {
-        TemperatureSensorIds.Nozzle => "Hotend",
-        TemperatureSensorIds.Bed => "Bed",
-        _ => null,
-    };
+    public static ChartSensor ForKey(string key) => new(key, SensorLabels.For(key) ?? key, IsMain(key));
 
     private static bool IsMain(string key) => key is TemperatureSensorIds.Nozzle or TemperatureSensorIds.Bed;
 }

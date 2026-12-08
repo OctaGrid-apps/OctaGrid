@@ -178,42 +178,27 @@
                 </TextBlock>
             </Border>
 
-            <UniformGrid ColumnSpacing="{DynamicResource Gap.CardContent}" Rows="1">
-                <Border Background="{DynamicResource TileBackground}" Classes="tile">
-                    <StackPanel Classes="gap-0_5">
-                        <TextBlock
-                            HorizontalAlignment="Left"
-                            Classes="overline"
-                            Text="HOTEND" />
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            Classes="metric"
-                            Text="{Binding Item.NozzleTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Bottom"
-                            Classes="small secondary"
-                            Text="{Binding Item.NozzleTargetTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
-                    </StackPanel>
-                </Border>
-                <Border Background="{DynamicResource TileBackground}" Classes="tile">
-                    <StackPanel Classes="gap-0_5">
-                        <TextBlock
-                            HorizontalAlignment="Left"
-                            Classes="overline"
-                            Text="BED" />
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            Classes="metric"
-                            Text="{Binding Item.BedTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Bottom"
-                            Classes="small secondary"
-                            Text="{Binding Item.BedTargetTemperature, StringFormat='{}{0:F1}°', TargetNullValue='---'}" />
-                    </StackPanel>
-                </Border>
-            </UniformGrid>
+            <!--
+                One tile per nozzle, then the bed, filling the card's width. Three fit side by side; with more the row
+                scrolls sideways.
+            -->
+            <ScrollViewer
+                x:Name="TemperatureCarousel"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Disabled">
+                <ItemsControl MinWidth="{Binding $parent[ScrollViewer].Bounds.Width}" ItemsSource="{Binding Item.Temperatures}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid ColumnSpacing="{DynamicResource Gap.CardContent}" Rows="1" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TemperatureTileViewModel">
+                            <controls:TemperatureTile MinWidth="{DynamicResource Width.TemperatureTile}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
 
             <Border BorderBrush="{DynamicResource CardBorderBrush}" Classes="divided">
                 <StackPanel HorizontalAlignment="Right" Classes="inline">

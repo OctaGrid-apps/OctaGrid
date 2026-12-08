@@ -2,46 +2,58 @@ using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.Models;
 
-/// <summary>Which of a printer's sensors the compact views show.</summary>
+/// <summary>A temperature the card and the printer page show as a tile.</summary>
+/// <param name="IsActive">
+/// True for the nozzle of an active tool (<see cref="PrinterTool.IsActive" />): one that prints, or prints next while the
+/// printer is idle.
+/// </param>
+public sealed record MainTemperature(TemperatureSensor Sensor, string Label, bool IsActive);
+
+/// <summary>Which of a printer's sensors the card and the printer page show as tiles.</summary>
 public static class MainTemperatures
 {
     /// <summary>
-    /// The nozzles worth watching: those of active tools first, then those heating (a target above 0), each group in tool
-    /// order. Several are listed when several heads print at once, or one prints while the next one preheats. When no
-    /// nozzle is active or heating, the printer's one nozzle (<see cref="TemperatureSensorIds.Nozzle"/>), or else its
-    /// first, so an idle printer still shows one. Empty when the printer reports no nozzle.
+    /// Every nozzle in tool order, then the bed. Empty when the printer reports neither, as a snapshot sent while it is
+    /// offline does.
     /// </summary>
-    public static IReadOnlyList<TemperatureSensor> Nozzles(PrinterTelemetry telemetry)
+    public static IReadOnlyList<MainTemperature> Of(PrinterTelemetry telemetry)
     {
         ArgumentNullException.ThrowIfNull(telemetry);
 
         var tools = telemetry.Tools.ToDictionary(t => t.Id, StringComparer.Ordinal);
-        var nozzles = telemetry.Temperatures.Where(s => s.Role == TemperatureRole.Nozzle).ToList();
+        PrinterTool? ToolOf(TemperatureSensor sensor) =>
+            sensor.ToolId is { } id && tools.TryGetValue(id, out var tool) ? tool : null;
 
-        bool IsActive(TemperatureSensor sensor) => sensor.ToolId is { } id && tools.TryGetValue(id, out var tool) && tool.IsActive;
-        int ToolIndex(TemperatureSensor sensor) =>
-            sensor.ToolId is { } id && tools.TryGetValue(id, out var tool) ? tool.Index : int.MaxValue;
+        var nozzles = telemetry.Temperatures
+            .Where(s => s.Role == TemperatureRole.Nozzle)
+            .OrderBy(s => ToolOf(s)?.Index ?? int.MaxValue)
+            .Select(s => new MainTemperature(s, SensorLabels.For(s, ToolOf(s)), ToolOf(s)?.IsActive == true));
 
-        var watched = nozzles
-            .Where(s => IsActive(s) || s.Target > 0)
-            .OrderByDescending(IsActive)
-            .ThenBy(ToolIndex)
-            .ToList();
-        if (watched.Count > 0)
-        {
-            return watched;
-        }
-
-        var fallback = nozzles.FirstOrDefault(s => s.Id == TemperatureSensorIds.Nozzle) ?? nozzles.FirstOrDefault();
-        return fallback is null ? [] : [fallback];
-    }
-
-    /// <summary>The bed, or null when the printer reports none.</summary>
-    public static TemperatureSensor? Bed(PrinterTelemetry telemetry)
-    {
-        ArgumentNullException.ThrowIfNull(telemetry);
-
-        return telemetry.Temperatures.FirstOrDefault(s => s.Id == TemperatureSensorIds.Bed)
+        var bed = telemetry.Temperatures.FirstOrDefault(s => s.Id == TemperatureSensorIds.Bed)
             ?? telemetry.Temperatures.FirstOrDefault(s => s.Role == TemperatureRole.Bed);
+
+        return [.. nozzles, .. bed is null ? [] : new[] { new MainTemperature(bed, SensorLabels.For(bed, tool: null), false) }];
     }
+}
+
+/// <summary>What the app calls a sensor, the same in the chart and on the tiles.</summary>
+public static class SensorLabels
+{
+    /// <summary>
+    /// "Hotend" and "Bed" for the nozzle and bed of a one-tool printer, "Hotend T0", "Hotend T1", ... for the nozzle of a
+    /// tool, otherwise the name the printer gives the sensor, or its id.
+    /// </summary>
+    public static string For(TemperatureSensor sensor, PrinterTool? tool) =>
+        For(sensor.Id)
+        ?? (sensor.Role == TemperatureRole.Nozzle && tool is not null ? $"Hotend T{tool.Index}" : null)
+        ?? (sensor.Role == TemperatureRole.Bed ? "Bed" : null)
+        ?? (string.IsNullOrWhiteSpace(sensor.Name) ? sensor.Id : sensor.Name.Trim());
+
+    /// <summary>The label of a key every printer uses, or null.</summary>
+    public static string? For(string key) => key switch
+    {
+        TemperatureSensorIds.Nozzle => "Hotend",
+        TemperatureSensorIds.Bed => "Bed",
+        _ => null,
+    };
 }
