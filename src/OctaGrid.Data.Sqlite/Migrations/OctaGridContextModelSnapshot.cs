@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261204203619_InitialCreate";
+    public override string LastMigrationId => "20261208191347_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -391,7 +391,12 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("TEXT");
 
-                b.Property<Guid>("PrinterId")
+                b.Property<Guid?>("PrinterId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("PrinterName")
+                    .IsRequired()
+                    .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
                 b.Property<DateTimeOffset>("StartedAt")
@@ -670,8 +675,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.HasOne("OctaGrid.Data.Models.Printer", null)
                     .WithMany()
                     .HasForeignKey("PrinterId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.Printer", b =>
