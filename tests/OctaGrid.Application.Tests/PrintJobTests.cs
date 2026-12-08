@@ -10,9 +10,10 @@ public sealed class PrintJobTests
     private static readonly DateTimeOffset At = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid PrinterId = Guid.NewGuid();
     private static readonly Guid WorkspaceId = Guid.NewGuid();
+    private const string PrinterName = "X1C";
 
     private static PrintJob? Follow(PrintJob? running, UniversalPrinterState state, string? fileName = null, int minutes = 0) =>
-        PrintJob.Follow(running, WorkspaceId, PrinterId, state, fileName, At.AddMinutes(minutes));
+        PrintJob.Follow(running, WorkspaceId, PrinterId, PrinterName, state, fileName, At.AddMinutes(minutes));
 
     private static PrintJob Running(string? fileName = "benchy.gcode") => Follow(null, UniversalPrinterState.Printing, fileName)!;
 
@@ -25,6 +26,7 @@ public sealed class PrintJobTests
 
         Assert.NotNull(job);
         Assert.True(job.IsRunning);
+        Assert.Equal(PrinterName, job.PrinterName);
         var started = Assert.IsType<PrintJobStarted>(Assert.Single(job.DomainEvents));
         Assert.Equal(new PrintJobStarted(job.Id, WorkspaceId, PrinterId, "benchy.gcode") { EventId = started.EventId, OccurredAt = At }, started);
     }

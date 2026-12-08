@@ -25,18 +25,21 @@ public sealed class PrintersService
     private readonly ILogger<PrintersService> _logger;
     private readonly PrinterRouting _routing;
     private readonly PrinterSecretStore _secrets;
+    private readonly TimeProvider _time;
 
     public PrintersService(
         OctaGridContext context,
         WorkspaceAccess access,
         PrinterRouting routing,
         PrinterSecretStore secrets,
-        ILogger<PrintersService>? logger = null)
+        ILogger<PrintersService>? logger = null,
+        TimeProvider? time = null)
     {
         _context = context;
         _access = access;
         _routing = routing;
         _secrets = secrets;
+        _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<PrintersService>.Instance;
     }
 
@@ -66,6 +69,16 @@ public sealed class PrintersService
             ?? throw new NotFoundException(nameof(Printer), printerId);
 
         await _access.Require(userId, printer.WorkspaceId, Permission.ManagePrinters, cancellationToken);
+
+        // Its jobs stay in the history. One still running would never see an end state now, so it ends here.
+        var running = await _context.PrintJobs
+            .Where(j => j.PrinterId == printerId && j.Outcome == null)
+            .ToListAsync(cancellationToken);
+        var now = _time.GetUtcNow();
+        foreach (var job in running)
+        {
+            job.Finish(PrintJobOutcome.Unknown, now);
+        }
 
         printer.Remove();
         _context.Printers.Remove(printer);

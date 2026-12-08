@@ -11,6 +11,10 @@ internal sealed class PrintJobConfiguration : EntityConfiguration<PrintJob>
         builder.Property(j => j.WorkspaceId)
             .IsRequired();
 
+        builder.Property(j => j.PrinterName)
+            .IsRequired()
+            .HasMaxLength(100);
+
         builder.Property(j => j.FileName)
             .HasMaxLength(512);
 
@@ -23,12 +27,12 @@ internal sealed class PrintJobConfiguration : EntityConfiguration<PrintJob>
 
         builder.Ignore(j => j.IsRunning);
 
-        // By id only, as between aggregates; the jobs go with their printer.
+        // By id only, as between aggregates. The history outlives the printer: deleting it only clears the id.
         builder.HasOne<Printer>()
             .WithMany()
             .HasForeignKey(j => j.PrinterId)
-            .IsRequired()
-            .OnDelete(DeleteBehavior.Cascade);
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
 
         // Finding the running job of a printer.
         builder.HasIndex(j => new { j.PrinterId, j.Outcome });

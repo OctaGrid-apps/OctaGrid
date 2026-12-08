@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261204203619_InitialCreate : Migration
+public partial class _20261208191347_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -325,7 +325,8 @@ public partial class _20261204203619_InitialCreate : Migration
             {
                 Id = table.Column<Guid>(type: "TEXT", nullable: false),
                 WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
-                PrinterId = table.Column<Guid>(type: "TEXT", nullable: false),
+                PrinterId = table.Column<Guid>(type: "TEXT", nullable: true),
+                PrinterName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 FileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
                 StartedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
                 EndedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true),
@@ -342,7 +343,7 @@ public partial class _20261204203619_InitialCreate : Migration
                     column: x => x.PrinterId,
                     principalTable: "Printers",
                     principalColumn: "Id",
-                    onDelete: ReferentialAction.Cascade);
+                    onDelete: ReferentialAction.SetNull);
             });
 
         migrationBuilder.CreateTable(
