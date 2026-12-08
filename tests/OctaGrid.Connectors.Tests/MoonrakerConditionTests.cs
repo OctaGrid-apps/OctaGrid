@@ -100,8 +100,8 @@ public class MoonrakerConditionTests
         listener.OnStatusUpdate(Json("""{"extruder":{"temperature":100.0}}"""), 1);
         listener.OnStatusUpdate(Json("""{"extruder":{"temperature":200.0}}"""), 2);
 
-        Assert.Equal(100.0, sink.Sent[0].NozzleTemperature);
-        Assert.Equal(200.0, sink.Sent[1].NozzleTemperature);
+        Assert.Equal(100.0, Assert.Single(sink.Sent[0].Temperatures).Current);
+        Assert.Equal(200.0, Assert.Single(sink.Sent[1].Temperatures).Current);
     }
 
     [Fact]

@@ -367,32 +367,6 @@ public class PrinterEventLogTests
     }
 
     [Fact]
-    public void Sanitize_returns_the_same_snapshot_when_nothing_needs_changing()
-    {
-        var (log, _) = Create();
-        var snapshot = Snapshot(UniversalPrinterState.Idle, Condition("a", "Fine"), Condition("b", "Also fine"));
-
-        Assert.Same(snapshot, log.Sanitize(snapshot));
-    }
-
-    [Fact]
-    public void Sanitize_trims_cuts_and_deduplicates_so_events_and_sent_state_agree()
-    {
-        var (log, _) = Create(new PrinterEventLogOptions(MaxCodeLength: 6, MaxMessageLength: 40));
-        var snapshot = Snapshot(UniversalPrinterState.Idle,
-            Condition(" filament.low ", "  Low  ", PrinterSeverity.Warning),
-            Condition("filament.low", "Low (again)", PrinterSeverity.Error),
-            Condition("abcdefghij", "x"));
-
-        var cleaned = log.Sanitize(snapshot);
-
-        Assert.Equal(["filam…", "abcde…"], cleaned.Conditions.Select(c => c.Code));
-        Assert.Equal("Low (again)", cleaned.Conditions[0].Message); // the most serious of the duplicates is kept
-        log.Observe(cleaned);
-        Assert.Equal(["Low (again)", "x"], log.Get(Printer, null, 10).Events.Select(e => e.Message).Where(m => !m.StartsWith("State changed", StringComparison.Ordinal)));
-    }
-
-    [Fact]
     public void A_snapshot_that_changes_nothing_records_and_announces_nothing()
     {
         var (log, _) = Create();
@@ -455,12 +429,14 @@ public class PrinterEventLogTests
     }
 
     [Fact]
-    public void A_snapshot_with_a_missing_condition_list_or_entry_is_handled()
+    public void A_sanitized_snapshot_with_a_missing_condition_list_or_entry_is_handled()
     {
         var (log, _) = Create();
+        var sanitizer = new PrinterTelemetrySanitizer();
 
-        log.Observe(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Printing, Conditions = null! });
-        log.Observe(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Paused, Conditions = [null!, Condition("ok", "Fine")] });
+        log.Observe(sanitizer.Sanitize(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Printing, Conditions = null! }));
+        log.Observe(sanitizer.Sanitize(
+            new PrinterTelemetry(Printer) { State = UniversalPrinterState.Paused, Conditions = [null!, Condition("ok", "Fine")] }));
 
         Assert.Equal(
             ["State changed to Printing.", "State changed to Paused.", "Fine"],

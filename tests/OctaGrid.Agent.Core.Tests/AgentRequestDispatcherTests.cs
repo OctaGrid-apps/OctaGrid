@@ -415,13 +415,12 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId)
         {
             State = UniversalPrinterState.Printing,
-            NozzleTemperature = 210,
-            BedTemperature = 60,
+            Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, 210), new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 60)],
         });
 
         var reported = Assert.Single(Notified<PrinterTelemetryReported>(), n => n.Sample is not null);
         Assert.Equal(
-            [TelemetryReadingKeys.Nozzle, TelemetryReadingKeys.Bed],
+            [TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed],
             reported.Sample!.Readings.Select(r => r.Key));
     }
 
@@ -432,7 +431,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId)
         {
             State = UniversalPrinterState.Printing,
-            NozzleTemperature = 210,
+            Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, 210)],
         });
         var unknown = Guid.NewGuid();
 
@@ -451,14 +450,14 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     public async Task The_backfill_after_the_last_sample_has_no_history()
     {
         var session = await StartPrinterAsync();
-        session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId) { State = UniversalPrinterState.Idle, BedTemperature = 60 });
+        session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId) { State = UniversalPrinterState.Idle, Temperatures = [new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 60)] });
         var first = await Ask(new GetPrinterBackfillRequest([new PrinterBackfillQuery(_printer.PrinterId, null)]));
         var last = Assert.Single(first.Printers[0].History).Time;
 
         var again = await Ask(new GetPrinterBackfillRequest([new PrinterBackfillQuery(_printer.PrinterId, last)]));
 
         Assert.Empty(again.Printers[0].History);
-        Assert.Equal(60, again.Printers[0].Current.BedTemperature);
+        Assert.Equal(60, Assert.Single(again.Printers[0].Current.Temperatures).Current);
     }
 
     [Fact]

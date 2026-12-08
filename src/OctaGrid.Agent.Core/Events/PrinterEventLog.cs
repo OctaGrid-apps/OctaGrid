@@ -84,49 +84,20 @@ public sealed class PrinterEventLog
     }
 
     /// <summary>
-    /// Returns the snapshot with its conditions held to this log's limits: at most <see cref="PrinterEventLogOptions.MaxConditions"/>
-    /// of them (the most serious kept), each with a trimmed, length-limited code and message, and one per code.
-    /// Entries without text, and a missing list, are dropped. Returns the same instance when nothing needs changing.
-    /// This is the single place the limits are applied, so the events recorded and the state sent on always agree.
-    /// </summary>
-    public PrinterTelemetry Sanitize(PrinterTelemetry telemetry)
-    {
-        if (IsClean(telemetry.Conditions))
-        {
-            return telemetry;
-        }
-
-        var cleaned = new List<PrinterCondition>();
-        var codes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var condition in (telemetry.Conditions ?? []).Where(IsUsable).OrderByDescending(c => c.Severity))
-        {
-            var code = Limit(condition.Code.Trim(), Options.MaxCodeLength);
-            if (!codes.Add(code))
-            {
-                continue;
-            }
-
-            cleaned.Add(condition with { Code = code, Message = Limit(condition.Message.Trim(), Options.MaxMessageLength) });
-            if (cleaned.Count == Options.MaxConditions)
-            {
-                break;
-            }
-        }
-
-        return telemetry with { Conditions = cleaned };
-    }
-
-    /// <summary>
     /// Compares a snapshot with the previous one for the same printer and records what changed: a new
     /// state, a condition that appeared (or changed), and one that is gone.
     /// <para>
     /// While the state is <see cref="UniversalPrinterState.Offline"/> or <see cref="UniversalPrinterState.Connecting"/> a condition that is missing is unknown, not
     /// resolved: the connector cannot see the printer, so nothing is recorded as resolved until the printer reports again.
     /// </para>
+    /// <para>
+    /// Takes the snapshot as <see cref="PrinterTelemetrySanitizer"/> returned it: the conditions are not limited again here.
+    /// </para>
     /// </summary>
     public void Observe(PrinterTelemetry telemetry)
     {
-        var clean = Sanitize(telemetry);
+        ArgumentNullException.ThrowIfNull(telemetry);
+        var clean = telemetry;
         var offline = clean.State is UniversalPrinterState.Offline or UniversalPrinterState.Connecting;
         List<PrinterEvent> recorded;
         Guid historyId;
@@ -143,7 +114,12 @@ public sealed class PrinterEventLog
             }
 
             recorded = [];
-            var current = clean.Conditions.ToDictionary(c => c.Code, StringComparer.Ordinal);
+            // Last one wins rather than throwing, should a snapshot that skipped the sanitizer repeat a code.
+            var current = new Dictionary<string, PrinterCondition>(StringComparer.Ordinal);
+            foreach (var condition in clean.Conditions)
+            {
+                current[condition.Code] = condition;
+            }
 
             // Connecting is where every session starts, so recording it would fill the history with app restarts.
             if (clean.State != journal.State && clean.State != UniversalPrinterState.Connecting)
@@ -225,43 +201,6 @@ public sealed class PrinterEventLog
                 _journals.Remove(id);
             }
         }
-    }
-
-    // Extensions are not trusted, so a null that the types forbid is still possible.
-    private static bool IsUsable(PrinterCondition? condition) =>
-        condition is not null && !string.IsNullOrWhiteSpace(condition.Code) && !string.IsNullOrWhiteSpace(condition.Message);
-
-    private static bool IsTidy(string text, int maxLength) =>
-        text.Length <= maxLength && !char.IsWhiteSpace(text[0]) && !char.IsWhiteSpace(text[^1]);
-
-    // The cheap check Sanitize starts with: no allocation when a snapshot already fits.
-    private bool IsClean(IReadOnlyList<PrinterCondition>? conditions)
-    {
-        if (conditions is null || conditions.Count > Options.MaxConditions)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < conditions.Count; i++)
-        {
-            var condition = conditions[i];
-            if (!IsUsable(condition)
-                || !IsTidy(condition.Code, Options.MaxCodeLength)
-                || !IsTidy(condition.Message, Options.MaxMessageLength))
-            {
-                return false;
-            }
-
-            for (var earlier = 0; earlier < i; earlier++)
-            {
-                if (conditions[earlier].Code == condition.Code)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
     // Whether the snapshot's conditions are what the journal already knows: exactly, or (while offline) at most.

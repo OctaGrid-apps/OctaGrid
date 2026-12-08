@@ -173,6 +173,24 @@ the list in Settings > Extensions shows the new name a moment later.
 A connector reports a printer by calling `ITelemetrySink.Send` with a `PrinterTelemetry` snapshot: temperatures, the
 state and the print progress. Send a new snapshot when something changes; do not change one after sending it.
 
+**Temperatures are a list of sensors.** `PrinterTelemetry.Temperatures` holds a `TemperatureSensor` for every heater and
+sensor the printer reports: an `Id`, a `Role` (`Nozzle`, `Bed`, `Chamber`, `Board`, `Host`, `Driver` or `Other`), the
+`Current` value and, for a heater, its `Target`. Like conditions, every snapshot carries the complete set: a sensor that is
+left out is gone, and a sensor whose value is not known yet is listed with `Current = null`.
+
+- The id is a contract. OctaGrid keeps the history, and the user's choice of what a chart shows, under it, so it must stay
+  the same across reconnects and restarts. Use `TemperatureSensorIds.Nozzle` and `TemperatureSensorIds.Bed` for the
+  nozzle and bed of a printer with one tool, and the printer's own name for anything else (for Klipper, the object name,
+  such as `temperature_sensor mcu_temp`).
+- A printer with several heads (IDEX, toolchanger, dual extruder) lists them in `PrinterTelemetry.Tools`, one
+  `PrinterTool` each, marks every head that is printing `IsActive` (both, in IDEX copy or mirror mode), and points each
+  nozzle heater at its head with `ToolId`. Leave `Tools` empty for a printer with one nozzle, including one that feeds
+  several spools through it.
+- Build new lists for each snapshot: a list you change after sending it would change a snapshot already sent.
+- OctaGrid keeps at most 16 tools and 64 sensors, drops entries without an id, with an id over 64 characters, or with an
+  id (or tool index) that came earlier, turns values that are not finite numbers into `null`, and clears a `ToolId` that
+  names no tool.
+
 **Problems are conditions, not messages.** `PrinterTelemetry.Conditions` lists everything that is wrong with the printer
 *right now*, each as a `PrinterCondition` with a stable `Code` (such as `connection.failed`), a `Severity` and a short
 `Message`. Every snapshot carries the complete set, so a problem that is over is simply left out; there is nothing to

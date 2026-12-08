@@ -106,7 +106,7 @@ public sealed class AgentLinkTests : IDisposable
 
         Assert.Equal(
             [(first, 1d), (second, 99d)],
-            ReadAll(telemetry).Select(r => (r.Telemetry.PrinterId, r.Telemetry.NozzleTemperature!.Value)));
+            ReadAll(telemetry).Select(r => (r.Telemetry.PrinterId, Assert.Single(r.Telemetry.Temperatures).Current!.Value)));
         var kept = 0;
         while (events.Reader.TryRead(out _))
         {
@@ -128,12 +128,12 @@ public sealed class AgentLinkTests : IDisposable
         fanOut.Publish(Telemetry(printerId, nozzle: 201));
 
         var latest = Assert.Single(ReadAll(telemetry));
-        Assert.Equal(201, latest.Telemetry.NozzleTemperature);
+        Assert.Equal(201, Assert.Single(latest.Telemetry.Temperatures).Current);
         Assert.Equal(sample, latest.Sample);
     }
 
     private static AgentNotificationEnvelope Telemetry(Guid printerId, double nozzle, TelemetrySample? sample = null) =>
-        new(AgentId, new PrinterTelemetryReported(new PrinterTelemetry(printerId) { NozzleTemperature = nozzle }, sample));
+        new(AgentId, new PrinterTelemetryReported(new PrinterTelemetry(printerId) { Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, nozzle)] }, sample));
 
     private static List<PrinterTelemetryReported> ReadAll(AgentNotificationSubscription subscription)
     {

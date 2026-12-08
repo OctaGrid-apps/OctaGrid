@@ -698,7 +698,6 @@ OctaGrid.Protocol.Messaging.TelemetryReading.Target.init -> void
 OctaGrid.Protocol.Messaging.TelemetryReading.TelemetryReading(string! Key, double Value, double? Target) -> void
 OctaGrid.Protocol.Messaging.TelemetryReading.Value.get -> double
 OctaGrid.Protocol.Messaging.TelemetryReading.Value.init -> void
-OctaGrid.Protocol.Messaging.TelemetryReadingKeys
 OctaGrid.Protocol.Messaging.TelemetrySample
 OctaGrid.Protocol.Messaging.TelemetrySample.<Clone>$() -> OctaGrid.Protocol.Messaging.TelemetrySample!
 OctaGrid.Protocol.Messaging.TelemetrySample.Deconstruct(out System.DateTimeOffset Time, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Messaging.TelemetryReading!>! Readings) -> void
@@ -845,8 +844,6 @@ const OctaGrid.Protocol.Messaging.EntityTypes.Library = "library" -> string!
 const OctaGrid.Protocol.Messaging.EntityTypes.LibraryFile = "library-file" -> string!
 const OctaGrid.Protocol.Messaging.EntityTypes.Printer = "printer" -> string!
 const OctaGrid.Protocol.Messaging.EntityTypes.Workspace = "workspace" -> string!
-const OctaGrid.Protocol.Messaging.TelemetryReadingKeys.Bed = "bed" -> string!
-const OctaGrid.Protocol.Messaging.TelemetryReadingKeys.Nozzle = "nozzle" -> string!
 override OctaGrid.Protocol.AgentLink.AgentError.Equals(object? obj) -> bool
 override OctaGrid.Protocol.AgentLink.AgentError.GetHashCode() -> int
 override OctaGrid.Protocol.AgentLink.AgentError.ToString() -> string!

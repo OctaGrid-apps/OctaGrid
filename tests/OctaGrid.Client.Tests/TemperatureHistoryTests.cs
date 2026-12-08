@@ -1,3 +1,4 @@
+using OctaGrid.Extensions.Models;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -28,12 +29,12 @@ public class TemperatureHistoryTests
     /// <summary>A sample the agent stored <paramref name="second"/> seconds after <see cref="Start"/>.</summary>
     internal static TelemetrySample Sample(double second, double nozzle, double nozzleTarget = 0, double bed = 0, double bedTarget = 0) =>
         new(Start.AddSeconds(second), [
-            new TelemetryReading(TelemetryReadingKeys.Nozzle, nozzle, nozzleTarget),
-            new TelemetryReading(TelemetryReadingKeys.Bed, bed, bedTarget),
+            new TelemetryReading(TemperatureSensorIds.Nozzle, nozzle, nozzleTarget),
+            new TelemetryReading(TemperatureSensorIds.Bed, bed, bedTarget),
         ]);
 
     /// <summary>The value of one reading of a sample.</summary>
-    internal static double Value(TelemetrySample sample, string key = TelemetryReadingKeys.Nozzle) =>
+    internal static double Value(TelemetrySample sample, string key = TemperatureSensorIds.Nozzle) =>
         sample.Readings.Single(r => r.Key == key).Value;
 
     [Fact]
@@ -128,11 +129,11 @@ public class TemperatureHistoryTests
     {
         var samples = new[]
         {
-            new TelemetrySample(Start, [new TelemetryReading("chamber", 30, null), new TelemetryReading(TelemetryReadingKeys.Bed, 60, 60)]),
-            new TelemetrySample(Start.AddSeconds(1), [new TelemetryReading(TelemetryReadingKeys.Nozzle, 200, 210), new TelemetryReading("mcu", 40, null)]),
+            new TelemetrySample(Start, [new TelemetryReading("chamber", 30, null), new TelemetryReading(TemperatureSensorIds.Bed, 60, 60)]),
+            new TelemetrySample(Start.AddSeconds(1), [new TelemetryReading(TemperatureSensorIds.Nozzle, 200, 210), new TelemetryReading("mcu", 40, null)]),
         };
 
-        Assert.Equal([TelemetryReadingKeys.Nozzle, TelemetryReadingKeys.Bed, "chamber", "mcu"], TemperatureChart.SeriesKeys(samples));
+        Assert.Equal([TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed, "chamber", "mcu"], TemperatureChart.SeriesKeys(samples));
     }
 
     [Theory]
@@ -150,7 +151,7 @@ public class TemperatureHistoryTests
     {
         var samples = new[] { Sample(0, 215, nozzleTarget: 220, bed: 60, bedTarget: 60) };
 
-        Assert.Equal(100, TemperatureChart.CeilingFor(samples, [TelemetryReadingKeys.Nozzle]));
+        Assert.Equal(100, TemperatureChart.CeilingFor(samples, [TemperatureSensorIds.Nozzle]));
     }
 
     [Fact]
@@ -243,7 +244,7 @@ public class TemperatureHistoryTests
     public void The_read_out_lists_the_time_and_each_visible_series_with_its_target_when_one_is_set()
     {
         var sample = Sample(0, 200.44, nozzleTarget: 210, bed: 59.96, bedTarget: 0);
-        var keys = new[] { TelemetryReadingKeys.Nozzle, TelemetryReadingKeys.Bed };
+        var keys = new[] { TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed };
 
         // The read-out follows the user's culture; the expected text is written with a decimal point.
         var culture = CultureInfo.CurrentCulture;
@@ -251,7 +252,7 @@ public class TemperatureHistoryTests
         try
         {
             var all = TemperatureChart.ReadOutLines(sample, keys, hidden: null);
-            var withoutBed = TemperatureChart.ReadOutLines(sample, keys, [TelemetryReadingKeys.Bed]);
+            var withoutBed = TemperatureChart.ReadOutLines(sample, keys, [TemperatureSensorIds.Bed]);
 
             Assert.Equal(["Hotend: 200.4° → 210°", "Bed: 60.0°"], all.Skip(1));
             Assert.Equal(["Hotend: 200.4° → 210°"], withoutBed.Skip(1));
@@ -294,7 +295,7 @@ public class TemperatureHistoryTests
                 time.Advance(TimeSpan.FromSeconds(1));
             }
 
-            chart.HiddenKeys = [TelemetryReadingKeys.Bed];
+            chart.HiddenKeys = [TemperatureSensorIds.Bed];
             window.MouseMove(new Point(300, 100));
             Dispatcher.UIThread.RunJobs();
             window.MouseMove(new Point(490, 290));

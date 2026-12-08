@@ -1,1 +1,58 @@
 #nullable enable
+OctaGrid.Extensions.Models.PrinterTelemetry.Temperatures.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.TemperatureSensor!>!
+OctaGrid.Extensions.Models.PrinterTelemetry.Temperatures.init -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.Tools.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterTool!>!
+OctaGrid.Extensions.Models.PrinterTelemetry.Tools.init -> void
+OctaGrid.Extensions.Models.PrinterTool
+OctaGrid.Extensions.Models.PrinterTool.<Clone>$() -> OctaGrid.Extensions.Models.PrinterTool!
+OctaGrid.Extensions.Models.PrinterTool.Deconstruct(out string! Id, out int Index) -> void
+OctaGrid.Extensions.Models.PrinterTool.Equals(OctaGrid.Extensions.Models.PrinterTool? other) -> bool
+OctaGrid.Extensions.Models.PrinterTool.Id.get -> string!
+OctaGrid.Extensions.Models.PrinterTool.Id.init -> void
+OctaGrid.Extensions.Models.PrinterTool.Index.get -> int
+OctaGrid.Extensions.Models.PrinterTool.Index.init -> void
+OctaGrid.Extensions.Models.PrinterTool.IsActive.get -> bool
+OctaGrid.Extensions.Models.PrinterTool.IsActive.init -> void
+OctaGrid.Extensions.Models.PrinterTool.Name.get -> string?
+OctaGrid.Extensions.Models.PrinterTool.Name.init -> void
+OctaGrid.Extensions.Models.PrinterTool.NozzleDiameter.get -> double?
+OctaGrid.Extensions.Models.PrinterTool.NozzleDiameter.init -> void
+OctaGrid.Extensions.Models.PrinterTool.PrinterTool(string! Id, int Index) -> void
+OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Bed = 2 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Board = 4 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Chamber = 3 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Driver = 6 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Host = 5 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Nozzle = 1 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Other = 0 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureSensor
+OctaGrid.Extensions.Models.TemperatureSensor.<Clone>$() -> OctaGrid.Extensions.Models.TemperatureSensor!
+OctaGrid.Extensions.Models.TemperatureSensor.Current.get -> double?
+OctaGrid.Extensions.Models.TemperatureSensor.Current.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Deconstruct(out string! Id, out OctaGrid.Extensions.Models.TemperatureRole Role, out double? Current) -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Equals(OctaGrid.Extensions.Models.TemperatureSensor? other) -> bool
+OctaGrid.Extensions.Models.TemperatureSensor.Id.get -> string!
+OctaGrid.Extensions.Models.TemperatureSensor.Id.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Name.get -> string?
+OctaGrid.Extensions.Models.TemperatureSensor.Name.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Role.get -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureSensor.Role.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Target.get -> double?
+OctaGrid.Extensions.Models.TemperatureSensor.Target.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.TemperatureSensor(string! Id, OctaGrid.Extensions.Models.TemperatureRole Role, double? Current) -> void
+OctaGrid.Extensions.Models.TemperatureSensor.ToolId.get -> string?
+OctaGrid.Extensions.Models.TemperatureSensor.ToolId.init -> void
+OctaGrid.Extensions.Models.TemperatureSensorIds
+const OctaGrid.Extensions.Models.TemperatureSensorIds.Bed = "bed" -> string!
+const OctaGrid.Extensions.Models.TemperatureSensorIds.Nozzle = "nozzle" -> string!
+override OctaGrid.Extensions.Models.PrinterTool.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrinterTool.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrinterTool.ToString() -> string!
+override OctaGrid.Extensions.Models.TemperatureSensor.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.TemperatureSensor.GetHashCode() -> int
+override OctaGrid.Extensions.Models.TemperatureSensor.ToString() -> string!
+static OctaGrid.Extensions.Models.PrinterTool.operator !=(OctaGrid.Extensions.Models.PrinterTool? left, OctaGrid.Extensions.Models.PrinterTool? right) -> bool
+static OctaGrid.Extensions.Models.PrinterTool.operator ==(OctaGrid.Extensions.Models.PrinterTool? left, OctaGrid.Extensions.Models.PrinterTool? right) -> bool
+static OctaGrid.Extensions.Models.TemperatureSensor.operator !=(OctaGrid.Extensions.Models.TemperatureSensor? left, OctaGrid.Extensions.Models.TemperatureSensor? right) -> bool
+static OctaGrid.Extensions.Models.TemperatureSensor.operator ==(OctaGrid.Extensions.Models.TemperatureSensor? left, OctaGrid.Extensions.Models.TemperatureSensor? right) -> bool

@@ -1,13 +1,16 @@
 namespace OctaGrid.Agent.Core.Events;
 
 /// <summary>
-/// Limits that keep a printer's event history, and what connectors may put into a snapshot, bounded no
-/// matter how an extension behaves.
+/// Limits that keep a printer's event history bounded no matter how an extension behaves. What a snapshot may carry is
+/// limited before it reaches the log, by <see cref="PrinterTelemetrySanitizer"/>.
 /// </summary>
 /// <param name="Capacity">How many events are kept per printer. The oldest are dropped first.</param>
-/// <param name="MaxMessageLength">Longest event or condition message; longer ones are cut and end with an ellipsis.</param>
-/// <param name="MaxCodeLength">Longest event or condition code; longer ones are cut.</param>
-/// <param name="MaxConditions">Most conditions a snapshot may carry; the most serious are kept.</param>
+/// <param name="MaxMessageLength">Longest event message; longer ones are cut and end with an ellipsis.</param>
+/// <param name="MaxCodeLength">Longest event code; longer ones are cut.</param>
+/// <param name="MaxConditions">
+/// Most conditions remembered while the printer cannot be seen, when each snapshot adds to them; those the last snapshot
+/// reported are kept first, then the most serious.
+/// </param>
 /// <param name="Burst">How many events a printer may record at once before the rate limit applies.</param>
 /// <param name="RefillInterval">How long it takes to earn back the right to record one more event.</param>
 public sealed record PrinterEventLogOptions(

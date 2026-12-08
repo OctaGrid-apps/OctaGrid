@@ -363,10 +363,17 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
                 Conditions = filamentLow
                     ? [new PrinterCondition(FilamentLowCode, PrinterSeverity.Warning, FilamentLowMessage)]
                     : [],
-                NozzleTemperature = Math.Round(_nozzle, 1),
-                NozzleTargetTemperature = heating ? NozzleTarget : 0,
-                BedTemperature = Math.Round(_bed, 1),
-                BedTargetTemperature = heating ? BedTarget : 0,
+                Temperatures =
+                [
+                    new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, Math.Round(_nozzle, 1))
+                    {
+                        Target = heating ? NozzleTarget : 0
+                    },
+                    new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, Math.Round(_bed, 1))
+                    {
+                        Target = heating ? BedTarget : 0
+                    }
+                ],
                 PrintStatus = new PrintStatus
                 {
                     FileName = _fileName,

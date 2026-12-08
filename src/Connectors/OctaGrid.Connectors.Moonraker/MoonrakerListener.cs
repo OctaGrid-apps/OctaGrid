@@ -18,6 +18,8 @@ public class MoonrakerListener
 
     // Status notifications and file metadata answers arrive on different threads.
     private readonly Lock _gate = new();
+    private readonly Heater _bed = new(TemperatureSensorIds.Bed, TemperatureRole.Bed);
+    private readonly Heater _nozzle = new(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle);
     private LayerMetadata _fileLayers;
     private double? _slicerEstimateSeconds;
     private double? _printDurationSeconds;
@@ -274,14 +276,12 @@ public class MoonrakerListener
 
         if (status.TryGetProperty("extruder", out var extruder))
         {
-            changed |= extruder.Update("temperature", t.NozzleTemperature, v => t.NozzleTemperature = v);
-            changed |= extruder.Update("target", t.NozzleTargetTemperature, v => t.NozzleTargetTemperature = v);
+            changed |= _nozzle.Apply(extruder);
         }
 
         if (status.TryGetProperty("heater_bed", out var bed))
         {
-            changed |= bed.Update("temperature", t.BedTemperature, v => t.BedTemperature = v);
-            changed |= bed.Update("target", t.BedTargetTemperature, v => t.BedTargetTemperature = v);
+            changed |= _bed.Apply(bed);
         }
 
         if (status.TryGetProperty("display_status", out var display))
@@ -388,7 +388,39 @@ public class MoonrakerListener
 
     // Subscribers get a copy: this listener keeps updating its own instance from another thread.
     private PrinterTelemetry Snapshot() =>
-        _printerTelemetry with { PrintStatus = _printerTelemetry.PrintStatus with { } };
+        _printerTelemetry with
+        {
+            PrintStatus = _printerTelemetry.PrintStatus with { },
+            Temperatures = [.. new[] { _nozzle, _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
+        };
+
+    // A Klipper heater object. It is part of the snapshot once Klipper reported it, even before it has a value.
+    private sealed class Heater
+    {
+        private readonly string _id;
+        private readonly TemperatureRole _role;
+        private double? _current;
+        private double? _target;
+
+        public Heater(string id, TemperatureRole role)
+        {
+            _id = id;
+            _role = role;
+        }
+
+        public bool Reported { get; private set; }
+
+        public bool Apply(JsonElement heater)
+        {
+            var changed = !Reported;
+            Reported = true;
+            changed |= heater.Update("temperature", _current, v => _current = v);
+            changed |= heater.Update("target", _target, v => _target = v);
+            return changed;
+        }
+
+        public TemperatureSensor ToSensor() => new(_id, _role, _current) { Target = _target };
+    }
 }
 
 /// <summary>What a G-code file's metadata says about its layers. Any value can be missing.</summary>

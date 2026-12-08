@@ -102,24 +102,31 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     private void HandlePrinterTelemetry(object recipient, PrinterTelemetryData message)
     {
-        if (message.Value.NozzleTemperature.HasValue)
+        // TODO(OCT-69): show every nozzle of the list once the card has room for more than one (step 3).
+        if (MainTemperatures.Nozzles(message.Value) is [var nozzle, ..])
         {
-            Item.NozzleTemperature = message.Value.NozzleTemperature.Value;
+            if (nozzle.Current is { } current)
+            {
+                Item.NozzleTemperature = current;
+            }
+
+            if (nozzle.Target is { } target)
+            {
+                Item.NozzleTargetTemperature = target;
+            }
         }
 
-        if (message.Value.NozzleTargetTemperature.HasValue)
+        if (MainTemperatures.Bed(message.Value) is { } bed)
         {
-            Item.NozzleTargetTemperature = message.Value.NozzleTargetTemperature.Value;
-        }
+            if (bed.Current is { } current)
+            {
+                Item.BedTemperature = current;
+            }
 
-        if (message.Value.BedTemperature.HasValue)
-        {
-            Item.BedTemperature = message.Value.BedTemperature.Value;
-        }
-
-        if (message.Value.BedTargetTemperature.HasValue)
-        {
-            Item.BedTargetTemperature = message.Value.BedTargetTemperature.Value;
+            if (bed.Target is { } target)
+            {
+                Item.BedTargetTemperature = target;
+            }
         }
 
         ResolveStartedFileName(message.Value.State);

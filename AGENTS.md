@@ -72,6 +72,7 @@ CI (`.github/workflows/ci.yml`) restores, builds Release and tests the solution 
 - `Client.Contracts` interfaces are named `I*Client`, and their methods that return a `Task` end in `Async`.
 - Prefer immutable records for DTOs/messages; `IReadOnlyList<T>` for returned collections; `TimeProvider` for time in testable code; `DateTimeOffset`, never local `DateTime`.
 - Public API of `Extensions.Models`, `Extensions.Abstractions` and `Protocol` is a compatibility surface: **additive changes only** (new optional members, new enum values at the end). Breaking changes need a MAJOR bump and an explicit decision. Document every public member; the build fails on a missing doc comment (CS1591) in these projects. Their public API is recorded in `PublicAPI.Shipped.txt`/`PublicAPI.Unshipped.txt` (PublicApiAnalyzers): a new member goes in `Unshipped` (the RS0016 build error gives the exact line), and a removed or changed line in `Shipped` is a breaking change.
+- **Pre-alpha API policy:** until the first release, `AgentProtocol.Version` stays 1, and lines may be removed from `PublicAPI.Shipped.txt` (with the members they name) without a version bump or `[Obsolete]` shim: no agent, extension or package is out there to break. The PublicAPI files are still kept exact, because the build checks them. From the first release on, the compatibility rules above apply.
 - Comments: see [Code comments](#code-comments). Do not leave dead code.
 
 ## Code comments

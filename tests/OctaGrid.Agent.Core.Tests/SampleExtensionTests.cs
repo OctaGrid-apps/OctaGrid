@@ -108,7 +108,7 @@ public sealed class SampleExtensionTests : IDisposable
         var last = telemetry.Sent.Last(t => t.State == UniversalPrinterState.Completed);
         Assert.Equal("benchy.gcode", last.PrintStatus.FileName);
         Assert.Equal(1.0, last.PrintStatus.Progress);
-        Assert.Contains(telemetry.Sent, t => t.NozzleTemperature > 150);
+        Assert.Contains(telemetry.Sent, t => t.Temperatures.Any(s => s.Id == TemperatureSensorIds.Nozzle && s.Current > 150));
 
         await WaitFor(telemetry, UniversalPrinterState.Idle, after: telemetry.Sent.Count);
 

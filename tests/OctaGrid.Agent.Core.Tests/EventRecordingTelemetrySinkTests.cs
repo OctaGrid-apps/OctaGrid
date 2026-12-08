@@ -26,8 +26,9 @@ public class EventRecordingTelemetrySinkTests
     public void Too_many_or_too_long_conditions_are_cut_before_they_reach_the_host()
     {
         var inner = new FakeTelemetry();
-        var log = new PrinterEventLog(options: new PrinterEventLogOptions(MaxConditions: 2, MaxMessageLength: 8));
-        var sink = new EventRecordingTelemetrySink(inner, log);
+        var log = new PrinterEventLog();
+        var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxConditions: 2, MaxMessageLength: 8));
+        var sink = new EventRecordingTelemetrySink(inner, log, sanitizer: sanitizer);
 
         sink.Send(new PrinterTelemetry(Printer)
         {

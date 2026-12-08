@@ -18,6 +18,8 @@ internal sealed class BambuReportMapper
     private const long CancelledPrintError = 0x0300400C;
 
     private readonly BambuAmsTracker _ams = new();
+    private readonly Heater _bed = new(TemperatureSensorIds.Bed, TemperatureRole.Bed, "bed_temper", "bed_target_temper");
+    private readonly Heater _nozzle = new(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, "nozzle_temper", "nozzle_target_temper");
     private readonly PrinterTelemetry _telemetry;
     private bool _cancelled;
 
@@ -68,10 +70,8 @@ internal sealed class BambuReportMapper
             changed = true;
         }
 
-        changed |= Update(print, "nozzle_temper", t.NozzleTemperature, v => t.NozzleTemperature = v);
-        changed |= Update(print, "nozzle_target_temper", t.NozzleTargetTemperature, v => t.NozzleTargetTemperature = v);
-        changed |= Update(print, "bed_temper", t.BedTemperature, v => t.BedTemperature = v);
-        changed |= Update(print, "bed_target_temper", t.BedTargetTemperature, v => t.BedTargetTemperature = v);
+        changed |= _nozzle.Apply(print);
+        changed |= _bed.Apply(print);
 
         // mc_percent is 0..100; the telemetry contract (and the progress bar) is 0..1.
         if (TryGetNumber(print, "mc_percent", out var percent))
@@ -177,7 +177,11 @@ internal sealed class BambuReportMapper
 
     /// <summary>A copy that is safe to hand to another thread while this mapper keeps updating.</summary>
     public PrinterTelemetry Snapshot() =>
-        _telemetry with { PrintStatus = _telemetry.PrintStatus with { } };
+        _telemetry with
+        {
+            PrintStatus = _telemetry.PrintStatus with { },
+            Temperatures = [.. new[] { _nozzle, _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
+        };
 
     // gcode_state describes the JOB (IDLE | PREPARE | RUNNING | PAUSE | FINISH | FAILED), so — as
     // with Moonraker's print_stats — a failed job is Failed, never the printer-level Error: the
@@ -228,7 +232,7 @@ internal sealed class BambuReportMapper
         return false;
     }
 
-    private static bool Update(JsonElement element, string name, double? current, Action<double> apply)
+    private static bool Update(JsonElement element, string name, ref double? current)
     {
         if (!TryGetNumber(element, name, out var raw))
         {
@@ -242,7 +246,38 @@ internal sealed class BambuReportMapper
             return false;
         }
 
-        apply(value);
+        current = value;
         return true;
+    }
+
+    // A heater the report has fields for. It is part of the snapshot once a report included either field.
+    private sealed class Heater
+    {
+        private readonly string _currentField;
+        private readonly string _id;
+        private readonly TemperatureRole _role;
+        private readonly string _targetField;
+        private double? _current;
+        private double? _target;
+
+        public Heater(string id, TemperatureRole role, string currentField, string targetField)
+        {
+            _id = id;
+            _role = role;
+            _currentField = currentField;
+            _targetField = targetField;
+        }
+
+        public bool Reported { get; private set; }
+
+        public bool Apply(JsonElement print)
+        {
+            var changed = Update(print, _currentField, ref _current);
+            changed |= Update(print, _targetField, ref _target);
+            Reported |= changed;
+            return changed;
+        }
+
+        public TemperatureSensor ToSensor() => new(_id, _role, _current) { Target = _target };
     }
 }

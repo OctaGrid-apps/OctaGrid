@@ -8,8 +8,10 @@ namespace OctaGrid.Agent.Core.Events;
 /// a printer later can show its state and draw what it missed. Every printer the agent runs is recorded, whether or not a
 /// client is watching it.
 /// <para>
-/// Connectors may report only what changed, so each snapshot is merged into the printer's last known values first and
-/// every stored sample is complete. The history lives in memory and starts empty when the agent starts.
+/// Every snapshot holds the complete set of the printer's sensors (<see cref="PrinterTelemetry.Temperatures"/>), so a
+/// sample is made from one snapshot alone, with a reading per sensor whose value is known. Snapshots are expected as
+/// <see cref="PrinterTelemetrySanitizer"/> returned them. The history lives in memory and starts empty when the agent
+/// starts.
 /// </para>
 /// </summary>
 public sealed class PrinterTelemetryLog
@@ -28,10 +30,8 @@ public sealed class PrinterTelemetryLog
     public PrinterTelemetryLogOptions Options { get; }
 
     /// <summary>
-    /// Takes in a snapshot and returns the sample stored from it, or null when none was stored: the snapshot carried no
-    /// readings, or came less than <see cref="PrinterTelemetryLogOptions.MinInterval"/> after the previous sample. A
-    /// snapshot of a printer that is offline or still connecting forgets the known values, so a reconnected printer
-    /// never shows readings from before it went away.
+    /// Takes in a snapshot and returns the sample stored from it, or null when none was stored: no sensor of the snapshot
+    /// had a value, or it came less than <see cref="PrinterTelemetryLogOptions.MinInterval"/> after the previous sample.
     /// </summary>
     public TelemetrySample? Record(PrinterTelemetry telemetry)
     {
@@ -41,21 +41,6 @@ public sealed class PrinterTelemetryLog
         {
             var journal = GetJournal(telemetry.PrinterId);
             journal.Latest = telemetry;
-            if (telemetry.State is UniversalPrinterState.Offline or UniversalPrinterState.Connecting)
-            {
-                journal.Known = default;
-            }
-
-            if (telemetry is { NozzleTemperature: null, NozzleTargetTemperature: null, BedTemperature: null, BedTargetTemperature: null })
-            {
-                return null;
-            }
-
-            journal.Known = new KnownValues(
-                telemetry.NozzleTemperature ?? journal.Known.Nozzle,
-                telemetry.NozzleTargetTemperature ?? journal.Known.NozzleTarget,
-                telemetry.BedTemperature ?? journal.Known.Bed,
-                telemetry.BedTargetTemperature ?? journal.Known.BedTarget);
 
             var now = _timeProvider.GetUtcNow();
             // A clock that stepped backwards stores at once: waiting for the old time to come round again would leave a
@@ -67,10 +52,9 @@ public sealed class PrinterTelemetryLog
                 return null;
             }
 
-            var readings = journal.Known.ToReadings();
+            var readings = ToReadings(telemetry.Temperatures);
             if (readings.Count == 0)
             {
-                // Only targets are known so far; a reading needs a measured value.
                 return null;
             }
 
@@ -144,29 +128,23 @@ public sealed class PrinterTelemetryLog
         return journal;
     }
 
-    private readonly record struct KnownValues(double? Nozzle, double? NozzleTarget, double? Bed, double? BedTarget)
+    private static List<TelemetryReading> ToReadings(IReadOnlyList<TemperatureSensor> temperatures)
     {
-        public IReadOnlyList<TelemetryReading> ToReadings()
+        var readings = new List<TelemetryReading>(temperatures.Count);
+        foreach (var sensor in temperatures)
         {
-            var readings = new List<TelemetryReading>(2);
-            if (Nozzle is { } nozzle)
+            // A reading needs a measured value; a heater whose target alone is known has none yet.
+            if (sensor.Current is { } current)
             {
-                readings.Add(new TelemetryReading(TelemetryReadingKeys.Nozzle, nozzle, NozzleTarget));
+                readings.Add(new TelemetryReading(sensor.Id, current, sensor.Target));
             }
-
-            if (Bed is { } bed)
-            {
-                readings.Add(new TelemetryReading(TelemetryReadingKeys.Bed, bed, BedTarget));
-            }
-
-            return readings;
         }
+
+        return readings;
     }
 
     private sealed class Journal
     {
-        public KnownValues Known { get; set; }
-
         public DateTimeOffset LastTime { get; set; }
 
         public PrinterTelemetry? Latest { get; set; }
