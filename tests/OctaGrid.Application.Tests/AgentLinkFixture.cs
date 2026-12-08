@@ -104,7 +104,8 @@ internal sealed class AgentLinkFixture : IDisposable
     public OctaGridContext NewContext(IOutboxSignal? outboxSignal = null, TimeProvider? time = null) =>
         new(new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection).Options, outboxSignal, time);
 
-    public PrintersService Printers(OctaGridContext context) => new(context, TestAccess.For(context), Routing(context), Secrets(context));
+    public PrintersService Printers(OctaGridContext context, TimeProvider? time = null) =>
+        new(context, TestAccess.For(context), Routing(context), Secrets(context), time: time);
 
     public PrinterSecretStore Secrets(OctaGridContext context) => new(context, _protector);
 

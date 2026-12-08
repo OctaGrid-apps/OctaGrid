@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261208190507_InitialCreate")]
-partial class _20261208190507_InitialCreate
+[Migration("20261208192003_InitialCreate")]
+partial class _20261208192003_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -389,7 +389,12 @@ partial class _20261208190507_InitialCreate
                     .HasMaxLength(32)
                     .HasColumnType("TEXT");
 
-                b.Property<Guid>("PrinterId")
+                b.Property<Guid?>("PrinterId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("PrinterName")
+                    .IsRequired()
+                    .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
                 b.Property<long>("StartedAt")
@@ -668,8 +673,7 @@ partial class _20261208190507_InitialCreate
                 b.HasOne("OctaGrid.Data.Models.Printer", null)
                     .WithMany()
                     .HasForeignKey("PrinterId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.Printer", b =>

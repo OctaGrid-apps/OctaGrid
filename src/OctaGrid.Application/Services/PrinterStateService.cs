@@ -55,7 +55,8 @@ public sealed class PrinterStateService
         }
 
         var current = running.LastOrDefault();
-        var started = PrintJob.Follow(current, printer.WorkspaceId, change.PrinterId, change.Current, change.FileName, change.OccurredAt);
+        var started = PrintJob.Follow(
+            current, printer.WorkspaceId, change.PrinterId, printer.Name, change.Current, change.FileName, change.OccurredAt);
         if (started is not null)
         {
             _context.PrintJobs.Add(started);

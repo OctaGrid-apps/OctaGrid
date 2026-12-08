@@ -115,6 +115,44 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Deleting_a_printer_keeps_its_jobs_and_ends_the_one_it_was_printing()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(printer.Id, UniversalPrinterState.Printing, "benchy.gcode");
+        await Report(printer.Id, UniversalPrinterState.Completed, "benchy.gcode", minutes: 95);
+        await Report(printer.Id, UniversalPrinterState.Printing, "cube.gcode", minutes: 100);
+        var deletedAt = At.AddMinutes(130);
+
+        await using (var context = _fixture.NewContext())
+        {
+            await _fixture.Printers(context, new FixedClock(deletedAt)).Delete(_fixture.UserId, printer.Id, CancellationToken.None);
+        }
+
+        var jobs = Jobs().OrderBy(j => j.StartedAt).ToList();
+        Assert.Collection(jobs,
+            j =>
+            {
+                Assert.Equal("benchy.gcode", j.FileName);
+                Assert.Equal(PrintJobOutcome.Completed, j.Outcome);
+            },
+            j =>
+            {
+                Assert.Equal("cube.gcode", j.FileName);
+                Assert.Equal(PrintJobOutcome.Unknown, j.Outcome);
+                Assert.Equal(deletedAt, j.EndedAt);
+            });
+        Assert.All(jobs, j =>
+        {
+            Assert.Null(j.PrinterId);
+            Assert.Equal(printer.Name, j.PrinterName);
+        });
+        var finished = Assert.IsType<PrintJobFinished>(Outboxed()[^1].ToEvent());
+        Assert.Equal(PrintJobOutcome.Unknown, finished.Outcome);
+        Assert.Equal(printer.Id, finished.PrinterId);
+    }
+
+    [Fact]
     public async Task Delivered_events_are_not_delivered_again()
     {
         var printer = await CreatePrinter();
@@ -256,21 +294,6 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
         Assert.Collection(_handler.Received, e => Assert.IsType<PrintJobStarted>(e), e => Assert.IsType<PrintJobFinished>(e));
     }
 
-    [Fact]
-    public async Task Deleting_a_printer_deletes_its_jobs()
-    {
-        var printer = await CreatePrinter();
-        using var listening = Recorder.Start();
-        await Report(printer.Id, UniversalPrinterState.Printing);
-
-        await using (var context = _fixture.NewContext())
-        {
-            await _fixture.Printers(context).Delete(_fixture.UserId, printer.Id, CancellationToken.None);
-        }
-
-        Assert.Empty(Jobs());
-    }
-
     /// <summary>Keeps what it gets and can be told to fail, as a handler whose own store is down.</summary>
     private sealed class RecordingHandler : IDomainEventHandler
     {
@@ -334,5 +357,17 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
             // Only a guard against a hang: the handler completes the wait as soon as the event arrives.
             return done.Task.WaitAsync(TimeSpan.FromSeconds(30));
         }
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        private readonly DateTimeOffset _now;
+
+        public FixedClock(DateTimeOffset now)
+        {
+            _now = now;
+        }
+
+        public override DateTimeOffset GetUtcNow() => _now;
     }
 }

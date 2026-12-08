@@ -18,7 +18,7 @@ public sealed class SqliteTimestampTests : IDisposable
     private async Task<Guid> AddJob(Guid printerId, DateTimeOffset startedAt)
     {
         await using var context = _fixture.NewContext();
-        var job = PrintJob.Start(_fixture.WorkspaceId, printerId, "part.gcode", startedAt);
+        var job = PrintJob.Start(_fixture.WorkspaceId, printerId, "Printer", "part.gcode", startedAt);
         context.PrintJobs.Add(job);
         await context.SaveChangesAsync(Token);
         return job.Id;

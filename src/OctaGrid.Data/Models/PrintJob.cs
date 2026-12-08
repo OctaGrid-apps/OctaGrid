@@ -16,7 +16,13 @@ public sealed class PrintJob : Entity
     }
 
     public Guid WorkspaceId { get; private set; }
-    public Guid PrinterId { get; private set; }
+
+    /// <summary>The printer that printed it; null once that printer has been deleted, so its history stays.</summary>
+    public Guid? PrinterId { get; private set; }
+
+    /// <summary>The name the printer had when the job started, shown once the printer is gone.</summary>
+    public string PrinterName { get; private set; } = string.Empty;
+
     public string? FileName { get; private set; }
     public DateTimeOffset StartedAt { get; private set; }
     public DateTimeOffset? EndedAt { get; private set; }
@@ -27,7 +33,7 @@ public sealed class PrintJob : Entity
     public bool IsRunning => Outcome is null;
 
     /// <summary>Starts a job on a printer that has none running.</summary>
-    public static PrintJob Start(Guid workspaceId, Guid printerId, string? fileName, DateTimeOffset startedAt)
+    public static PrintJob Start(Guid workspaceId, Guid printerId, string printerName, string? fileName, DateTimeOffset startedAt)
     {
         var job = new PrintJob
         {
@@ -35,6 +41,7 @@ public sealed class PrintJob : Entity
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
             PrinterId = printerId,
+            PrinterName = printerName,
             FileName = string.IsNullOrEmpty(fileName) ? null : fileName,
             StartedAt = startedAt,
         };
@@ -52,7 +59,13 @@ public sealed class PrintJob : Entity
     /// and preparing change nothing: a printer that drops off the network mid-print is usually still printing.
     /// </remarks>
     public static PrintJob? Follow(
-        PrintJob? running, Guid workspaceId, Guid printerId, UniversalPrinterState state, string? fileName, DateTimeOffset at)
+        PrintJob? running,
+        Guid workspaceId,
+        Guid printerId,
+        string printerName,
+        UniversalPrinterState state,
+        string? fileName,
+        DateTimeOffset at)
     {
         if (running is not null && !running.IsRunning)
         {
@@ -72,14 +85,14 @@ public sealed class PrintJob : Entity
 
         if (running is null)
         {
-            return Start(workspaceId, printerId, fileName, at);
+            return Start(workspaceId, printerId, printerName, fileName, at);
         }
 
         // Another file without an end state in between: the end of the first one was missed.
         if (running.FileName is { } current && !string.IsNullOrEmpty(fileName) && !string.Equals(current, fileName, StringComparison.Ordinal))
         {
             running.Finish(PrintJobOutcome.Unknown, at);
-            return Start(workspaceId, printerId, fileName, at);
+            return Start(workspaceId, printerId, printerName, fileName, at);
         }
 
         // Some printers report the file name only after they start printing.
