@@ -59,7 +59,7 @@ public sealed class PrintPicturesTests : IDisposable
         await Started(job, captures);
         Assert.Empty(_fixture.Link.Sent);
 
-        await captures.CapturePendingAsync(Token);
+        await captures.ProcessPendingAsync(Token);
         Assert.NotNull(Assert.Single((await History()).Jobs).PictureId);
     }
 
@@ -73,7 +73,7 @@ public sealed class PrintPicturesTests : IDisposable
         var captures = Captures(retries);
         await Started(job, captures);
 
-        var capturing = captures.CapturePendingAsync(Token);
+        var capturing = captures.ProcessPendingAsync(Token);
         // The wait's timer is set once the request is out; the clock moves until it has fired.
         for (var i = 0; i < 1000 && !capturing.IsCompleted; i++)
         {
@@ -289,7 +289,7 @@ public sealed class PrintPicturesTests : IDisposable
     {
         var captures = Captures(retries);
         await Started(job, captures);
-        await captures.CapturePendingAsync(Token);
+        await captures.ProcessPendingAsync(Token);
     }
 
     private static Task Started(PrintJob job, PrintPictureCaptures captures) =>

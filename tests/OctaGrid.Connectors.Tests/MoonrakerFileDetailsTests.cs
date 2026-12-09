@@ -39,11 +39,11 @@ public class MoonrakerFileDetailsTests
     public void The_details_come_from_the_metadata_and_the_size_and_date_from_the_listing()
     {
         var listed = new PrintMetadata("benchy.gcode", 2048, null, null, null, DateTimeOffset.UnixEpoch, DetailsPending: true);
-        var read = new MoonrakerFileClient.FileMetadataResult("benchy.gcode", 9999, "PLA", 0.4, 3600, null, default, 12.5);
+        var read = new MoonrakerFileClient.FileMetadataResult("benchy.gcode", 9999, "PLA", 0.4, 3600, null, default, 12.5, 4100);
 
         var file = MoonrakerClient.Describe(listed, read);
 
-        Assert.Equal(new PrintMetadata("benchy.gcode", 2048, "PLA", 0.4, 3600, DateTimeOffset.UnixEpoch, 12.5), file);
+        Assert.Equal(new PrintMetadata("benchy.gcode", 2048, "PLA", 0.4, 3600, DateTimeOffset.UnixEpoch, 12.5) { FilamentLengthMm = 4100 }, file);
     }
 
     [Fact]

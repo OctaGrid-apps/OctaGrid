@@ -208,3 +208,101 @@ override sealed OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.E
 static OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? right) -> bool
 const OctaGrid.Protocol.Messaging.EntityTypes.PrintJob = "print-job" -> string!
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.<Clone>$() -> OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails!
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.Colors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.Colors.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.Deconstruct(out string! FileName, out long FileSize, out System.DateTimeOffset? ModifiedAt) -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.Equals(OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails? other) -> bool
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.EstimatedTimeSeconds.get -> double?
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.EstimatedTimeSeconds.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.FilamentLengthMm.get -> double?
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.FilamentLengthMm.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.FilamentWeightGrams.get -> double?
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.FilamentWeightGrams.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.FileName.get -> string!
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.FileName.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.FileSize.get -> long
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.FileSize.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.MaterialType.get -> string?
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.MaterialType.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.ModifiedAt.get -> System.DateTimeOffset?
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.ModifiedAt.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.PrintJobDetails(string! FileName, long FileSize, System.DateTimeOffset? ModifiedAt) -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.Deconstruct(out OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails? Details) -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.Details.get -> OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails?
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.Details.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.Equals(OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply? other) -> bool
+OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.PrintJobDetailsReply(OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails? Details) -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.Deconstruct(out System.Guid PrinterId, out string! FileName, out int? Plate) -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.FileName.get -> string!
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.FileName.init -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.GetPrintJobDetailsRequest(System.Guid PrinterId, string! FileName, int? Plate) -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.Plate.get -> int?
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.Plate.init -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.PrinterId.init -> void
+override OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.<Clone>$() -> OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply!
+override OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest!
+override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.Equals(OctaGrid.Protocol.AgentLink.AgentReply? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.operator !=(OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails? left, OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails? right) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails.operator ==(OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails? left, OctaGrid.Protocol.AgentLink.Replies.PrintJobDetails? right) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.operator !=(OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply? left, OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply? right) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply.operator ==(OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply? left, OctaGrid.Protocol.AgentLink.Replies.PrintJobDetailsReply? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrintJobDetailsRequest? right) -> bool
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.MaterialTypes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.MaterialTypes.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.MaterialTypes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.MaterialTypes.init -> void
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.<Clone>$() -> OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics!
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.Deconstruct(out string? MaterialType, out OctaGrid.Protocol.PrintHistory.PrintTotals! Totals) -> void
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.Equals(OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? other) -> bool
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.MaterialPrintStatistics(string? MaterialType, OctaGrid.Protocol.PrintHistory.PrintTotals! Totals) -> void
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.MaterialType.get -> string?
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.MaterialType.init -> void
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.Totals.get -> OctaGrid.Protocol.PrintHistory.PrintTotals!
+OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.Totals.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Colors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Colors.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FilamentUsedEstimated.get -> bool?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FilamentUsedEstimated.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FilamentUsedGrams.get -> double?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FilamentUsedGrams.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.MaterialType.get -> string?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.MaterialType.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PlannedDuration.get -> System.TimeSpan?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PlannedDuration.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PlannedFilamentGrams.get -> double?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PlannedFilamentGrams.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrinterFileName.get -> string?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrinterFileName.init -> void
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Materials.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics!>!
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Materials.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.EstimatedFilamentGrams.get -> double
+OctaGrid.Protocol.PrintHistory.PrintTotals.EstimatedFilamentGrams.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.JobsWithoutFilamentGrams.get -> int
+OctaGrid.Protocol.PrintHistory.PrintTotals.JobsWithoutFilamentGrams.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.MeasuredFilamentGrams.get -> double
+OctaGrid.Protocol.PrintHistory.PrintTotals.MeasuredFilamentGrams.init -> void
+const OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.MaxMaterialTypeLength = 100 -> int
+const OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.MaxMaterialTypes = 50 -> int
+override OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.ToString() -> string!
+static OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.operator !=(OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? left, OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? right) -> bool
+static OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.operator ==(OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? left, OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? right) -> bool

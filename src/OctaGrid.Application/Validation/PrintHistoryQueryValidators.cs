@@ -15,6 +15,14 @@ public sealed class GetPrintHistoryQueryValidator : AbstractValidator<GetPrintHi
             .Must(ids => ids is null || ids.Count <= GetPrintHistoryQuery.MaxPrinters)
             .WithMessage($"At most {GetPrintHistoryQuery.MaxPrinters} printers can be named.");
 
+        RuleFor(x => x.MaterialTypes)
+            .Must(materials => materials is null || materials.Count <= GetPrintHistoryQuery.MaxMaterialTypes)
+            .WithMessage($"At most {GetPrintHistoryQuery.MaxMaterialTypes} materials can be named.");
+
+        RuleForEach(x => x.MaterialTypes)
+            .NotEmpty()
+            .MaximumLength(GetPrintHistoryQuery.MaxMaterialTypeLength);
+
         RuleForEach(x => x.Outcomes)
             .IsInEnum();
 
@@ -35,6 +43,14 @@ public sealed class GetPrintStatisticsQueryValidator : AbstractValidator<GetPrin
         RuleFor(x => x.PrinterIds)
             .Must(ids => ids is null || ids.Count <= GetPrintHistoryQuery.MaxPrinters)
             .WithMessage($"At most {GetPrintHistoryQuery.MaxPrinters} printers can be named.");
+
+        RuleFor(x => x.MaterialTypes)
+            .Must(materials => materials is null || materials.Count <= GetPrintHistoryQuery.MaxMaterialTypes)
+            .WithMessage($"At most {GetPrintHistoryQuery.MaxMaterialTypes} materials can be named.");
+
+        RuleForEach(x => x.MaterialTypes)
+            .NotEmpty()
+            .MaximumLength(GetPrintHistoryQuery.MaxMaterialTypeLength);
 
         RuleFor(x => x.To)
             .GreaterThan(x => x.From)

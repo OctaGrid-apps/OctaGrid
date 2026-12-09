@@ -39,7 +39,7 @@ public sealed class PrintHistoryService
         await _access.Require(userId, workspaceId, Permission.View, cancellationToken);
         HistoryValidator.ValidateOrThrow(query);
 
-        var jobs = Jobs(workspaceId, query.PrinterIds, query.From, query.To);
+        var jobs = Jobs(workspaceId, query.PrinterIds, query.MaterialTypes, query.From, query.To);
         if (query.Outcomes is { Count: > 0 } outcomes)
         {
             var wanted = outcomes.Distinct().Select(o => (PrintJobOutcome?)ToOutcome(o)).ToList();
@@ -73,19 +73,24 @@ public sealed class PrintHistoryService
         await _access.Require(userId, workspaceId, Permission.View, cancellationToken);
         StatisticsValidator.ValidateOrThrow(query);
 
-        // Added up in SQL, one row per printer, name and outcome, so what is loaded does not grow with the history.
-        var groups = await Jobs(workspaceId, query.PrinterIds, query.From, query.To)
+        // Added up in SQL, one row per printer, name, material and outcome, so what is loaded does not grow with the
+        // history.
+        var groups = await Jobs(workspaceId, query.PrinterIds, query.MaterialTypes, query.From, query.To)
             .Where(j => j.Outcome != null)
-            .GroupBy(j => new { j.PrinterId, j.PrinterName, j.Outcome })
+            .GroupBy(j => new { j.PrinterId, j.PrinterName, j.MaterialType, j.Outcome })
             .Select(g => new OutcomeGroup(
                 g.Key.PrinterId,
                 g.Key.PrinterName,
+                g.Key.MaterialType,
                 g.Key.Outcome!.Value,
                 g.Count(),
                 g.Sum(j => EF.Property<long?>(j, PrintJob.PrintDurationTicks)) ?? 0,
                 g.Count(j => EF.Property<long?>(j, PrintJob.PrintDurationTicks) == null),
                 g.Sum(j => j.FilamentUsedMm) ?? 0,
-                g.Count(j => j.FilamentUsedMm != null)))
+                g.Count(j => j.FilamentUsedMm != null),
+                g.Sum(j => j.FilamentUsedEstimated == false ? j.FilamentUsedGrams : 0) ?? 0,
+                g.Sum(j => j.FilamentUsedEstimated == true ? j.FilamentUsedGrams : 0) ?? 0,
+                g.Count(j => j.FilamentUsedGrams == null)))
             .ToListAsync(cancellationToken);
         var names = await PrinterNames(workspaceId, groups.Select(r => r.PrinterId), cancellationToken);
 
@@ -98,7 +103,14 @@ public sealed class PrintHistoryService
             .ThenBy(p => p.PrinterId is null)
             .ThenBy(p => p.PrinterId)
             .ToList();
-        return new PrintStatisticsResponse(Totals(groups), printers);
+        var materials = groups
+            .GroupBy(r => r.MaterialType)
+            .Select(g => new MaterialPrintStatistics(g.Key, Totals(g)))
+            .OrderBy(m => m.MaterialType is null)
+            .ThenBy(m => m.MaterialType, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(m => m.MaterialType, StringComparer.Ordinal)
+            .ToList();
+        return new PrintStatisticsResponse(Totals(groups), printers) { Materials = materials };
     }
 
     /// <summary>The picture a print job shows, by its <see cref="PrintJobResponse.PictureId"/>.</summary>
@@ -113,13 +125,20 @@ public sealed class PrintHistoryService
         return new PrintThumbnail(picture.ContentType, await _pictures.ReadAsync(picture.WorkspaceId, picture.Id, cancellationToken));
     }
 
-    private IQueryable<PrintJob> Jobs(Guid workspaceId, IReadOnlyList<Guid>? printerIds, DateTimeOffset? from, DateTimeOffset? to)
+    private IQueryable<PrintJob> Jobs(
+        Guid workspaceId, IReadOnlyList<Guid>? printerIds, IReadOnlyList<string>? materialTypes, DateTimeOffset? from, DateTimeOffset? to)
     {
         var jobs = _context.PrintJobs.AsNoTracking().Where(j => j.WorkspaceId == workspaceId);
         if (printerIds is { Count: > 0 })
         {
             var ids = printerIds.Distinct().Select(id => (Guid?)id).ToList();
             jobs = jobs.Where(j => ids.Contains(j.PrinterId));
+        }
+
+        if (materialTypes is { Count: > 0 })
+        {
+            var materials = materialTypes.Distinct(StringComparer.Ordinal).ToList();
+            jobs = jobs.Where(j => j.MaterialType != null && materials.Contains(j.MaterialType));
         }
 
         if (from is { } start)
@@ -168,7 +187,12 @@ public sealed class PrintHistoryService
             list.Sum(g => g.JobsWithoutPrintTime),
             list.Sum(g => g.FilamentUsedMm),
             list.Sum(g => g.JobsWithFilament),
-            successRate);
+            successRate)
+        {
+            MeasuredFilamentGrams = list.Sum(g => g.MeasuredFilamentGrams),
+            EstimatedFilamentGrams = list.Sum(g => g.EstimatedFilamentGrams),
+            JobsWithoutFilamentGrams = list.Sum(g => g.JobsWithoutFilamentGrams),
+        };
     }
 
     private static PrintJobResponse ToResponse(PrintJob job, IReadOnlyDictionary<Guid, string> names) =>
@@ -192,6 +216,13 @@ public sealed class PrintHistoryService
             FilamentUsedMm = job.FilamentUsedMm,
             FailureMessage = job.FailureMessage,
             PictureId = job.PictureId,
+            PrinterFileName = job.PrinterFileName,
+            MaterialType = job.MaterialType,
+            Colors = job.Colors,
+            PlannedDuration = job.PlannedDuration,
+            PlannedFilamentGrams = job.PlannedFilamentGrams,
+            FilamentUsedGrams = job.FilamentUsedGrams,
+            FilamentUsedEstimated = job.FilamentUsedEstimated,
         };
 
     private static PrintOutcome ToOutcome(PrintJobOutcome outcome) => outcome switch
@@ -213,10 +244,14 @@ public sealed class PrintHistoryService
     private sealed record OutcomeGroup(
         Guid? PrinterId,
         string PrinterName,
+        string? MaterialType,
         PrintJobOutcome Outcome,
         int Jobs,
         long PrintTicks,
         int JobsWithoutPrintTime,
         double FilamentUsedMm,
-        int JobsWithFilament);
+        int JobsWithFilament,
+        double MeasuredFilamentGrams,
+        double EstimatedFilamentGrams,
+        int JobsWithoutFilamentGrams);
 }

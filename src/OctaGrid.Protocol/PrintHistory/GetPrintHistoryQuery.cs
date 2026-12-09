@@ -12,6 +12,12 @@ public sealed record GetPrintHistoryQuery
     /// <summary>The most printers <see cref="PrinterIds"/> may name.</summary>
     public const int MaxPrinters = 500;
 
+    /// <summary>The most materials <see cref="MaterialTypes"/> may name.</summary>
+    public const int MaxMaterialTypes = 50;
+
+    /// <summary>The longest material <see cref="MaterialTypes"/> may name.</summary>
+    public const int MaxMaterialTypeLength = 100;
+
     /// <summary>Only jobs of these printers; null or empty for every printer, deleted ones included.</summary>
     public IReadOnlyList<Guid>? PrinterIds { get; init; }
 
@@ -20,6 +26,12 @@ public sealed record GetPrintHistoryQuery
     /// no outcome, so any outcome filter leaves them out.
     /// </summary>
     public IReadOnlyList<PrintOutcome>? Outcomes { get; init; }
+
+    /// <summary>
+    /// Only jobs sliced for one of these materials, each as <see cref="MaterialPrintStatistics.MaterialType"/> gives it,
+    /// matched exactly; null or empty for every job, those whose material is not known included.
+    /// </summary>
+    public IReadOnlyList<string>? MaterialTypes { get; init; }
 
     /// <summary>Only jobs that started at or after this time.</summary>
     public DateTimeOffset? From { get; init; }

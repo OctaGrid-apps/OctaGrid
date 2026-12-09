@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209172702_InitialCreate";
+    public override string LastMigrationId => "20261209193701_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -393,15 +393,34 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(500)
                     .HasColumnType("TEXT");
 
+                b.Property<bool?>("FilamentUsedEstimated")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("FilamentUsedGrams")
+                    .HasColumnType("REAL");
+
                 b.Property<double?>("FilamentUsedMm")
                     .HasColumnType("REAL");
+
+                b.Property<bool>("FileDetailsRecorded")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("FileModifiedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("FileName")
                     .HasMaxLength(512)
                     .HasColumnType("TEXT");
 
+                b.Property<long?>("FileSize")
+                    .HasColumnType("INTEGER");
+
                 b.Property<int?>("LayersCount")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("MaterialType")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Outcome")
                     .HasMaxLength(32)
@@ -414,6 +433,19 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("PictureId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("PlannedDuration")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("PlannedFilamentGrams")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("PlannedFilamentMm")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("PrinterFileName")
+                    .HasMaxLength(512)
                     .HasColumnType("TEXT");
 
                 b.Property<Guid?>("PrinterId")
@@ -445,6 +477,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("WorkspaceId")
                     .HasColumnType("TEXT");
+
+                b.Property<string>("_colors")
+                    .HasMaxLength(112)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("Colors");
 
                 b.Property<long?>("_printDurationTicks")
                     .HasColumnType("INTEGER")

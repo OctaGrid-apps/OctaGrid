@@ -40,7 +40,8 @@ internal sealed class MoonrakerFileClient(Uri baseAddress, ILogger<MoonrakerFile
         double? EstimatedTimeSeconds,
         string? ThumbnailFilePath,
         LayerMetadata Layers = default,
-        double? FilamentWeightGrams = null);
+        double? FilamentWeightGrams = null,
+        double? FilamentLengthMm = null);
 
     public static async Task<FileMetadataResult> GetFileMetadataAsync(
         JsonRpc rpc,
@@ -91,7 +92,8 @@ internal sealed class MoonrakerFileClient(Uri baseAddress, ILogger<MoonrakerFile
             metadata.TryGetDouble("first_layer_height", out var firstLayerHeight) ? firstLayerHeight : null,
             metadata.TryGetDouble("object_height", out var objectHeight) ? objectHeight : null);
         double? filamentWeight = metadata.TryGetDouble("filament_weight_total", out var weight) ? weight : null;
-        return new FileMetadataResult(fileName, size, materialType, nozzle_diameter, estimatedTime, thumbnailPath, layers, filamentWeight);
+        double? filamentLength = metadata.TryGetDouble("filament_total", out var length) ? length : null;
+        return new FileMetadataResult(fileName, size, materialType, nozzle_diameter, estimatedTime, thumbnailPath, layers, filamentWeight, filamentLength);
     }
 
     public async Task<PrintThumbnail?> DownloadBestThumbnailAsync(string fileName, string thumbnailPath, CancellationToken cancellationToken)

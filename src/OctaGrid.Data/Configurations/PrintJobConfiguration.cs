@@ -16,7 +16,10 @@ internal sealed class PrintJobConfiguration : EntityConfiguration<PrintJob>
             .HasMaxLength(100);
 
         builder.Property(j => j.FileName)
-            .HasMaxLength(512);
+            .HasMaxLength(PrintJob.MaxFileNameLength);
+
+        builder.Property(j => j.PrinterFileName)
+            .HasMaxLength(PrintJob.MaxFileNameLength);
 
         builder.Property(j => j.StartedAt)
             .IsRequired();
@@ -35,6 +38,17 @@ internal sealed class PrintJobConfiguration : EntityConfiguration<PrintJob>
 
         builder.Property(j => j.FailureMessage)
             .HasMaxLength(PrintJob.MaxFailureMessageLength);
+
+        builder.Property(j => j.PlannedDuration)
+            .HasConversion<long?>();
+
+        builder.Property(j => j.MaterialType)
+            .HasMaxLength(PrintJob.MaxMaterialTypeLength);
+
+        builder.Ignore(j => j.Colors);
+        builder.Property<string?>(PrintJob.ColorsField)
+            .HasColumnName(nameof(PrintJob.Colors))
+            .HasMaxLength(PrintJob.MaxColors * 7);
 
         builder.Ignore(j => j.IsRunning);
 

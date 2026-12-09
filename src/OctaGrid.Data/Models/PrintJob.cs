@@ -25,6 +25,18 @@ public sealed class PrintJob : Entity
 
     private const int MaxLayers = 1_000_000;
 
+    /// <summary>The longest <see cref="FileName"/> and <see cref="PrinterFileName"/> kept.</summary>
+    public const int MaxFileNameLength = 512;
+
+    /// <summary>The longest <see cref="MaterialType"/> kept; a longer one is left out.</summary>
+    public const int MaxMaterialTypeLength = 100;
+
+    /// <summary>The most <see cref="Colors"/> kept.</summary>
+    public const int MaxColors = 16;
+
+    // 10 kg: far more than one print uses.
+    private const double MaxFilamentGrams = 10_000;
+
     // For EF.
     private PrintJob()
     {
@@ -106,6 +118,53 @@ public sealed class PrintJob : Entity
 
     /// <summary>Why the job failed, as the printer explained it.</summary>
     public string? FailureMessage { get; private set; }
+
+    /// <summary>Whether the file's details were asked for and recorded, even when the printer had none.</summary>
+    public bool FileDetailsRecorded { get; private set; }
+
+    /// <summary>
+    /// The printed file's name on the printer, as its details were read; it can differ from <see cref="FileName"/>, which
+    /// is what the printer reported, such as a Bambu project name without its extension.
+    /// </summary>
+    public string? PrinterFileName { get; private set; }
+
+    /// <summary>The size of the printed file on the printer, in bytes, as it was when its details were read.</summary>
+    public long? FileSize { get; private set; }
+
+    /// <summary>When the printed file was last written, as it was when its details were read.</summary>
+    public DateTimeOffset? FileModifiedAt { get; private set; }
+
+    /// <summary>How long the slicer expected the print to take.</summary>
+    public TimeSpan? PlannedDuration { get; private set; }
+
+    /// <summary>How much filament the slicer expected the print to use, in grams.</summary>
+    public double? PlannedFilamentGrams { get; private set; }
+
+    /// <summary>How much filament the slicer expected the print to use, in millimetres of filament.</summary>
+    public double? PlannedFilamentMm { get; private set; }
+
+    /// <summary>The filament types, for example "PLA, PETG".</summary>
+    public string? MaterialType { get; private set; }
+
+    /// <summary>The filaments' colours as six upper-case hex digits (RRGGBB); empty when not known.</summary>
+    public IReadOnlyList<string> Colors => string.IsNullOrEmpty(_colors) ? [] : _colors.Split(',');
+
+    /// <summary>The model property <see cref="Colors"/> is stored under, joined by commas.</summary>
+    public const string ColorsField = nameof(_colors);
+
+    private string? _colors;
+
+    /// <summary>
+    /// The filament the job used, in grams; worked out when it ends, null while it runs or when nothing to work it out
+    /// from is known. See <see cref="FilamentUsedEstimated"/>.
+    /// </summary>
+    public double? FilamentUsedGrams { get; private set; }
+
+    /// <summary>
+    /// Null when <see cref="FilamentUsedGrams"/> is. False when it is the length the printer measured, weighed with the
+    /// file's own grams per millimetre; true when it is the planned weight times how far the job got.
+    /// </summary>
+    public bool? FilamentUsedEstimated { get; private set; }
 
     public bool IsRunning => Outcome is null;
 
@@ -236,6 +295,35 @@ public sealed class PrintJob : Entity
         ShowPicture(picture.Id);
     }
 
+    /// <summary>
+    /// Records what the job's file says about the print, read after the job started; values out of bounds are left
+    /// out. A job that has ended gets its filament use worked out again.
+    /// </summary>
+    /// <param name="details">The details, or null when the printer had none for the file.</param>
+    public void RecordFileDetails(PrintFileDetails? details)
+    {
+        FileDetailsRecorded = true;
+        if (details is not null)
+        {
+            PrinterFileName = details.FileName is { Length: > 0 and <= MaxFileNameLength } name ? name : null;
+            FileSize = details.FileSize >= 0 ? details.FileSize : null;
+            FileModifiedAt = details.ModifiedAt;
+            PlannedDuration = Bounded(details.PlannedDuration);
+            PlannedFilamentGrams = Positive(details.PlannedFilamentGrams, MaxFilamentGrams);
+            PlannedFilamentMm = Positive(details.PlannedFilamentMm, MaxFilamentUsedMm);
+            MaterialType = details.MaterialType?.Trim() is { Length: > 0 and <= MaxMaterialTypeLength } material ? material : null;
+            var colors = details.Colors.Where(IsColor).Select(c => c.ToUpperInvariant()).Take(MaxColors).ToList();
+            _colors = colors.Count > 0 ? string.Join(',', colors) : null;
+        }
+
+        if (!IsRunning)
+        {
+            WeighFilament();
+        }
+
+        Raise(new PrintJobDetailsRecorded(Id, WorkspaceId));
+    }
+
     /// <summary>Stops showing a picture, as when the history keeps pictures for a limited time.</summary>
     public void ForgetPicture() => ShowPicture(pictureId: null);
 
@@ -272,6 +360,7 @@ public sealed class PrintJob : Entity
         // the printer was next seen, which can be days off.
         PrintDuration = reportedPrintDuration ?? PrintDuration ??
             (StartObserved && endObserved ? Clamp(end - StartedAt - PausedFor) : null);
+        WeighFilament();
         Raise(new PrintJobFinished(Id, WorkspaceId, PrinterId, FileName, outcome, StartedAt)
         {
             OccurredAt = end,
@@ -365,6 +454,34 @@ public sealed class PrintJob : Entity
             FailureMessage = message.Length > MaxFailureMessageLength ? message[..MaxFailureMessageLength] : message;
         }
     }
+
+    // A measured length is weighed with the file's own grams per millimetre, which holds for its filament's density and
+    // diameter; without one, the planned weight times how far the job got is an estimate. A completed job got all the way.
+    private void WeighFilament()
+    {
+        var progress = Outcome == PrintJobOutcome.Completed ? 1 : Progress;
+        if (FilamentUsedMm is { } measured && PlannedFilamentMm is { } length && PlannedFilamentGrams is { } weight)
+        {
+            FilamentUsedGrams = Math.Min(measured * weight / length, MaxFilamentGrams);
+            FilamentUsedEstimated = false;
+        }
+        else if (PlannedFilamentGrams is { } planned && progress is { } share)
+        {
+            FilamentUsedGrams = planned * share;
+            FilamentUsedEstimated = true;
+        }
+        else
+        {
+            FilamentUsedGrams = null;
+            FilamentUsedEstimated = null;
+        }
+    }
+
+    private static double? Positive(double? value, double max) =>
+        value is { } v && double.IsFinite(v) && v > 0 && v <= max ? v : null;
+
+    private static bool IsColor(string? value) =>
+        value is { Length: 6 } && !value.AsSpan().ContainsAnyExcept("0123456789abcdefABCDEF");
 
     private void EndPause(DateTimeOffset at)
     {

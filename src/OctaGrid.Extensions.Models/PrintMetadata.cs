@@ -22,4 +22,12 @@ public sealed record PrintMetadata(
     double? EstimatedTimeSeconds,
     DateTimeOffset? ModifiedAt = null,
     double? FilamentWeightGrams = null,
-    bool DetailsPending = false);
+    bool DetailsPending = false)
+{
+    /// <summary>
+    /// The slicer's estimate of the filament used, in millimetres of filament, over all materials. With
+    /// <see cref="FilamentWeightGrams"/> it gives the file's grams per millimetre, which turns a measured length into
+    /// grams.
+    /// </summary>
+    public double? FilamentLengthMm { get; init; }
+}

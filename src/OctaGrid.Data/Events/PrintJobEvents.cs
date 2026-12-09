@@ -15,6 +15,11 @@ public sealed record PrintJobStarted(Guid PrintJobId, Guid WorkspaceId, Guid Pri
 /// <param name="PictureId">The picture it shows now; null when it shows none.</param>
 public sealed record PrintJobPictureChanged(Guid PrintJobId, Guid WorkspaceId, Guid? PictureId) : DomainEvent;
 
+/// <summary>What a print job's file says was recorded on it.</summary>
+/// <param name="PrintJobId">The job.</param>
+/// <param name="WorkspaceId">The workspace of the job.</param>
+public sealed record PrintJobDetailsRecorded(Guid PrintJobId, Guid WorkspaceId) : DomainEvent;
+
 /// <summary>A print job ended.</summary>
 /// <param name="PrintJobId">The job.</param>
 /// <param name="WorkspaceId">The workspace of the printer.</param>

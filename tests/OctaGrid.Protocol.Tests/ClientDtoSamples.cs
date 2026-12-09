@@ -74,6 +74,7 @@ internal static class ClientDtoSamples
         new GetPrintHistoryQuery
         {
             PrinterIds = [Id],
+            MaterialTypes = ["PLA", "PLA, PETG"],
             Outcomes = [PrintOutcome.Failed, PrintOutcome.Unknown],
             From = At,
             To = At.AddDays(7),
@@ -94,6 +95,13 @@ internal static class ClientDtoSamples
                     FilamentUsedMm = 4210.5,
                     FailureMessage = "Nozzle clog",
                     PictureId = Id,
+                    PrinterFileName = "part.gcode.3mf",
+                    MaterialType = "PLA, PETG",
+                    Colors = ["FF0000", "00FF7F"],
+                    PlannedDuration = TimeSpan.FromHours(2),
+                    PlannedFilamentGrams = 21.4,
+                    FilamentUsedGrams = 12.84,
+                    FilamentUsedEstimated = true,
                 },
                 new PrintJobResponse(OtherId, null, "Old printer", null, At, null, null) { StartedAtFromElapsed = true },
             ],
@@ -101,10 +109,23 @@ internal static class ClientDtoSamples
         new PrintJobResponse(Id, OtherId, "Voron", "cube.gcode", At, At.AddHours(1), PrintOutcome.Completed) { EndObserved = true },
         new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1),
         new PrinterPrintStatistics(Id, "Voron", new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1)),
-        new GetPrintStatisticsQuery { PrinterIds = [Id], From = At, To = At.AddDays(30) },
+        new MaterialPrintStatistics("PETG", new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1) { MeasuredFilamentGrams = 4.5 }),
+        new GetPrintStatisticsQuery { PrinterIds = [Id], MaterialTypes = ["PETG"], From = At, To = At.AddDays(30) },
         new PrintStatisticsResponse(
-            new PrintTotals(8, 1, 2, 1, TimeSpan.FromHours(30), 1, 52000, 9, 8d / 9),
-            [new PrinterPrintStatistics(null, "Old printer", new PrintTotals(0, 0, 0, 1, TimeSpan.Zero, 1, 0, 0, null))]),
+            new PrintTotals(8, 1, 2, 1, TimeSpan.FromHours(30), 1, 52000, 9, 8d / 9)
+            {
+                MeasuredFilamentGrams = 150.5,
+                EstimatedFilamentGrams = 32.25,
+                JobsWithoutFilamentGrams = 3,
+            },
+            [new PrinterPrintStatistics(null, "Old printer", new PrintTotals(0, 0, 0, 1, TimeSpan.Zero, 1, 0, 0, null))])
+        {
+            Materials =
+            [
+                new MaterialPrintStatistics("PLA", new PrintTotals(8, 1, 2, 0, TimeSpan.FromHours(29), 0, 52000, 9, 8d / 9)),
+                new MaterialPrintStatistics(null, new PrintTotals(0, 0, 0, 1, TimeSpan.Zero, 1, 0, 0, null)),
+            ],
+        },
         new PrinterResponse(
             Id, "X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" }, ["accessCode"], Enabled: true, 5,
             AgentId: OtherId, State: UniversalPrinterState.Paused),

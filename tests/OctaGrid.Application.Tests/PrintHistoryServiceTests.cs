@@ -32,12 +32,12 @@ public sealed class PrintHistoryServiceTests : IDisposable
         var statistics = await Statistics(new GetPrintStatisticsQuery());
 
         Assert.Equal(
-            new PrintTotals(2, 1, 1, 1, TimeSpan.FromMinutes(110), 1, 1800, 3, 2d / 3),
+            new PrintTotals(2, 1, 1, 1, TimeSpan.FromMinutes(110), 1, 1800, 3, 2d / 3) { JobsWithoutFilamentGrams = 5 },
             statistics.Totals);
         Assert.Equal(
             [
-                new PrinterPrintStatistics(sample.AlphaId, "Alpha", new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(80), 0, 1300, 2, 0.5)),
-                new PrinterPrintStatistics(null, "Bravo", new PrintTotals(1, 0, 0, 1, TimeSpan.FromMinutes(30), 1, 500, 1, 1)),
+                new PrinterPrintStatistics(sample.AlphaId, "Alpha", new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(80), 0, 1300, 2, 0.5) { JobsWithoutFilamentGrams = 3 }),
+                new PrinterPrintStatistics(null, "Bravo", new PrintTotals(1, 0, 0, 1, TimeSpan.FromMinutes(30), 1, 500, 1, 1) { JobsWithoutFilamentGrams = 2 }),
             ],
             statistics.Printers);
     }
@@ -64,8 +64,8 @@ public sealed class PrintHistoryServiceTests : IDisposable
         var alpha = await Statistics(new GetPrintStatisticsQuery { PrinterIds = [sample.AlphaId] });
         var range = await Statistics(new GetPrintStatisticsQuery { From = Day.AddDays(1), To = Day.AddDays(3) });
 
-        Assert.Equal(new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(80), 0, 1300, 2, 0.5), alpha.Totals);
-        Assert.Equal(new PrintTotals(0, 1, 1, 0, TimeSpan.FromMinutes(30), 0, 300, 1, 0), range.Totals);
+        Assert.Equal(new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(80), 0, 1300, 2, 0.5) { JobsWithoutFilamentGrams = 3 }, alpha.Totals);
+        Assert.Equal(new PrintTotals(0, 1, 1, 0, TimeSpan.FromMinutes(30), 0, 300, 1, 0) { JobsWithoutFilamentGrams = 2 }, range.Totals);
     }
 
     [Fact]
@@ -156,6 +156,45 @@ public sealed class PrintHistoryServiceTests : IDisposable
         Assert.Equal([Day.AddDays(2), Day.AddDays(1)], range.Jobs.Select(j => j.StartedAt));
     }
 
+    [Fact]
+    public async Task Statistics_add_up_grams_measured_and_estimated_in_all_and_per_material()
+    {
+        var printer = await _fixture.CreatePrinter();
+        // 2050 of 4100 mm at 12.5 g: 6.25 g measured. 40% of 20 g: 8 g estimated. Completed without length: 10 g estimated.
+        await RecordMaterial(printer.Id, Day, "PLA", UniversalPrinterState.Cancelled, grams: 12.5, mm: 4100, filamentMm: 2050);
+        await RecordMaterial(printer.Id, Day.AddDays(1), "PETG", UniversalPrinterState.Failed, grams: 20, progress: 0.4);
+        await RecordMaterial(printer.Id, Day.AddDays(2), "PLA", UniversalPrinterState.Completed, grams: 10);
+        await RecordMaterial(printer.Id, Day.AddDays(3), material: null, UniversalPrinterState.Completed, grams: null);
+
+        var statistics = await Statistics(new GetPrintStatisticsQuery());
+        var pla = await Statistics(new GetPrintStatisticsQuery { MaterialTypes = ["PLA"] });
+
+        Assert.Equal((6.25, 18d, 1), (statistics.Totals.MeasuredFilamentGrams, statistics.Totals.EstimatedFilamentGrams, statistics.Totals.JobsWithoutFilamentGrams));
+        Assert.Equal(
+            [("PETG", 0d, 8d, 1), ("PLA", 6.25, 10d, 2), (null, 0d, 0d, 1)],
+            statistics.Materials.Select(m => (m.MaterialType, m.Totals.MeasuredFilamentGrams, m.Totals.EstimatedFilamentGrams, m.Totals.Completed + m.Totals.Failed + m.Totals.Cancelled)));
+        Assert.Equal(["PLA"], pla.Materials.Select(m => m.MaterialType));
+        Assert.Equal(2, pla.Totals.Completed + pla.Totals.Cancelled);
+    }
+
+    [Fact]
+    public async Task History_shows_a_jobs_material_planned_values_and_grams_and_lists_only_the_asked_materials()
+    {
+        var printer = await _fixture.CreatePrinter();
+        await RecordMaterial(printer.Id, Day, "PLA", UniversalPrinterState.Failed, grams: 20, progress: 0.4);
+        await RecordMaterial(printer.Id, Day.AddDays(1), "PETG", UniversalPrinterState.Completed, grams: 12.5, mm: 4100, filamentMm: 4100);
+        await RecordMaterial(printer.Id, Day.AddDays(2), material: null, UniversalPrinterState.Completed, grams: null);
+
+        var pla = Assert.Single((await History(new GetPrintHistoryQuery { MaterialTypes = ["PLA"] })).Jobs);
+        var both = await History(new GetPrintHistoryQuery { MaterialTypes = ["PLA", "PETG"] });
+
+        Assert.Equal(("PLA", "part.gcode.3mf", TimeSpan.FromHours(1), 20d), (pla.MaterialType, pla.PrinterFileName, pla.PlannedDuration!.Value, pla.PlannedFilamentGrams!.Value));
+        Assert.Equal(["FF0000"], pla.Colors);
+        Assert.Equal((8d, true), (pla.FilamentUsedGrams!.Value, pla.FilamentUsedEstimated!.Value));
+        Assert.Equal(["PETG", "PLA"], both.Jobs.Select(j => j.MaterialType!));
+        Assert.Equal((12.5, false), (both.Jobs[0].FilamentUsedGrams!.Value, both.Jobs[0].FilamentUsedEstimated!.Value));
+    }
+
     public static TheoryData<GetPrintHistoryQuery> RefusedHistoryQueries => new()
     {
         new GetPrintHistoryQuery { Limit = 0 },
@@ -164,6 +203,9 @@ public sealed class PrintHistoryServiceTests : IDisposable
         new GetPrintHistoryQuery { Cursor = "not-a-cursor" },
         new GetPrintHistoryQuery { Outcomes = [(PrintOutcome)42] },
         new GetPrintHistoryQuery { PrinterIds = Enumerable.Range(0, GetPrintHistoryQuery.MaxPrinters + 1).Select(_ => Guid.NewGuid()).ToList() },
+        new GetPrintHistoryQuery { MaterialTypes = [""] },
+        new GetPrintHistoryQuery { MaterialTypes = [new string('x', GetPrintHistoryQuery.MaxMaterialTypeLength + 1)] },
+        new GetPrintHistoryQuery { MaterialTypes = Enumerable.Range(0, GetPrintHistoryQuery.MaxMaterialTypes + 1).Select(i => $"M{i}").ToList() },
     };
 
     [Theory]
@@ -236,6 +278,26 @@ public sealed class PrintHistoryServiceTests : IDisposable
                     FailureMessage = failureMessage,
                 });
         }
+
+        await using var context = _fixture.NewContext();
+        context.PrintJobs.Add(job);
+        await context.SaveChangesAsync(Token);
+    }
+
+    // A print whose file details were read while it ran, ended an hour after its start.
+    private async Task RecordMaterial(
+        Guid printerId, DateTimeOffset startedAt, string? material, UniversalPrinterState end, double? grams, double? mm = null,
+        double? filamentMm = null, double? progress = null)
+    {
+        const string file = "part.gcode";
+        var job = PrintJob.Start(_fixture.WorkspaceId, printerId, "Printer", file, startedAt);
+        job.RecordFileDetails(new PrintFileDetails($"{file}.3mf", 2048, null, TimeSpan.FromHours(1), grams, mm, material, ["ff0000"]));
+        PrintJob.Follow(
+            job, _fixture.WorkspaceId, printerId, "Printer",
+            new PrinterObservation(end, startedAt.AddHours(1))
+            {
+                Previous = UniversalPrinterState.Printing, FileName = file, Progress = progress, FilamentUsedMm = filamentMm,
+            });
 
         await using var context = _fixture.NewContext();
         context.PrintJobs.Add(job);

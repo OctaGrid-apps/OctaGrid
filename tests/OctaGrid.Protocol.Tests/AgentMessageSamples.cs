@@ -41,6 +41,7 @@ internal static class AgentMessageSamples
         new ListPrinterFilesRequest(PrinterId),
         new GetPrinterFileDetailsRequest(PrinterId, ["benchy.gcode.3mf", "cube.gcode.3mf"]),
         new GetPrintThumbnailRequest(PrinterId, "benchy.gcode"),
+        new GetPrintJobDetailsRequest(PrinterId, "benchy.gcode.3mf", 2),
         new GetPrintJobPictureRequest(PrinterId, "benchy.gcode", new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero)),
         new DeletePrinterFileRequest(PrinterId, "benchy.gcode"),
         new StorePrinterFileRequest(PrinterId, UploadId, "benchy.gcode"),
@@ -98,6 +99,14 @@ internal static class AgentMessageSamples
                 },
                 [new TelemetrySample(At, [new TelemetryReading(TemperatureSensorIds.Nozzle, 24.5, 0)])]),
         ]),
+        new PrintJobDetailsReply(new PrintJobDetails("benchy.gcode.3mf", 2048, new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero))
+        {
+            EstimatedTimeSeconds = 3600,
+            FilamentWeightGrams = 12.5,
+            FilamentLengthMm = 4100,
+            MaterialType = "PLA, PETG",
+            Colors = ["FF0000", "00FF00"],
+        }),
         new PrintStartPlanReply(new PrintStartPlan(
             "benchy.gcode.3mf",
             [

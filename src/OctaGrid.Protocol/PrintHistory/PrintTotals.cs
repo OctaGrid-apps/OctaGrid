@@ -24,4 +24,20 @@ public sealed record PrintTotals(
     int JobsWithoutPrintTime,
     double FilamentUsedMm,
     int JobsWithFilament,
-    double? SuccessRate);
+    double? SuccessRate)
+{
+    /// <summary>The filament, in grams, of the jobs whose use comes from the length their printer measured.</summary>
+    public double MeasuredFilamentGrams { get; init; }
+
+    /// <summary>
+    /// The filament, in grams, of the jobs whose use is estimated from the planned weight and how far they got; shown as
+    /// an estimate.
+    /// </summary>
+    public double EstimatedFilamentGrams { get; init; }
+
+    /// <summary>
+    /// Jobs whose filament use in grams is not known, so <see cref="MeasuredFilamentGrams"/> and
+    /// <see cref="EstimatedFilamentGrams"/> leave them out.
+    /// </summary>
+    public int JobsWithoutFilamentGrams { get; init; }
+}

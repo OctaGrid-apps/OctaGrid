@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261209172702_InitialCreate")]
-partial class _20261209172702_InitialCreate
+[Migration("20261209193701_InitialCreate")]
+partial class _20261209193701_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -391,15 +391,34 @@ partial class _20261209172702_InitialCreate
                     .HasMaxLength(500)
                     .HasColumnType("TEXT");
 
+                b.Property<bool?>("FilamentUsedEstimated")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("FilamentUsedGrams")
+                    .HasColumnType("REAL");
+
                 b.Property<double?>("FilamentUsedMm")
                     .HasColumnType("REAL");
+
+                b.Property<bool>("FileDetailsRecorded")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("FileModifiedAt")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("FileName")
                     .HasMaxLength(512)
                     .HasColumnType("TEXT");
 
+                b.Property<long?>("FileSize")
+                    .HasColumnType("INTEGER");
+
                 b.Property<int?>("LayersCount")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("MaterialType")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Outcome")
                     .HasMaxLength(32)
@@ -412,6 +431,19 @@ partial class _20261209172702_InitialCreate
                     .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("PictureId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("PlannedDuration")
+                    .HasColumnType("INTEGER");
+
+                b.Property<double?>("PlannedFilamentGrams")
+                    .HasColumnType("REAL");
+
+                b.Property<double?>("PlannedFilamentMm")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("PrinterFileName")
+                    .HasMaxLength(512)
                     .HasColumnType("TEXT");
 
                 b.Property<Guid?>("PrinterId")
@@ -443,6 +475,11 @@ partial class _20261209172702_InitialCreate
 
                 b.Property<Guid>("WorkspaceId")
                     .HasColumnType("TEXT");
+
+                b.Property<string>("_colors")
+                    .HasMaxLength(112)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("Colors");
 
                 b.Property<long?>("_printDurationTicks")
                     .HasColumnType("INTEGER")

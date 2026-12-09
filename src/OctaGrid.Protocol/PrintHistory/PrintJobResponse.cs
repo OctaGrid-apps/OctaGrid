@@ -62,4 +62,34 @@ public sealed record PrintJobResponse(
     /// printed the same picture share one id.
     /// </summary>
     public Guid? PictureId { get; init; }
+
+    /// <summary>
+    /// The printed file's name on the printer, once its details were read; it can differ from <see cref="FileName"/>,
+    /// which is what the printer reported, such as a Bambu project name without its extension.
+    /// </summary>
+    public string? PrinterFileName { get; init; }
+
+    /// <summary>The filament types the file was sliced for, for example "PLA, PETG"; null until its details are read.</summary>
+    public string? MaterialType { get; init; }
+
+    /// <summary>The filaments' colours as six upper-case hex digits (RRGGBB); empty when not known.</summary>
+    public IReadOnlyList<string> Colors { get; init; } = [];
+
+    /// <summary>How long the slicer expected it to print.</summary>
+    public TimeSpan? PlannedDuration { get; init; }
+
+    /// <summary>How much filament the slicer expected it to use, in grams.</summary>
+    public double? PlannedFilamentGrams { get; init; }
+
+    /// <summary>
+    /// The filament it used, in grams; null while it runs, or when nothing to work it out from is known. See
+    /// <see cref="FilamentUsedEstimated"/>.
+    /// </summary>
+    public double? FilamentUsedGrams { get; init; }
+
+    /// <summary>
+    /// Null when <see cref="FilamentUsedGrams"/> is. False when it comes from the length the printer measured; true when
+    /// it is estimated as the planned weight times how far the print got, so show it as an estimate.
+    /// </summary>
+    public bool? FilamentUsedEstimated { get; init; }
 }

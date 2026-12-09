@@ -7,6 +7,7 @@ using OctaGrid.Agent.Core.Files;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.AgentLink.Replies;
 
 namespace OctaGrid.Agent.Core;
 
@@ -151,6 +152,86 @@ public class PrinterOrchestrator : IAsyncDisposable
         }
 
         return read;
+    }
+
+    /// <summary>
+    /// What a print job's file says about the print: the printed plate's planned values when the file has plates, else
+    /// the file's. Null when the printer has no such file. The planned values of a file with several plates are left
+    /// out unless <paramref name="plate"/> names the one printed.
+    /// </summary>
+    /// <param name="fileName">The file's name, or the job name the printer reports for it.</param>
+    /// <exception cref="NotFoundException">The printer has no running session, so its files cannot be read now.</exception>
+    public async Task<PrintJobDetails?> GetPrintJobDetailsAsync(Guid printerId, string fileName, int? plate, CancellationToken cancellationToken)
+    {
+        if (!_sessions.TryGetValue(printerId, out var session))
+        {
+            throw new NotFoundException("The printer is not connected.");
+        }
+
+        if (await FindPrintFileAsync(printerId, fileName, cancellationToken) is not { } file)
+        {
+            return null;
+        }
+
+        var plates = await ReadPlatesAsync(session.Session, file.FileName, cancellationToken);
+        var details = new PrintJobDetails(file.FileName, file.FileSize, file.ModifiedAt) { MaterialType = file.MaterialType };
+        var wholeFile = plates.Count <= 1;
+        var printed = plate is { } number ? plates.FirstOrDefault(p => p.Number == number) : wholeFile ? plates.FirstOrDefault() : null;
+        if (printed is null && !wholeFile)
+        {
+            return details;
+        }
+
+        var filaments = printed?.Filaments ?? [];
+        return details with
+        {
+            EstimatedTimeSeconds = printed?.EstimatedTimeSeconds ?? (wholeFile ? file.EstimatedTimeSeconds : null),
+            FilamentWeightGrams = printed?.FilamentWeightGrams ?? (wholeFile ? file.FilamentWeightGrams : null),
+            // A length is recorded for the whole file only.
+            FilamentLengthMm = wholeFile ? file.FilamentLengthMm : null,
+            MaterialType = filaments.Count > 0
+                ? string.Join(", ", filaments.Select(f => f.Type).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+                : file.MaterialType,
+            Colors = [.. filaments.Select(f => f.Color).OfType<string>().Where(c => c.Length > 0)],
+        };
+    }
+
+    // Read without keeping it as the printer's plan: that is the plan of the start the user is choosing for. A file the
+    // connector cannot plan a start for (a Bambu printer plans .3mf files only) is still a print; its listing has its
+    // details.
+    private static async Task<IReadOnlyList<PrintPlate>> ReadPlatesAsync(
+        IPrinterSession session, string fileName, CancellationToken cancellationToken)
+    {
+        if (session is not IPrintStartOptions options)
+        {
+            return [];
+        }
+
+        try
+        {
+            return (await options.GetStartPlanAsync(fileName, cancellationToken)).Plates;
+        }
+        catch (ValidationException)
+        {
+            return [];
+        }
+    }
+
+    // The listed file the name or job name stands for, with its details read; null when there is none, or when a job
+    // name fits more than one file.
+    private async Task<PrintMetadata?> FindPrintFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken)
+    {
+        var listing = await GetPrinterFilesAsync(printerId, cancellationToken);
+        var file = listing.FirstOrDefault(f => string.Equals(f.FileName, fileName, StringComparison.Ordinal));
+        if (file is null)
+        {
+            var named = listing.Where(f => PrinterJobPictures.IsJobOf(f.FileName, fileName)).Take(2).ToList();
+            file = named.Count == 1 ? named[0] : null;
+        }
+
+        return file is { DetailsPending: true }
+            ? (await GetPrinterFileDetailsAsync(printerId, [file.FileName], cancellationToken)).FirstOrDefault(f => f.FileName == file.FileName) ?? file
+            : file;
     }
 
     /// <summary>A file's thumbnail, from the file cache when it holds one.</summary>
