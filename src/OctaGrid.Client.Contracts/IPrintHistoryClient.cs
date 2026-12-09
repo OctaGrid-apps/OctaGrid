@@ -13,5 +13,10 @@ public interface IPrintHistoryClient
     Task<PrintStatisticsResponse> GetStatisticsAsync(Guid workspaceId, GetPrintStatisticsQuery query, CancellationToken cancellationToken);
 
     /// <summary>The picture a print job shows, by its <see cref="PrintJobResponse.PictureId"/>.</summary>
+    /// <remarks>
+    /// A job's picture can be removed by the workspace's retention, which is announced as a change of the job
+    /// (<c>EntityTypes.PrintJob</c>). A request that crosses that notice fails with <c>NotFoundException</c>: show it
+    /// as a job without a picture, not as an error.
+    /// </remarks>
     Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken);
 }

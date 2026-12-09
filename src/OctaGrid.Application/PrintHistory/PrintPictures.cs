@@ -92,18 +92,41 @@ public sealed class PrintPictures
     private async Task<PrintPicture?> FindOrAddAsync(Guid workspaceId, byte[] source, CancellationToken cancellationToken)
     {
         var hash = Convert.ToHexStringLower(SHA256.HashData(source));
-        if (await Find(workspaceId, hash, cancellationToken) is { } existing)
+        for (var attempt = 1; ; attempt++)
         {
-            return existing;
-        }
+            var existing = await _context.PrintPictures
+                .FirstOrDefaultAsync(p => p.WorkspaceId == workspaceId && p.SourceSha256 == hash, cancellationToken);
+            if (existing is null)
+            {
+                return await AddAsync(workspaceId, hash, source, cancellationToken);
+            }
 
+            // Taken before the job shows it, so retention, which removes only pictures not taken since its cutoff,
+            // leaves it alone; a removal that read it before conflicts on its version instead.
+            existing.Take(_time.GetUtcNow());
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return existing;
+            }
+            catch (ConflictException) when (attempt < AttachAttempts)
+            {
+                // Removed (or taken by another capture) since it was read: look again.
+                _context.Entry(existing).State = EntityState.Detached;
+            }
+        }
+    }
+
+    private async Task<PrintPicture?> AddAsync(Guid workspaceId, string hash, byte[] source, CancellationToken cancellationToken)
+    {
         if (PrintPictureEncoder.Encode(source) is not { } encoded)
         {
             return null;
         }
 
         var picture = PrintPicture.Create(
-            Guid.CreateVersion7(), workspaceId, hash, EncodedPicture.ContentType, encoded.Width, encoded.Height, encoded.Data.Length);
+            Guid.CreateVersion7(), workspaceId, hash, EncodedPicture.ContentType, encoded.Width, encoded.Height, encoded.Data.Length,
+            _time.GetUtcNow());
         // Stored before the row is saved, so no saved row is ever without its image.
         await _store.SaveAsync(workspaceId, picture.Id, encoded.Data, cancellationToken);
         _context.PrintPictures.Add(picture);

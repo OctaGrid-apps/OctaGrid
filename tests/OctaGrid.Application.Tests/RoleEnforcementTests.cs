@@ -165,7 +165,7 @@ public sealed class RoleEnforcementTests : IDisposable
     private async Task<Guid> AddPicture()
     {
         var encoded = PrintPictureEncoder.Encode(TempPictureFolder.Png(64, 64))!;
-        var picture = PrintPicture.Create(Guid.NewGuid(), _fixture.WorkspaceId, new string('a', PrintPicture.Sha256Length), EncodedPicture.ContentType, encoded.Width, encoded.Height, encoded.Data.Length);
+        var picture = PrintPicture.Create(Guid.NewGuid(), _fixture.WorkspaceId, new string('a', PrintPicture.Sha256Length), EncodedPicture.ContentType, encoded.Width, encoded.Height, encoded.Data.Length, DateTimeOffset.UtcNow);
         await _pictures.Store.SaveAsync(picture.WorkspaceId, picture.Id, encoded.Data, None);
         await using var context = _fixture.NewContext();
         context.PrintPictures.Add(picture);

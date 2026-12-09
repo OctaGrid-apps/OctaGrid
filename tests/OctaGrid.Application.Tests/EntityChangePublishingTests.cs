@@ -63,6 +63,38 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         CancellationToken.None));
 
     [Fact]
+    public async Task A_print_jobs_start_picture_changes_and_end_are_published_with_their_saved_versions()
+    {
+        var printer = await CreatePrinter();
+        var job = Data.Models.PrintJob.Start(_fixture.WorkspaceId, printer.Id, "Voron", "part.gcode", DateTimeOffset.UtcNow);
+        var picture = Data.Models.PrintPicture.Create(
+            Guid.NewGuid(), _fixture.WorkspaceId, new string('a', Data.Models.PrintPicture.Sha256Length), "image/webp", 1, 1, 1, DateTimeOffset.UtcNow);
+        List<long> versions = [];
+
+        await Change(context =>
+        {
+            context.PrintJobs.Add(job);
+            context.PrintPictures.Add(picture);
+        });
+        await Change(context => context.PrintJobs.Attach(job).Entity.ShowPicture(picture));
+        await Change(context => context.PrintJobs.Attach(job).Entity.ForgetPicture());
+        await Change(context => context.PrintJobs.Attach(job).Entity.Finish(Data.Models.PrintJobOutcome.Completed, DateTimeOffset.UtcNow));
+
+        Assert.Equal(
+            versions.Select(v => new EntityChanged(EntityTypes.PrintJob, job.Id, v, ChangeKind.Upserted, _fixture.WorkspaceId)),
+            _published.Messages.Where(m => m.EntityType == EntityTypes.PrintJob));
+
+        async Task Change(Action<Data.OctaGridContext> change)
+        {
+            await using var context = _fixture.NewContext();
+            change(context);
+            await context.SaveChangesAsync(CancellationToken.None);
+            versions.Add(job.Version);
+            await Deliver();
+        }
+    }
+
+    [Fact]
     public async Task Nothing_is_published_until_the_outbox_is_delivered()
     {
         await CreatePrinter();

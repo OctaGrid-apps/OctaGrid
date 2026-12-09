@@ -1,3 +1,5 @@
+using OctaGrid.Data.Events;
+
 namespace OctaGrid.Data.Models;
 
 /// <summary>
@@ -30,9 +32,22 @@ public sealed class PrintPicture : Entity
 
     public long SizeBytes { get; private set; }
 
+    /// <summary>
+    /// When a print job last took the picture. Retention removes only pictures not taken since its cutoff, and taking
+    /// one rotates its <see cref="Entity.Version"/>, so a removal that read it before it was taken conflicts.
+    /// </summary>
+    public DateTimeOffset LastTakenAt { get; private set; }
+
+    /// <summary>Records that a print job takes the picture; saved before the job shows it.</summary>
+    public void Take(DateTimeOffset at) => LastTakenAt = at;
+
+    /// <summary>Records that the picture is removed, so its image is deleted once the removal is saved.</summary>
+    public void MarkRemoved() => Raise(new PrintPictureDeleted(Id, WorkspaceId));
+
     /// <param name="id">Chosen by the caller, because the image is stored under it before the row is saved.</param>
+    /// <param name="takenAt">When the print job it is made for takes it.</param>
     public static PrintPicture Create(
-        Guid id, Guid workspaceId, string sourceSha256, string contentType, int width, int height, long sizeBytes)
+        Guid id, Guid workspaceId, string sourceSha256, string contentType, int width, int height, long sizeBytes, DateTimeOffset takenAt)
     {
         if (sourceSha256.Length != Sha256Length)
         {
@@ -48,6 +63,7 @@ public sealed class PrintPicture : Entity
             Width = width,
             Height = height,
             SizeBytes = sizeBytes,
+            LastTakenAt = takenAt,
         };
     }
 }
