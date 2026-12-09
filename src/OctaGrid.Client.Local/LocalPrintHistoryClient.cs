@@ -1,0 +1,24 @@
+using OctaGrid.Application.Services;
+using OctaGrid.Client.Contracts;
+using OctaGrid.Protocol.PrintHistory;
+
+namespace OctaGrid.Client.Local;
+
+/// <summary>What the UI asks of the print history, handed to <see cref="PrintHistoryService"/> as the local user.</summary>
+internal sealed class LocalPrintHistoryClient : IPrintHistoryClient
+{
+    private readonly LocalCalls _calls;
+
+    public LocalPrintHistoryClient(LocalCalls calls)
+    {
+        _calls = calls;
+    }
+
+    public Task<PrintHistoryPage> GetHistoryAsync(Guid workspaceId, GetPrintHistoryQuery query, CancellationToken cancellationToken) =>
+        _calls.Run<PrintHistoryService, PrintHistoryPage>(
+            (history, userId) => history.GetHistory(userId, workspaceId, query, cancellationToken), cancellationToken);
+
+    public Task<PrintStatisticsResponse> GetStatisticsAsync(Guid workspaceId, GetPrintStatisticsQuery query, CancellationToken cancellationToken) =>
+        _calls.Run<PrintHistoryService, PrintStatisticsResponse>(
+            (history, userId) => history.GetStatistics(userId, workspaceId, query, cancellationToken), cancellationToken);
+}

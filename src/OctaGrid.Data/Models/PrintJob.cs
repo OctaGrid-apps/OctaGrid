@@ -77,7 +77,19 @@ public sealed class PrintJob : Entity
     /// reported it gets, when it ends, the time from start to end less <see cref="PausedFor"/>, or null when its start
     /// or its end was not seen.
     /// </summary>
-    public TimeSpan? PrintDuration { get; private set; }
+    public TimeSpan? PrintDuration
+    {
+        get => _printDurationTicks is { } ticks ? TimeSpan.FromTicks(ticks) : null;
+        private set => _printDurationTicks = value?.Ticks;
+    }
+
+    /// <summary>
+    /// The model property <see cref="PrintDuration"/> is stored under, as ticks: queries that add durations up use it
+    /// with <c>EF.Property&lt;long?&gt;</c>, because EF cannot sum a <see cref="TimeSpan"/>.
+    /// </summary>
+    public const string PrintDurationTicks = nameof(_printDurationTicks);
+
+    private long? _printDurationTicks;
 
     /// <summary>How far the job got, from 0 to 1, as last reported.</summary>
     public double? Progress { get; private set; }

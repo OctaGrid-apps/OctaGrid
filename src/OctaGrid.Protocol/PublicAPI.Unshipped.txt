@@ -28,3 +28,163 @@ override OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.GetHashCode() ->
 override OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.ToString() -> string!
 static OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.operator !=(OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? left, OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? right) -> bool
 static OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.operator ==(OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? left, OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? right) -> bool
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.<Clone>$() -> OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery!
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.Cursor.get -> string?
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.Cursor.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.Equals(OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery? other) -> bool
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.From.get -> System.DateTimeOffset?
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.From.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.GetPrintHistoryQuery() -> void
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.Limit.get -> int
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.Limit.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.Outcomes.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.PrintHistory.PrintOutcome>?
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.Outcomes.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.PrinterIds.get -> System.Collections.Generic.IReadOnlyList<System.Guid>?
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.PrinterIds.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.To.get -> System.DateTimeOffset?
+OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.To.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.<Clone>$() -> OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery!
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.Equals(OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery? other) -> bool
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.From.get -> System.DateTimeOffset?
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.From.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.GetPrintStatisticsQuery() -> void
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.PrinterIds.get -> System.Collections.Generic.IReadOnlyList<System.Guid>?
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.PrinterIds.init -> void
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.To.get -> System.DateTimeOffset?
+OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.To.init -> void
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage.<Clone>$() -> OctaGrid.Protocol.PrintHistory.PrintHistoryPage!
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.PrintHistory.PrintJobResponse!>! Jobs, out string? NextCursor) -> void
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage.Equals(OctaGrid.Protocol.PrintHistory.PrintHistoryPage? other) -> bool
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage.Jobs.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.PrintHistory.PrintJobResponse!>!
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage.Jobs.init -> void
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage.NextCursor.get -> string?
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage.NextCursor.init -> void
+OctaGrid.Protocol.PrintHistory.PrintHistoryPage.PrintHistoryPage(System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.PrintHistory.PrintJobResponse!>! Jobs, string? NextCursor) -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.<Clone>$() -> OctaGrid.Protocol.PrintHistory.PrintJobResponse!
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.CurrentLayer.get -> int?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.CurrentLayer.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Deconstruct(out System.Guid Id, out System.Guid? PrinterId, out string! PrinterName, out string? FileName, out System.DateTimeOffset StartedAt, out System.DateTimeOffset? EndedAt, out OctaGrid.Protocol.PrintHistory.PrintOutcome? Outcome) -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.EndObserved.get -> bool?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.EndObserved.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.EndedAt.get -> System.DateTimeOffset?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.EndedAt.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Equals(OctaGrid.Protocol.PrintHistory.PrintJobResponse? other) -> bool
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FailureMessage.get -> string?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FailureMessage.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FilamentUsedMm.get -> double?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FilamentUsedMm.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FileName.get -> string?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.FileName.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Id.get -> System.Guid
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Id.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.LayersCount.get -> int?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.LayersCount.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Outcome.get -> OctaGrid.Protocol.PrintHistory.PrintOutcome?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Outcome.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PausedFor.get -> System.TimeSpan
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PausedFor.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrintDuration.get -> System.TimeSpan?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrintDuration.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrintJobResponse(System.Guid Id, System.Guid? PrinterId, string! PrinterName, string? FileName, System.DateTimeOffset StartedAt, System.DateTimeOffset? EndedAt, OctaGrid.Protocol.PrintHistory.PrintOutcome? Outcome) -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrinterId.get -> System.Guid?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrinterId.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrinterName.get -> string!
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PrinterName.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Progress.get -> double?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.Progress.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartObserved.get -> bool
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartObserved.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedAt.get -> System.DateTimeOffset
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedAt.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedAtFromElapsed.get -> bool
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedAtFromElapsed.init -> void
+OctaGrid.Protocol.PrintHistory.PrintOutcome
+OctaGrid.Protocol.PrintHistory.PrintOutcome.Cancelled = 2 -> OctaGrid.Protocol.PrintHistory.PrintOutcome
+OctaGrid.Protocol.PrintHistory.PrintOutcome.Completed = 0 -> OctaGrid.Protocol.PrintHistory.PrintOutcome
+OctaGrid.Protocol.PrintHistory.PrintOutcome.Failed = 1 -> OctaGrid.Protocol.PrintHistory.PrintOutcome
+OctaGrid.Protocol.PrintHistory.PrintOutcome.Unknown = 3 -> OctaGrid.Protocol.PrintHistory.PrintOutcome
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.<Clone>$() -> OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse!
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Deconstruct(out OctaGrid.Protocol.PrintHistory.PrintTotals! Totals, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics!>! Printers) -> void
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Equals(OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse? other) -> bool
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.PrintStatisticsResponse(OctaGrid.Protocol.PrintHistory.PrintTotals! Totals, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics!>! Printers) -> void
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Printers.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics!>!
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Printers.init -> void
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Totals.get -> OctaGrid.Protocol.PrintHistory.PrintTotals!
+OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Totals.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals
+OctaGrid.Protocol.PrintHistory.PrintTotals.<Clone>$() -> OctaGrid.Protocol.PrintHistory.PrintTotals!
+OctaGrid.Protocol.PrintHistory.PrintTotals.Cancelled.get -> int
+OctaGrid.Protocol.PrintHistory.PrintTotals.Cancelled.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.Completed.get -> int
+OctaGrid.Protocol.PrintHistory.PrintTotals.Completed.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.Deconstruct(out int Completed, out int Failed, out int Cancelled, out int Unknown, out System.TimeSpan PrintTime, out int JobsWithoutPrintTime, out double FilamentUsedMm, out int JobsWithFilament, out double? SuccessRate) -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.Equals(OctaGrid.Protocol.PrintHistory.PrintTotals? other) -> bool
+OctaGrid.Protocol.PrintHistory.PrintTotals.Failed.get -> int
+OctaGrid.Protocol.PrintHistory.PrintTotals.Failed.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.FilamentUsedMm.get -> double
+OctaGrid.Protocol.PrintHistory.PrintTotals.FilamentUsedMm.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.JobsWithFilament.get -> int
+OctaGrid.Protocol.PrintHistory.PrintTotals.JobsWithFilament.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.JobsWithoutPrintTime.get -> int
+OctaGrid.Protocol.PrintHistory.PrintTotals.JobsWithoutPrintTime.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.PrintTime.get -> System.TimeSpan
+OctaGrid.Protocol.PrintHistory.PrintTotals.PrintTime.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.PrintTotals(int Completed, int Failed, int Cancelled, int Unknown, System.TimeSpan PrintTime, int JobsWithoutPrintTime, double FilamentUsedMm, int JobsWithFilament, double? SuccessRate) -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.SuccessRate.get -> double?
+OctaGrid.Protocol.PrintHistory.PrintTotals.SuccessRate.init -> void
+OctaGrid.Protocol.PrintHistory.PrintTotals.Unknown.get -> int
+OctaGrid.Protocol.PrintHistory.PrintTotals.Unknown.init -> void
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.<Clone>$() -> OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics!
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.Deconstruct(out System.Guid? PrinterId, out string! PrinterName, out OctaGrid.Protocol.PrintHistory.PrintTotals! Totals) -> void
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.Equals(OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? other) -> bool
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.PrinterId.get -> System.Guid?
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.PrinterId.init -> void
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.PrinterName.get -> string!
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.PrinterName.init -> void
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.PrinterPrintStatistics(System.Guid? PrinterId, string! PrinterName, OctaGrid.Protocol.PrintHistory.PrintTotals! Totals) -> void
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.Totals.get -> OctaGrid.Protocol.PrintHistory.PrintTotals!
+OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.Totals.init -> void
+const OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.DefaultLimit = 50 -> int
+const OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.MaxLimit = 200 -> int
+const OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.MaxPrinters = 500 -> int
+override OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.ToString() -> string!
+override OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.ToString() -> string!
+override OctaGrid.Protocol.PrintHistory.PrintHistoryPage.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.PrintHistoryPage.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.PrintHistoryPage.ToString() -> string!
+override OctaGrid.Protocol.PrintHistory.PrintJobResponse.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.PrintJobResponse.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.PrintJobResponse.ToString() -> string!
+override OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.ToString() -> string!
+override OctaGrid.Protocol.PrintHistory.PrintTotals.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.PrintTotals.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.PrintTotals.ToString() -> string!
+override OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.ToString() -> string!
+static OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.operator !=(OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery? left, OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery? right) -> bool
+static OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery.operator ==(OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery? left, OctaGrid.Protocol.PrintHistory.GetPrintHistoryQuery? right) -> bool
+static OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.operator !=(OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery? left, OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery? right) -> bool
+static OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery.operator ==(OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery? left, OctaGrid.Protocol.PrintHistory.GetPrintStatisticsQuery? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintHistoryPage.operator !=(OctaGrid.Protocol.PrintHistory.PrintHistoryPage? left, OctaGrid.Protocol.PrintHistory.PrintHistoryPage? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintHistoryPage.operator ==(OctaGrid.Protocol.PrintHistory.PrintHistoryPage? left, OctaGrid.Protocol.PrintHistory.PrintHistoryPage? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintJobResponse.operator !=(OctaGrid.Protocol.PrintHistory.PrintJobResponse? left, OctaGrid.Protocol.PrintHistory.PrintJobResponse? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintJobResponse.operator ==(OctaGrid.Protocol.PrintHistory.PrintJobResponse? left, OctaGrid.Protocol.PrintHistory.PrintJobResponse? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.operator !=(OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse? left, OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse.operator ==(OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse? left, OctaGrid.Protocol.PrintHistory.PrintStatisticsResponse? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintTotals.operator !=(OctaGrid.Protocol.PrintHistory.PrintTotals? left, OctaGrid.Protocol.PrintHistory.PrintTotals? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintTotals.operator ==(OctaGrid.Protocol.PrintHistory.PrintTotals? left, OctaGrid.Protocol.PrintHistory.PrintTotals? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.operator !=(OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? left, OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.operator ==(OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? left, OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? right) -> bool

@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261209143457_InitialCreate")]
-partial class _20261209143457_InitialCreate
+[Migration("20261209151718_InitialCreate")]
+partial class _20261209151718_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -411,9 +411,6 @@ partial class _20261209143457_InitialCreate
                 b.Property<long?>("PausedSince")
                     .HasColumnType("INTEGER");
 
-                b.Property<long?>("PrintDuration")
-                    .HasColumnType("INTEGER");
-
                 b.Property<Guid?>("PrinterId")
                     .HasColumnType("TEXT");
 
@@ -443,6 +440,10 @@ partial class _20261209143457_InitialCreate
 
                 b.Property<Guid>("WorkspaceId")
                     .HasColumnType("TEXT");
+
+                b.Property<long?>("_printDurationTicks")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("PrintDuration");
 
                 b.HasKey("Id");
 

@@ -25,12 +25,13 @@ internal sealed class PrintJobConfiguration : EntityConfiguration<PrintJob>
             .HasConversion<string>()
             .HasMaxLength(32);
 
-        // As ticks, so statistics can add them up in the database on every provider.
         builder.Property(j => j.PausedFor)
             .HasConversion<long>();
 
-        builder.Property(j => j.PrintDuration)
-            .HasConversion<long?>();
+        // Mapped as the ticks themselves, not through a converter, so statistics can sum them in the database.
+        builder.Ignore(j => j.PrintDuration);
+        builder.Property<long?>(PrintJob.PrintDurationTicks)
+            .HasColumnName(nameof(PrintJob.PrintDuration));
 
         builder.Property(j => j.FailureMessage)
             .HasMaxLength(PrintJob.MaxFailureMessageLength);
