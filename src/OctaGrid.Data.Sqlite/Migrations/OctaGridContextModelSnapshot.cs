@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208192003_InitialCreate";
+    public override string LastMigrationId => "20261209143457_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -380,16 +380,41 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<long>("CreatedAt")
                     .HasColumnType("INTEGER");
 
+                b.Property<int?>("CurrentLayer")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool?>("EndObserved")
+                    .HasColumnType("INTEGER");
+
                 b.Property<long?>("EndedAt")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("FailureMessage")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("FilamentUsedMm")
+                    .HasColumnType("REAL");
 
                 b.Property<string>("FileName")
                     .HasMaxLength(512)
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("LayersCount")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Outcome")
                     .HasMaxLength(32)
                     .HasColumnType("TEXT");
+
+                b.Property<long>("PausedFor")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("PausedSince")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("PrintDuration")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("PrinterId")
                     .HasColumnType("TEXT");
@@ -399,7 +424,16 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
+                b.Property<double?>("Progress")
+                    .HasColumnType("REAL");
+
+                b.Property<bool>("StartObserved")
+                    .HasColumnType("INTEGER");
+
                 b.Property<long>("StartedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("StartedAtFromElapsed")
                     .HasColumnType("INTEGER");
 
                 b.Property<long>("UpdatedAt")
@@ -413,6 +447,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("PrinterId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_PrintJobs_RunningPerPrinter")
+                    .HasFilter("\"Outcome\" IS NULL");
 
                 b.HasIndex("WorkspaceId");
 

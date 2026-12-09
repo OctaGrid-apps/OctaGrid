@@ -34,4 +34,10 @@ public record PrintStatus
     /// How long the current or last job has run in all, pauses included; null when the printer does not report it.
     /// </summary>
     public TimeSpan? TotalDuration { get; set; }
+
+    /// <summary>
+    /// How much filament the current or last job has pushed through the extruder so far, in millimetres of filament;
+    /// null when the printer does not report it.
+    /// </summary>
+    public double? FilamentUsedMm { get; set; }
 }

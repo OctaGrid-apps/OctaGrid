@@ -43,7 +43,48 @@ public sealed class PrinterStateTracker
 
         return changed
             ? new PrinterStateChanged(telemetry.PrinterId, previous, current, telemetry.PrintStatus?.FileName, _time.GetUtcNow())
+            {
+                Print = Summarize(telemetry),
+            }
             : null;
+    }
+
+    private static PrintSummary? Summarize(PrinterTelemetry telemetry)
+    {
+        var status = telemetry.PrintStatus;
+        var failure = FailureMessage(telemetry);
+        if (status is null && failure is null)
+        {
+            return null;
+        }
+
+        var summary = new PrintSummary
+        {
+            PrintDuration = status?.PrintDuration,
+            TotalDuration = status?.TotalDuration,
+            Progress = status?.Progress,
+            CurrentLayer = status?.CurrentLayer,
+            LayersCount = status?.LayersCount,
+            FilamentUsedMm = status?.FilamentUsedMm,
+            FailureMessage = failure,
+        };
+        return summary == new PrintSummary() ? null : summary;
+    }
+
+    // Connectors explain a failed print through the conditions they report; the most severe one is the reason.
+    private static string? FailureMessage(PrinterTelemetry telemetry)
+    {
+        if (telemetry.State is not (UniversalPrinterState.Failed or UniversalPrinterState.Error))
+        {
+            return null;
+        }
+
+        var message = telemetry.Conditions
+            .Where(c => c.Severity >= PrinterSeverity.Warning && !string.IsNullOrWhiteSpace(c.Message))
+            .OrderByDescending(c => c.Severity)
+            .Select(c => c.Message.Trim())
+            .FirstOrDefault();
+        return message is { Length: > PrintSummary.MaxFailureMessageLength } ? message[..PrintSummary.MaxFailureMessageLength] : message;
     }
 
     /// <summary>Forgets the printers the agent no longer runs, so one it gets back starts without a previous state.</summary>

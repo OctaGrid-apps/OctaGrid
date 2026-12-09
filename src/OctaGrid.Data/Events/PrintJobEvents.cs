@@ -22,4 +22,11 @@ public sealed record PrintJobFinished(
     Guid? PrinterId,
     string? FileName,
     PrintJobOutcome Outcome,
-    DateTimeOffset StartedAt) : DomainEvent;
+    DateTimeOffset StartedAt) : DomainEvent
+{
+    /// <summary>How long it printed, without its pauses (see <see cref="PrintJob.PrintDuration"/>).</summary>
+    public TimeSpan? PrintDuration { get; init; }
+
+    /// <summary>The filament it used, in millimetres of filament, if the printer reported it.</summary>
+    public double? FilamentUsedMm { get; init; }
+}

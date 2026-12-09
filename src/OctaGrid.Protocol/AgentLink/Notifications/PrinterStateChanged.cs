@@ -18,4 +18,11 @@ public sealed record PrinterStateChanged(
     UniversalPrinterState? Previous,
     UniversalPrinterState Current,
     string? FileName,
-    DateTimeOffset OccurredAt) : AgentNotification;
+    DateTimeOffset OccurredAt) : AgentNotification
+{
+    /// <summary>
+    /// What the printer reported about its current or last print when the state changed, or null when it reported
+    /// nothing about it.
+    /// </summary>
+    public PrintSummary? Print { get; init; }
+}

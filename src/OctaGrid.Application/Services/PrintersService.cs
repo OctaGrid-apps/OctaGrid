@@ -77,7 +77,7 @@ public sealed class PrintersService
         var now = _time.GetUtcNow();
         foreach (var job in running)
         {
-            job.Finish(PrintJobOutcome.Unknown, now);
+            job.Finish(PrintJobOutcome.Unknown, now, endObserved: false);
         }
 
         printer.Remove();

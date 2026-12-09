@@ -2,3 +2,29 @@
 OctaGrid.Protocol.ProtocolJson
 static OctaGrid.Protocol.ProtocolJson.Options.get -> System.Text.Json.JsonSerializerOptions!
 static OctaGrid.Protocol.ProtocolJson.TypeInfoResolver.get -> System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver!
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.<Clone>$() -> OctaGrid.Protocol.AgentLink.Notifications.PrintSummary!
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.CurrentLayer.get -> int?
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.CurrentLayer.init -> void
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.Equals(OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? other) -> bool
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.FailureMessage.get -> string?
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.FailureMessage.init -> void
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.FilamentUsedMm.get -> double?
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.FilamentUsedMm.init -> void
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.LayersCount.get -> int?
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.LayersCount.init -> void
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.PrintDuration.get -> System.TimeSpan?
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.PrintDuration.init -> void
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.PrintSummary() -> void
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.Progress.get -> double?
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.Progress.init -> void
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.TotalDuration.get -> System.TimeSpan?
+OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.TotalDuration.init -> void
+OctaGrid.Protocol.AgentLink.Notifications.PrinterStateChanged.Print.get -> OctaGrid.Protocol.AgentLink.Notifications.PrintSummary?
+OctaGrid.Protocol.AgentLink.Notifications.PrinterStateChanged.Print.init -> void
+const OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.MaxFailureMessageLength = 500 -> int
+override OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.ToString() -> string!
+static OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.operator !=(OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? left, OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? right) -> bool
+static OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.operator ==(OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? left, OctaGrid.Protocol.AgentLink.Notifications.PrintSummary? right) -> bool
