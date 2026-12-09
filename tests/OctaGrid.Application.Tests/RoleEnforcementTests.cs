@@ -1,5 +1,6 @@
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Application.Telemetry;
 using OctaGrid.Data;
@@ -56,6 +57,7 @@ public sealed class RoleEnforcementTests : IDisposable
 
         ["history.list"] = (Permission.View, (s, u) => s.History.GetHistory(u, s.WorkspaceId, new GetPrintHistoryQuery(), None)),
         ["history.statistics"] = (Permission.View, (s, u) => s.History.GetStatistics(u, s.WorkspaceId, new GetPrintStatisticsQuery(), None)),
+        ["history.picture"] = (Permission.View, (s, u) => s.History.GetPicture(u, s.PictureId, None)),
 
         ["dashboards.list"] = (Permission.View, (s, u) => s.Dashboards.GetList(u, s.WorkspaceId, None)),
         ["dashboards.create"] = (Permission.ManageDashboards, (s, u) => s.Dashboards.Create(u, s.WorkspaceId, new CreateDashboardRequest("New", DashboardType.List), None)),
@@ -95,6 +97,7 @@ public sealed class RoleEnforcementTests : IDisposable
 
     private readonly AgentLinkFixture _fixture = new();
     private readonly TempLibraryFolder _library = new();
+    private readonly TempPictureFolder _pictures = new();
     private readonly RolePermissionPolicy _policy = new();
 
     private static CancellationToken None => CancellationToken.None;
@@ -117,6 +120,7 @@ public sealed class RoleEnforcementTests : IDisposable
     {
         _fixture.Dispose();
         _library.Dispose();
+        _pictures.Dispose();
     }
 
     [Theory]
@@ -135,6 +139,7 @@ public sealed class RoleEnforcementTests : IDisposable
         }
 
         var files = await AddLibraryContent();
+        var pictureId = await AddPicture();
         var userId = _fixture.AddMember(role);
 
         // The printer's connector takes G-code, so that sending the library's file is allowed to succeed.
@@ -143,7 +148,7 @@ public sealed class RoleEnforcementTests : IDisposable
         await using var context = _fixture.NewContext();
         var access = TestAccess.For(context);
         var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link);
-        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context, printers: commands), files), userId));
+        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context, printers: commands), files, _pictures.Store, pictureId), userId));
 
         if (_policy.For(role).Contains(needs))
         {
@@ -154,6 +159,18 @@ public sealed class RoleEnforcementTests : IDisposable
             Assert.IsType<ForbiddenException>(thrown);
             Assert.Empty(_fixture.Link.Sent);
         }
+    }
+
+    // A picture of a print in the workspace, with its image stored.
+    private async Task<Guid> AddPicture()
+    {
+        var encoded = PrintPictureEncoder.Encode(TempPictureFolder.Png(64, 64))!;
+        var picture = PrintPicture.Create(Guid.NewGuid(), _fixture.WorkspaceId, new string('a', PrintPicture.Sha256Length), EncodedPicture.ContentType, encoded.Width, encoded.Height, encoded.Data.Length);
+        await _pictures.Store.SaveAsync(picture.WorkspaceId, picture.Id, encoded.Data, None);
+        await using var context = _fixture.NewContext();
+        context.PrintPictures.Add(picture);
+        await context.SaveChangesAsync(None);
+        return picture.Id;
     }
 
     // A folder with nothing in it, another, and a file at the top.
@@ -173,7 +190,15 @@ public sealed class RoleEnforcementTests : IDisposable
     /// <summary>The services over one context, and the things in the workspace an action can be tried on.</summary>
     private sealed class Scene
     {
-        public Scene(AgentLinkFixture fixture, OctaGridContext context, Guid printerId, Guid dashboardId, LibraryService library, LibraryContent files)
+        public Scene(
+            AgentLinkFixture fixture,
+            OctaGridContext context,
+            Guid printerId,
+            Guid dashboardId,
+            LibraryService library,
+            LibraryContent files,
+            IPrintPictureStore pictures,
+            Guid pictureId)
         {
             Library = library;
             Files = files;
@@ -190,10 +215,13 @@ public sealed class RoleEnforcementTests : IDisposable
             Dashboards = new DashboardsService(context, access);
             Agents = new AgentsService(context, access, fixture.Link);
             Workspaces = new WorkspacesService(context, access);
-            History = new PrintHistoryService(context, access);
+            History = new PrintHistoryService(context, access, pictures);
+            PictureId = pictureId;
         }
 
         public PrintHistoryService History { get; }
+
+        public Guid PictureId { get; }
 
         public Guid AgentId { get; }
 

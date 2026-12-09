@@ -53,7 +53,7 @@ public sealed class PrinterFileCache
         _maxBytes = maxBytes;
 
         // A folder whose name is not a printer id, so the cache's own loading and cleanup leave it alone.
-        Jobs = new PrinterJobPictures(Path.Combine(root, "jobs"), _logger);
+        Jobs = new PrinterJobPictures(Path.Combine(root, "jobs"), _logger, _time);
     }
 
     /// <summary>The pictures of the prints OctaGrid started, one per printer; cleaned up with the cache.</summary>

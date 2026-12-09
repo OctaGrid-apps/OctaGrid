@@ -22,5 +22,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\AgentWire.cs" Link="Shared\AgentWire.cs" />
+    <Compile Include="..\Shared\ManualTimeProvider.cs" Link="Shared\ManualTimeProvider.cs" />
   </ItemGroup>
 </Project>

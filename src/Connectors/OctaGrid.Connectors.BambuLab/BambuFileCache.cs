@@ -28,15 +28,6 @@ internal sealed class BambuFileCache
         return false;
     }
 
-    /// <summary>Finds a file's entry by name alone, without checking that it is current.</summary>
-    public bool TryGet(string name, out Entry entry)
-    {
-        lock (_lock)
-        {
-            return _files.TryGetValue(name, out entry!);
-        }
-    }
-
     public void Store(string name, Entry entry)
     {
         lock (_lock)

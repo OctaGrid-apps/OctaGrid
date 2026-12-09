@@ -55,7 +55,7 @@ public sealed class AgentMessageSetTests
             "extensions.approve", "extensions.dev-folder.get", "extensions.dev-folder.reload", "extensions.dev-folder.set",
             "extensions.get", "extensions.install", "extensions.set-enabled", "extensions.uninstall",
             "files.delete", "files.details", "files.list", "files.store", "files.thumbnail",
-            "print.pause", "print.plan", "print.resume", "print.start", "print.stop",
+            "print.pause", "print.picture", "print.plan", "print.resume", "print.start", "print.stop",
             "profiles.apply", "telemetry.backfill", "telemetry.watch", "upload.abort", "upload.begin", "upload.chunk",
         ];
 

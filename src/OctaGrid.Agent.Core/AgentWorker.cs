@@ -14,6 +14,10 @@ namespace OctaGrid.Agent.Core;
 
 public class AgentWorker : IAsyncDisposable
 {
+    // The plate picture is kept when OctaGrid's start command succeeds, which comes before the printer reports printing
+    // by as long as it heats, levels and calibrates.
+    private static readonly TimeSpan PlatePictureLead = TimeSpan.FromHours(1);
+
     private readonly SemaphoreSlim _applyGate = new(1, 1);
     private readonly string _connectorDataRoot;
     private readonly PrinterConsoleLog _console;
@@ -195,6 +199,27 @@ public class AgentWorker : IAsyncDisposable
             fileName,
             fromPrinter: string.Equals(current, fileName, StringComparison.Ordinal),
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The picture of the print the printer reports now, for its history: the plate OctaGrid started, when it started
+    /// this print, else the file's picture read from the printer. Never from the file cache, whose entry may describe an
+    /// older file of the same name. Null when the printer reports another file, or there is no picture.
+    /// </summary>
+    /// <param name="printerId">The printer.</param>
+    /// <param name="fileName">The print's file, as the printer reported it.</param>
+    /// <param name="startedAt">When the print started, as the backend recorded it.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    public async Task<PrintThumbnail?> GetPrintJobPictureAsync(Guid printerId, string fileName, DateTimeOffset startedAt, CancellationToken cancellationToken)
+    {
+        var current = _telemetry.CurrentFileName(printerId);
+        if (current is null || !(string.Equals(fileName, current, StringComparison.Ordinal) || PrinterJobPictures.IsJobOf(fileName, current)))
+        {
+            return null;
+        }
+
+        return await _orchestrator.GetJobPictureAsync(printerId, fileName, startedAt - PlatePictureLead, cancellationToken)
+            ?? await _orchestrator.GetThumbnailAsync(printerId, current, fromPrinter: true, cancellationToken);
     }
 
     /// <summary>Installs an extension package. Nothing from it runs until the user approves it.</summary>

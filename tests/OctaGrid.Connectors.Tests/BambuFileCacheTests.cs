@@ -40,8 +40,8 @@ public class BambuFileCacheTests
 
         cache.SetListing(["b.gcode.3mf"]);
 
-        Assert.False(cache.TryGet("a.gcode.3mf", out _));
-        Assert.True(cache.TryGet("b.gcode.3mf", out _));
+        Assert.False(cache.TryGet("a.gcode.3mf", 100, Monday, out _));
+        Assert.True(cache.TryGet("b.gcode.3mf", 200, Monday, out _));
     }
 
     [Theory]
@@ -103,11 +103,11 @@ public class BambuFileCacheTests
         cache.Store("cache/b.3mf", Entry(1, Monday));
 
         cache.SetListing([]);
-        Assert.False(cache.TryGet("a.gcode.3mf", out _));
-        Assert.True(cache.TryGet("cache/a.3mf", out _));
+        Assert.False(cache.TryGet("a.gcode.3mf", 1, Monday, out _));
+        Assert.True(cache.TryGet("cache/a.3mf", 1, Monday, out _));
 
         cache.SetListing(["b.3mf"], "cache");
-        Assert.False(cache.TryGet("cache/a.3mf", out _));
-        Assert.True(cache.TryGet("cache/b.3mf", out _));
+        Assert.False(cache.TryGet("cache/a.3mf", 1, Monday, out _));
+        Assert.True(cache.TryGet("cache/b.3mf", 1, Monday, out _));
     }
 }

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261209151718_InitialCreate : Migration
+public partial class _20261209154115_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -28,6 +28,26 @@ public partial class _20261209151718_InitialCreate : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_OutboxMessages", x => x.Sequence);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "PrintPictures",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
+                SourceSha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                ContentType = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                Width = table.Column<int>(type: "INTEGER", nullable: false),
+                Height = table.Column<int>(type: "INTEGER", nullable: false),
+                SizeBytes = table.Column<long>(type: "INTEGER", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                Version = table.Column<long>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_PrintPictures", x => x.Id);
             });
 
         migrationBuilder.CreateTable(
@@ -336,6 +356,7 @@ public partial class _20261209151718_InitialCreate : Migration
                 Outcome = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
                 PausedFor = table.Column<long>(type: "INTEGER", nullable: false),
                 PausedSince = table.Column<long>(type: "INTEGER", nullable: true),
+                PictureId = table.Column<Guid>(type: "TEXT", nullable: true),
                 Progress = table.Column<double>(type: "REAL", nullable: true),
                 CurrentLayer = table.Column<int>(type: "INTEGER", nullable: true),
                 LayersCount = table.Column<int>(type: "INTEGER", nullable: true),
@@ -349,6 +370,12 @@ public partial class _20261209151718_InitialCreate : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_PrintJobs", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_PrintJobs_PrintPictures_PictureId",
+                    column: x => x.PictureId,
+                    principalTable: "PrintPictures",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
                 table.ForeignKey(
                     name: "FK_PrintJobs_Printers_PrinterId",
                     column: x => x.PrinterId,
@@ -477,6 +504,11 @@ public partial class _20261209151718_InitialCreate : Migration
             column: "WorkspaceId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_PrintJobs_PictureId",
+            table: "PrintJobs",
+            column: "PictureId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_PrintJobs_PrinterId_Outcome",
             table: "PrintJobs",
             columns: new[] { "PrinterId", "Outcome" });
@@ -492,6 +524,12 @@ public partial class _20261209151718_InitialCreate : Migration
             name: "IX_PrintJobs_WorkspaceId",
             table: "PrintJobs",
             column: "WorkspaceId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_PrintPictures_WorkspaceId_SourceSha256",
+            table: "PrintPictures",
+            columns: new[] { "WorkspaceId", "SourceSha256" },
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_WorkspaceMembers_UserId",
@@ -537,6 +575,9 @@ public partial class _20261209151718_InitialCreate : Migration
 
         migrationBuilder.DropTable(
             name: "LibraryFolders");
+
+        migrationBuilder.DropTable(
+            name: "PrintPictures");
 
         migrationBuilder.DropTable(
             name: "Printers");

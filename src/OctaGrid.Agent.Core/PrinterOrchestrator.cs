@@ -283,8 +283,12 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// The picture of the print OctaGrid last started on the printer, when <paramref name="name"/> is that file's
     /// name or the job name the printer reports for it; null otherwise.
     /// </summary>
-    public async Task<PrintThumbnail?> GetJobPictureAsync(Guid printerId, string name, CancellationToken cancellationToken) =>
-        _fileCache is null ? null : await _fileCache.Jobs.FindAsync(printerId, name, cancellationToken);
+    public Task<PrintThumbnail?> GetJobPictureAsync(Guid printerId, string name, CancellationToken cancellationToken) =>
+        GetJobPictureAsync(printerId, name, keptSince: null, cancellationToken);
+
+    /// <summary>As <see cref="GetJobPictureAsync(Guid, string, CancellationToken)"/>, kept at or after <paramref name="keptSince"/>.</summary>
+    public async Task<PrintThumbnail?> GetJobPictureAsync(Guid printerId, string name, DateTimeOffset? keptSince, CancellationToken cancellationToken) =>
+        _fileCache is null ? null : await _fileCache.Jobs.FindAsync(printerId, name, keptSince, cancellationToken);
 
     // Keeps the started plate's picture, from the plan the start dialog showed, or the file's own thumbnail. The
     // print has started by now, so nothing here may fail the start: a missing picture only means the card asks the

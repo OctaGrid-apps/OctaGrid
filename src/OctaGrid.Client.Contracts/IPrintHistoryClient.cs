@@ -1,3 +1,4 @@
+using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.PrintHistory;
 
 namespace OctaGrid.Client.Contracts;
@@ -10,4 +11,7 @@ public interface IPrintHistoryClient
 
     /// <summary>What the workspace's ended print jobs add up to, in all and per printer.</summary>
     Task<PrintStatisticsResponse> GetStatisticsAsync(Guid workspaceId, GetPrintStatisticsQuery query, CancellationToken cancellationToken);
+
+    /// <summary>The picture a print job shows, by its <see cref="PrintJobResponse.PictureId"/>.</summary>
+    Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken);
 }

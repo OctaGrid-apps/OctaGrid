@@ -191,15 +191,20 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             BambuFileCache.Entry? entry;
             if (name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase))
             {
-                // File names come from a listing, which refreshed the entries of changed files.
-                if (!_files.TryGet(name, out entry))
+                // Checked against the file as it is now, not only by name: a file uploaded again under the same name
+                // keeps its old entry until the next listing.
+                entry = await _ftp.RunAsync(async ftp =>
                 {
-                    entry = await _ftp.RunAsync(async ftp =>
+                    var item = await ftp.GetObjectInfo("/" + name, token: cancellationToken);
+                    if (item is null)
                     {
-                        var item = await ftp.GetObjectInfo("/" + name, token: cancellationToken);
-                        return item is null ? null : await ReadFileAsync(ftp, item, cancellationToken);
-                    }, cancellationToken);
-                }
+                        return null;
+                    }
+
+                    return _files.TryGet(CacheKey(item), item.Size, ModifiedAt(item), out var cached)
+                        ? cached
+                        : await ReadFileAsync(ftp, item, cancellationToken);
+                }, cancellationToken);
 
                 // A job's name can end in .3mf too, and its file may be in the cache folder.
                 entry ??= await GetJobFileAsync(_ftp, name, cancellationToken);

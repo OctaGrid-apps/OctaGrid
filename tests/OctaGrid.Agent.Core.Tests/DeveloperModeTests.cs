@@ -5,6 +5,7 @@ using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Extensions;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Agent.Core.Tests;
 

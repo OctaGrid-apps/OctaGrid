@@ -25,6 +25,7 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Status | The last printer state the backend kept, from state changes, so it is known without telemetry. | `PrinterStatus`, `PrinterResponse.State` |
 | State change | An agent's report that a printer's state changed. Sent for every printer. | `PrinterStateChanged` |
 | Print job | One print, from when a printer starts printing a file to its outcome. A print that ran entirely while nothing watched the printer is recorded only when it is the one the printer shows ended and another job was running; earlier ones in that gap are not recorded. | `PrintJob` |
+| Print picture | The picture of what a print job printed, kept for the history at a small size (WebP, at most 256 px). Captured from the printer shortly after the start: the started plate's picture when OctaGrid started the print, otherwise the file's. Jobs whose source picture had the same bytes share one. | `PrintPicture` |
 | Outcome | How a print job ended: `Completed`, `Failed`, `Cancelled`, or `Unknown` when how it ended was not seen (a print that ended while nothing watched keeps the outcome the printer still shows). | `PrintJobOutcome` |
 | Secrets | A printer's write-only settings (API keys, access codes), stored encrypted. | `PrinterSecrets`, `Printer.ProtectedSecrets` |
 

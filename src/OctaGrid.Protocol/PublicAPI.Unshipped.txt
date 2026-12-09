@@ -188,3 +188,22 @@ static OctaGrid.Protocol.PrintHistory.PrintTotals.operator !=(OctaGrid.Protocol.
 static OctaGrid.Protocol.PrintHistory.PrintTotals.operator ==(OctaGrid.Protocol.PrintHistory.PrintTotals? left, OctaGrid.Protocol.PrintHistory.PrintTotals? right) -> bool
 static OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.operator !=(OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? left, OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? right) -> bool
 static OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics.operator ==(OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? left, OctaGrid.Protocol.PrintHistory.PrinterPrintStatistics? right) -> bool
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PictureId.get -> System.Guid?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.PictureId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.Deconstruct(out System.Guid PrinterId, out string! FileName, out System.DateTimeOffset StartedAt) -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.FileName.get -> string!
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.FileName.init -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.GetPrintJobPictureRequest(System.Guid PrinterId, string! FileName, System.DateTimeOffset StartedAt) -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.PrinterId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.StartedAt.get -> System.DateTimeOffset
+OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.StartedAt.init -> void
+override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest!
+override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.PrintThumbnailReply!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? right) -> bool

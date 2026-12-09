@@ -1,5 +1,6 @@
 using OctaGrid.Agent.Core.Files;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Agent.Core.Tests;
 
@@ -45,6 +46,31 @@ public sealed class PrinterJobPicturesTests : IDisposable
         Assert.Equal("image/png", (await afterRestart.FindAsync(_printer, "Benchy", Ct))?.ContentType);
         Assert.Null(await afterRestart.FindAsync(_printer, "Cube", Ct));
         Assert.Null(await afterRestart.FindAsync(Guid.NewGuid(), "Benchy", Ct));
+    }
+
+    [Fact]
+    public async Task A_picture_is_found_since_a_time_only_when_it_was_kept_at_or_after_it()
+    {
+        var time = new ManualTimeProvider();
+        var pictures = new PrinterJobPictures(_folder, time: time);
+        var keptAt = time.GetUtcNow();
+        await pictures.RememberAsync(_printer, "Benchy.gcode.3mf", Plate3, Ct);
+
+        Assert.NotNull(await pictures.FindAsync(_printer, "Benchy", keptAt, Ct));
+        Assert.Null(await pictures.FindAsync(_printer, "Benchy", keptAt.AddTicks(1), Ct));
+    }
+
+    [Fact]
+    public async Task A_picture_kept_before_its_time_was_recorded_is_not_found_since_a_time()
+    {
+        Directory.CreateDirectory(_folder);
+        await File.WriteAllBytesAsync(Path.Combine(_folder, _printer.ToString("N") + ".img"), Plate3.Data, Ct);
+        await File.WriteAllTextAsync(
+            Path.Combine(_folder, _printer.ToString("N") + ".json"), """{"fileName":"Benchy.gcode.3mf","contentType":"image/png"}""", Ct);
+        var pictures = new PrinterJobPictures(_folder);
+
+        Assert.NotNull(await pictures.FindAsync(_printer, "Benchy", Ct));
+        Assert.Null(await pictures.FindAsync(_printer, "Benchy", DateTimeOffset.MinValue, Ct));
     }
 
     [Fact]

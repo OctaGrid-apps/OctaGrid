@@ -2,6 +2,7 @@ using OctaGrid.Agent.Core;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
 using OctaGrid.Application.Library;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Client.Contracts;
 
@@ -20,6 +21,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
     private readonly OutboxDispatcher _outbox;
     private readonly LibraryContentRetries _contentRetries;
     private readonly AgentProfileRetries _profileRetries;
+    private readonly PrintPictureCaptures _pictureCaptures;
+    private readonly PrintPictureRetries _pictureRetries;
     private readonly PrinterStateRecorder _printerStates;
     private readonly LocalCalls _calls;
     private readonly LocalAgent _localAgent;
@@ -32,7 +35,9 @@ internal sealed class LocalClientRuntime : IClientRuntime
         PrinterStateRecorder printerStates,
         OutboxDispatcher outbox,
         LibraryContentRetries contentRetries,
-        AgentProfileRetries profileRetries)
+        AgentProfileRetries profileRetries,
+        PrintPictureCaptures pictureCaptures,
+        PrintPictureRetries pictureRetries)
     {
         _agent = agent;
         _notifications = notifications;
@@ -42,6 +47,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
         _outbox = outbox;
         _contentRetries = contentRetries;
         _profileRetries = profileRetries;
+        _pictureCaptures = pictureCaptures;
+        _pictureRetries = pictureRetries;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -58,6 +65,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
             _outbox.RunAsync(stopping.Token),
             _contentRetries.RunAsync(stopping.Token),
             _profileRetries.RunAsync(stopping.Token),
+            _pictureCaptures.RunAsync(stopping.Token),
+            _pictureRetries.RunAsync(stopping.Token),
             _printerStates.RunAsync(stopping.Token));
         try
         {

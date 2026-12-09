@@ -1,4 +1,6 @@
 using OctaGrid.Client.Contracts;
+using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.PrintHistory;
 
 namespace OctaGrid.Client.DesignTime;
@@ -59,4 +61,8 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
 
     public Task<PrintStatisticsResponse> GetStatisticsAsync(Guid workspaceId, GetPrintStatisticsQuery query, CancellationToken cancellationToken) =>
         Task.FromResult(Statistics);
+
+    // No sample job has a picture, so none is asked for.
+    public Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken) =>
+        Task.FromException<PrintThumbnail>(new NotFoundException("Print picture", pictureId));
 }
