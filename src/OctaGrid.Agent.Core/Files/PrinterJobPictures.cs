@@ -25,13 +25,16 @@ public sealed class PrinterJobPictures
     private readonly string _folder;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ILogger _logger;
+    private readonly TimeProvider _time;
 
     /// <param name="folder">The folder the records are kept in, two files per printer.</param>
     /// <param name="logger">Where disk errors go.</param>
-    public PrinterJobPictures(string folder, ILogger? logger = null)
+    /// <param name="time">What the time a picture was kept is read from.</param>
+    public PrinterJobPictures(string folder, ILogger? logger = null, TimeProvider? time = null)
     {
         _folder = folder;
         _logger = logger ?? NullLogger.Instance;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>Whether a printer reporting <paramref name="jobName"/> is printing <paramref name="fileName"/>.</summary>
@@ -62,7 +65,9 @@ public sealed class PrinterJobPictures
             Directory.CreateDirectory(_folder);
             await File.WriteAllBytesAsync(PicturePath(printerId), picture.Data, cancellationToken);
             await File.WriteAllTextAsync(
-                RecordPath(printerId), JsonSerializer.Serialize(new Record(fileName, picture.ContentType), JsonOptions), cancellationToken);
+                RecordPath(printerId),
+                JsonSerializer.Serialize(new Record(fileName, picture.ContentType, _time.GetUtcNow()), JsonOptions),
+                cancellationToken);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -79,7 +84,15 @@ public sealed class PrinterJobPictures
     /// The picture of the print last started on the printer, when <paramref name="name"/> names it: the file's name
     /// or the job name the printer reports for it. Null otherwise.
     /// </summary>
-    public async Task<PrintThumbnail?> FindAsync(Guid printerId, string name, CancellationToken cancellationToken)
+    public Task<PrintThumbnail?> FindAsync(Guid printerId, string name, CancellationToken cancellationToken) =>
+        FindAsync(printerId, name, keptSince: null, cancellationToken);
+
+    /// <summary>
+    /// The picture of the print last started on the printer, when <paramref name="name"/> names it and it was kept at
+    /// or after <paramref name="keptSince"/>, so a picture of an older file of the same name is not taken for a later
+    /// print. A record kept before the time was recorded counts as too old. Null otherwise.
+    /// </summary>
+    public async Task<PrintThumbnail?> FindAsync(Guid printerId, string name, DateTimeOffset? keptSince, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -90,7 +103,7 @@ public sealed class PrinterJobPictures
             }
 
             var record = JsonSerializer.Deserialize<Record>(await File.ReadAllTextAsync(RecordPath(printerId), cancellationToken), JsonOptions);
-            if (record is null || !IsJobOf(record.FileName, name))
+            if (record is null || !IsJobOf(record.FileName, name) || (keptSince is not null && !(record.KeptAt >= keptSince)))
             {
                 return null;
             }
@@ -158,5 +171,5 @@ public sealed class PrinterJobPictures
 
     private string PicturePath(Guid printerId) => Path.Combine(_folder, printerId.ToString("N") + ".img");
 
-    private sealed record Record(string FileName, string ContentType);
+    private sealed record Record(string FileName, string ContentType, DateTimeOffset? KeptAt = null);
 }

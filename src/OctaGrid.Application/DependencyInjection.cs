@@ -5,6 +5,7 @@ using OctaGrid.Application.Authorization;
 using OctaGrid.Application.Events;
 using OctaGrid.Application.Identity;
 using OctaGrid.Application.Library;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Application.Telemetry;
@@ -20,8 +21,8 @@ public static class DependencyInjection
     /// </summary>
     /// <remarks>
     /// The host also registers an <c>OctaGridContext</c> provider, an <see cref="IAgentLink"/>, an
-    /// <see cref="IMessagePublisher"/>, an <see cref="ISecretKeySource"/> and an <see cref="ILibraryFileStore"/>. It may
-    /// register its own <see cref="ILibraryLimits"/> before this call.
+    /// <see cref="IMessagePublisher"/>, an <see cref="ISecretKeySource"/>, an <see cref="ILibraryFileStore"/> and an
+    /// <see cref="IPrintPictureStore"/>. It may register its own <see cref="ILibraryLimits"/> before this call.
     /// </remarks>
     public static IServiceCollection AddOctaGridApplication(this IServiceCollection services)
     {
@@ -42,6 +43,7 @@ public static class DependencyInjection
             .AddScoped<DashboardsService>()
             .AddScoped<LibraryService>()
             .AddScoped<PrintHistoryService>()
+            .AddScoped<PrintPictures>()
             .AddScoped<PrinterStateService>()
             .AddScoped<WorkspacesService>();
 
@@ -54,6 +56,9 @@ public static class DependencyInjection
         services.AddScoped<IDomainEventHandler, EntityChangePublisher>();
         services.AddScoped<IDomainEventHandler, AgentProfilesPublisher>();
         services.AddScoped<IDomainEventHandler, LibraryContentRemover>();
+        services.AddScoped<IDomainEventHandler, PrintPictureCapture>();
+        services.AddSingleton<PrintPictureCaptures>();
+        services.AddSingleton<PrintPictureRetries>();
         services.AddSingleton<LibraryContentRetries>();
         services.AddSingleton<AgentProfileRetries>();
         services.AddSingleton<PrinterStateRecorder>();

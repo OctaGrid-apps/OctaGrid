@@ -55,4 +55,11 @@ public sealed record PrintJobResponse(
 
     /// <summary>Why it failed, as the printer explained it; null when it did not fail or the printer gave no reason.</summary>
     public string? FailureMessage { get; init; }
+
+    /// <summary>
+    /// The picture of what it printed, to load by this id when it is shown. Null until it is captured, which happens
+    /// shortly after the start, and when the printer had none or it could not be captured while the job ran. Jobs that
+    /// printed the same picture share one id.
+    /// </summary>
+    public Guid? PictureId { get; init; }
 }

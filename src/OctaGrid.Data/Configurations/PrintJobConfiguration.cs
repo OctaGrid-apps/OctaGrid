@@ -45,6 +45,12 @@ internal sealed class PrintJobConfiguration : EntityConfiguration<PrintJob>
             .IsRequired(false)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.HasOne<PrintPicture>()
+            .WithMany()
+            .HasForeignKey(j => j.PictureId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
         // Finding the running job of a printer.
         builder.HasIndex(j => new { j.PrinterId, j.Outcome });
 

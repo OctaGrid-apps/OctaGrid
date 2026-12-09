@@ -1,3 +1,4 @@
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
@@ -181,14 +182,18 @@ public sealed class PrintHistoryServiceTests : IDisposable
     private async Task<PrintHistoryPage> History(GetPrintHistoryQuery query)
     {
         await using var context = _fixture.NewContext();
-        return await new PrintHistoryService(context, TestAccess.For(context)).GetHistory(_fixture.UserId, _fixture.WorkspaceId, query, Token);
+        return await Service(context).GetHistory(_fixture.UserId, _fixture.WorkspaceId, query, Token);
     }
 
     private async Task<PrintStatisticsResponse> Statistics(GetPrintStatisticsQuery query)
     {
         await using var context = _fixture.NewContext();
-        return await new PrintHistoryService(context, TestAccess.For(context)).GetStatistics(_fixture.UserId, _fixture.WorkspaceId, query, Token);
+        return await Service(context).GetStatistics(_fixture.UserId, _fixture.WorkspaceId, query, Token);
     }
+
+    // Statistics and listing never read an image, so the store is never asked.
+    private static PrintHistoryService Service(Data.OctaGridContext context) =>
+        new(context, TestAccess.For(context), new FolderPrintPictureStore(Path.Combine(Path.GetTempPath(), "octagrid-unused")));
 
     private async Task<(Guid AlphaId, Guid BravoId)> RecordSample()
     {

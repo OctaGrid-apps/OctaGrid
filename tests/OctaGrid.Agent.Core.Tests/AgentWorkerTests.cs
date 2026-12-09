@@ -183,6 +183,76 @@ public class AgentWorkerTests
         }
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(2, false)]
+    public async Task A_history_picture_is_the_kept_plate_only_when_kept_around_the_jobs_start(int hoursAfterKept, bool kept)
+    {
+        var root = CacheRoot();
+        var (worker, sessions) = WithFileCache(root);
+        var printer = Printer();
+        var ct = CancellationToken.None;
+        try
+        {
+            await worker.ApplyProfilesAsync([printer], ct);
+            await sessions[0].Started;
+            await worker.StartPrintJobAsync(printer.PrinterId, "a.gcode", null, ct);
+            var telemetry = new PrinterTelemetry(printer.PrinterId) { State = UniversalPrinterState.Printing };
+            telemetry.PrintStatus.FileName = "a";
+            sessions[0].Telemetry!.Send(telemetry);
+
+            // A start long after the picture was kept is another print of a file of the same name.
+            await worker.GetPrintJobPictureAsync(printer.PrinterId, "a", DateTimeOffset.UtcNow.AddHours(hoursAfterKept), ct);
+
+            string[] printerReads = kept ? [] : ["thumb:a"];
+            Assert.Equal(["start:a.gcode", "thumb:a.gcode", .. printerReads], sessions[0].Calls);
+        }
+        finally
+        {
+            await worker.DisposeAsync();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("a.gcode", true)]
+    [InlineData("b.gcode", false)]
+    public async Task A_history_picture_is_read_from_the_printer_and_only_for_the_file_it_reports(string reported, bool read)
+    {
+        var root = CacheRoot();
+        var (worker, sessions) = WithFileCache(root);
+        var printer = Printer();
+        var ct = CancellationToken.None;
+        try
+        {
+            await worker.ApplyProfilesAsync([printer], ct);
+            await sessions[0].Started;
+            await worker.GetPrinterFilesAsync(printer.PrinterId, ct);
+            await worker.GetThumbnailAsync(printer.PrinterId, "a.gcode", ct);
+            var telemetry = new PrinterTelemetry(printer.PrinterId) { State = UniversalPrinterState.Printing };
+            telemetry.PrintStatus.FileName = reported;
+            sessions[0].Telemetry!.Send(telemetry);
+
+            var picture = await worker.GetPrintJobPictureAsync(printer.PrinterId, "a.gcode", DateTimeOffset.UtcNow, ct);
+
+            // Never the cached entry, which may describe an older file of the same name.
+            string[] printerReads = read ? ["thumb:a.gcode"] : [];
+            Assert.Equal(["list", "thumb:a.gcode", .. printerReads], sessions[0].Calls);
+            Assert.Equal(read, picture is not null);
+        }
+        finally
+        {
+            await worker.DisposeAsync();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public async Task The_current_print_jobs_thumbnail_is_read_from_the_printer_not_the_file_cache()
     {

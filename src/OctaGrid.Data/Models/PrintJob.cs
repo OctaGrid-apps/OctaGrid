@@ -91,6 +91,9 @@ public sealed class PrintJob : Entity
 
     private long? _printDurationTicks;
 
+    /// <summary>The <see cref="PrintPicture"/> of what it printed; null until one is captured, or when none could be.</summary>
+    public Guid? PictureId { get; private set; }
+
     /// <summary>How far the job got, from 0 to 1, as last reported.</summary>
     public double? Progress { get; private set; }
 
@@ -218,6 +221,19 @@ public sealed class PrintJob : Entity
             : Start(workspaceId, printerId, printerName, observation.FileName, observation.At);
         started.Observe(observation);
         return started;
+    }
+
+    /// <summary>Shows <paramref name="picture"/> as the picture of what the job printed.</summary>
+    /// <exception cref="ArgumentException">The picture belongs to another workspace.</exception>
+    public void ShowPicture(PrintPicture picture)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        if (picture.WorkspaceId != WorkspaceId)
+        {
+            throw new ArgumentException("The picture belongs to another workspace.", nameof(picture));
+        }
+
+        PictureId = picture.Id;
     }
 
     /// <summary>Ends a running job.</summary>

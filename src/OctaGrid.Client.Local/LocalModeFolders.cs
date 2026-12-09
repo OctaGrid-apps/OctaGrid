@@ -14,4 +14,10 @@ public static class LocalModeFolders
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "OctaGrid.Data",
         "library");
+
+    // History pictures are the user's records too, not a cache.
+    public static string PrintPictures { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "OctaGrid.Data",
+        "print-pictures");
 }

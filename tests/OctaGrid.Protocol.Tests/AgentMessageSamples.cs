@@ -41,6 +41,7 @@ internal static class AgentMessageSamples
         new ListPrinterFilesRequest(PrinterId),
         new GetPrinterFileDetailsRequest(PrinterId, ["benchy.gcode.3mf", "cube.gcode.3mf"]),
         new GetPrintThumbnailRequest(PrinterId, "benchy.gcode"),
+        new GetPrintJobPictureRequest(PrinterId, "benchy.gcode", new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero)),
         new DeletePrinterFileRequest(PrinterId, "benchy.gcode"),
         new StorePrinterFileRequest(PrinterId, UploadId, "benchy.gcode"),
         new GetPrinterConsoleRequest(PrinterId, 41, 200),

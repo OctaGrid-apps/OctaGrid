@@ -1,5 +1,6 @@
 using OctaGrid.Application.Services;
 using OctaGrid.Client.Contracts;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.PrintHistory;
 
 namespace OctaGrid.Client.Local;
@@ -21,4 +22,8 @@ internal sealed class LocalPrintHistoryClient : IPrintHistoryClient
     public Task<PrintStatisticsResponse> GetStatisticsAsync(Guid workspaceId, GetPrintStatisticsQuery query, CancellationToken cancellationToken) =>
         _calls.Run<PrintHistoryService, PrintStatisticsResponse>(
             (history, userId) => history.GetStatistics(userId, workspaceId, query, cancellationToken), cancellationToken);
+
+    public Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken) =>
+        _calls.Run<PrintHistoryService, PrintThumbnail>(
+            (history, userId) => history.GetPicture(userId, pictureId, cancellationToken), cancellationToken);
 }

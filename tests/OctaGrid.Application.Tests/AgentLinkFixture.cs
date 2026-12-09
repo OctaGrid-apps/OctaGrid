@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
@@ -101,8 +102,17 @@ internal sealed class AgentLinkFixture : IDisposable
 
     public void Dispose() => _connection.Dispose();
 
-    public OctaGridContext NewContext(IOutboxSignal? outboxSignal = null, TimeProvider? time = null) =>
-        new(new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection).Options, outboxSignal, time);
+    /// <param name="interceptor">Steps into the context's saves, to stage what another writer does meanwhile.</param>
+    public OctaGridContext NewContext(IOutboxSignal? outboxSignal = null, TimeProvider? time = null, IInterceptor? interceptor = null)
+    {
+        var options = new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection);
+        if (interceptor is not null)
+        {
+            options.AddInterceptors(interceptor);
+        }
+
+        return new(options.Options, outboxSignal, time);
+    }
 
     public PrintersService Printers(OctaGridContext context, TimeProvider? time = null) =>
         new(context, TestAccess.For(context), Routing(context), Secrets(context), time: time);
@@ -140,6 +150,18 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>Agents that are not connected: requests to them fail as the real link fails them.</summary>
     public HashSet<Guid> Unreachable { get; } = [];
 
+    /// <summary>
+    /// The pictures the agent answers <see cref="GetPrintThumbnailRequest"/> and <see cref="GetPrintJobPictureRequest"/>
+    /// with, by file name.
+    /// </summary>
+    public Dictionary<string, PrintThumbnail> Thumbnails { get; } = [];
+
+    /// <summary>
+    /// When set, <see cref="GetPrintJobPictureRequest"/> answers only once this completes, whatever the cancellation
+    /// token says: a connector stuck in a read it does not cancel.
+    /// </summary>
+    public Task? ThumbnailsHang { get; set; }
+
     /// <summary>Requests of this type are refused by the agent with a validation error, as an agent that rejects them.</summary>
     public Type? Refused { get; set; }
 
@@ -169,6 +191,8 @@ internal sealed class RecordingAgentLink : IAgentLink
             ListPrinterFilesRequest => new PrinterFilesReply([]),
             GetPrinterFileDetailsRequest => new PrinterFilesReply([]),
             GetPrintStartPlanRequest => new PrintStartPlanReply(null),
+            GetPrintThumbnailRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
+            GetPrintJobPictureRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetConnectorsRequest => new ConnectorsReply(Connectors.ToList()),
             GetExtensionsRequest => new ExtensionsReply([]),
             GetDeveloperFolderRequest => new DeveloperFolderReply(null),
@@ -185,7 +209,10 @@ internal sealed class RecordingAgentLink : IAgentLink
             _ => throw new NotSupportedException($"The recording link has no answer for {request.GetType().Name}."),
         };
 
-        return Task.FromResult((TReply)AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, reply)).Reply!);
+        var answer = (TReply)AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, reply)).Reply!;
+        return received is GetPrintJobPictureRequest && ThumbnailsHang is { } hang
+            ? hang.ContinueWith(_ => answer, TaskScheduler.Default)
+            : Task.FromResult(answer);
     }
 
     private readonly AgentNotificationFanOut _fanOut = new();

@@ -93,6 +93,7 @@ internal static class ClientDtoSamples
                     LayersCount = 200,
                     FilamentUsedMm = 4210.5,
                     FailureMessage = "Nozzle clog",
+                    PictureId = Id,
                 },
                 new PrintJobResponse(OtherId, null, "Old printer", null, At, null, null) { StartedAtFromElapsed = true },
             ],

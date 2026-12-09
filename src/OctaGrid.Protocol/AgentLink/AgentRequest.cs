@@ -37,4 +37,5 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonDerivedType(typeof(SetWatchedPrintersRequest), "telemetry.watch")]
 [JsonDerivedType(typeof(GetPrinterFileDetailsRequest), "files.details")]
 [JsonDerivedType(typeof(GetPrintStartPlanRequest), "print.plan")]
+[JsonDerivedType(typeof(GetPrintJobPictureRequest), "print.picture")]
 public abstract record AgentRequest;

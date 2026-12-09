@@ -29,6 +29,7 @@ public class OctaGridContext : DbContext
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<Printer> Printers => Set<Printer>();
     public DbSet<PrintJob> PrintJobs => Set<PrintJob>();
+    public DbSet<PrintPicture> PrintPictures => Set<PrintPicture>();
     public DbSet<User> Users => Set<User>();
     public DbSet<WorkspaceMember> WorkspaceMembers => Set<WorkspaceMember>();
     public DbSet<Workspace> Workspaces => Set<Workspace>();

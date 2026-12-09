@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using OctaGrid.Application.Authorization;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Validation;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
+using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.PrintHistory;
 
@@ -19,15 +22,17 @@ public sealed class PrintHistoryService
 
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
+    private readonly IPrintPictureStore _pictures;
 
-    public PrintHistoryService(OctaGridContext context, WorkspaceAccess access)
+    public PrintHistoryService(OctaGridContext context, WorkspaceAccess access, IPrintPictureStore pictures)
     {
         _context = context;
         _access = access;
+        _pictures = pictures;
     }
 
     /// <summary>A page of the workspace's print jobs, newest start first.</summary>
-    /// <exception cref="Extensions.Models.Exceptions.ValidationException">The query is not accepted.</exception>
+    /// <exception cref="ValidationException">The query is not accepted.</exception>
     public async Task<PrintHistoryPage> GetHistory(Guid userId, Guid workspaceId, GetPrintHistoryQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -60,7 +65,7 @@ public sealed class PrintHistoryService
     }
 
     /// <summary>What the workspace's ended print jobs add up to, in all and per printer.</summary>
-    /// <exception cref="Extensions.Models.Exceptions.ValidationException">The query is not accepted.</exception>
+    /// <exception cref="ValidationException">The query is not accepted.</exception>
     public async Task<PrintStatisticsResponse> GetStatistics(
         Guid userId, Guid workspaceId, GetPrintStatisticsQuery query, CancellationToken cancellationToken)
     {
@@ -94,6 +99,18 @@ public sealed class PrintHistoryService
             .ThenBy(p => p.PrinterId)
             .ToList();
         return new PrintStatisticsResponse(Totals(groups), printers);
+    }
+
+    /// <summary>The picture a print job shows, by its <see cref="PrintJobResponse.PictureId"/>.</summary>
+    /// <exception cref="NotFoundException">There is no such picture.</exception>
+    /// <exception cref="StorageUnavailableException">The picture could not be read.</exception>
+    public async Task<PrintThumbnail> GetPicture(Guid userId, Guid pictureId, CancellationToken cancellationToken)
+    {
+        var picture = await _context.PrintPictures.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pictureId, cancellationToken)
+            ?? throw new NotFoundException(nameof(PrintPicture), pictureId);
+        await _access.Require(userId, picture.WorkspaceId, Permission.View, cancellationToken);
+
+        return new PrintThumbnail(picture.ContentType, await _pictures.ReadAsync(picture.WorkspaceId, picture.Id, cancellationToken));
     }
 
     private IQueryable<PrintJob> Jobs(Guid workspaceId, IReadOnlyList<Guid>? printerIds, DateTimeOffset? from, DateTimeOffset? to)
@@ -174,6 +191,7 @@ public sealed class PrintHistoryService
             LayersCount = job.LayersCount,
             FilamentUsedMm = job.FilamentUsedMm,
             FailureMessage = job.FailureMessage,
+            PictureId = job.PictureId,
         };
 
     private static PrintOutcome ToOutcome(PrintJobOutcome outcome) => outcome switch

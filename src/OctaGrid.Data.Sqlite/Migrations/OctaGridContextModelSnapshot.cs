@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209151718_InitialCreate";
+    public override string LastMigrationId => "20261209154115_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -413,6 +413,9 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<long?>("PausedSince")
                     .HasColumnType("INTEGER");
 
+                b.Property<Guid?>("PictureId")
+                    .HasColumnType("TEXT");
+
                 b.Property<Guid?>("PrinterId")
                     .HasColumnType("TEXT");
 
@@ -449,6 +452,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("PictureId");
+
                 b.HasIndex("PrinterId")
                     .IsUnique()
                     .HasDatabaseName("IX_PrintJobs_RunningPerPrinter")
@@ -459,6 +464,51 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PrinterId", "Outcome");
 
                 b.ToTable("PrintJobs");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.PrintPicture", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Height")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("SourceSha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Width")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("WorkspaceId", "SourceSha256")
+                    .IsUnique();
+
+                b.ToTable("PrintPictures");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.Printer", b =>
@@ -712,6 +762,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("OctaGrid.Data.Models.PrintJob", b =>
             {
+                b.HasOne("OctaGrid.Data.Models.PrintPicture", null)
+                    .WithMany()
+                    .HasForeignKey("PictureId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("OctaGrid.Data.Models.Printer", null)
                     .WithMany()
                     .HasForeignKey("PrinterId")
