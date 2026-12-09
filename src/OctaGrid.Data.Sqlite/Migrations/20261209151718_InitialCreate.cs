@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261209143457_InitialCreate : Migration
+public partial class _20261209151718_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -336,12 +336,12 @@ public partial class _20261209143457_InitialCreate : Migration
                 Outcome = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
                 PausedFor = table.Column<long>(type: "INTEGER", nullable: false),
                 PausedSince = table.Column<long>(type: "INTEGER", nullable: true),
-                PrintDuration = table.Column<long>(type: "INTEGER", nullable: true),
                 Progress = table.Column<double>(type: "REAL", nullable: true),
                 CurrentLayer = table.Column<int>(type: "INTEGER", nullable: true),
                 LayersCount = table.Column<int>(type: "INTEGER", nullable: true),
                 FilamentUsedMm = table.Column<double>(type: "REAL", nullable: true),
                 FailureMessage = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
+                PrintDuration = table.Column<long>(type: "INTEGER", nullable: true),
                 CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)

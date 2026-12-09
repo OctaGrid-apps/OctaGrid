@@ -1,0 +1,58 @@
+namespace OctaGrid.Protocol.PrintHistory;
+
+/// <summary>One print job of a workspace's history.</summary>
+/// <param name="Id">The job.</param>
+/// <param name="PrinterId">The printer that printed it; null when that printer has been deleted.</param>
+/// <param name="PrinterName">The printer's name now; for a deleted printer, the name it had when the job started.</param>
+/// <param name="FileName">The file printed, if the printer reported it.</param>
+/// <param name="StartedAt">When it started; see <see cref="StartObserved"/>.</param>
+/// <param name="EndedAt">When it ended; null while it runs. See <see cref="EndObserved"/>.</param>
+/// <param name="Outcome">How it ended; null while it runs.</param>
+public sealed record PrintJobResponse(
+    Guid Id,
+    Guid? PrinterId,
+    string PrinterName,
+    string? FileName,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? EndedAt,
+    PrintOutcome? Outcome)
+{
+    /// <summary>
+    /// True when the print was seen to start. False when it was first seen already running: <see cref="StartedAt"/> is
+    /// then estimated (see <see cref="StartedAtFromElapsed"/>).
+    /// </summary>
+    public bool StartObserved { get; init; }
+
+    /// <summary>
+    /// With <see cref="StartObserved"/> false: true when <see cref="StartedAt"/> was worked out from the printer's elapsed
+    /// time, false when it is only when the print was first seen.
+    /// </summary>
+    public bool StartedAtFromElapsed { get; init; }
+
+    /// <summary>
+    /// True when the end was seen; null while the job runs. False when <see cref="EndedAt"/> was worked out from the
+    /// printer's figures or is when the printer was next seen.
+    /// </summary>
+    public bool? EndObserved { get; init; }
+
+    /// <summary>How long it printed, without its pauses; null when that is not known.</summary>
+    public TimeSpan? PrintDuration { get; init; }
+
+    /// <summary>How long it was paused, as far as its pauses were seen.</summary>
+    public TimeSpan PausedFor { get; init; }
+
+    /// <summary>How far it got, from 0 to 1, as last reported.</summary>
+    public double? Progress { get; init; }
+
+    /// <summary>The layer it got to, as last reported.</summary>
+    public int? CurrentLayer { get; init; }
+
+    /// <summary>How many layers it had in all.</summary>
+    public int? LayersCount { get; init; }
+
+    /// <summary>The filament it used, in millimetres of filament; null when the printer did not measure it.</summary>
+    public double? FilamentUsedMm { get; init; }
+
+    /// <summary>Why it failed, as the printer explained it; null when it did not fail or the printer gave no reason.</summary>
+    public string? FailureMessage { get; init; }
+}

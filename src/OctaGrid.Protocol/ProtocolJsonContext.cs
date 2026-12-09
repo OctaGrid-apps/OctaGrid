@@ -7,6 +7,7 @@ using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Messaging;
+using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.Workspaces;
 
@@ -40,6 +41,10 @@ namespace OctaGrid.Protocol;
 [JsonSerializable(typeof(PrinterEventPage))]
 [JsonSerializable(typeof(PrinterBackfill))]
 [JsonSerializable(typeof(IReadOnlyList<PrinterBackfill>))]
+[JsonSerializable(typeof(GetPrintHistoryQuery))]
+[JsonSerializable(typeof(PrintHistoryPage))]
+[JsonSerializable(typeof(GetPrintStatisticsQuery))]
+[JsonSerializable(typeof(PrintStatisticsResponse))]
 [JsonSerializable(typeof(CreatePrinterRequest))]
 [JsonSerializable(typeof(UpdatePrinterRequest))]
 [JsonSerializable(typeof(UpdatePrinterIdentityRequest))]

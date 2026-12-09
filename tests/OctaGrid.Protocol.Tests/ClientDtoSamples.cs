@@ -5,6 +5,7 @@ using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Permissions;
+using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.Workspaces;
 
@@ -70,6 +71,39 @@ internal static class ClientDtoSamples
         new UpdatePrinterRequest("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.6" }, null, Enabled: false),
         new UpdatePrinterIdentityRequest("X1C Carbon"),
         new GetPrintersQuery(Enabled: true),
+        new GetPrintHistoryQuery
+        {
+            PrinterIds = [Id],
+            Outcomes = [PrintOutcome.Failed, PrintOutcome.Unknown],
+            From = At,
+            To = At.AddDays(7),
+            Cursor = "638680734000000000.000000000000000000000000000000d1",
+            Limit = 20,
+        },
+        new PrintHistoryPage(
+            [
+                new PrintJobResponse(Id, OtherId, "Voron", "part.gcode", At, At.AddHours(2), PrintOutcome.Failed)
+                {
+                    StartObserved = true,
+                    EndObserved = true,
+                    PrintDuration = TimeSpan.FromMinutes(110),
+                    PausedFor = TimeSpan.FromMinutes(10),
+                    Progress = 0.6,
+                    CurrentLayer = 120,
+                    LayersCount = 200,
+                    FilamentUsedMm = 4210.5,
+                    FailureMessage = "Nozzle clog",
+                },
+                new PrintJobResponse(OtherId, null, "Old printer", null, At, null, null) { StartedAtFromElapsed = true },
+            ],
+            NextCursor: "638680734000000000.000000000000000000000000000000d2"),
+        new PrintJobResponse(Id, OtherId, "Voron", "cube.gcode", At, At.AddHours(1), PrintOutcome.Completed) { EndObserved = true },
+        new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1),
+        new PrinterPrintStatistics(Id, "Voron", new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1)),
+        new GetPrintStatisticsQuery { PrinterIds = [Id], From = At, To = At.AddDays(30) },
+        new PrintStatisticsResponse(
+            new PrintTotals(8, 1, 2, 1, TimeSpan.FromHours(30), 1, 52000, 9, 8d / 9),
+            [new PrinterPrintStatistics(null, "Old printer", new PrintTotals(0, 0, 0, 1, TimeSpan.Zero, 1, 0, 0, null))]),
         new PrinterResponse(
             Id, "X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" }, ["accessCode"], Enabled: true, 5,
             AgentId: OtherId, State: UniversalPrinterState.Paused),

@@ -10,6 +10,7 @@ using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Permissions;
+using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.Workspaces;
 
@@ -52,6 +53,9 @@ public sealed class RoleEnforcementTests : IDisposable
         ["connection.test-new"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, null, s.AgentId, None)),
         ["connection.test-new-default-agent"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, null, null, None)),
         ["connectors.list"] = (Permission.View, (s, u) => s.Commands.GetConnectors(u, s.AgentId, None)),
+
+        ["history.list"] = (Permission.View, (s, u) => s.History.GetHistory(u, s.WorkspaceId, new GetPrintHistoryQuery(), None)),
+        ["history.statistics"] = (Permission.View, (s, u) => s.History.GetStatistics(u, s.WorkspaceId, new GetPrintStatisticsQuery(), None)),
 
         ["dashboards.list"] = (Permission.View, (s, u) => s.Dashboards.GetList(u, s.WorkspaceId, None)),
         ["dashboards.create"] = (Permission.ManageDashboards, (s, u) => s.Dashboards.Create(u, s.WorkspaceId, new CreateDashboardRequest("New", DashboardType.List), None)),
@@ -186,7 +190,10 @@ public sealed class RoleEnforcementTests : IDisposable
             Dashboards = new DashboardsService(context, access);
             Agents = new AgentsService(context, access, fixture.Link);
             Workspaces = new WorkspacesService(context, access);
+            History = new PrintHistoryService(context, access);
         }
+
+        public PrintHistoryService History { get; }
 
         public Guid AgentId { get; }
 

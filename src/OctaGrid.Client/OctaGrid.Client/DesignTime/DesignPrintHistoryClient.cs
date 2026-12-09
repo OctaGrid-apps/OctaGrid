@@ -1,0 +1,62 @@
+using OctaGrid.Client.Contracts;
+using OctaGrid.Protocol.PrintHistory;
+
+namespace OctaGrid.Client.DesignTime;
+
+/// <summary>A sample print history for the designer and for tests, on the design printers.</summary>
+internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly IReadOnlyList<PrintJobResponse> Jobs =
+    [
+        new(Guid.NewGuid(), DesignOctaGridClient.VoronPrinterId, "Voron 2.4", "stealthburner.gcode", Now.AddMinutes(-40), null, null)
+        {
+            StartObserved = true,
+            PrintDuration = TimeSpan.FromMinutes(38),
+            Progress = 0.31,
+            CurrentLayer = 62,
+            LayersCount = 200,
+            FilamentUsedMm = 2150,
+        },
+        new(Guid.NewGuid(), DesignOctaGridClient.BambuPrinterId, "Bambu Lab X1C", "benchy.gcode.3mf", Now.AddHours(-5), Now.AddHours(-4), PrintOutcome.Completed)
+        {
+            StartObserved = true,
+            EndObserved = true,
+            PrintDuration = TimeSpan.FromMinutes(52),
+            PausedFor = TimeSpan.FromMinutes(8),
+            Progress = 1,
+        },
+        new(Guid.NewGuid(), DesignOctaGridClient.VoronPrinterId, "Voron 2.4", "panel_clip.gcode", Now.AddHours(-9), Now.AddHours(-8.5), PrintOutcome.Failed)
+        {
+            StartObserved = true,
+            EndObserved = true,
+            PrintDuration = TimeSpan.FromMinutes(29),
+            Progress = 0.62,
+            CurrentLayer = 74,
+            LayersCount = 120,
+            FilamentUsedMm = 2610,
+            FailureMessage = "Heater extruder not heating at expected rate",
+        },
+        new(Guid.NewGuid(), null, "Ender 3 (deleted)", "cube.gcode", Now.AddDays(-3), Now.AddDays(-3).AddHours(2), PrintOutcome.Cancelled)
+        {
+            StartObserved = false,
+            EndObserved = false,
+            Progress = 0.4,
+        },
+    ];
+
+    private static readonly PrintStatisticsResponse Statistics = new(
+        new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(81), 1, 2610, 1, 0.5),
+        [
+            new PrinterPrintStatistics(DesignOctaGridClient.BambuPrinterId, "Bambu Lab X1C", new PrintTotals(1, 0, 0, 0, TimeSpan.FromMinutes(52), 0, 0, 0, 1)),
+            new PrinterPrintStatistics(null, "Ender 3 (deleted)", new PrintTotals(0, 0, 1, 0, TimeSpan.Zero, 1, 0, 0, null)),
+            new PrinterPrintStatistics(DesignOctaGridClient.VoronPrinterId, "Voron 2.4", new PrintTotals(0, 1, 0, 0, TimeSpan.FromMinutes(29), 0, 2610, 1, 0)),
+        ]);
+
+    public Task<PrintHistoryPage> GetHistoryAsync(Guid workspaceId, GetPrintHistoryQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult(new PrintHistoryPage(Jobs.Take(query.Limit).ToList(), null));
+
+    public Task<PrintStatisticsResponse> GetStatisticsAsync(Guid workspaceId, GetPrintStatisticsQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult(Statistics);
+}
