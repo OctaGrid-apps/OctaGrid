@@ -233,7 +233,19 @@ public sealed class PrintJob : Entity
             throw new ArgumentException("The picture belongs to another workspace.", nameof(picture));
         }
 
-        PictureId = picture.Id;
+        ShowPicture(picture.Id);
+    }
+
+    /// <summary>Stops showing a picture, as when the history keeps pictures for a limited time.</summary>
+    public void ForgetPicture() => ShowPicture(pictureId: null);
+
+    private void ShowPicture(Guid? pictureId)
+    {
+        if (PictureId != pictureId)
+        {
+            PictureId = pictureId;
+            Raise(new PrintJobPictureChanged(Id, WorkspaceId, pictureId));
+        }
     }
 
     /// <summary>Ends a running job.</summary>

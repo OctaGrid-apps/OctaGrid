@@ -22,7 +22,8 @@ public static class DependencyInjection
     /// <remarks>
     /// The host also registers an <c>OctaGridContext</c> provider, an <see cref="IAgentLink"/>, an
     /// <see cref="IMessagePublisher"/>, an <see cref="ISecretKeySource"/>, an <see cref="ILibraryFileStore"/> and an
-    /// <see cref="IPrintPictureStore"/>. It may register its own <see cref="ILibraryLimits"/> before this call.
+    /// <see cref="IPrintPictureStore"/>. It may register its own <see cref="ILibraryLimits"/> and
+    /// <see cref="IPrintHistoryLimits"/> before this call.
     /// </remarks>
     public static IServiceCollection AddOctaGridApplication(this IServiceCollection services)
     {
@@ -59,11 +60,15 @@ public static class DependencyInjection
         services.AddScoped<IDomainEventHandler, PrintPictureCapture>();
         services.AddSingleton<PrintPictureCaptures>();
         services.AddSingleton<PrintPictureRetries>();
+        services.AddScoped<IDomainEventHandler, PrintPictureRemover>();
+        services.AddSingleton<PrintPictureRemovalRetries>();
+        services.AddSingleton<PrintPictureExpiry>();
         services.AddSingleton<LibraryContentRetries>();
         services.AddSingleton<AgentProfileRetries>();
         services.AddSingleton<PrinterStateRecorder>();
 
         services.TryAddSingleton<ILibraryLimits, DefaultLibraryLimits>();
+        services.TryAddSingleton<IPrintHistoryLimits, DefaultPrintHistoryLimits>();
 
         // The key comes from the host (ISecretKeySource).
         services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();

@@ -207,3 +207,4 @@ override OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.ToString
 override sealed OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.PrintThumbnailReply!>? other) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrintJobPictureRequest? right) -> bool
+const OctaGrid.Protocol.Messaging.EntityTypes.PrintJob = "print-job" -> string!

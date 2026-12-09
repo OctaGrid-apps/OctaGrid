@@ -22,6 +22,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
     private readonly LibraryContentRetries _contentRetries;
     private readonly AgentProfileRetries _profileRetries;
     private readonly PrintPictureCaptures _pictureCaptures;
+    private readonly PrintPictureExpiry _pictureExpiry;
+    private readonly PrintPictureRemovalRetries _pictureRemovals;
     private readonly PrintPictureRetries _pictureRetries;
     private readonly PrinterStateRecorder _printerStates;
     private readonly LocalCalls _calls;
@@ -37,7 +39,9 @@ internal sealed class LocalClientRuntime : IClientRuntime
         LibraryContentRetries contentRetries,
         AgentProfileRetries profileRetries,
         PrintPictureCaptures pictureCaptures,
-        PrintPictureRetries pictureRetries)
+        PrintPictureRetries pictureRetries,
+        PrintPictureRemovalRetries pictureRemovals,
+        PrintPictureExpiry pictureExpiry)
     {
         _agent = agent;
         _notifications = notifications;
@@ -49,6 +53,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
         _profileRetries = profileRetries;
         _pictureCaptures = pictureCaptures;
         _pictureRetries = pictureRetries;
+        _pictureRemovals = pictureRemovals;
+        _pictureExpiry = pictureExpiry;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -67,6 +73,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
             _profileRetries.RunAsync(stopping.Token),
             _pictureCaptures.RunAsync(stopping.Token),
             _pictureRetries.RunAsync(stopping.Token),
+            _pictureRemovals.RunAsync(stopping.Token),
+            _pictureExpiry.RunAsync(stopping.Token),
             _printerStates.RunAsync(stopping.Token));
         try
         {

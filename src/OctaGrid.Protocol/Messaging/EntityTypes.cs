@@ -20,4 +20,7 @@ public static class EntityTypes
 
     /// <summary>The folder tree of a workspace's library.</summary>
     public const string Library = "library";
+
+    /// <summary>A print job in a workspace's print history: it started, ended, or its picture changed.</summary>
+    public const string PrintJob = "print-job";
 }

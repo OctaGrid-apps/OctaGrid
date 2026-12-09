@@ -9,6 +9,12 @@ namespace OctaGrid.Data.Events;
 /// <param name="FileName">The file being printed, if the printer reported it.</param>
 public sealed record PrintJobStarted(Guid PrintJobId, Guid WorkspaceId, Guid PrinterId, string? FileName) : DomainEvent;
 
+/// <summary>A print job shows another picture, or none.</summary>
+/// <param name="PrintJobId">The job.</param>
+/// <param name="WorkspaceId">The workspace of the job.</param>
+/// <param name="PictureId">The picture it shows now; null when it shows none.</param>
+public sealed record PrintJobPictureChanged(Guid PrintJobId, Guid WorkspaceId, Guid? PictureId) : DomainEvent;
+
 /// <summary>A print job ended.</summary>
 /// <param name="PrintJobId">The job.</param>
 /// <param name="WorkspaceId">The workspace of the printer.</param>
