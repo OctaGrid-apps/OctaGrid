@@ -60,3 +60,5 @@ OctaGrid.Extensions.Models.PrintStatus.FilamentUsedMm.get -> double?
 OctaGrid.Extensions.Models.PrintStatus.FilamentUsedMm.set -> void
 OctaGrid.Extensions.Models.PrintMetadata.FilamentLengthMm.get -> double?
 OctaGrid.Extensions.Models.PrintMetadata.FilamentLengthMm.init -> void
+OctaGrid.Extensions.Models.PrintFileNames
+static OctaGrid.Extensions.Models.PrintFileNames.IsJobOf(string! fileName, string! jobName) -> bool

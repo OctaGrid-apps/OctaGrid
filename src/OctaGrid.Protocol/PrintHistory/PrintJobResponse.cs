@@ -92,4 +92,22 @@ public sealed record PrintJobResponse(
     /// it is estimated as the planned weight times how far the print got, so show it as an estimate.
     /// </summary>
     public bool? FilamentUsedEstimated { get; init; }
+
+    /// <summary>Whether OctaGrid started the print; when false, the start values below are not known.</summary>
+    public bool StartedByOctaGrid { get; init; }
+
+    /// <summary>The plate OctaGrid started, when the start named one.</summary>
+    public int? StartedPlate { get; init; }
+
+    /// <summary>The start options chosen when OctaGrid started the print, by key; empty otherwise.</summary>
+    public IReadOnlyDictionary<string, string> StartOptions { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// The library file the printed file was sent from; null when it was not, when the printer's file was found to be
+    /// another since, or when the library file was deleted.
+    /// </summary>
+    public Guid? LibraryFileId { get; init; }
+
+    /// <summary>The library file's SHA-256 (lower-case hex) as it was sent; kept after the library file is deleted.</summary>
+    public string? LibraryFileSha256 { get; init; }
 }

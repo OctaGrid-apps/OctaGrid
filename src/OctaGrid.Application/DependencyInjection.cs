@@ -46,6 +46,7 @@ public static class DependencyInjection
             .AddScoped<PrintHistoryService>()
             .AddScoped<PrintPictures>()
             .AddScoped<PrintJobFileDetails>()
+            .AddScoped<PrintStartRecords>()
             .AddScoped<PrinterStateService>()
             .AddScoped<WorkspacesService>();
 

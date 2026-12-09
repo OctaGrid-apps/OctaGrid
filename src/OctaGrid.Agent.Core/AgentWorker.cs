@@ -189,7 +189,7 @@ public class AgentWorker : IAsyncDisposable
     {
         var current = _telemetry.CurrentFileName(printerId);
         if (current is not null
-            && (string.Equals(fileName, current, StringComparison.Ordinal) || PrinterJobPictures.IsJobOf(fileName, current))
+            && (string.Equals(fileName, current, StringComparison.Ordinal) || PrintFileNames.IsJobOf(fileName, current))
             && await _orchestrator.GetJobPictureAsync(printerId, fileName, cancellationToken) is { } picture)
         {
             return picture;
@@ -214,7 +214,7 @@ public class AgentWorker : IAsyncDisposable
     public async Task<PrintThumbnail?> GetPrintJobPictureAsync(Guid printerId, string fileName, DateTimeOffset startedAt, CancellationToken cancellationToken)
     {
         var current = _telemetry.CurrentFileName(printerId);
-        if (current is null || !(string.Equals(fileName, current, StringComparison.Ordinal) || PrinterJobPictures.IsJobOf(fileName, current)))
+        if (current is null || !(string.Equals(fileName, current, StringComparison.Ordinal) || PrintFileNames.IsJobOf(fileName, current)))
         {
             return null;
         }

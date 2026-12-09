@@ -50,12 +50,24 @@ internal sealed class PrintJobConfiguration : EntityConfiguration<PrintJob>
             .HasColumnName(nameof(PrintJob.Colors))
             .HasMaxLength(PrintJob.MaxColors * 7);
 
+        builder.Property(j => j.StartOptions)
+            .HasConversion(StartOptionsConversion.Converter, StartOptionsConversion.Comparer);
+
+        builder.Property(j => j.LibraryFileSha256)
+            .HasMaxLength(64);
+
         builder.Ignore(j => j.IsRunning);
 
         // By id only, as between aggregates. The history outlives the printer: deleting it only clears the id.
         builder.HasOne<Printer>()
             .WithMany()
             .HasForeignKey(j => j.PrinterId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne<LibraryFile>()
+            .WithMany()
+            .HasForeignKey(j => j.LibraryFileId)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.SetNull);
 

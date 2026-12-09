@@ -223,6 +223,11 @@ public sealed class PrintHistoryService
             PlannedFilamentGrams = job.PlannedFilamentGrams,
             FilamentUsedGrams = job.FilamentUsedGrams,
             FilamentUsedEstimated = job.FilamentUsedEstimated,
+            StartedByOctaGrid = job.StartedByOctaGrid,
+            StartedPlate = job.StartedPlate,
+            StartOptions = job.StartOptions,
+            LibraryFileId = job.LibraryFileId,
+            LibraryFileSha256 = job.LibraryFileSha256,
         };
 
     private static PrintOutcome ToOutcome(PrintJobOutcome outcome) => outcome switch

@@ -168,6 +168,12 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>Requests of this type are refused by the agent with a validation error, as an agent that rejects them.</summary>
     public Type? Refused { get; set; }
 
+    /// <summary>Requests of this type reach the agent, but the wait for its reply is cancelled.</summary>
+    public Type? CancelledAfterSending { get; set; }
+
+    /// <summary>The files the agent answers <see cref="ListPrinterFilesRequest"/> with.</summary>
+    public List<PrintMetadata> Files { get; } = [];
+
     public Task<TReply> SendAsync<TReply>(Guid agentId, AgentRequest<TReply> request, CancellationToken cancellationToken)
         where TReply : AgentReply
     {
@@ -186,12 +192,16 @@ internal sealed class RecordingAgentLink : IAgentLink
         }
 
         Sent.Add((agentId, received));
+        if (received.GetType() == CancelledAfterSending)
+        {
+            throw new OperationCanceledException();
+        }
 
         AgentReply reply = received switch
         {
             // Small pieces, so a short stream still arrives as several of them.
             BeginUploadRequest => new UploadStartedReply(UploadId, MaxChunkSize: 4),
-            ListPrinterFilesRequest => new PrinterFilesReply([]),
+            ListPrinterFilesRequest => new PrinterFilesReply(Files.ToList()),
             GetPrinterFileDetailsRequest => new PrinterFilesReply([]),
             GetPrintStartPlanRequest => new PrintStartPlanReply(null),
             GetPrintThumbnailRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),

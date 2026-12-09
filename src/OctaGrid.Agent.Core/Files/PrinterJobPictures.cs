@@ -19,9 +19,6 @@ public sealed class PrinterJobPictures
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    // Longest first, so "a.gcode.3mf" loses ".gcode.3mf" and not only ".3mf".
-    private static readonly string[] PrintExtensions = [".gcode.3mf", ".3mf", ".gcode", ".bgcode"];
-
     private readonly string _folder;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ILogger _logger;
@@ -35,25 +32,6 @@ public sealed class PrinterJobPictures
         _folder = folder;
         _logger = logger ?? NullLogger.Instance;
         _time = time ?? TimeProvider.System;
-    }
-
-    /// <summary>Whether a printer reporting <paramref name="jobName"/> is printing <paramref name="fileName"/>.</summary>
-    public static bool IsJobOf(string fileName, string jobName)
-    {
-        if (string.Equals(fileName, jobName, StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        foreach (var extension in PrintExtensions)
-        {
-            if (fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-            {
-                return string.Equals(fileName[..^extension.Length], jobName, StringComparison.Ordinal);
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Remembers <paramref name="picture"/> as the picture of the print just started from <paramref name="fileName"/>.</summary>
@@ -103,7 +81,7 @@ public sealed class PrinterJobPictures
             }
 
             var record = JsonSerializer.Deserialize<Record>(await File.ReadAllTextAsync(RecordPath(printerId), cancellationToken), JsonOptions);
-            if (record is null || !IsJobOf(record.FileName, name) || (keptSince is not null && !(record.KeptAt >= keptSince)))
+            if (record is null || !PrintFileNames.IsJobOf(record.FileName, name) || (keptSince is not null && !(record.KeptAt >= keptSince)))
             {
                 return null;
             }

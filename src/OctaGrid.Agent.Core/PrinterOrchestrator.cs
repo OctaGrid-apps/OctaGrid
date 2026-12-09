@@ -225,7 +225,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         var file = listing.FirstOrDefault(f => string.Equals(f.FileName, fileName, StringComparison.Ordinal));
         if (file is null)
         {
-            var named = listing.Where(f => PrinterJobPictures.IsJobOf(f.FileName, fileName)).Take(2).ToList();
+            var named = listing.Where(f => PrintFileNames.IsJobOf(f.FileName, fileName)).Take(2).ToList();
             file = named.Count == 1 ? named[0] : null;
         }
 

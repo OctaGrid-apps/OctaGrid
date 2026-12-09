@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261209193701_InitialCreate : Migration
+public partial class _20261209215520_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -341,62 +341,6 @@ public partial class _20261209193701_InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
-            name: "PrintJobs",
-            columns: table => new
-            {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
-                PrinterId = table.Column<Guid>(type: "TEXT", nullable: true),
-                PrinterName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                FileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
-                StartedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                StartObserved = table.Column<bool>(type: "INTEGER", nullable: false),
-                StartedAtFromElapsed = table.Column<bool>(type: "INTEGER", nullable: false),
-                EndedAt = table.Column<long>(type: "INTEGER", nullable: true),
-                EndObserved = table.Column<bool>(type: "INTEGER", nullable: true),
-                Outcome = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
-                PausedFor = table.Column<long>(type: "INTEGER", nullable: false),
-                PausedSince = table.Column<long>(type: "INTEGER", nullable: true),
-                PictureId = table.Column<Guid>(type: "TEXT", nullable: true),
-                Progress = table.Column<double>(type: "REAL", nullable: true),
-                CurrentLayer = table.Column<int>(type: "INTEGER", nullable: true),
-                LayersCount = table.Column<int>(type: "INTEGER", nullable: true),
-                FilamentUsedMm = table.Column<double>(type: "REAL", nullable: true),
-                FailureMessage = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
-                FileDetailsRecorded = table.Column<bool>(type: "INTEGER", nullable: false),
-                PrinterFileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
-                FileSize = table.Column<long>(type: "INTEGER", nullable: true),
-                FileModifiedAt = table.Column<long>(type: "INTEGER", nullable: true),
-                PlannedDuration = table.Column<long>(type: "INTEGER", nullable: true),
-                PlannedFilamentGrams = table.Column<double>(type: "REAL", nullable: true),
-                PlannedFilamentMm = table.Column<double>(type: "REAL", nullable: true),
-                MaterialType = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
-                FilamentUsedGrams = table.Column<double>(type: "REAL", nullable: true),
-                FilamentUsedEstimated = table.Column<bool>(type: "INTEGER", nullable: true),
-                Colors = table.Column<string>(type: "TEXT", maxLength: 112, nullable: true),
-                PrintDuration = table.Column<long>(type: "INTEGER", nullable: true),
-                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                Version = table.Column<long>(type: "INTEGER", nullable: false)
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_PrintJobs", x => x.Id);
-                table.ForeignKey(
-                    name: "FK_PrintJobs_PrintPictures_PictureId",
-                    column: x => x.PictureId,
-                    principalTable: "PrintPictures",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.SetNull);
-                table.ForeignKey(
-                    name: "FK_PrintJobs_Printers_PrinterId",
-                    column: x => x.PrinterId,
-                    principalTable: "Printers",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.SetNull);
-            });
-
-        migrationBuilder.CreateTable(
             name: "LibraryFiles",
             columns: table => new
             {
@@ -428,6 +372,144 @@ public partial class _20261209193701_InitialCreate : Migration
                     principalTable: "LibraryFolders",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "LibraryFileCopies",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
+                PrinterId = table.Column<Guid>(type: "TEXT", nullable: false),
+                FileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: false),
+                LibraryFileId = table.Column<Guid>(type: "TEXT", nullable: false),
+                Sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                SizeBytes = table.Column<long>(type: "INTEGER", nullable: false),
+                SentAt = table.Column<long>(type: "INTEGER", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                Version = table.Column<long>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_LibraryFileCopies", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_LibraryFileCopies_LibraryFiles_LibraryFileId",
+                    column: x => x.LibraryFileId,
+                    principalTable: "LibraryFiles",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_LibraryFileCopies_Printers_PrinterId",
+                    column: x => x.PrinterId,
+                    principalTable: "Printers",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "PrintJobs",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
+                PrinterId = table.Column<Guid>(type: "TEXT", nullable: true),
+                PrinterName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                FileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
+                StartedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                StartObserved = table.Column<bool>(type: "INTEGER", nullable: false),
+                StartedAtFromElapsed = table.Column<bool>(type: "INTEGER", nullable: false),
+                EndedAt = table.Column<long>(type: "INTEGER", nullable: true),
+                EndObserved = table.Column<bool>(type: "INTEGER", nullable: true),
+                Outcome = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
+                PausedFor = table.Column<long>(type: "INTEGER", nullable: false),
+                PausedSince = table.Column<long>(type: "INTEGER", nullable: true),
+                PictureId = table.Column<Guid>(type: "TEXT", nullable: true),
+                Progress = table.Column<double>(type: "REAL", nullable: true),
+                CurrentLayer = table.Column<int>(type: "INTEGER", nullable: true),
+                LayersCount = table.Column<int>(type: "INTEGER", nullable: true),
+                FilamentUsedMm = table.Column<double>(type: "REAL", nullable: true),
+                FailureMessage = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
+                StartedByOctaGrid = table.Column<bool>(type: "INTEGER", nullable: false),
+                StartedByUserId = table.Column<Guid>(type: "TEXT", nullable: true),
+                StartedPlate = table.Column<int>(type: "INTEGER", nullable: true),
+                StartOptions = table.Column<string>(type: "TEXT", nullable: false),
+                LibraryFileId = table.Column<Guid>(type: "TEXT", nullable: true),
+                LibraryFileSha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                LibraryFileSize = table.Column<long>(type: "INTEGER", nullable: true),
+                FileDetailsRecorded = table.Column<bool>(type: "INTEGER", nullable: false),
+                PrinterFileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
+                FileSize = table.Column<long>(type: "INTEGER", nullable: true),
+                FileModifiedAt = table.Column<long>(type: "INTEGER", nullable: true),
+                PlannedDuration = table.Column<long>(type: "INTEGER", nullable: true),
+                PlannedFilamentGrams = table.Column<double>(type: "REAL", nullable: true),
+                PlannedFilamentMm = table.Column<double>(type: "REAL", nullable: true),
+                MaterialType = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                FilamentUsedGrams = table.Column<double>(type: "REAL", nullable: true),
+                FilamentUsedEstimated = table.Column<bool>(type: "INTEGER", nullable: true),
+                Colors = table.Column<string>(type: "TEXT", maxLength: 112, nullable: true),
+                PrintDuration = table.Column<long>(type: "INTEGER", nullable: true),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                Version = table.Column<long>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_PrintJobs", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_PrintJobs_LibraryFiles_LibraryFileId",
+                    column: x => x.LibraryFileId,
+                    principalTable: "LibraryFiles",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
+                    name: "FK_PrintJobs_PrintPictures_PictureId",
+                    column: x => x.PictureId,
+                    principalTable: "PrintPictures",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
+                    name: "FK_PrintJobs_Printers_PrinterId",
+                    column: x => x.PrinterId,
+                    principalTable: "Printers",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "PrintStarts",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
+                PrinterId = table.Column<Guid>(type: "TEXT", nullable: false),
+                FileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: false),
+                Plate = table.Column<int>(type: "INTEGER", nullable: true),
+                Options = table.Column<string>(type: "TEXT", nullable: false),
+                LibraryFileId = table.Column<Guid>(type: "TEXT", nullable: true),
+                LibraryFileSha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                LibraryFileSize = table.Column<long>(type: "INTEGER", nullable: true),
+                UserId = table.Column<Guid>(type: "TEXT", nullable: false),
+                RequestedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                Version = table.Column<long>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_PrintStarts", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_PrintStarts_LibraryFiles_LibraryFileId",
+                    column: x => x.LibraryFileId,
+                    principalTable: "LibraryFiles",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
+                    name: "FK_PrintStarts_Printers_PrinterId",
+                    column: x => x.PrinterId,
+                    principalTable: "Printers",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
             });
 
         migrationBuilder.CreateIndex(
@@ -470,6 +552,17 @@ public partial class _20261209193701_InitialCreate : Migration
             name: "IX_Libraries_WorkspaceId",
             table: "Libraries",
             column: "WorkspaceId",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_LibraryFileCopies_LibraryFileId",
+            table: "LibraryFileCopies",
+            column: "LibraryFileId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_LibraryFileCopies_PrinterId_FileName",
+            table: "LibraryFileCopies",
+            columns: new[] { "PrinterId", "FileName" },
             unique: true);
 
         migrationBuilder.CreateIndex(
@@ -516,6 +609,11 @@ public partial class _20261209193701_InitialCreate : Migration
             column: "WorkspaceId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_PrintJobs_LibraryFileId",
+            table: "PrintJobs",
+            column: "LibraryFileId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_PrintJobs_PictureId",
             table: "PrintJobs",
             column: "PictureId");
@@ -544,6 +642,17 @@ public partial class _20261209193701_InitialCreate : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
+            name: "IX_PrintStarts_LibraryFileId",
+            table: "PrintStarts",
+            column: "LibraryFileId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_PrintStarts_PrinterId",
+            table: "PrintStarts",
+            column: "PrinterId",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "IX_WorkspaceMembers_UserId",
             table: "WorkspaceMembers",
             column: "UserId");
@@ -568,7 +677,7 @@ public partial class _20261209193701_InitialCreate : Migration
             name: "ExternalLogins");
 
         migrationBuilder.DropTable(
-            name: "LibraryFiles");
+            name: "LibraryFileCopies");
 
         migrationBuilder.DropTable(
             name: "OutboxMessages");
@@ -580,16 +689,19 @@ public partial class _20261209193701_InitialCreate : Migration
             name: "PrintJobs");
 
         migrationBuilder.DropTable(
+            name: "PrintStarts");
+
+        migrationBuilder.DropTable(
             name: "WorkspaceMembers");
 
         migrationBuilder.DropTable(
             name: "Dashboards");
 
         migrationBuilder.DropTable(
-            name: "LibraryFolders");
+            name: "PrintPictures");
 
         migrationBuilder.DropTable(
-            name: "PrintPictures");
+            name: "LibraryFiles");
 
         migrationBuilder.DropTable(
             name: "Printers");
@@ -598,10 +710,13 @@ public partial class _20261209193701_InitialCreate : Migration
             name: "Users");
 
         migrationBuilder.DropTable(
-            name: "Libraries");
+            name: "LibraryFolders");
 
         migrationBuilder.DropTable(
             name: "Agents");
+
+        migrationBuilder.DropTable(
+            name: "Libraries");
 
         migrationBuilder.DropTable(
             name: "Workspaces");

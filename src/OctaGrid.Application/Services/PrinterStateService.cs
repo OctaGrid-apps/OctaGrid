@@ -59,6 +59,7 @@ public sealed class PrinterStateService
 
         if (started is not null)
         {
+            await TakeStartAsync(started, cancellationToken);
             _context.PrintJobs.Add(started);
         }
 
@@ -84,6 +85,21 @@ public sealed class PrinterStateService
             _logger.LogInformation("Print job {PrintJobId} on printer {PrinterId} was found already ended: {Outcome}",
                 started.Id, started.PrinterId, started.Outcome);
         }
+    }
+
+    // A job OctaGrid started takes what the start chose. The start is removed in the job's own save, so a save that
+    // fails keeps it for the next report; its Version makes that save fail with a ConflictException when a newer start
+    // replaced it or another job took it since, so one start goes to one job.
+    private async Task TakeStartAsync(PrintJob job, CancellationToken cancellationToken)
+    {
+        var start = await _context.PrintStarts.FirstOrDefaultAsync(s => s.PrinterId == job.PrinterId, cancellationToken);
+        if (start is null || !start.Began(job))
+        {
+            return;
+        }
+
+        job.TakeStart(start);
+        _context.PrintStarts.Remove(start);
     }
 
     private static PrinterObservation ToObservation(PrinterStateChanged change) =>
