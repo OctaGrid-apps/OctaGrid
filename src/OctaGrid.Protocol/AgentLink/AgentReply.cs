@@ -21,4 +21,5 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonDerivedType(typeof(UploadStartedReply), "upload-started")]
 [JsonDerivedType(typeof(PrinterBackfillReply), "backfill")]
 [JsonDerivedType(typeof(PrintStartPlanReply), "print-plan")]
+[JsonDerivedType(typeof(PrintJobDetailsReply), "print-details")]
 public abstract record AgentReply;

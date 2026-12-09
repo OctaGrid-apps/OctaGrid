@@ -7,6 +7,7 @@ using OctaGrid.Agent.Core.Files;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.AgentLink.Notifications;
+using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Messaging;
 
@@ -221,6 +222,13 @@ public class AgentWorker : IAsyncDisposable
         return await _orchestrator.GetJobPictureAsync(printerId, fileName, startedAt - PlatePictureLead, cancellationToken)
             ?? await _orchestrator.GetThumbnailAsync(printerId, current, fromPrinter: true, cancellationToken);
     }
+
+    /// <summary>
+    /// What a print job's file says about the print, for its history. See
+    /// <see cref="PrinterOrchestrator.GetPrintJobDetailsAsync"/>.
+    /// </summary>
+    public Task<PrintJobDetails?> GetPrintJobDetailsAsync(Guid printerId, string fileName, int? plate, CancellationToken cancellationToken) =>
+        _orchestrator.GetPrintJobDetailsAsync(printerId, fileName, plate, cancellationToken);
 
     /// <summary>Installs an extension package. Nothing from it runs until the user approves it.</summary>
     public ExtensionInstallResult InstallExtension(string packagePath)

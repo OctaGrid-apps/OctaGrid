@@ -438,4 +438,84 @@ public sealed class PrintJobTests
         Assert.Equal(At, job.StartedAt);
         Assert.Equal(At.AddMinutes(120), job.EndedAt);
     }
+
+    private static PrintFileDetails Details(
+        double? grams = 20, double? mm = null, string? material = "PLA", IReadOnlyList<string>? colors = null, long size = 2048, double? seconds = 3600) =>
+        new("benchy.gcode.3mf", size, At, seconds is { } s ? TimeSpan.FromSeconds(s) : null, grams, mm, material, colors ?? ["ff0000"]);
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Cancelled, 0.4, 8)]
+    [InlineData(UniversalPrinterState.Failed, 0.25, 5)]
+    [InlineData(UniversalPrinterState.Completed, 0.99, 20)]
+    public void Without_a_measured_length_the_filament_is_the_planned_weight_times_how_far_it_got(
+        UniversalPrinterState end, double progress, double grams)
+    {
+        var job = Running();
+        job.RecordFileDetails(Details(grams: 20));
+
+        Follow(job, Seen(end, 30) with { Progress = progress });
+
+        Assert.Equal(grams, job.FilamentUsedGrams!.Value, precision: 6);
+        Assert.True(job.FilamentUsedEstimated);
+    }
+
+    [Fact]
+    public void A_measured_length_is_weighed_with_the_files_grams_per_millimetre_and_stays_measured()
+    {
+        var job = Running();
+        job.RecordFileDetails(Details(grams: 12.5, mm: 4100));
+
+        Follow(job, Seen(UniversalPrinterState.Cancelled, 30) with { Progress = 0.9, FilamentUsedMm = 2050 });
+
+        Assert.Equal(6.25, job.FilamentUsedGrams!.Value, precision: 6);
+        Assert.False(job.FilamentUsedEstimated);
+    }
+
+    [Fact]
+    public void Details_that_arrive_after_the_end_still_weigh_the_filament_and_a_running_job_has_no_weight_yet()
+    {
+        var running = Running();
+        running.RecordFileDetails(Details(grams: 20));
+        var ended = Running();
+        Follow(ended, Seen(UniversalPrinterState.Cancelled, 30) with { Progress = 0.5 });
+
+        ended.RecordFileDetails(Details(grams: 20));
+
+        Assert.Null(running.FilamentUsedGrams);
+        Assert.Null(running.FilamentUsedEstimated);
+        Assert.Equal(10, ended.FilamentUsedGrams);
+        Assert.True(ended.FileDetailsRecorded);
+        Assert.Contains(ended.DomainEvents, e => e is PrintJobDetailsRecorded);
+    }
+
+    [Fact]
+    public void A_file_without_details_is_recorded_as_asked_for_and_leaves_the_weight_unknown()
+    {
+        var job = Running();
+        job.RecordFileDetails(null);
+        Follow(job, Seen(UniversalPrinterState.Completed, 30) with { FilamentUsedMm = 2050 });
+
+        Assert.True(job.FileDetailsRecorded);
+        Assert.Null(job.FilamentUsedGrams);
+        Assert.Equal(2050, job.FilamentUsedMm);
+    }
+
+    [Fact]
+    public void Details_are_kept_within_bounds_and_colours_are_kept_upper_case()
+    {
+        var job = Running();
+
+        job.RecordFileDetails(Details(
+            grams: double.NaN, mm: -5, material: new string('x', PrintJob.MaxMaterialTypeLength + 1),
+            colors: ["00ff7f", "red", "#00FF00", "12345G", .. Enumerable.Repeat("ABCDEF", PrintJob.MaxColors)], size: -1, seconds: -60));
+
+        Assert.Equal((null, null, null, null, null), (job.PlannedFilamentGrams, job.PlannedFilamentMm, job.MaterialType, job.FileSize, job.PlannedDuration));
+        Assert.Equal(["00FF7F", .. Enumerable.Repeat("ABCDEF", PrintJob.MaxColors - 1)], job.Colors);
+
+        job.RecordFileDetails(Details(grams: 20_000, material: "  PLA, PETG  ", colors: []));
+
+        Assert.Null(job.PlannedFilamentGrams);
+        Assert.Equal("PLA, PETG", job.MaterialType);
+        Assert.Empty(job.Colors);
+    }
 }

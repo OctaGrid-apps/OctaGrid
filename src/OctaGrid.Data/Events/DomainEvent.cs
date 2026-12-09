@@ -17,6 +17,7 @@ namespace OctaGrid.Data.Events;
 [JsonDerivedType(typeof(PrintJobStarted), "print-job.started")]
 [JsonDerivedType(typeof(PrintJobFinished), "print-job.finished")]
 [JsonDerivedType(typeof(PrintJobPictureChanged), "print-job.picture-changed")]
+[JsonDerivedType(typeof(PrintJobDetailsRecorded), "print-job.details-recorded")]
 [JsonDerivedType(typeof(PrintPictureDeleted), "print-picture.deleted")]
 [JsonDerivedType(typeof(PrinterAdded), "printer.added")]
 [JsonDerivedType(typeof(PrinterChanged), "printer.changed")]

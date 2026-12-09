@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261209172702_InitialCreate : Migration
+public partial class _20261209193701_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -363,6 +363,17 @@ public partial class _20261209172702_InitialCreate : Migration
                 LayersCount = table.Column<int>(type: "INTEGER", nullable: true),
                 FilamentUsedMm = table.Column<double>(type: "REAL", nullable: true),
                 FailureMessage = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
+                FileDetailsRecorded = table.Column<bool>(type: "INTEGER", nullable: false),
+                PrinterFileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
+                FileSize = table.Column<long>(type: "INTEGER", nullable: true),
+                FileModifiedAt = table.Column<long>(type: "INTEGER", nullable: true),
+                PlannedDuration = table.Column<long>(type: "INTEGER", nullable: true),
+                PlannedFilamentGrams = table.Column<double>(type: "REAL", nullable: true),
+                PlannedFilamentMm = table.Column<double>(type: "REAL", nullable: true),
+                MaterialType = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
+                FilamentUsedGrams = table.Column<double>(type: "REAL", nullable: true),
+                FilamentUsedEstimated = table.Column<bool>(type: "INTEGER", nullable: true),
+                Colors = table.Column<string>(type: "TEXT", maxLength: 112, nullable: true),
                 PrintDuration = table.Column<long>(type: "INTEGER", nullable: true),
                 CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),

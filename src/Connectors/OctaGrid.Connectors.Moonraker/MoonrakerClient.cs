@@ -179,6 +179,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 NozzleDiameter = read.NozzleDiameter,
                 EstimatedTimeSeconds = read.EstimatedTimeSeconds,
                 FilamentWeightGrams = read.FilamentWeightGrams,
+                FilamentLengthMm = read.FilamentLengthMm,
                 DetailsPending = false,
             };
 

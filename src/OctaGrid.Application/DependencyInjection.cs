@@ -45,6 +45,7 @@ public static class DependencyInjection
             .AddScoped<LibraryService>()
             .AddScoped<PrintHistoryService>()
             .AddScoped<PrintPictures>()
+            .AddScoped<PrintJobFileDetails>()
             .AddScoped<PrinterStateService>()
             .AddScoped<WorkspacesService>();
 
@@ -60,6 +61,9 @@ public static class DependencyInjection
         services.AddScoped<IDomainEventHandler, PrintPictureCapture>();
         services.AddSingleton<PrintPictureCaptures>();
         services.AddSingleton<PrintPictureRetries>();
+        services.AddScoped<IDomainEventHandler, PrintJobFileDetailsRead>();
+        services.AddSingleton<PrintJobFileDetailsReads>();
+        services.AddSingleton<PrintJobFileDetailsRetries>();
         services.AddScoped<IDomainEventHandler, PrintPictureRemover>();
         services.AddSingleton<PrintPictureRemovalRetries>();
         services.AddSingleton<PrintPictureExpiry>();

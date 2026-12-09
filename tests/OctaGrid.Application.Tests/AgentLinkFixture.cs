@@ -162,6 +162,9 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// </summary>
     public Task? ThumbnailsHang { get; set; }
 
+    /// <summary>What the agent answers <see cref="GetPrintJobDetailsRequest"/> with, by file name; none for a file left out.</summary>
+    public Dictionary<string, PrintJobDetails> JobDetails { get; } = [];
+
     /// <summary>Requests of this type are refused by the agent with a validation error, as an agent that rejects them.</summary>
     public Type? Refused { get; set; }
 
@@ -193,6 +196,7 @@ internal sealed class RecordingAgentLink : IAgentLink
             GetPrintStartPlanRequest => new PrintStartPlanReply(null),
             GetPrintThumbnailRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobPictureRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
+            GetPrintJobDetailsRequest r => new PrintJobDetailsReply(JobDetails.GetValueOrDefault(r.FileName)),
             GetConnectorsRequest => new ConnectorsReply(Connectors.ToList()),
             GetExtensionsRequest => new ExtensionsReply([]),
             GetDeveloperFolderRequest => new DeveloperFolderReply(null),
