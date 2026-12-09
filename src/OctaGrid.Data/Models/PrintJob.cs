@@ -10,6 +10,21 @@ namespace OctaGrid.Data.Models;
 /// </summary>
 public sealed class PrintJob : Entity
 {
+    /// <summary>The longest <see cref="FailureMessage"/> kept; a longer one is cut.</summary>
+    public const int MaxFailureMessageLength = 500;
+
+    // How much later than the running job's start a print found after a gap may have started and still be that job:
+    // the start worked out from the printer's elapsed time moves by the agent's and the printer's timing.
+    private static readonly TimeSpan SameStartTolerance = TimeSpan.FromMinutes(5);
+
+    // The longest time a value from a printer may stand for; anything longer is a bad report.
+    private static readonly TimeSpan MaxReportedDuration = TimeSpan.FromDays(60);
+
+    // About 3 kg of 1.75 mm PLA: far more than one print uses.
+    private const double MaxFilamentUsedMm = 1_000_000;
+
+    private const int MaxLayers = 1_000_000;
+
     // For EF.
     private PrintJob()
     {
@@ -24,16 +39,88 @@ public sealed class PrintJob : Entity
     public string PrinterName { get; private set; } = string.Empty;
 
     public string? FileName { get; private set; }
+
+    /// <summary>
+    /// When the print started. Worked out from the printer's elapsed time when the start was not seen and the printer
+    /// reports it; otherwise, for a start not seen, when the agent first saw the print.
+    /// </summary>
     public DateTimeOffset StartedAt { get; private set; }
+
+    /// <summary>False when the agent first saw the print already running, so the start was not seen.</summary>
+    public bool StartObserved { get; private set; }
+
+    /// <summary>
+    /// True when the start was not seen and <see cref="StartedAt"/> was worked out from the printer's elapsed time;
+    /// false when the start was seen, or when <see cref="StartedAt"/> is only when the agent first saw the print.
+    /// </summary>
+    public bool StartedAtFromElapsed { get; private set; }
+
     public DateTimeOffset? EndedAt { get; private set; }
+
+    /// <summary>
+    /// Whether the agent saw the print end; null while it runs. False when it ended while nothing watched the printer,
+    /// so <see cref="EndedAt"/> is worked out or is when the agent next saw the printer.
+    /// </summary>
+    public bool? EndObserved { get; private set; }
 
     /// <summary>How the job ended; null while it runs.</summary>
     public PrintJobOutcome? Outcome { get; private set; }
 
+    /// <summary>How long the job was paused, as far as the agent saw its pauses.</summary>
+    public TimeSpan PausedFor { get; private set; }
+
+    /// <summary>When the pause the job is in began; null when it is not paused.</summary>
+    public DateTimeOffset? PausedSince { get; private set; }
+
+    /// <summary>
+    /// How long the job printed, without its pauses: the last time the printer reported. A job whose printer never
+    /// reported it gets, when it ends, the time from start to end less <see cref="PausedFor"/>, or null when its start
+    /// or its end was not seen.
+    /// </summary>
+    public TimeSpan? PrintDuration { get; private set; }
+
+    /// <summary>How far the job got, from 0 to 1, as last reported.</summary>
+    public double? Progress { get; private set; }
+
+    public int? CurrentLayer { get; private set; }
+
+    public int? LayersCount { get; private set; }
+
+    /// <summary>The filament the job used, in millimetres of filament, as the printer last reported it.</summary>
+    public double? FilamentUsedMm { get; private set; }
+
+    /// <summary>Why the job failed, as the printer explained it.</summary>
+    public string? FailureMessage { get; private set; }
+
     public bool IsRunning => Outcome is null;
 
-    /// <summary>Starts a job on a printer that has none running.</summary>
-    public static PrintJob Start(Guid workspaceId, Guid printerId, string printerName, string? fileName, DateTimeOffset startedAt)
+    /// <summary>Starts a job on a printer that has none running, as seen from its start.</summary>
+    public static PrintJob Start(Guid workspaceId, Guid printerId, string printerName, string? fileName, DateTimeOffset startedAt) =>
+        Start(workspaceId, printerId, printerName, fileName, startedAt, startObserved: true, startedAtFromElapsed: false);
+
+    // A start not seen is worked out from the printer's elapsed time when it reports it, else it is when it was seen.
+    private static PrintJob StartUnseen(
+        Guid workspaceId, Guid printerId, string printerName, PrinterObservation observation)
+    {
+        var fromElapsed = StartFromElapsed(observation);
+        return Start(
+            workspaceId,
+            printerId,
+            printerName,
+            observation.FileName,
+            fromElapsed ?? observation.At,
+            startObserved: false,
+            startedAtFromElapsed: fromElapsed is not null);
+    }
+
+    private static PrintJob Start(
+        Guid workspaceId,
+        Guid printerId,
+        string printerName,
+        string? fileName,
+        DateTimeOffset startedAt,
+        bool startObserved,
+        bool startedAtFromElapsed)
     {
         var job = new PrintJob
         {
@@ -44,79 +131,217 @@ public sealed class PrintJob : Entity
             PrinterName = printerName,
             FileName = string.IsNullOrEmpty(fileName) ? null : fileName,
             StartedAt = startedAt,
+            StartObserved = startObserved,
+            StartedAtFromElapsed = startedAtFromElapsed,
         };
         job.Raise(new PrintJobStarted(job.Id, workspaceId, printerId, job.FileName) { OccurredAt = startedAt });
         return job;
     }
 
     /// <summary>
-    /// Applies the printer's new state to the job it runs (<paramref name="running"/>, or null when it runs none)
-    /// and returns the job that is new, if the state started one.
+    /// Applies what the agent saw of the printer to the job it runs (<paramref name="running"/>, or null when it runs
+    /// none) and returns the job that is new, if the observation started one.
     /// </summary>
     /// <remarks>
     /// Printing or paused starts a job. An end state (completed, failed, cancelled, or a printer fault) ends it;
     /// going idle, or printing another file, ends it as <see cref="PrintJobOutcome.Unknown"/>. Offline, connecting
     /// and preparing change nothing: a printer that drops off the network mid-print is usually still printing.
+    /// After a gap (<see cref="PrinterObservation.FollowsGap"/>) a print may have started or ended unseen: its start
+    /// and end are then marked as not observed, and worked out from the printer's elapsed time where it reports it.
+    /// An end state for another file than the running job's ends that job as unknown and returns a job for the other
+    /// file, already ended with the reported outcome. What a gap hides beyond the printer's last print is lost: prints
+    /// before it, and a print that ran entirely in the gap while no job was running, are not recorded, because a later
+    /// sighting of the same end state could not tell it had been recorded already.
     /// </remarks>
     public static PrintJob? Follow(
-        PrintJob? running,
-        Guid workspaceId,
-        Guid printerId,
-        string printerName,
-        UniversalPrinterState state,
-        string? fileName,
-        DateTimeOffset at)
+        PrintJob? running, Guid workspaceId, Guid printerId, string printerName, PrinterObservation observation)
     {
+        ArgumentNullException.ThrowIfNull(observation);
         if (running is not null && !running.IsRunning)
         {
             throw new ArgumentException("The job has already ended.", nameof(running));
         }
 
-        if (OutcomeOf(state) is { } outcome)
+        if (OutcomeOf(observation.State) is { } outcome)
         {
-            running?.Finish(outcome, at);
+            if (running is null)
+            {
+                return null;
+            }
+
+            if (outcome == PrintJobOutcome.Unknown || !running.IsOtherFile(observation.FileName))
+            {
+                running.End(outcome, observation);
+                return null;
+            }
+
+            // The printer shows another file ended: the running job ended unseen before that one started, and that
+            // one is recorded with its outcome.
+            var other = StartUnseen(workspaceId, printerId, printerName, observation);
+            running.Finish(PrintJobOutcome.Unknown, other.StartedAt, endObserved: false);
+            other.End(outcome, observation);
+            return other;
+        }
+
+        if (observation.State is not (UniversalPrinterState.Printing or UniversalPrinterState.Paused))
+        {
             return null;
         }
 
-        if (state is not (UniversalPrinterState.Printing or UniversalPrinterState.Paused))
+        if (running is not null)
         {
-            return null;
+            if (running.IsAnotherPrint(observation, out var anotherStartedAt))
+            {
+                running.Finish(PrintJobOutcome.Unknown, anotherStartedAt ?? observation.At, endObserved: !observation.FollowsGap);
+            }
+            else
+            {
+                running.Observe(observation);
+                return null;
+            }
         }
 
-        if (running is null)
-        {
-            return Start(workspaceId, printerId, printerName, fileName, at);
-        }
-
-        // Another file without an end state in between: the end of the first one was missed.
-        if (running.FileName is { } current && !string.IsNullOrEmpty(fileName) && !string.Equals(current, fileName, StringComparison.Ordinal))
-        {
-            running.Finish(PrintJobOutcome.Unknown, at);
-            return Start(workspaceId, printerId, printerName, fileName, at);
-        }
-
-        // Some printers report the file name only after they start printing.
-        if (running.FileName is null && !string.IsNullOrEmpty(fileName))
-        {
-            running.FileName = fileName;
-        }
-
-        return null;
+        var started = observation.FollowsGap
+            ? StartUnseen(workspaceId, printerId, printerName, observation)
+            : Start(workspaceId, printerId, printerName, observation.FileName, observation.At);
+        started.Observe(observation);
+        return started;
     }
 
     /// <summary>Ends a running job.</summary>
+    /// <param name="outcome">How it ended.</param>
+    /// <param name="endedAt">When it ended; a time before the start ends it at the start.</param>
+    /// <param name="endObserved">False when the end was not seen and <paramref name="endedAt"/> is only the best known.</param>
     /// <exception cref="InvalidOperationException">The job has already ended.</exception>
-    public void Finish(PrintJobOutcome outcome, DateTimeOffset endedAt)
+    public void Finish(PrintJobOutcome outcome, DateTimeOffset endedAt, bool endObserved = true) =>
+        Finish(outcome, endedAt, endObserved, reportedPrintDuration: null);
+
+    private void Finish(PrintJobOutcome outcome, DateTimeOffset endedAt, bool endObserved, TimeSpan? reportedPrintDuration)
     {
         if (!IsRunning)
         {
             throw new InvalidOperationException($"Print job {Id} has already ended.");
         }
 
+        var end = endedAt < StartedAt ? StartedAt : endedAt;
+        EndPause(end);
         Outcome = outcome;
-        EndedAt = endedAt < StartedAt ? StartedAt : endedAt;
-        Raise(new PrintJobFinished(Id, WorkspaceId, PrinterId, FileName, outcome, StartedAt) { OccurredAt = EndedAt.Value });
+        EndedAt = end;
+        EndObserved = endObserved;
+        // Time from start to end is only worth estimating when both were seen: a start or end found after a gap is when
+        // the printer was next seen, which can be days off.
+        PrintDuration = reportedPrintDuration ?? PrintDuration ??
+            (StartObserved && endObserved ? Clamp(end - StartedAt - PausedFor) : null);
+        Raise(new PrintJobFinished(Id, WorkspaceId, PrinterId, FileName, outcome, StartedAt)
+        {
+            OccurredAt = end,
+            PrintDuration = PrintDuration,
+            FilamentUsedMm = FilamentUsedMm,
+        });
     }
+
+    private void End(PrintJobOutcome outcome, PrinterObservation observation)
+    {
+        // Idle says nothing about the print: Klipper resets its print figures on the way, so they are not taken.
+        if (outcome == PrintJobOutcome.Unknown)
+        {
+            Finish(PrintJobOutcome.Unknown, observation.At, endObserved: !observation.FollowsGap);
+            return;
+        }
+
+        Measure(observation);
+        var endedAt = observation.At;
+        // Start plus the printer's total is the end only when the start is the real one, not when the print was first seen.
+        if (observation.FollowsGap && (StartObserved || StartedAtFromElapsed) &&
+            Bounded(observation.TotalDuration) is { } total && StartedAt + total < endedAt)
+        {
+            endedAt = StartedAt + total;
+        }
+
+        Finish(outcome, endedAt, endObserved: !observation.FollowsGap, Bounded(observation.PrintDuration));
+    }
+
+    // Another file, or after a gap the same file started again: the printer's elapsed time puts its start clearly after
+    // this job's. Then the start of the other print is returned when known, as the latest this job can have ended.
+    private bool IsAnotherPrint(PrinterObservation observation, out DateTimeOffset? anotherStartedAt)
+    {
+        anotherStartedAt = null;
+        if (IsOtherFile(observation.FileName))
+        {
+            if (observation.FollowsGap)
+            {
+                anotherStartedAt = StartFromElapsed(observation);
+            }
+
+            return true;
+        }
+
+        if (observation.FollowsGap && StartFromElapsed(observation) is { } start && start > StartedAt + SameStartTolerance)
+        {
+            anotherStartedAt = start;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool IsOtherFile(string? fileName) =>
+        FileName is { } current && !string.IsNullOrEmpty(fileName) && !string.Equals(current, fileName, StringComparison.Ordinal);
+
+    private void Observe(PrinterObservation observation)
+    {
+        // Some printers report the file name only after they start printing.
+        if (FileName is null && !string.IsNullOrEmpty(observation.FileName))
+        {
+            FileName = observation.FileName;
+        }
+
+        Measure(observation);
+        PrintDuration = Bounded(observation.PrintDuration) ?? PrintDuration;
+
+        if (observation.State == UniversalPrinterState.Paused)
+        {
+            PausedSince ??= observation.At;
+        }
+        else
+        {
+            EndPause(observation.At);
+        }
+    }
+
+    // A value the printer stops reporting keeps the last one it did.
+    private void Measure(PrinterObservation observation)
+    {
+        Progress = observation.Progress is { } progress && double.IsFinite(progress) ? Math.Clamp(progress, 0, 1) : Progress;
+        CurrentLayer = observation.CurrentLayer is >= 0 and <= MaxLayers ? observation.CurrentLayer : CurrentLayer;
+        LayersCount = observation.LayersCount is > 0 and <= MaxLayers ? observation.LayersCount : LayersCount;
+        FilamentUsedMm = observation.FilamentUsedMm is { } filament && double.IsFinite(filament) && filament is >= 0 and <= MaxFilamentUsedMm
+            ? filament
+            : FilamentUsedMm;
+
+        if (!string.IsNullOrWhiteSpace(observation.FailureMessage))
+        {
+            var message = observation.FailureMessage.Trim();
+            FailureMessage = message.Length > MaxFailureMessageLength ? message[..MaxFailureMessageLength] : message;
+        }
+    }
+
+    private void EndPause(DateTimeOffset at)
+    {
+        if (PausedSince is { } since)
+        {
+            PausedFor += Clamp(at - since);
+            PausedSince = null;
+        }
+    }
+
+    private static DateTimeOffset? StartFromElapsed(PrinterObservation observation) =>
+        Bounded(observation.TotalDuration) is { } total ? observation.At - total : null;
+
+    private static TimeSpan? Bounded(TimeSpan? reported) =>
+        reported is { } value && value >= TimeSpan.Zero && value <= MaxReportedDuration ? value : null;
+
+    private static TimeSpan Clamp(TimeSpan value) => value < TimeSpan.Zero ? TimeSpan.Zero : value;
 
     private static PrintJobOutcome? OutcomeOf(UniversalPrinterState state) => state switch
     {

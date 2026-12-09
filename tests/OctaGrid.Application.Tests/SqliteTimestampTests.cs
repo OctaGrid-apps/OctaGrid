@@ -19,6 +19,8 @@ public sealed class SqliteTimestampTests : IDisposable
     {
         await using var context = _fixture.NewContext();
         var job = PrintJob.Start(_fixture.WorkspaceId, printerId, "Printer", "part.gcode", startedAt);
+        // Ended, because a printer has at most one running job.
+        job.Finish(PrintJobOutcome.Completed, startedAt.AddMinutes(30));
         context.PrintJobs.Add(job);
         await context.SaveChangesAsync(Token);
         return job.Id;

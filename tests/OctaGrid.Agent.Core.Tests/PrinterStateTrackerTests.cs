@@ -1,5 +1,6 @@
 using OctaGrid.Agent.Core.Link;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.AgentLink.Notifications;
 
 namespace OctaGrid.Agent.Core.Tests;
 
@@ -66,5 +67,74 @@ public sealed class PrinterStateTrackerTests
 
         Assert.NotNull(changed);
         Assert.Null(changed.Previous);
+    }
+
+    [Fact]
+    public void A_change_carries_what_the_printer_reported_about_the_print()
+    {
+        var changed = _tracker.Observe(new PrinterTelemetry(PrinterId)
+        {
+            State = UniversalPrinterState.Completed,
+            PrintStatus = new PrintStatus
+            {
+                FileName = "benchy.gcode",
+                PrintDuration = TimeSpan.FromMinutes(90),
+                TotalDuration = TimeSpan.FromMinutes(95),
+                Progress = 1,
+                CurrentLayer = 120,
+                LayersCount = 120,
+                FilamentUsedMm = 4210,
+            },
+        });
+
+        Assert.Equal(
+            new PrintSummary
+            {
+                PrintDuration = TimeSpan.FromMinutes(90),
+                TotalDuration = TimeSpan.FromMinutes(95),
+                Progress = 1,
+                CurrentLayer = 120,
+                LayersCount = 120,
+                FilamentUsedMm = 4210,
+            },
+            changed?.Print);
+    }
+
+    [Fact]
+    public void A_change_without_anything_about_the_print_carries_no_summary()
+    {
+        Assert.Null(_tracker.Observe(Snapshot(UniversalPrinterState.Idle, "benchy.gcode"))?.Print);
+    }
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Failed, "Must home axis first")]
+    [InlineData(UniversalPrinterState.Error, "Must home axis first")]
+    [InlineData(UniversalPrinterState.Printing, null)]
+    public void A_failed_print_gives_the_most_severe_condition_as_its_reason(UniversalPrinterState state, string? expected)
+    {
+        var changed = _tracker.Observe(new PrinterTelemetry(PrinterId)
+        {
+            State = state,
+            Conditions =
+            [
+                new PrinterCondition("info", PrinterSeverity.Info, "Chamber light on"),
+                new PrinterCondition("filament", PrinterSeverity.Warning, "Filament runout"),
+                new PrinterCondition("print.failed", PrinterSeverity.Error, " Must home axis first "),
+            ],
+        });
+
+        Assert.Equal(expected, changed?.Print?.FailureMessage);
+    }
+
+    [Fact]
+    public void A_long_failure_reason_is_cut_to_the_limit()
+    {
+        var changed = _tracker.Observe(new PrinterTelemetry(PrinterId)
+        {
+            State = UniversalPrinterState.Failed,
+            Conditions = [new PrinterCondition("print.failed", PrinterSeverity.Warning, new string('x', 2000))],
+        });
+
+        Assert.Equal(PrintSummary.MaxFailureMessageLength, changed?.Print?.FailureMessage?.Length);
     }
 }

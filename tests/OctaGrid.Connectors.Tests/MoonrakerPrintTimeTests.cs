@@ -154,5 +154,17 @@ public class MoonrakerPrintTimeTests
 
         Assert.Null(sink.Sent[^1].PrintStatus.PrintDuration);
         Assert.Null(sink.Sent[^1].PrintStatus.TotalDuration);
+        Assert.Null(sink.Sent[^1].PrintStatus.FilamentUsedMm);
+    }
+
+    [Fact]
+    public void The_filament_a_job_used_is_reported_in_whole_millimetres_and_kept_between_updates()
+    {
+        var (listener, sink) = Printing();
+
+        listener.OnStatusUpdate(Json("""{"print_stats":{"filament_used":4210.73}}"""), 1);
+        listener.OnStatusUpdate(Json("""{"print_stats":{"print_duration":600.0}}"""), 2);
+
+        Assert.Equal(4211, sink.Sent[^1].PrintStatus.FilamentUsedMm);
     }
 }

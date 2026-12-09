@@ -24,8 +24,8 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Reading | One sensor's value in a telemetry history sample, keyed by the sensor's id. | `TelemetryReading` |
 | Status | The last printer state the backend kept, from state changes, so it is known without telemetry. | `PrinterStatus`, `PrinterResponse.State` |
 | State change | An agent's report that a printer's state changed. Sent for every printer. | `PrinterStateChanged` |
-| Print job | One print, from when a printer starts printing a file to its outcome. | `PrintJob` |
-| Outcome | How a print job ended: `Completed`, `Failed`, `Cancelled`, or `Unknown` when the end was not seen. | `PrintJobOutcome` |
+| Print job | One print, from when a printer starts printing a file to its outcome. A print that ran entirely while nothing watched the printer is recorded only when it is the one the printer shows ended and another job was running; earlier ones in that gap are not recorded. | `PrintJob` |
+| Outcome | How a print job ended: `Completed`, `Failed`, `Cancelled`, or `Unknown` when how it ended was not seen (a print that ended while nothing watched keeps the outcome the printer still shows). | `PrintJobOutcome` |
 | Secrets | A printer's write-only settings (API keys, access codes), stored encrypted. | `PrinterSecrets`, `Printer.ProtectedSecrets` |
 
 ## File library

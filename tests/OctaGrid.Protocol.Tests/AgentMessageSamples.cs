@@ -139,6 +139,18 @@ internal static class AgentMessageSamples
         new PrinterEventRecorded(PrinterId, StreamId, new PrinterEvent(8, At, PrinterSeverity.Error, "print.failed", "Print failed")),
         new PrinterConsoleLineRecorded(PrinterId, StreamId, new ConsoleLine(43, At, "T:210.5 /210.0")),
         new ConnectorsChanged([Connector]),
-        new PrinterStateChanged(PrinterId, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "benchy.gcode", At),
+        new PrinterStateChanged(PrinterId, UniversalPrinterState.Printing, UniversalPrinterState.Failed, "benchy.gcode", At)
+        {
+            Print = new PrintSummary
+            {
+                PrintDuration = TimeSpan.FromMinutes(88),
+                TotalDuration = TimeSpan.FromMinutes(95),
+                Progress = 0.62,
+                CurrentLayer = 74,
+                LayersCount = 120,
+                FilamentUsedMm = 2610,
+                FailureMessage = "Heater extruder not heating at expected rate",
+            },
+        },
     ];
 }

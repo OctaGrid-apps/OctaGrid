@@ -52,6 +52,12 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
         await Recorder.RecordQueuedAsync(CancellationToken.None);
     }
 
+    private async Task Report(PrinterStateChanged change)
+    {
+        _fixture.Link.Notify(_fixture.AgentId, change);
+        await Recorder.RecordQueuedAsync(CancellationToken.None);
+    }
+
     private List<PrintJob> Jobs()
     {
         using var context = _fixture.NewContext();
@@ -150,6 +156,131 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
         var finished = Assert.IsType<PrintJobFinished>(Outboxed()[^1].ToEvent());
         Assert.Equal(PrintJobOutcome.Unknown, finished.Outcome);
         Assert.Equal(printer.Id, finished.PrinterId);
+    }
+
+    [Fact]
+    public async Task What_the_printer_reported_about_the_print_is_kept_with_the_job()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(new PrinterStateChanged(printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "benchy.gcode", At));
+
+        await Report(new PrinterStateChanged(printer.Id, UniversalPrinterState.Printing, UniversalPrinterState.Failed, "benchy.gcode", At.AddMinutes(95))
+        {
+            Print = new PrintSummary
+            {
+                PrintDuration = TimeSpan.FromMinutes(88),
+                Progress = 0.62,
+                CurrentLayer = 74,
+                LayersCount = 120,
+                FilamentUsedMm = 2610,
+                FailureMessage = "Heater extruder not heating at expected rate",
+            },
+        });
+
+        var job = Assert.Single(Jobs());
+        Assert.Equal(PrintJobOutcome.Failed, job.Outcome);
+        Assert.True(job.StartObserved);
+        Assert.True(job.EndObserved);
+        Assert.Equal(TimeSpan.FromMinutes(88), job.PrintDuration);
+        Assert.Equal(0.62, job.Progress);
+        Assert.Equal(74, job.CurrentLayer);
+        Assert.Equal(120, job.LayersCount);
+        Assert.Equal(2610, job.FilamentUsedMm);
+        Assert.Equal("Heater extruder not heating at expected rate", job.FailureMessage);
+    }
+
+    [Fact]
+    public async Task A_print_already_running_when_the_agent_starts_is_recorded_from_when_the_printer_says_it_started()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+
+        await Report(new PrinterStateChanged(printer.Id, null, UniversalPrinterState.Printing, "benchy.gcode", At.AddMinutes(60))
+        {
+            Print = new PrintSummary { TotalDuration = TimeSpan.FromMinutes(45) },
+        });
+        // The agent restarts and sees the same print again.
+        await Report(new PrinterStateChanged(printer.Id, null, UniversalPrinterState.Printing, "benchy.gcode", At.AddMinutes(70))
+        {
+            Print = new PrintSummary { TotalDuration = TimeSpan.FromMinutes(55) },
+        });
+
+        var job = Assert.Single(Jobs());
+        Assert.False(job.StartObserved);
+        Assert.Equal(At.AddMinutes(15), job.StartedAt);
+        Assert.True(job.IsRunning);
+    }
+
+    [Fact]
+    public async Task A_print_that_ended_while_the_agent_was_away_is_recorded_once()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(new PrinterStateChanged(printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At));
+
+        // The agent comes back, twice, to find another file finished.
+        for (var restart = 0; restart < 2; restart++)
+        {
+            await Report(new PrinterStateChanged(printer.Id, null, UniversalPrinterState.Completed, "b.gcode", At.AddMinutes(300 + restart))
+            {
+                Print = new PrintSummary { TotalDuration = TimeSpan.FromMinutes(30) },
+            });
+        }
+
+        var jobs = Jobs().OrderBy(j => j.StartedAt).ToList();
+        Assert.Collection(jobs,
+            j =>
+            {
+                Assert.Equal("a.gcode", j.FileName);
+                Assert.Equal(PrintJobOutcome.Unknown, j.Outcome);
+            },
+            j =>
+            {
+                Assert.Equal("b.gcode", j.FileName);
+                Assert.Equal(PrintJobOutcome.Completed, j.Outcome);
+            });
+    }
+
+    [Theory]
+    [InlineData("b.gcode", null)]
+    [InlineData("a.gcode", 20)]
+    public async Task Another_print_replacing_the_running_one_ends_it_and_starts_a_new_job(string fileName, int? elapsedMinutes)
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(new PrinterStateChanged(printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At));
+
+        // Another file, or the same file found started again after the agent was away.
+        await Report(new PrinterStateChanged(
+            printer.Id, elapsedMinutes is null ? UniversalPrinterState.Printing : null, UniversalPrinterState.Printing, fileName, At.AddMinutes(300))
+        {
+            Print = elapsedMinutes is { } minutes ? new PrintSummary { TotalDuration = TimeSpan.FromMinutes(minutes) } : null,
+        });
+        await Report(printer.Id, UniversalPrinterState.Offline, fileName, minutes: 301);
+
+        var jobs = Jobs().OrderBy(j => j.StartedAt).ToList();
+        Assert.Collection(jobs,
+            j => Assert.Equal(PrintJobOutcome.Unknown, j.Outcome),
+            j =>
+            {
+                Assert.Equal(fileName, j.FileName);
+                Assert.True(j.IsRunning);
+            });
+        await using var context = _fixture.NewContext();
+        var status = (await context.Printers.SingleAsync(p => p.Id == printer.Id, TestContext.Current.CancellationToken)).Status!;
+        Assert.Equal(UniversalPrinterState.Offline, status.State);
+    }
+
+    [Fact]
+    public async Task A_printer_cannot_have_two_running_jobs()
+    {
+        var printer = await CreatePrinter();
+        await using var context = _fixture.NewContext();
+        context.PrintJobs.Add(PrintJob.Start(_fixture.WorkspaceId, printer.Id, printer.Name, "benchy.gcode", At));
+        context.PrintJobs.Add(PrintJob.Start(_fixture.WorkspaceId, printer.Id, printer.Name, "benchy.gcode", At));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

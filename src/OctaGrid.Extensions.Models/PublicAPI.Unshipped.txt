@@ -56,3 +56,5 @@ static OctaGrid.Extensions.Models.PrinterTool.operator !=(OctaGrid.Extensions.Mo
 static OctaGrid.Extensions.Models.PrinterTool.operator ==(OctaGrid.Extensions.Models.PrinterTool? left, OctaGrid.Extensions.Models.PrinterTool? right) -> bool
 static OctaGrid.Extensions.Models.TemperatureSensor.operator !=(OctaGrid.Extensions.Models.TemperatureSensor? left, OctaGrid.Extensions.Models.TemperatureSensor? right) -> bool
 static OctaGrid.Extensions.Models.TemperatureSensor.operator ==(OctaGrid.Extensions.Models.TemperatureSensor? left, OctaGrid.Extensions.Models.TemperatureSensor? right) -> bool
+OctaGrid.Extensions.Models.PrintStatus.FilamentUsedMm.get -> double?
+OctaGrid.Extensions.Models.PrintStatus.FilamentUsedMm.set -> void

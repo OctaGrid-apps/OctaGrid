@@ -16,7 +16,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     internal static readonly IReadOnlyDictionary<string, string[]> StatusObjects = new Dictionary<string, string[]>
     {
         ["webhooks"] = ["state", "state_message"],
-        ["print_stats"] = ["filename", "state", "message", "total_duration", "print_duration", "info"],
+        ["print_stats"] = ["filename", "state", "message", "total_duration", "print_duration", "filament_used", "info"],
         ["display_status"] = ["progress"],
         ["gcode_move"] = ["gcode_position"],
     };

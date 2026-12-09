@@ -44,19 +44,19 @@ public sealed class PrinterStateService
         // Updates only the status row, so the printer's Version does not change.
         printer.ObserveState(change.Current, change.OccurredAt);
 
-        // There is at most one; if a fault ever left more, the older ones are closed as of unknown outcome.
-        var running = await _context.PrintJobs
-            .Where(j => j.PrinterId == change.PrinterId && j.Outcome == null)
-            .OrderBy(j => j.StartedAt)
-            .ToListAsync(cancellationToken);
-        foreach (var stale in running.SkipLast(1))
+        // A unique index keeps it to one.
+        var current = await _context.PrintJobs
+            .FirstOrDefaultAsync(j => j.PrinterId == change.PrinterId && j.Outcome == null, cancellationToken);
+        var started = PrintJob.Follow(current, printer.WorkspaceId, change.PrinterId, printer.Name, ToObservation(change));
+
+        // EF does not know the unique index on running jobs is filtered, so it does not order ending the old job before
+        // inserting the new one; ending it in a save of its own keeps that order. No transaction: the context signals
+        // the outbox after each save, before a commit. If the second save fails, the next report starts the job.
+        if (started is { IsRunning: true } && current is { IsRunning: false })
         {
-            stale.Finish(PrintJobOutcome.Unknown, change.OccurredAt);
+            await _context.SaveChangesAsync(cancellationToken);
         }
 
-        var current = running.LastOrDefault();
-        var started = PrintJob.Follow(
-            current, printer.WorkspaceId, change.PrinterId, printer.Name, change.Current, change.FileName, change.OccurredAt);
         if (started is not null)
         {
             _context.PrintJobs.Add(started);
@@ -75,9 +75,28 @@ public sealed class PrinterStateService
                 current.Id, current.PrinterId, current.Outcome);
         }
 
-        if (started is not null)
+        if (started is { IsRunning: true })
         {
             _logger.LogInformation("Print job {PrintJobId} started on printer {PrinterId}", started.Id, started.PrinterId);
         }
+        else if (started is not null)
+        {
+            _logger.LogInformation("Print job {PrintJobId} on printer {PrinterId} was found already ended: {Outcome}",
+                started.Id, started.PrinterId, started.Outcome);
+        }
     }
+
+    private static PrinterObservation ToObservation(PrinterStateChanged change) =>
+        new(change.Current, change.OccurredAt)
+        {
+            Previous = change.Previous,
+            FileName = change.FileName,
+            PrintDuration = change.Print?.PrintDuration,
+            TotalDuration = change.Print?.TotalDuration,
+            Progress = change.Print?.Progress,
+            CurrentLayer = change.Print?.CurrentLayer,
+            LayersCount = change.Print?.LayersCount,
+            FilamentUsedMm = change.Print?.FilamentUsedMm,
+            FailureMessage = change.Print?.FailureMessage,
+        };
 }

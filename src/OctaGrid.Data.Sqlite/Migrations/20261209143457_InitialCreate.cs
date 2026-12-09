@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261208192003_InitialCreate : Migration
+public partial class _20261209143457_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -329,8 +329,19 @@ public partial class _20261208192003_InitialCreate : Migration
                 PrinterName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 FileName = table.Column<string>(type: "TEXT", maxLength: 512, nullable: true),
                 StartedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                StartObserved = table.Column<bool>(type: "INTEGER", nullable: false),
+                StartedAtFromElapsed = table.Column<bool>(type: "INTEGER", nullable: false),
                 EndedAt = table.Column<long>(type: "INTEGER", nullable: true),
+                EndObserved = table.Column<bool>(type: "INTEGER", nullable: true),
                 Outcome = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
+                PausedFor = table.Column<long>(type: "INTEGER", nullable: false),
+                PausedSince = table.Column<long>(type: "INTEGER", nullable: true),
+                PrintDuration = table.Column<long>(type: "INTEGER", nullable: true),
+                Progress = table.Column<double>(type: "REAL", nullable: true),
+                CurrentLayer = table.Column<int>(type: "INTEGER", nullable: true),
+                LayersCount = table.Column<int>(type: "INTEGER", nullable: true),
+                FilamentUsedMm = table.Column<double>(type: "REAL", nullable: true),
+                FailureMessage = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
                 CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
@@ -469,6 +480,13 @@ public partial class _20261208192003_InitialCreate : Migration
             name: "IX_PrintJobs_PrinterId_Outcome",
             table: "PrintJobs",
             columns: new[] { "PrinterId", "Outcome" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_PrintJobs_RunningPerPrinter",
+            table: "PrintJobs",
+            column: "PrinterId",
+            unique: true,
+            filter: "\"Outcome\" IS NULL");
 
         migrationBuilder.CreateIndex(
             name: "IX_PrintJobs_WorkspaceId",

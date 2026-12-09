@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261208192003_InitialCreate")]
-partial class _20261208192003_InitialCreate
+[Migration("20261209143457_InitialCreate")]
+partial class _20261209143457_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -378,16 +378,41 @@ partial class _20261208192003_InitialCreate
                 b.Property<long>("CreatedAt")
                     .HasColumnType("INTEGER");
 
+                b.Property<int?>("CurrentLayer")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool?>("EndObserved")
+                    .HasColumnType("INTEGER");
+
                 b.Property<long?>("EndedAt")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("FailureMessage")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<double?>("FilamentUsedMm")
+                    .HasColumnType("REAL");
 
                 b.Property<string>("FileName")
                     .HasMaxLength(512)
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("LayersCount")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Outcome")
                     .HasMaxLength(32)
                     .HasColumnType("TEXT");
+
+                b.Property<long>("PausedFor")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("PausedSince")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("PrintDuration")
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("PrinterId")
                     .HasColumnType("TEXT");
@@ -397,7 +422,16 @@ partial class _20261208192003_InitialCreate
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
+                b.Property<double?>("Progress")
+                    .HasColumnType("REAL");
+
+                b.Property<bool>("StartObserved")
+                    .HasColumnType("INTEGER");
+
                 b.Property<long>("StartedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("StartedAtFromElapsed")
                     .HasColumnType("INTEGER");
 
                 b.Property<long>("UpdatedAt")
@@ -411,6 +445,11 @@ partial class _20261208192003_InitialCreate
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("PrinterId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_PrintJobs_RunningPerPrinter")
+                    .HasFilter("\"Outcome\" IS NULL");
 
                 b.HasIndex("WorkspaceId");
 
