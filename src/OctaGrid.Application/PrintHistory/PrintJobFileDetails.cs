@@ -65,7 +65,7 @@ public sealed class PrintJobFileDetails
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(AgentTimeout);
         // Waited on with its own limit as well: a connector may not stop its read when the token is cancelled.
-        var reply = await _link.SendAsync(agentId.Value, new GetPrintJobDetailsRequest(printerId, fileName, Plate: null), timeout.Token)
+        var reply = await _link.SendAsync(agentId.Value, new GetPrintJobDetailsRequest(printerId, fileName, job.StartedPlate), timeout.Token)
             .WaitAsync(AgentTimeout, _time, cancellationToken);
         var details = reply.Details is { } read ? ToFileDetails(read) : null;
 

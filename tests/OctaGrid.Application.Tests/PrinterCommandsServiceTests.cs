@@ -1,3 +1,4 @@
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
 using OctaGrid.Extensions.Models;
@@ -13,7 +14,7 @@ public sealed class PrinterCommandsServiceTests : IDisposable
     public void Dispose() => _fixture.Dispose();
 
     private PrinterCommandsService NewService(OctaGridContext context) =>
-        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link);
+        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
 
     [Fact]
     public async Task A_command_goes_to_the_printers_agent()

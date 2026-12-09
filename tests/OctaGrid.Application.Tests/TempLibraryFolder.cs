@@ -1,5 +1,6 @@
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Library;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
@@ -24,7 +25,7 @@ internal sealed class TempLibraryFolder : IDisposable
     /// <param name="printers">What sends to printers; by default one whose link records and answers nothing useful.</param>
     public LibraryService Service(
         OctaGridContext context, ILibraryFileStore? store = null, ILibraryLimits? limits = null, PrinterCommandsService? printers = null) =>
-        new(context, TestAccess.For(context), store ?? Store, limits ?? new DefaultLibraryLimits(), printers ?? NoPrinters(context));
+        new(context, TestAccess.For(context), store ?? Store, limits ?? new DefaultLibraryLimits(), printers ?? NoPrinters(context), new PrintStartRecords(context));
 
     public void Dispose() => _folder.Delete(recursive: true);
 
@@ -33,7 +34,8 @@ internal sealed class TempLibraryFolder : IDisposable
             TestAccess.For(context),
             new PrinterRouting(context, TestAccess.For(context)),
             new PrinterSecretStore(context, new AesGcmSecretProtector(new FixedKeySource())),
-            new RecordingAgentLink());
+            new RecordingAgentLink(),
+            new PrintStartRecords(context));
 
     private sealed class FixedKeySource : ISecretKeySource
     {

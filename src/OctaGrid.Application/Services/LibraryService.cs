@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Application.Library;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Validation;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
@@ -29,6 +30,7 @@ public sealed class LibraryService
     private readonly ILibraryLimits _limits;
     private readonly ILogger<LibraryService> _logger;
     private readonly PrinterCommandsService _printers;
+    private readonly PrintStartRecords _starts;
     private readonly ILibraryFileStore _store;
 
     public LibraryService(
@@ -37,8 +39,10 @@ public sealed class LibraryService
         ILibraryFileStore store,
         ILibraryLimits limits,
         PrinterCommandsService printers,
+        PrintStartRecords starts,
         ILogger<LibraryService>? logger = null)
     {
+        _starts = starts;
         _context = context;
         _access = access;
         _store = store;
@@ -218,8 +222,27 @@ public sealed class LibraryService
 
         await using var content = await _store.OpenReadAsync(new LibraryFileKey(file.WorkspaceId, file.Id), cancellationToken);
         await _printers.UploadFile(userId, printerId, content, file.Name, cancellationToken);
+        var storedSize = await StoredSizeAsync(userId, printerId, file.Name, cancellationToken);
+        await _starts.RecordCopyAsync(file.Id, printerId, file.Name, storedSize);
         _logger.LogInformation("Sent library file {FileId} to printer {PrinterId} by user {UserId}", file.Id, printerId, userId);
         return file.Name;
+    }
+
+    // What a later job's file details are compared with: a printer may rewrite a file it receives, so the library
+    // file's size would not match. The file is on the printer already, so a listing that fails or is cancelled only
+    // leaves the size unknown.
+    private async Task<long?> StoredSizeAsync(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var files = await _printers.GetFiles(userId, printerId, cancellationToken);
+            return files.FirstOrDefault(f => string.Equals(f.FileName, fileName, StringComparison.Ordinal))?.FileSize;
+        }
+        catch (Exception ex) when (ex is AppException or OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Could not list the files of printer {PrinterId} after a library send", printerId);
+            return null;
+        }
     }
 
     /// <summary>The file's content. The caller disposes the stream.</summary>

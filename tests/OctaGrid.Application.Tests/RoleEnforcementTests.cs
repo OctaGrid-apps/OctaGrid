@@ -147,7 +147,7 @@ public sealed class RoleEnforcementTests : IDisposable
 
         await using var context = _fixture.NewContext();
         var access = TestAccess.For(context);
-        var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link);
+        var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
         var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context, printers: commands), files, _pictures.Store, pictureId), userId));
 
         if (_policy.For(role).Contains(needs))
@@ -209,7 +209,7 @@ public sealed class RoleEnforcementTests : IDisposable
             DashboardId = dashboardId;
             Printers = fixture.Printers(context);
             var routing = new PrinterRouting(context, access);
-            Commands = new PrinterCommandsService(access, routing, fixture.Secrets(context), fixture.Link);
+            Commands = new PrinterCommandsService(access, routing, fixture.Secrets(context), fixture.Link, new PrintStartRecords(context));
             Watch = new PrinterWatchService(routing, fixture.Link, new PrinterWatchRegistry());
             Extensions = new ExtensionsService(access, fixture.Link);
             Dashboards = new DashboardsService(context, access);

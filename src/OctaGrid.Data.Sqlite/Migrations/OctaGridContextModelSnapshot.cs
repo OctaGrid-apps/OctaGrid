@@ -15,12 +15,12 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209193701_InitialCreate";
+    public override string LastMigrationId => "20261209215520_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
         modelBuilder.Entity("OctaGrid.Data.Models.Agent", b =>
             {
@@ -290,6 +290,56 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.ToTable("LibraryFiles");
             });
 
+        modelBuilder.Entity("OctaGrid.Data.Models.LibraryFileCopy", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("LibraryFileId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("PrinterId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("SentAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Sha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LibraryFileId");
+
+                b.HasIndex("PrinterId", "FileName")
+                    .IsUnique();
+
+                b.ToTable("LibraryFileCopies");
+            });
+
         modelBuilder.Entity("OctaGrid.Data.Models.LibraryFolder", b =>
             {
                 b.Property<Guid>("Id")
@@ -418,6 +468,16 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("LayersCount")
                     .HasColumnType("INTEGER");
 
+                b.Property<Guid?>("LibraryFileId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("LibraryFileSha256")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("LibraryFileSize")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("MaterialType")
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
@@ -462,10 +522,23 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("StartObserved")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("StartOptions")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
                 b.Property<long>("StartedAt")
                     .HasColumnType("INTEGER");
 
                 b.Property<bool>("StartedAtFromElapsed")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("StartedByOctaGrid")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid?>("StartedByUserId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("StartedPlate")
                     .HasColumnType("INTEGER");
 
                 b.Property<long>("UpdatedAt")
@@ -488,6 +561,8 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .HasColumnName("PrintDuration");
 
                 b.HasKey("Id");
+
+                b.HasIndex("LibraryFileId");
 
                 b.HasIndex("PictureId");
 
@@ -549,6 +624,65 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("PrintPictures");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.PrintStart", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("LibraryFileId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("LibraryFileSha256")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("LibraryFileSize")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Options")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("Plate")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("PrinterId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("RequestedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LibraryFileId");
+
+                b.HasIndex("PrinterId")
+                    .IsUnique();
+
+                b.ToTable("PrintStarts");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.Printer", b =>
@@ -786,6 +920,21 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("OctaGrid.Data.Models.LibraryFileCopy", b =>
+            {
+                b.HasOne("OctaGrid.Data.Models.LibraryFile", null)
+                    .WithMany()
+                    .HasForeignKey("LibraryFileId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("OctaGrid.Data.Models.Printer", null)
+                    .WithMany()
+                    .HasForeignKey("PrinterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("OctaGrid.Data.Models.LibraryFolder", b =>
             {
                 b.HasOne("OctaGrid.Data.Models.Library", null)
@@ -802,6 +951,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("OctaGrid.Data.Models.PrintJob", b =>
             {
+                b.HasOne("OctaGrid.Data.Models.LibraryFile", null)
+                    .WithMany()
+                    .HasForeignKey("LibraryFileId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("OctaGrid.Data.Models.PrintPicture", null)
                     .WithMany()
                     .HasForeignKey("PictureId")
@@ -811,6 +965,20 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("PrinterId")
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.PrintStart", b =>
+            {
+                b.HasOne("OctaGrid.Data.Models.LibraryFile", null)
+                    .WithMany()
+                    .HasForeignKey("LibraryFileId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("OctaGrid.Data.Models.Printer", null)
+                    .WithMany()
+                    .HasForeignKey("PrinterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.Printer", b =>

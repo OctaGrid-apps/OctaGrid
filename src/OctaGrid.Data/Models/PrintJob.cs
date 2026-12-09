@@ -119,6 +119,30 @@ public sealed class PrintJob : Entity
     /// <summary>Why the job failed, as the printer explained it.</summary>
     public string? FailureMessage { get; private set; }
 
+    /// <summary>Whether OctaGrid started the print; the start's values below are set only then.</summary>
+    public bool StartedByOctaGrid { get; private set; }
+
+    public Guid? StartedByUserId { get; private set; }
+
+    /// <summary>The plate started, when OctaGrid started the print and the start named one.</summary>
+    public int? StartedPlate { get; private set; }
+
+    /// <summary>The start options chosen, by key, when OctaGrid started the print; otherwise empty.</summary>
+    public IReadOnlyDictionary<string, string> StartOptions { get; private set; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// The library file the printed file was sent from. Cleared when the file's details show another size than the
+    /// printer's file had after the send, as when something else was put under the same name since; and when the
+    /// library file is deleted.
+    /// </summary>
+    public Guid? LibraryFileId { get; private set; }
+
+    /// <summary>The library file's content hash as it was when it was sent, kept after the library file is deleted.</summary>
+    public string? LibraryFileSha256 { get; private set; }
+
+    /// <summary>The size the printer's file had just after the library file was sent (<see cref="LibraryFileCopy.SizeBytes"/>).</summary>
+    public long? LibraryFileSize { get; private set; }
+
     /// <summary>Whether the file's details were asked for and recorded, even when the printer had none.</summary>
     public bool FileDetailsRecorded { get; private set; }
 
@@ -295,6 +319,18 @@ public sealed class PrintJob : Entity
         ShowPicture(picture.Id);
     }
 
+    /// <summary>Takes what OctaGrid's start command chose, for the job that start began (<see cref="PrintStart.Began"/>).</summary>
+    public void TakeStart(PrintStart start)
+    {
+        StartedByOctaGrid = true;
+        StartedByUserId = start.UserId;
+        StartedPlate = start.Plate;
+        StartOptions = new Dictionary<string, string>(start.Options);
+        LibraryFileId = start.LibraryFileId;
+        LibraryFileSha256 = start.LibraryFileSha256;
+        LibraryFileSize = start.LibraryFileSize;
+    }
+
     /// <summary>
     /// Records what the job's file says about the print, read after the job started; values out of bounds are left
     /// out. A job that has ended gets its filament use worked out again.
@@ -307,6 +343,13 @@ public sealed class PrintJob : Entity
         {
             PrinterFileName = details.FileName is { Length: > 0 and <= MaxFileNameLength } name ? name : null;
             FileSize = details.FileSize >= 0 ? details.FileSize : null;
+            if (LibraryFileSize is { } sent && FileSize is { } found && sent != found)
+            {
+                LibraryFileId = null;
+                LibraryFileSha256 = null;
+                LibraryFileSize = null;
+            }
+
             FileModifiedAt = details.ModifiedAt;
             PlannedDuration = Bounded(details.PlannedDuration);
             PlannedFilamentGrams = Positive(details.PlannedFilamentGrams, MaxFilamentGrams);

@@ -1,4 +1,5 @@
 using OctaGrid.Application.Agents;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
@@ -95,7 +96,7 @@ public sealed class LibrarySendTests : IDisposable
     private LibraryService Service(OctaGridContext context)
     {
         var access = TestAccess.For(context);
-        var printers = new PrinterCommandsService(access, AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link);
+        var printers = new PrinterCommandsService(access, AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
         return _folder.Service(context, printers: printers);
     }
 

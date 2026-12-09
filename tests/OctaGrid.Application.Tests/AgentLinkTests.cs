@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data.Events;
 using OctaGrid.Extensions.Models;
@@ -293,7 +294,7 @@ public sealed class AgentLinkTests : IDisposable
     }
 
     private PrinterCommandsService Commands(Data.OctaGridContext context) =>
-        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link);
+        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
 
     private AgentProfilesPublisher Publisher(Data.OctaGridContext context, AgentProfileRetries? retries = null) =>
         new(context, new AgentProfilesService(_fixture.Profiles(context), _fixture.Link), retries ?? Retries());

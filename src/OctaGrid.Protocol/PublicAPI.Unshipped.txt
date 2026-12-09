@@ -306,3 +306,13 @@ override OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.GetHashCode() ->
 override OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.ToString() -> string!
 static OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.operator !=(OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? left, OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? right) -> bool
 static OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics.operator ==(OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? left, OctaGrid.Protocol.PrintHistory.MaterialPrintStatistics? right) -> bool
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.LibraryFileId.get -> System.Guid?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.LibraryFileId.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.LibraryFileSha256.get -> string?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.LibraryFileSha256.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartOptions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartOptions.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedByOctaGrid.get -> bool
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedByOctaGrid.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedPlate.get -> int?
+OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedPlate.init -> void

@@ -33,7 +33,7 @@ public sealed class PrinterJobPicturesTests : IDisposable
     [InlineData("Benchy.gcode.3mf", "benchy", false)]
     [InlineData("Benchy.gcode.3mf", "Benchy 2", false)]
     public void A_job_is_the_files_when_the_printer_names_it_after_the_file(string fileName, string jobName, bool expected) =>
-        Assert.Equal(expected, PrinterJobPictures.IsJobOf(fileName, jobName));
+        Assert.Equal(expected, PrintFileNames.IsJobOf(fileName, jobName));
 
     [Fact]
     public async Task The_picture_is_found_by_the_file_name_and_the_job_name_after_a_restart()

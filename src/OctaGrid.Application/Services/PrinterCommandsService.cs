@@ -1,5 +1,6 @@
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Validation;
 using OctaGrid.Extensions.Models;
@@ -23,10 +24,13 @@ public sealed class PrinterCommandsService
     private readonly IAgentLink _link;
     private readonly PrinterRouting _routing;
     private readonly PrinterSecretStore _secrets;
+    private readonly PrintStartRecords _starts;
 
-    public PrinterCommandsService(WorkspaceAccess access, PrinterRouting routing, PrinterSecretStore secrets, IAgentLink link)
+    public PrinterCommandsService(
+        WorkspaceAccess access, PrinterRouting routing, PrinterSecretStore secrets, IAgentLink link, PrintStartRecords starts)
     {
         _access = access;
+        _starts = starts;
         _routing = routing;
         _secrets = secrets;
         _link = link;
@@ -44,8 +48,11 @@ public sealed class PrinterCommandsService
         return (await _link.SendAsync(agentId, new GetConnectorsRequest(), cancellationToken)).Connectors;
     }
 
-    public async Task DeleteFile(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken) =>
+    public async Task DeleteFile(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken)
+    {
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ManageFiles, cancellationToken), new DeletePrinterFileRequest(printerId, fileName), cancellationToken);
+        await _starts.ForgetCopyAsync(printerId, fileName);
+    }
 
     public async Task<ConsolePage> GetConsole(Guid userId, Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) =>
         (await _link.SendAsync(await AgentOf(userId, printerId, Permission.View, cancellationToken), new GetPrinterConsoleRequest(printerId, afterSequence, limit), cancellationToken)).Page;
@@ -84,7 +91,10 @@ public sealed class PrinterCommandsService
     public async Task<PrintStartPlan?> GetPrintStartPlan(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken) =>
         (await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new GetPrintStartPlanRequest(printerId, fileName), cancellationToken)).Plan;
 
-    /// <summary>Starts printing a file, with what the user chose from its start plan, or null for the defaults.</summary>
+    /// <summary>
+    /// Starts printing a file, with what the user chose from its start plan, or null for the defaults. The start is
+    /// recorded for the print job it begins (<see cref="PrintStartRecords"/>).
+    /// </summary>
     public async Task StartPrint(Guid userId, Guid printerId, string fileName, PrintStartChoices? choices, CancellationToken cancellationToken)
     {
         var agentId = await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken);
@@ -93,7 +103,17 @@ public sealed class PrinterCommandsService
             StartChoicesValidator.ValidateOrThrow(choices);
         }
 
-        await _link.SendAsync(agentId, new StartPrintRequest(printerId, fileName) { Choices = choices }, cancellationToken);
+        var start = await _starts.RecordStartAsync(userId, printerId, fileName, choices, cancellationToken);
+        try
+        {
+            await _link.SendAsync(agentId, new StartPrintRequest(printerId, fileName) { Choices = choices }, cancellationToken);
+        }
+        // A cancelled send may already have reached the printer; a start that never began expires with its window.
+        catch (Exception ex) when (start is not null && ex is not OperationCanceledException)
+        {
+            await _starts.ForgetStartAsync(start);
+            throw;
+        }
     }
 
     public async Task StopPrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
@@ -156,6 +176,9 @@ public sealed class PrinterCommandsService
             await AgentLinkUploads.AbortQuietlyAsync(_link, agentId, uploadId);
             throw;
         }
+
+        // The file under this name is no longer a library file sent earlier; a library send records its copy again.
+        await _starts.ForgetCopyAsync(printerId, fileName);
     }
 
     // Also the authorization: it fails unless the user has the permission in the printer's workspace.
