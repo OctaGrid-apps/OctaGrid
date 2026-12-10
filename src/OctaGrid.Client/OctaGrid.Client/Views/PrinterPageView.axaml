@@ -109,6 +109,13 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" Classes="inline">
                         <Button
+                            AutomationProperties.Name="Print history"
+                            Classes="icon"
+                            Command="{Binding OpenHistoryCommand}"
+                            ToolTip.Tip="Print history">
+                            <PathIcon Data="{StaticResource history-regular}" />
+                        </Button>
+                        <Button
                             AutomationProperties.Name="Stop print"
                             Classes="icon"
                             Command="{Binding Card.StopButtonClickedCommand}"
@@ -409,6 +416,11 @@
                     <!--  What happened to the printer  -->
                     <TabItem Header="Events">
                         <controls:PrinterEventsPanel DataContext="{Binding PrinterEvents}" />
+                    </TabItem>
+
+                    <!--  The printer's prints  -->
+                    <TabItem Header="History" IsVisible="{Binding HasHistory}">
+                        <controls:PrintHistoryPanel DataContext="{Binding History}" />
                     </TabItem>
 
                     <!--  What the printer writes to its console; only for connectors that report one  -->

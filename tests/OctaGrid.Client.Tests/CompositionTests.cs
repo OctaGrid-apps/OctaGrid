@@ -30,6 +30,7 @@ public sealed class CompositionTests : IDisposable
         services.AddSingleton<IPrinterCommandsClient, DesignPrinterCommandsClient>();
         services.AddSingleton<IExtensionsClient, DesignExtensionsClient>();
         services.AddSingleton<ILibraryClient, DesignLibraryClient>();
+        services.AddSingleton<IPrintHistoryClient, DesignPrintHistoryClient>();
         services.AddSingleton<IPrinterTelemetryClient, DesignPrinterTelemetryClient>();
         services.AddSingleton<IUpdateService, NullUpdateService>();
 

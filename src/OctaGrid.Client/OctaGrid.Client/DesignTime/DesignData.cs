@@ -18,6 +18,7 @@ internal static class DesignData
     private static readonly DesignPrinterCommandsClient PrinterCommands = new();
     private static readonly DesignExtensionsClient Extensions = new();
     private static readonly DesignLibraryClient LibraryClient = new();
+    private static readonly DesignPrintHistoryClient HistoryClient = new();
     private static readonly NullUpdateService Updates = new();
     private static readonly NotificationService Notifications = new();
     private static readonly ByteArrayImageCache Images = new();
@@ -42,15 +43,25 @@ internal static class DesignData
 
     public static MainViewModel Main => new(
         Client, Client, LibraryClient, Updates, Settings, State, Notifications,
-        Dashboards, Printers, Library, Agents, Workspaces, SettingsPage);
+        Dashboards, Printers, Library, History, Agents, Workspaces, SettingsPage);
 
     public static LibraryViewModel Library => new(LibraryClient, State, Images, Notifications);
 
-    public static PrinterPageViewModel PrinterPage => new(
-        new PrinterDashboardCardViewModel(PrintingIdex(), PrinterCommands, Images),
-        () => { },
-        Settings,
-        Notifications);
+    public static PrintHistoryViewModel History => new(HistoryClient, State, Images, printers: Client);
+
+    public static PrinterPageViewModel PrinterPage
+    {
+        get
+        {
+            var printer = PrintingIdex();
+            return new(
+                new PrinterDashboardCardViewModel(printer, PrinterCommands, Images),
+                () => { },
+                Settings,
+                Notifications,
+                History.ForPrinter(printer.Id, printer.Name));
+        }
+    }
 
     /// <summary>A printer with two heads printing on the first while the second preheats.</summary>
     public static PrinterStatusWidget PrintingIdex()

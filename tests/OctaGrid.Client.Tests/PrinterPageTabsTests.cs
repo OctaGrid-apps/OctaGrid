@@ -180,7 +180,9 @@ public class PrinterPageTabsTests
     }
 
     internal static (PrinterPageViewModel Page, FakeCommands Commands, PrinterStatusWidget Item) Create(
-        ConnectorCapabilities capabilities = ConnectorCapabilities.None, INotificationService? notifications = null)
+        ConnectorCapabilities capabilities = ConnectorCapabilities.None,
+        INotificationService? notifications = null,
+        PrintHistoryViewModel? history = null)
     {
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, [], []));
@@ -190,7 +192,7 @@ public class PrinterPageTabsTests
             // No one answers a dialog in a headless test: the user confirms with the defaults.
             AskToStart = _ => Task.FromResult<PrintStartChoices?>(new PrintStartChoices()),
         };
-        return (new PrinterPageViewModel(card, () => { }, new InMemorySettingsStore(), notifications), commands, item);
+        return (new PrinterPageViewModel(card, () => { }, new InMemorySettingsStore(), notifications, history), commands, item);
     }
 
     [Fact]

@@ -51,6 +51,10 @@ internal sealed class MessageHandler : IClientMessageHandler
         {
             Post(new LibraryEntityChanged(entity), entity.EntityId);
         }
+        if (entity.EntityType == EntityTypes.PrintJob)
+        {
+            Post(new PrintJobEntityChanged(entity), entity.EntityId);
+        }
         if (entity.EntityType == EntityTypes.Workspace)
         {
             Post(new WorkspaceEntityChanged(entity), entity.EntityId);

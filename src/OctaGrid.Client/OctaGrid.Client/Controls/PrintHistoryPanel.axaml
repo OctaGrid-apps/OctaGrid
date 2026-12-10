@@ -1,0 +1,523 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.PrintHistoryPanel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:conv="using:OctaGrid.Client.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    d:DesignWidth="1000"
+    x:DataType="vm:PrintHistoryViewModel"
+    mc:Ignorable="d">
+    <UserControl.Styles>
+        <!--  A row of a statistics table: flat until pointed at, as it filters the history to its printer or material  -->
+        <Style Selector="Button.totals-row">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="{DynamicResource Padding.ButtonSm}" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.totals-row:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="AutoCompleteBox.history-search PathIcon">
+            <Setter Property="Margin" Value="{DynamicResource Padding.ScrollGutter}" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Width" Value="{DynamicResource Space3}" />
+            <Setter Property="Height" Value="{DynamicResource Space3}" />
+        </Style>
+        <Style Selector="Grid.totals-header">
+            <Setter Property="Margin" Value="{DynamicResource Padding.ButtonSm}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Design.DataContext>
+        <x:Static Member="designtime:DesignData.History" />
+    </Design.DataContext>
+
+    <StackPanel Classes="page-sections">
+        <!--  Filters  -->
+        <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}">
+            <ComboBox
+                MinWidth="{DynamicResource Width.HistoryFilter}"
+                AutomationProperties.Name="Time range"
+                ItemsSource="{Binding Ranges}"
+                SelectedItem="{Binding SelectedRange}" />
+            <AutoCompleteBox
+                MinWidth="{DynamicResource Width.HistorySearch}"
+                AutomationProperties.Name="Printer"
+                Classes="history-search"
+                FilterMode="Contains"
+                IsVisible="{Binding !IsPrinterFixed}"
+                ItemsSource="{Binding PrinterChoices}"
+                MinimumPrefixLength="0"
+                SelectedItem="{Binding SearchedPrinter, Mode=TwoWay}"
+                ToolTip.Tip="Type to find a printer; clear it to show all printers"
+                PlaceholderText="All printers">
+                <AutoCompleteBox.InnerRightContent>
+                    <PathIcon Data="{StaticResource chevron-down-regular}" />
+                </AutoCompleteBox.InnerRightContent>
+            </AutoCompleteBox>
+            <ComboBox
+                MinWidth="{DynamicResource Width.HistoryFilter}"
+                AutomationProperties.Name="Outcome"
+                ItemsSource="{Binding Outcomes}"
+                SelectedItem="{Binding SelectedOutcome}" />
+            <AutoCompleteBox
+                MinWidth="{DynamicResource Width.HistorySearch}"
+                AutomationProperties.Name="Material"
+                Classes="history-search"
+                FilterMode="Contains"
+                ItemsSource="{Binding MaterialChoices}"
+                MinimumPrefixLength="0"
+                SelectedItem="{Binding SearchedMaterial, Mode=TwoWay}"
+                ToolTip.Tip="Type to find a material; clear it to show all materials"
+                PlaceholderText="All materials">
+                <AutoCompleteBox.InnerRightContent>
+                    <PathIcon Data="{StaticResource chevron-down-regular}" />
+                </AutoCompleteBox.InnerRightContent>
+            </AutoCompleteBox>
+        </WrapPanel>
+
+        <!--  Statistics  -->
+        <StackPanel Classes="gap-2">
+            <ProgressBar
+                AutomationProperties.Name="Loading the statistics"
+                IsIndeterminate="True"
+                IsVisible="{Binding IsStatisticsLoading}" />
+
+            <controls:EmptyState
+                Title="The statistics could not be loaded"
+                Icon="{StaticResource warning-regular}"
+                IsVisible="{Binding HasStatisticsError}"
+                Message="{Binding StatisticsError}">
+                <Button
+                    Classes="primary"
+                    Command="{Binding LoadDataCommand}"
+                    Content="Try again" />
+            </controls:EmptyState>
+
+            <StackPanel Classes="gap-4" IsVisible="{Binding HasStatistics}">
+                <!--  The four figures, each with what it is made of  -->
+                <UniformGrid
+                    ColumnSpacing="{DynamicResource Gap.CardGrid}"
+                    Columns="4"
+                    RowSpacing="{DynamicResource Gap.CardGrid}">
+                    <Border
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        Classes="card">
+                        <StackPanel Classes="key-value">
+                            <TextBlock Classes="overline" Text="PRINTS" />
+                            <TextBlock Classes="metric" Text="{Binding Totals.Prints}" />
+                            <TextBlock
+                                Classes="small secondary"
+                                Text="{Binding Totals.OutcomesText}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        Classes="card">
+                        <StackPanel Classes="key-value">
+                            <TextBlock Classes="overline" Text="SUCCESS RATE" />
+                            <TextBlock Classes="metric" Text="{Binding Totals.SuccessRateText}" />
+                            <TextBlock
+                                Classes="small secondary"
+                                Text="{Binding Totals.SuccessRateNote}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        Classes="card">
+                        <StackPanel Classes="key-value">
+                            <TextBlock Classes="overline" Text="PRINT TIME" />
+                            <TextBlock Classes="metric" Text="{Binding Totals.PrintTimeText}" />
+                            <TextBlock
+                                Classes="small secondary"
+                                Text="Time spent printing, pauses left out"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        Classes="card">
+                        <StackPanel Classes="key-value">
+                            <TextBlock Classes="overline" Text="FILAMENT" />
+                            <TextBlock
+                                Classes="metric"
+                                Text="{Binding Totals.FilamentText}"
+                                ToolTip.Tip="~ marks a total that includes estimates: the slicer's weight times how far each print got." />
+                            <TextBlock
+                                Classes="small secondary"
+                                Text="{Binding Totals.FilamentNote}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!--  The same figures per printer and per material, as tables  -->
+                <UniformGrid ColumnSpacing="{DynamicResource Gap.CardGrid}" Rows="1">
+                    <Border
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        Classes="card"
+                        IsVisible="{Binding !IsPrinterFixed}">
+                        <StackPanel Classes="card-content" Grid.IsSharedSizeScope="True">
+                            <TextBlock Classes="overline" Text="BY PRINTER" />
+                            <!--  As wide as the rows beside the scroll bar  -->
+                            <Border Padding="{DynamicResource Padding.ScrollGutter}">
+                                <Grid Classes="totals-header" ColumnSpacing="{DynamicResource Gap.CardGrid}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Prints" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Rate" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Time" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Classes="caption secondary" Text="Printer" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Right"
+                                        Classes="caption secondary"
+                                        Text="Prints" />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        HorizontalAlignment="Right"
+                                        Classes="caption secondary"
+                                        Text="Success" />
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        HorizontalAlignment="Right"
+                                        Classes="caption secondary"
+                                        Text="Print time" />
+                                </Grid>
+                            </Border>
+                            <ScrollViewer MaxHeight="{DynamicResource Height.StatisticsList}" Padding="{DynamicResource Padding.ScrollGutter}">
+                                <ItemsControl ItemsSource="{Binding ShownPrinterTotals}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:PrintTotalsViewModel">
+                                            <Button
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Show the prints of {0}'}"
+                                                Classes="totals-row"
+                                                Command="{Binding $parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).FilterByCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Show only these prints">
+                                                <Grid ColumnSpacing="{DynamicResource Gap.CardGrid}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Prints" />
+                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Rate" />
+                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Time" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock
+                                                        Classes="body"
+                                                        Text="{Binding Name}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        HorizontalAlignment="Right"
+                                                        Classes="body"
+                                                        Text="{Binding Prints}" />
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        HorizontalAlignment="Right"
+                                                        Classes="body"
+                                                        Text="{Binding SuccessRateText}" />
+                                                    <TextBlock
+                                                        Grid.Column="3"
+                                                        HorizontalAlignment="Right"
+                                                        Classes="body"
+                                                        Text="{Binding PrintTimeText}" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Button
+                                HorizontalAlignment="Left"
+                                Classes="small"
+                                Command="{Binding ToggleAllPrintersCommand}"
+                                Content="{Binding ShowAllPrintersText}"
+                                IsVisible="{Binding HasMorePrinters}" />
+                        </StackPanel>
+                    </Border>
+                    <Border
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        Classes="card">
+                        <StackPanel Classes="card-content" Grid.IsSharedSizeScope="True">
+                            <TextBlock Classes="overline" Text="BY MATERIAL" />
+                            <!--  As wide as the rows beside the scroll bar  -->
+                            <Border Padding="{DynamicResource Padding.ScrollGutter}">
+                                <Grid Classes="totals-header" ColumnSpacing="{DynamicResource Gap.CardGrid}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Prints" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Time" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Filament" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Classes="caption secondary" Text="Material" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Right"
+                                        Classes="caption secondary"
+                                        Text="Prints" />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        HorizontalAlignment="Right"
+                                        Classes="caption secondary"
+                                        Text="Print time" />
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        HorizontalAlignment="Right"
+                                        Classes="caption secondary"
+                                        Text="Filament" />
+                                </Grid>
+                            </Border>
+                            <ScrollViewer MaxHeight="{DynamicResource Height.StatisticsList}" Padding="{DynamicResource Padding.ScrollGutter}">
+                                <ItemsControl ItemsSource="{Binding ShownMaterialTotals}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:PrintTotalsViewModel">
+                                            <Button
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Show the prints of {0}'}"
+                                                Classes="totals-row"
+                                                Command="{Binding $parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).FilterByCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Show only these prints">
+                                                <Grid ColumnSpacing="{DynamicResource Gap.CardGrid}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Prints" />
+                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Time" />
+                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Filament" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock
+                                                        Classes="body"
+                                                        Text="{Binding Name}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        HorizontalAlignment="Right"
+                                                        Classes="body"
+                                                        Text="{Binding Prints}" />
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        HorizontalAlignment="Right"
+                                                        Classes="body"
+                                                        Text="{Binding PrintTimeText}" />
+                                                    <TextBlock
+                                                        Grid.Column="3"
+                                                        HorizontalAlignment="Right"
+                                                        Classes="body"
+                                                        Text="{Binding FilamentText}" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Button
+                                HorizontalAlignment="Left"
+                                Classes="small"
+                                Command="{Binding ToggleAllMaterialsCommand}"
+                                Content="{Binding ShowAllMaterialsText}"
+                                IsVisible="{Binding HasMoreMaterials}" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+            </StackPanel>
+        </StackPanel>
+
+        <!--  Prints  -->
+        <StackPanel Classes="gap-2">
+            <TextBlock Classes="overline" Text="PRINT JOBS" />
+
+            <ProgressBar
+                AutomationProperties.Name="Loading the print history"
+                IsIndeterminate="True"
+                IsVisible="{Binding IsLoading}" />
+
+            <controls:EmptyState
+                Title="The print history could not be loaded"
+                Icon="{StaticResource warning-regular}"
+                IsVisible="{Binding HasError}"
+                Message="{Binding ErrorMessage}">
+                <Button
+                    Classes="primary"
+                    Command="{Binding LoadDataCommand}"
+                    Content="Try again" />
+            </controls:EmptyState>
+
+            <controls:EmptyState
+                Title="{Binding EmptyTitle}"
+                Icon="{StaticResource history-regular}"
+                IsVisible="{Binding IsEmpty}"
+                Message="{Binding EmptyMessage}" />
+
+            <!--  Rows share the widths of their figures, so print time and filament line up down the list  -->
+            <ItemsControl Grid.IsSharedSizeScope="True" ItemsSource="{Binding Jobs}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Classes="gap-2" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PrintJobRowViewModel">
+                        <Border
+                            Padding="{DynamicResource Padding.Tile}"
+                            AutomationProperties.Name="{Binding AccessibleName}"
+                            Background="{DynamicResource CardBackground}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource RadiusMd}"
+                            Focusable="True">
+                            <Grid ColumnSpacing="{DynamicResource Gap.CardGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="RowTime" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="RowFilament" />
+                                </Grid.ColumnDefinitions>
+
+                                <controls:FileThumbnail
+                                    Width="{DynamicResource Space16}"
+                                    Height="{DynamicResource Space16}"
+                                    VerticalAlignment="Top"
+                                    Data="{Binding PictureData}" />
+
+                                <!--  What, where and when  -->
+                                <StackPanel
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Classes="key-value">
+                                    <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Hairline}">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Classes="lead"
+                                            Text="{Binding FileName}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip.Tip="{Binding FileName}" />
+                                        <controls:Badge
+                                            Background="{Binding OutcomeState, Converter={x:Static conv:StateBrushConverter.Background}}"
+                                            Content="{Binding StatusText}"
+                                            Foreground="{Binding OutcomeState, Converter={x:Static conv:StateBrushConverter.Foreground}}" />
+                                    </WrapPanel>
+                                    <TextBlock
+                                        Classes="small secondary"
+                                        Text="{Binding DetailsText}"
+                                        TextWrapping="Wrap" />
+                                    <StackPanel Classes="icon-label" IsVisible="{Binding MaterialText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <ItemsControl
+                                            VerticalAlignment="Center"
+                                            IsVisible="{Binding HasColors}"
+                                            ItemsSource="{Binding Colors}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Gap.Hairline}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Border
+                                                        Width="{DynamicResource Space3}"
+                                                        Height="{DynamicResource Space3}"
+                                                        Background="{Binding Converter={x:Static conv:HexColorBrushConverter.Instance}}"
+                                                        BorderBrush="{DynamicResource CardBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="{DynamicResource RadiusFull}"
+                                                        ToolTip.Tip="{Binding}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Classes="small"
+                                            Text="{Binding MaterialText}" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        Classes="small"
+                                        Foreground="{DynamicResource State.Failed.Foreground}"
+                                        IsVisible="{Binding FailureMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        Text="{Binding FailureMessage}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <!--  How long it printed and what it used, each next to what the slicer expected  -->
+                                <StackPanel
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Classes="key-value">
+                                    <TextBlock Classes="caption secondary" Text="Print time" />
+                                    <TextBlock Classes="body" Text="{Binding DurationText}" />
+                                    <TextBlock
+                                        Classes="caption secondary"
+                                        IsVisible="{Binding DurationNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        Text="{Binding DurationNote}"
+                                        ToolTip.Tip="The print time the slicer wrote into the file." />
+                                </StackPanel>
+                                <StackPanel
+                                    Grid.Column="3"
+                                    VerticalAlignment="Center"
+                                    Classes="key-value">
+                                    <TextBlock Classes="caption secondary" Text="Filament" />
+                                    <TextBlock Classes="body" Text="{Binding FilamentText}" />
+                                    <TextBlock
+                                        Classes="caption secondary"
+                                        IsVisible="{Binding FilamentNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        Text="{Binding FilamentNote}"
+                                        ToolTip.Tip="{Binding FilamentNoteTip}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <ProgressBar
+                AutomationProperties.Name="Loading more prints"
+                IsIndeterminate="True"
+                IsVisible="{Binding IsLoadingMore}" />
+
+            <StackPanel
+                HorizontalAlignment="Center"
+                Classes="gap-1"
+                IsVisible="{Binding HasLoadMoreError}">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Classes="small secondary"
+                    Text="{Binding LoadMoreError}" />
+            </StackPanel>
+
+            <Button
+                HorizontalAlignment="Center"
+                Command="{Binding LoadMoreCommand}"
+                Content="Show more prints"
+                IsVisible="{Binding HasMore}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

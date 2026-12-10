@@ -1,0 +1,694 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using OctaGrid.Client.Contracts;
+using OctaGrid.Client.Models;
+using OctaGrid.Client.Services;
+using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.PrintHistory;
+using OctaGrid.Protocol.Printers;
+
+namespace OctaGrid.Client.ViewModels;
+
+/// <summary>
+/// The Print history page: what the workspace's prints add up to over a time range, and the prints themselves, newest
+/// first, a page at a time as the list is scrolled. Both follow the same filters, and both are read again when a print
+/// job changes.
+/// </summary>
+public partial class PrintHistoryViewModel : ViewModelBase
+{
+    // How many printers and materials the statistics list until all are asked for.
+    private const int TopTotals = 5;
+
+    private readonly ApplicationState _appState;
+    private readonly IPrintHistoryClient _client;
+    private readonly IByteArrayImageCache _images;
+    private readonly ILogger<PrintHistoryViewModel> _logger;
+    private readonly IPrintersClient? _printers;
+    private readonly TimeProvider _time;
+
+    private string? _cursor;
+    private bool _loaded;
+    private int _loads;
+    private CancellationTokenSource? _pictures;
+    private bool _quiet;
+    private Guid? _workspaceId;
+
+    public PrintHistoryViewModel(
+        IPrintHistoryClient client,
+        ApplicationState appState,
+        IByteArrayImageCache images,
+        ILogger<PrintHistoryViewModel>? logger = null,
+        IPrintersClient? printers = null,
+        TimeProvider? time = null)
+    {
+        _client = client;
+        _appState = appState;
+        _images = images;
+        _printers = printers;
+        _time = time ?? TimeProvider.System;
+        _logger = logger ?? NullLogger<PrintHistoryViewModel>.Instance;
+        SelectedRange = Ranges[1];
+        SelectedOutcome = Outcomes[0];
+        WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
+    }
+
+    public IReadOnlyList<PrintHistoryRange> Ranges => PrintHistoryRange.All;
+
+    public IReadOnlyList<OutcomeHistoryFilter> Outcomes => OutcomeHistoryFilter.All;
+
+    [ObservableProperty]
+    public partial PrintHistoryRange SelectedRange { get; set; }
+
+    [ObservableProperty]
+    public partial OutcomeHistoryFilter SelectedOutcome { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PrinterChoices))]
+    public partial IReadOnlyList<PrinterHistoryFilter> Printers { get; private set; } = [PrinterHistoryFilter.Any];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SearchedPrinter))]
+    public partial PrinterHistoryFilter SelectedPrinter { get; set; } = PrinterHistoryFilter.Any;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MaterialChoices))]
+    public partial IReadOnlyList<MaterialHistoryFilter> Materials { get; private set; } = [MaterialHistoryFilter.Any];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SearchedMaterial))]
+    public partial MaterialHistoryFilter SelectedMaterial { get; set; } = MaterialHistoryFilter.Any;
+
+    // Statistics
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatistics))]
+    public partial PrintTotalsViewModel? Totals { get; private set; }
+
+    public bool HasStatistics => Totals is not null && !IsStatisticsLoading && !HasStatisticsError;
+
+    /// <summary>Every printer's totals, most prints first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownPrinterTotals), nameof(HasMorePrinters), nameof(ShowAllPrintersText))]
+    public partial IReadOnlyList<PrintTotalsViewModel> PrinterTotals { get; private set; } = [];
+
+    /// <summary>Every material's totals, most prints first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownMaterialTotals), nameof(HasMoreMaterials), nameof(ShowAllMaterialsText))]
+    public partial IReadOnlyList<PrintTotalsViewModel> MaterialTotals { get; private set; } = [];
+
+    /// <summary>All printers' totals are shown rather than the top few.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownPrinterTotals), nameof(ShowAllPrintersText))]
+    public partial bool ShowAllPrinters { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownMaterialTotals), nameof(ShowAllMaterialsText))]
+    public partial bool ShowAllMaterials { get; set; }
+
+    public IReadOnlyList<PrintTotalsViewModel> ShownPrinterTotals => Top(PrinterTotals, ShowAllPrinters);
+
+    public IReadOnlyList<PrintTotalsViewModel> ShownMaterialTotals => Top(MaterialTotals, ShowAllMaterials);
+
+    public bool HasMorePrinters => PrinterTotals.Count > TopTotals;
+
+    public bool HasMoreMaterials => MaterialTotals.Count > TopTotals;
+
+    public string ShowAllPrintersText => ShowAllPrinters ? $"Show top {TopTotals}" : $"Show all {PrinterTotals.Count} printers";
+
+    public string ShowAllMaterialsText => ShowAllMaterials ? $"Show top {TopTotals}" : $"Show all {MaterialTotals.Count} materials";
+
+    /// <summary>The printers to search in the printer filter; none chosen means all printers.</summary>
+    public IReadOnlyList<PrinterHistoryFilter> PrinterChoices => [.. Printers.Where(p => p.PrinterId is not null)];
+
+    /// <summary>The printer chosen in the searchable filter, or null for all printers.</summary>
+    public PrinterHistoryFilter? SearchedPrinter
+    {
+        get => SelectedPrinter.PrinterId is null ? null : SelectedPrinter;
+        set => SelectedPrinter = value ?? PrinterHistoryFilter.Any;
+    }
+
+    /// <summary>The materials to search in the material filter; none chosen means all materials.</summary>
+    public IReadOnlyList<MaterialHistoryFilter> MaterialChoices => [.. Materials.Where(m => m.Material is not null)];
+
+    /// <summary>The material chosen in the searchable filter, or null for all materials.</summary>
+    public MaterialHistoryFilter? SearchedMaterial
+    {
+        get => SelectedMaterial.Material is null ? null : SelectedMaterial;
+        set => SelectedMaterial = value ?? MaterialHistoryFilter.Any;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatistics))]
+    public partial bool IsStatisticsLoading { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatisticsError), nameof(HasStatistics))]
+    public partial string? StatisticsError { get; private set; }
+
+    public bool HasStatisticsError => StatisticsError is not null;
+
+    // List
+
+    public ObservableCollection<PrintJobRowViewModel> Jobs { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    public partial bool IsLoading { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(IsEmpty))]
+    public partial string? ErrorMessage { get; private set; }
+
+    public bool HasError => ErrorMessage is not null;
+
+    /// <summary>The prints were read and none fits the filters.</summary>
+    public bool IsEmpty => _loaded && !IsLoading && !HasError && Jobs.Count == 0;
+
+    /// <summary>"No prints yet" when nothing is filtered out, otherwise that no print fits.</summary>
+    public string EmptyTitle => IsFiltered ? "No prints match" : "No prints yet";
+
+    public string EmptyMessage => (IsFiltered, IsPrinterFixed) switch
+    {
+        (true, true) => "Try another time range, outcome or material.",
+        (true, false) => "Try another time range, printer, outcome or material.",
+        (false, true) => "Prints show up here as this printer starts them.",
+        (false, false) => "Prints show up here as your printers start them.",
+    };
+
+    private bool IsFiltered =>
+        SelectedRange.Span is not null || (SelectedPrinter.PrinterId is not null && !IsPrinterFixed)
+        || SelectedOutcome.Outcome is not null || SelectedMaterial.Material is not null;
+
+    /// <summary>More prints than are shown fit the filters.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(LoadMoreCommand))]
+    public partial bool HasMore { get; private set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(LoadMoreCommand))]
+    public partial bool IsLoadingMore { get; private set; }
+
+    /// <summary>Why the next prints could not be read; they can be asked for again.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLoadMoreError))]
+    public partial string? LoadMoreError { get; private set; }
+
+    public bool HasLoadMoreError => LoadMoreError is not null;
+
+    /// <summary>The newest read of the page, also one a filter change or a change notice started; for tests.</summary>
+    internal Task Reloading { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The pictures of the rows shown, being read one at a time; for tests.</summary>
+    internal Task PicturesLoading { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The history shows one printer's prints only, and its printer can not be changed.</summary>
+    public bool IsPrinterFixed { get; private init; }
+
+    /// <summary>
+    /// A history of one printer's prints, as the printer page shows it. It reads on its own and has to be stopped.
+    /// </summary>
+    public PrintHistoryViewModel ForPrinter(Guid printerId, string printerName)
+    {
+        var history = new PrintHistoryViewModel(_client, _appState, _images, _logger, printers: null, _time) { IsPrinterFixed = true };
+        history.ShowPrinter(printerId, printerName);
+        return history;
+    }
+
+    /// <summary>Stops following print job changes and reading pictures, as when the printer page is closed.</summary>
+    public void Stop()
+    {
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _pictures?.Cancel();
+    }
+
+    [RelayCommand]
+    private void ToggleAllPrinters() => ShowAllPrinters = !ShowAllPrinters;
+
+    [RelayCommand]
+    private void ToggleAllMaterials() => ShowAllMaterials = !ShowAllMaterials;
+
+    /// <summary>Shows only the prints of the printer or material a row of the statistics is for.</summary>
+    [RelayCommand(CanExecute = nameof(CanFilterBy))]
+    private void FilterBy(PrintTotalsViewModel? totals)
+    {
+        if (totals?.PrinterId is { } printerId && !IsPrinterFixed)
+        {
+            ShowPrinter(printerId, totals.Name);
+        }
+        else if (totals?.Material is { } material)
+        {
+            var filter = Materials.FirstOrDefault(m => m.Material == material);
+            if (filter is null)
+            {
+                filter = new MaterialHistoryFilter(material, material);
+                Materials = [.. Materials, filter];
+            }
+
+            SelectedMaterial = filter;
+        }
+    }
+
+    private static bool CanFilterBy(PrintTotalsViewModel? totals) => totals?.CanFilter == true;
+
+    private static IReadOnlyList<PrintTotalsViewModel> MostPrintsFirst(IEnumerable<PrintTotalsViewModel> totals) =>
+        [.. totals.OrderByDescending(t => t.Prints).ThenBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
+
+    private static IReadOnlyList<PrintTotalsViewModel> Top(IReadOnlyList<PrintTotalsViewModel> totals, bool all) =>
+        all ? totals : [.. totals.Take(TopTotals)];
+
+    /// <summary>Shows only one printer's prints, as when the page is opened from that printer.</summary>
+    public void ShowPrinter(Guid printerId, string printerName)
+    {
+        var filter = Printers.FirstOrDefault(p => p.PrinterId == printerId);
+        if (filter is null)
+        {
+            filter = new PrinterHistoryFilter(printerName, printerId);
+            Printers = [.. Printers, filter];
+        }
+
+        SelectedPrinter = filter;
+    }
+
+    partial void OnSelectedRangeChanged(PrintHistoryRange value) => FiltersChanged();
+
+    partial void OnSelectedOutcomeChanged(OutcomeHistoryFilter value) => FiltersChanged();
+
+    partial void OnSelectedPrinterChanged(PrinterHistoryFilter value) => FiltersChanged();
+
+    partial void OnSelectedMaterialChanged(MaterialHistoryFilter value) => FiltersChanged();
+
+    private void FiltersChanged()
+    {
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(EmptyMessage));
+        if (_loaded && !_quiet)
+        {
+            _ = ReloadForFiltersAsync();
+        }
+    }
+
+    private async Task ReloadForFiltersAsync()
+    {
+        try
+        {
+            await ReloadAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to read the print history after a filter changed");
+        }
+    }
+
+    /// <summary>Reads the page; what is shown already stays until the new read replaces it.</summary>
+    [RelayCommand]
+    private Task LoadData(CancellationToken cancellationToken) => ReloadAsync(cancellationToken, keepShown: _loaded);
+
+    /// <summary>Reads the next page of prints, when the list is scrolled to its end.</summary>
+    [RelayCommand(CanExecute = nameof(CanLoadMore))]
+    private async Task LoadMore(CancellationToken cancellationToken)
+    {
+        if (_workspaceId is not { } workspaceId || _cursor is not { } cursor)
+        {
+            return;
+        }
+
+        var load = _loads;
+        IsLoadingMore = true;
+        LoadMoreError = null;
+        try
+        {
+            var page = await _client.GetHistoryAsync(workspaceId, HistoryQuery() with { Cursor = cursor }, cancellationToken);
+            if (load == _loads)
+            {
+                var rows = page.Jobs.Select(j => new PrintJobRowViewModel(j)).ToList();
+                foreach (var row in rows)
+                {
+                    Jobs.Add(row);
+                }
+
+                SetCursor(page.NextCursor);
+                LoadPictures(rows, replace: false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Reading more of the print history was cancelled");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to read more of the print history of workspace {WorkspaceId}", workspaceId);
+            if (load == _loads)
+            {
+                LoadMoreError = ex is AppException ? ex.Message : "More prints could not be loaded.";
+            }
+        }
+        finally
+        {
+            IsLoadingMore = false;
+        }
+    }
+
+    private bool CanLoadMore() => HasMore && !IsLoadingMore;
+
+    private Task ReloadAsync(CancellationToken cancellationToken, bool keepShown = false)
+    {
+        var reload = ReadPageAsync(cancellationToken, keepShown);
+        Reloading = reload;
+        return reload;
+    }
+
+    // Only the newest load is shown: a filter change and a change notice can ask at the same time.
+    private async Task ReadPageAsync(CancellationToken cancellationToken, bool keepShown)
+    {
+        if (_appState.SelectedWorkspace is not { } workspace)
+        {
+            return;
+        }
+
+        if (_workspaceId != workspace.Id)
+        {
+            // Filters chosen before the first read (a printer the page was opened for) belong to this workspace.
+            if (_workspaceId is not null)
+            {
+                ResetFilters();
+            }
+
+            _workspaceId = workspace.Id;
+            keepShown = false;
+            _loaded = false;
+            ClearJobs();
+            Totals = null;
+        }
+
+        var load = ++_loads;
+        var shown = Jobs.Count;
+        IsLoading = !keepShown;
+        IsStatisticsLoading = Totals is null || !keepShown;
+        ErrorMessage = null;
+        StatisticsError = null;
+        LoadMoreError = null;
+        if (!keepShown)
+        {
+            ClearJobs();
+        }
+
+        var printers = LoadPrintersAsync(workspace.Id, cancellationToken);
+        await Task.WhenAll(
+            LoadStatisticsAsync(workspace.Id, load, cancellationToken),
+            LoadFirstPageAsync(workspace.Id, load, keepShown ? Math.Clamp(shown, GetPrintHistoryQuery.DefaultLimit, GetPrintHistoryQuery.MaxLimit) : GetPrintHistoryQuery.DefaultLimit, keepShown, cancellationToken),
+            printers);
+        if (load == _loads)
+        {
+            _loaded = true;
+            OnPropertyChanged(nameof(IsEmpty));
+        }
+    }
+
+    private async Task LoadStatisticsAsync(Guid workspaceId, int load, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var statistics = await _client.GetStatisticsAsync(workspaceId, StatisticsQuery(), cancellationToken);
+            if (load != _loads)
+            {
+                return;
+            }
+
+            Totals = new PrintTotalsViewModel(string.Empty, statistics.Totals);
+            PrinterTotals = MostPrintsFirst(statistics.Printers.Select(p => new PrintTotalsViewModel(p.PrinterName, p.Totals, printerId: p.PrinterId)));
+            MaterialTotals = MostPrintsFirst(statistics.Materials.Select(m => new PrintTotalsViewModel(m.MaterialType ?? "Not known", m.Totals, material: m.MaterialType)));
+            // A material filter narrows the statistics to that material, so the other materials stay choosable.
+            if (SelectedMaterial.Material is null)
+            {
+                SetMaterials(statistics.Materials.Select(m => m.MaterialType).OfType<string>());
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Reading the print statistics was cancelled");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to read the print statistics of workspace {WorkspaceId}", workspaceId);
+            if (load == _loads)
+            {
+                StatisticsError = ex is AppException ? ex.Message : "The statistics could not be loaded.";
+            }
+        }
+        finally
+        {
+            if (load == _loads)
+            {
+                IsStatisticsLoading = false;
+            }
+        }
+    }
+
+    private async Task LoadFirstPageAsync(Guid workspaceId, int load, int limit, bool keepShown, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var page = await _client.GetHistoryAsync(workspaceId, HistoryQuery() with { Limit = limit }, cancellationToken);
+            if (load != _loads)
+            {
+                return;
+            }
+
+            // More rows may be shown than one page holds. Those after the page's last print are kept with the cursor
+            // that follows them, so the list keeps what was scrolled to.
+            var tail = keepShown ? ShownAfter(page) : [];
+            var cursor = tail.Count > 0 ? _cursor : page.NextCursor;
+            ClearJobs();
+            var rows = page.Jobs.Select(j => new PrintJobRowViewModel(j)).ToList();
+            foreach (var row in rows.Concat(tail))
+            {
+                Jobs.Add(row);
+            }
+
+            SetCursor(cursor);
+            LoadPictures(rows, replace: true);
+            LoadPictures(tail, replace: false);
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Reading the print history was cancelled");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to read the print history of workspace {WorkspaceId}", workspaceId);
+            if (load == _loads)
+            {
+                ErrorMessage = ex is AppException ? ex.Message : "The print history could not be loaded.";
+            }
+        }
+        finally
+        {
+            if (load == _loads)
+            {
+                IsLoading = false;
+                OnPropertyChanged(nameof(IsEmpty));
+            }
+        }
+    }
+
+    // The rows shown below a newly read first page, when it ends on a print that is shown; none otherwise.
+    private List<PrintJobRowViewModel> ShownAfter(PrintHistoryPage page)
+    {
+        if (page.NextCursor is null || page.Jobs.Count == 0)
+        {
+            return [];
+        }
+
+        var last = page.Jobs[^1].Id;
+        var index = Jobs.ToList().FindIndex(row => row.Job.Id == last);
+        return index < 0 ? [] : [.. Jobs.Skip(index + 1)];
+    }
+
+    // The printers to filter by are the workspace's. A history without the printers client (one printer's) offers
+    // only the printer it was given.
+    private async Task LoadPrintersAsync(Guid workspaceId, CancellationToken cancellationToken)
+    {
+        if (_printers is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var printers = await _printers.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
+            SetPrinters(printers.Select(p => new PrinterHistoryFilter(p.Name, p.Id)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Failed to list the printers to filter the print history by");
+        }
+    }
+
+    private void SetPrinters(IEnumerable<PrinterHistoryFilter> printers)
+    {
+        var selected = SelectedPrinter;
+        var list = printers.OrderBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (selected.PrinterId is not null && list.All(p => p.PrinterId != selected.PrinterId))
+        {
+            list.Add(selected);
+        }
+
+        Quietly(() =>
+        {
+            Printers = [PrinterHistoryFilter.Any, .. list];
+            SelectedPrinter = Printers.First(p => p.PrinterId == selected.PrinterId);
+        });
+    }
+
+    private void SetMaterials(IEnumerable<string> materials)
+    {
+        var selected = SelectedMaterial;
+        var list = materials.Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)
+            .Select(m => new MaterialHistoryFilter(m, m))
+            .ToList();
+        Quietly(() =>
+        {
+            Materials = [MaterialHistoryFilter.Any, .. list];
+            SelectedMaterial = Materials.FirstOrDefault(m => m.Material == selected.Material) ?? MaterialHistoryFilter.Any;
+        });
+    }
+
+    // A printer's own history keeps its printer.
+    private void ResetFilters() =>
+        Quietly(() =>
+        {
+            var printer = IsPrinterFixed ? SelectedPrinter : PrinterHistoryFilter.Any;
+            Printers = printer.PrinterId is null ? [PrinterHistoryFilter.Any] : [PrinterHistoryFilter.Any, printer];
+            SelectedPrinter = printer;
+            Materials = [MaterialHistoryFilter.Any];
+            SelectedMaterial = MaterialHistoryFilter.Any;
+        });
+
+    // Changes the filter lists without reading again for each change they cause.
+    private void Quietly(Action change)
+    {
+        _quiet = true;
+        try
+        {
+            change();
+        }
+        finally
+        {
+            _quiet = false;
+        }
+    }
+
+    private GetPrintHistoryQuery HistoryQuery() =>
+        new()
+        {
+            PrinterIds = SelectedPrinter.PrinterId is { } printerId ? [printerId] : null,
+            Outcomes = SelectedOutcome.Outcome is { } outcome ? [outcome] : null,
+            MaterialTypes = SelectedMaterial.Material is { } material ? [material] : null,
+            From = From(),
+        };
+
+    // Outcome is not a statistics filter: the statistics count every outcome.
+    private GetPrintStatisticsQuery StatisticsQuery() =>
+        new()
+        {
+            PrinterIds = SelectedPrinter.PrinterId is { } printerId ? [printerId] : null,
+            MaterialTypes = SelectedMaterial.Material is { } material ? [material] : null,
+            From = From(),
+        };
+
+    private DateTimeOffset? From() => SelectedRange.Span is { } span ? _time.GetUtcNow() - span : null;
+
+    private void SetCursor(string? cursor)
+    {
+        _cursor = cursor;
+        HasMore = cursor is not null;
+    }
+
+    private void ClearJobs()
+    {
+        _pictures?.Cancel();
+        _pictures = null;
+        Jobs.Clear();
+        SetCursor(null);
+    }
+
+    private void LoadPictures(IReadOnlyList<PrintJobRowViewModel> rows, bool replace)
+    {
+        if (replace || _pictures is null)
+        {
+            _pictures?.Cancel();
+            _pictures = new CancellationTokenSource();
+        }
+
+        var previous = PicturesLoading;
+        var token = _pictures.Token;
+        PicturesLoading = LoadPicturesAsync(replace ? Task.CompletedTask : previous, rows, token);
+    }
+
+    // One at a time and in order, after those already asked for.
+    private async Task LoadPicturesAsync(Task before, IReadOnlyList<PrintJobRowViewModel> rows, CancellationToken cancellationToken)
+    {
+        await before;
+        foreach (var row in rows)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (row.Job.PictureId is not { } pictureId || row.PictureData.Length > 0)
+            {
+                continue;
+            }
+
+            // A picture never changes under its id.
+            var key = $"print-picture/{pictureId}";
+            try
+            {
+                if (_images.TryGetBytes(key, out var cached) && cached is not null)
+                {
+                    row.PictureData = cached;
+                    continue;
+                }
+
+                var picture = await _client.GetPictureAsync(pictureId, cancellationToken);
+                _images.Add(key, picture.Data);
+                row.PictureData = picture.Data;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (NotFoundException)
+            {
+                // Removed by retention since the page was read: the row keeps its placeholder.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Failed to load print picture {PictureId}", pictureId);
+            }
+        }
+    }
+
+    // What is shown stays while it is read again, so the list does not jump back to its top.
+    private async void HandlePrintJobChanged(object recipient, PrintJobEntityChanged message)
+    {
+        if (!_loaded || message.Value.WorkspaceId != _workspaceId)
+        {
+            return;
+        }
+
+        try
+        {
+            await ReloadAsync(CancellationToken.None, keepShown: true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to read the print history again after print job {PrintJobId} changed", message.Value.EntityId);
+        }
+    }
+}
