@@ -33,8 +33,6 @@ public partial class PrintJobRowViewModel : ViewModelBase
     /// <summary>How long it printed, pauses left out; "Not known" when the printer did not say and the ends were not seen.</summary>
     public string DurationText => PrintHistoryText.Duration(Job.PrintDuration) ?? PrintHistoryText.NotKnown;
 
-    public bool IsRunning => Job.Outcome is null;
-
     public string OutcomeText => Job.Outcome switch
     {
         null => "Printing",
@@ -45,12 +43,7 @@ public partial class PrintJobRowViewModel : ViewModelBase
     };
 
     /// <summary>The outcome with how far the print got when it did not complete, such as "Failed at 62%".</summary>
-    public string StatusText => ProgressText switch
-    {
-        null => OutcomeText,
-        { } progress when IsRunning => $"{OutcomeText} {progress}",
-        { } progress => $"{OutcomeText} at {progress}",
-    };
+    public string StatusText => ProgressText is { } progress ? $"{OutcomeText} at {progress}" : OutcomeText;
 
     /// <summary>Where and when it was printed, such as "Voron • 10.12.2026 14:05 • Started from OctaGrid".</summary>
     public string DetailsText =>
@@ -66,9 +59,12 @@ public partial class PrintJobRowViewModel : ViewModelBase
         _ => UniversalPrinterState.Idle,
     };
 
-    /// <summary>How far a print that did not complete got, such as "62%"; null for a completed one.</summary>
+    /// <summary>How far a print that did not complete got, such as "62%"; null for a completed or running one.</summary>
+    // A running job's kept progress is updated only when the printer's state changes, so it would stay at its start.
     public string? ProgressText =>
-        Job.Outcome != PrintOutcome.Completed && Job.Progress is { } progress ? PrintHistoryText.Percent(progress) : null;
+        Job.Outcome is { } outcome && outcome != PrintOutcome.Completed && Job.Progress is { } progress
+            ? PrintHistoryText.Percent(progress)
+            : null;
 
     /// <summary>The filament used: grams when known, marked when estimated; otherwise the length measured; "—" when neither is known.</summary>
     public string FilamentText =>

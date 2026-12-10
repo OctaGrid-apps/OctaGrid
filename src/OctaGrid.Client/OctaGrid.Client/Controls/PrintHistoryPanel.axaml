@@ -51,13 +51,12 @@
                 MinWidth="{DynamicResource Width.HistorySearch}"
                 AutomationProperties.Name="Printer"
                 Classes="history-search"
-                FilterMode="Contains"
                 IsVisible="{Binding !IsPrinterFixed}"
                 ItemsSource="{Binding PrinterChoices}"
                 MinimumPrefixLength="0"
+                PlaceholderText="All printers"
                 SelectedItem="{Binding SearchedPrinter, Mode=TwoWay}"
-                ToolTip.Tip="Type to find a printer; clear it to show all printers"
-                PlaceholderText="All printers">
+                ToolTip.Tip="Type to find a printer; clear it to show all printers">
                 <AutoCompleteBox.InnerRightContent>
                     <PathIcon Data="{StaticResource chevron-down-regular}" />
                 </AutoCompleteBox.InnerRightContent>
@@ -71,12 +70,11 @@
                 MinWidth="{DynamicResource Width.HistorySearch}"
                 AutomationProperties.Name="Material"
                 Classes="history-search"
-                FilterMode="Contains"
                 ItemsSource="{Binding MaterialChoices}"
                 MinimumPrefixLength="0"
+                PlaceholderText="All materials"
                 SelectedItem="{Binding SearchedMaterial, Mode=TwoWay}"
-                ToolTip.Tip="Type to find a material; clear it to show all materials"
-                PlaceholderText="All materials">
+                ToolTip.Tip="Type to find a material; clear it to show all materials">
                 <AutoCompleteBox.InnerRightContent>
                     <PathIcon Data="{StaticResource chevron-down-regular}" />
                 </AutoCompleteBox.InnerRightContent>
