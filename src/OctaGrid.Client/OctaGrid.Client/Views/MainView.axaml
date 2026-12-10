@@ -37,6 +37,12 @@
             PageType="{x:Type views:PrinterListView}" />
 
         <controls:NavigationRailItem
+            Header="History"
+            Icon="{StaticResource history-regular}"
+            PageDataContext="{Binding HistoryPage}"
+            PageType="{x:Type views:PrintHistoryView}" />
+
+        <controls:NavigationRailItem
             Header="Library"
             Icon="{StaticResource folder-regular}"
             IsVisible="{Binding IsLibraryVisible}"

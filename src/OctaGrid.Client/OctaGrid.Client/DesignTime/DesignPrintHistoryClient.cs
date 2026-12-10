@@ -20,6 +20,10 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
             CurrentLayer = 62,
             LayersCount = 200,
             FilamentUsedMm = 2150,
+            MaterialType = "ABS",
+            Colors = ["1A1A1A"],
+            PlannedDuration = TimeSpan.FromHours(2),
+            PlannedFilamentGrams = 21.4,
         },
         new(Guid.NewGuid(), DesignOctaGridClient.BambuPrinterId, "Bambu Lab X1C", "benchy.gcode.3mf", Now.AddHours(-5), Now.AddHours(-4), PrintOutcome.Completed)
         {
@@ -28,6 +32,15 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
             PrintDuration = TimeSpan.FromMinutes(52),
             PausedFor = TimeSpan.FromMinutes(8),
             Progress = 1,
+            PrinterFileName = "benchy.gcode.3mf",
+            MaterialType = "PLA",
+            Colors = ["F5A623", "FFFFFF"],
+            PlannedDuration = TimeSpan.FromMinutes(50),
+            PlannedFilamentGrams = 15.2,
+            FilamentUsedGrams = 15.2,
+            FilamentUsedEstimated = true,
+            StartedByOctaGrid = true,
+            StartedPlate = 1,
         },
         new(Guid.NewGuid(), DesignOctaGridClient.VoronPrinterId, "Voron 2.4", "panel_clip.gcode", Now.AddHours(-9), Now.AddHours(-8.5), PrintOutcome.Failed)
         {
@@ -39,6 +52,12 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
             LayersCount = 120,
             FilamentUsedMm = 2610,
             FailureMessage = "Heater extruder not heating at expected rate",
+            MaterialType = "ABS",
+            Colors = ["C0392B"],
+            PlannedDuration = TimeSpan.FromMinutes(48),
+            PlannedFilamentGrams = 13,
+            FilamentUsedGrams = 7.9,
+            FilamentUsedEstimated = false,
         },
         new(Guid.NewGuid(), null, "Ender 3 (deleted)", "cube.gcode", Now.AddDays(-3), Now.AddDays(-3).AddHours(2), PrintOutcome.Cancelled)
         {
@@ -49,12 +68,25 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
     ];
 
     private static readonly PrintStatisticsResponse Statistics = new(
-        new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(81), 1, 2610, 1, 0.5),
+        new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(81), 1, 2610, 1, 0.5)
+        {
+            MeasuredFilamentGrams = 7.9,
+            EstimatedFilamentGrams = 15.2,
+            JobsWithoutFilamentGrams = 1,
+        },
         [
             new PrinterPrintStatistics(DesignOctaGridClient.BambuPrinterId, "Bambu Lab X1C", new PrintTotals(1, 0, 0, 0, TimeSpan.FromMinutes(52), 0, 0, 0, 1)),
             new PrinterPrintStatistics(null, "Ender 3 (deleted)", new PrintTotals(0, 0, 1, 0, TimeSpan.Zero, 1, 0, 0, null)),
             new PrinterPrintStatistics(DesignOctaGridClient.VoronPrinterId, "Voron 2.4", new PrintTotals(0, 1, 0, 0, TimeSpan.FromMinutes(29), 0, 2610, 1, 0)),
-        ]);
+        ])
+    {
+        Materials =
+        [
+            new MaterialPrintStatistics("ABS", new PrintTotals(0, 1, 0, 0, TimeSpan.FromMinutes(29), 0, 2610, 1, 0) { MeasuredFilamentGrams = 7.9 }),
+            new MaterialPrintStatistics("PLA", new PrintTotals(1, 0, 0, 0, TimeSpan.FromMinutes(52), 0, 0, 0, 1) { EstimatedFilamentGrams = 15.2 }),
+            new MaterialPrintStatistics(null, new PrintTotals(0, 0, 1, 0, TimeSpan.Zero, 1, 0, 0, null)),
+        ],
+    };
 
     public Task<PrintHistoryPage> GetHistoryAsync(Guid workspaceId, GetPrintHistoryQuery query, CancellationToken cancellationToken) =>
         Task.FromResult(new PrintHistoryPage(Jobs.Take(query.Limit).ToList(), null));

@@ -35,6 +35,7 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         DashboardsViewModel dashboardsPage,
         PrinterListViewModel printersPage,
         LibraryViewModel libraryPage,
+        PrintHistoryViewModel historyPage,
         AgentListViewModel agentsPage,
         WorkspaceListViewModel workspacesPage,
         SettingsViewModel settingsPage,
@@ -44,6 +45,7 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         DashboardsPage = dashboardsPage;
         PrintersPage = printersPage;
         LibraryPage = libraryPage;
+        HistoryPage = historyPage;
         _libraryClient = libraryClient;
         AgentsPage = agentsPage;
         WorkspacesPage = workspacesPage;
@@ -57,7 +59,18 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
 
         WeakReferenceMessenger.Default.Register<WorkspaceEntityChanged>(this, HandleWorkspaceChanged);
         WeakReferenceMessenger.Default.Register<OpenPrinterPageRequested>(this, (_, message) =>
-            PrinterPage = new PrinterPageViewModel(message.Card, () => PrinterPage = null, _appSettings, _notifications));
+            PrinterPage = new PrinterPageViewModel(
+                message.Card,
+                () => PrinterPage = null,
+                _appSettings,
+                _notifications,
+                HistoryPage.ForPrinter(message.Card.Item.Id, message.Card.Item.Name)));
+        WeakReferenceMessenger.Default.Register<ShowPrintHistoryRequested>(this, (_, message) =>
+        {
+            HistoryPage.ShowPrinter(message.PrinterId, message.PrinterName);
+            PrinterPage = null;
+            SelectedPage = HistoryPage;
+        });
         WeakReferenceMessenger.Default.Register<NavigateToPageRequested>(this, (_, message) =>
             SelectedPage = Pages.FirstOrDefault(page => page.GetType() == message.PageViewModelType) ?? SelectedPage);
 
@@ -87,6 +100,9 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     public bool IsLibraryVisible =>
         _isLibraryAvailable && WorkspacePermissions.Allows(AppStateService.SelectedWorkspace?.Permissions, Permission.ManageFiles);
 
+    /// <summary>The page shown under "History".</summary>
+    public PrintHistoryViewModel HistoryPage { get; }
+
     /// <summary>The page shown under "Library".</summary>
     public LibraryViewModel LibraryPage { get; }
 
@@ -108,7 +124,7 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     // The page closes by its back button or by choosing something in the rail; either way it must stop listening.
     partial void OnPrinterPageChanged(PrinterPageViewModel? oldValue, PrinterPageViewModel? newValue) => oldValue?.Stop();
 
-    private IEnumerable<ViewModelBase> Pages => [DashboardsPage, PrintersPage, LibraryPage, AgentsPage, WorkspacesPage, SettingsPage];
+    private IEnumerable<ViewModelBase> Pages => [DashboardsPage, PrintersPage, HistoryPage, LibraryPage, AgentsPage, WorkspacesPage, SettingsPage];
 
     /// <summary>The page shown under "Printers".</summary>
     public PrinterListViewModel PrintersPage { get; }

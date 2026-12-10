@@ -119,6 +119,12 @@ Merge into App.axaml:
     <!--  Space3 · stat tiles inside a card  -->
     <x:Double x:Key="Width.TemperatureTile">104</x:Double>
     <!--  the narrowest a temperature tile gets: three fit side by side on a dashboard card, more scroll  -->
+    <x:Double x:Key="Height.StatisticsList">320</x:Double>
+    <!--  about ten rows of a statistics table: a longer list scrolls inside its card  -->
+    <x:Double x:Key="Width.HistoryFilter">160</x:Double>
+    <!--  a print history drop-down filter (time range, outcome)  -->
+    <x:Double x:Key="Width.HistorySearch">200</x:Double>
+    <!--  a print history search filter: wider, as it is typed into  -->
     <Thickness x:Key="Padding.Badge">8,2</Thickness>
     <!--  Space2 / Space0_5 · status pills  -->
     <Thickness x:Key="Padding.ScrollGutter">0,0,12,0</Thickness>

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
@@ -15,6 +16,9 @@ public enum PrinterPageTab
     Overview,
     Files,
     Events,
+
+    /// <summary>Only shown when the page was given the printer's history.</summary>
+    History,
 
     /// <summary>Only shown for printers whose connector reports a console.</summary>
     Console,
@@ -32,14 +36,17 @@ public partial class PrinterPageViewModel : ViewModelBase
     private readonly Action _close;
     private bool _consoleRequested;
     private bool _eventsRequested;
+    private bool _historyRequested;
     private bool _stopped;
 
     public PrinterPageViewModel(
         PrinterDashboardCardViewModel card,
         Action close,
         IAppSettingsStore appSettings,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        PrintHistoryViewModel? history = null)
     {
+        History = history;
         Card = card;
         _close = close;
         _appSettings = appSettings;
@@ -81,6 +88,11 @@ public partial class PrinterPageViewModel : ViewModelBase
     /// <summary>What happened to the printer (state changes, warnings), newest first.</summary>
     public PrinterEventsViewModel PrinterEvents { get; }
 
+    /// <summary>The printer's prints and what they add up to; read when the History tab is first shown.</summary>
+    public PrintHistoryViewModel? History { get; }
+
+    public bool HasHistory => History is not null;
+
     /// <summary>The name of the connector the printer uses, shown under the printer's name.</summary>
     public string ConnectorName => Card.ConnectorName;
 
@@ -116,6 +128,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         _appSettings.SettingsChanged -= OnSettingsChanged;
         PrinterEvents.Stop();
         PrinterConsole.Stop();
+        History?.Stop();
     }
 
     partial void OnSelectedTabIndexChanged(int value)
@@ -131,6 +144,12 @@ public partial class PrinterPageViewModel : ViewModelBase
                 // Once is enough: the list keeps itself up to date from the live events.
                 _eventsRequested = true;
                 _ = PrinterEvents.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                break;
+
+            case PrinterPageTab.History when History is not null && !_historyRequested && !_stopped:
+                // Once is enough: the history reads itself again when a print job in the workspace changes.
+                _historyRequested = true;
+                _ = History.LoadDataCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 break;
 
             case PrinterPageTab.Console when HasConsole && !_consoleRequested && !_stopped:
@@ -156,6 +175,11 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     [RelayCommand]
     private void GoBack() => _close();
+
+    /// <summary>Opens the print history, showing only this printer's prints.</summary>
+    [RelayCommand]
+    private void OpenHistory() =>
+        WeakReferenceMessenger.Default.Send(new ShowPrintHistoryRequested(Item.Id, Item.Name));
 
     // The card's command and the file list log what goes wrong before they rethrow, so a failure is only reported here:
     // a row's button must show the user what happened, and must not let the error escape from the click.

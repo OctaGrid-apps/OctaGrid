@@ -1,0 +1,33 @@
+﻿<ContentPage
+    x:Class="OctaGrid.Client.Views.PrintHistoryView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    controls:NavigationRail.Icon="{StaticResource history-regular}"
+    d:DesignHeight="900"
+    d:DesignWidth="1000"
+    x:DataType="vm:PrintHistoryViewModel"
+    Background="Transparent"
+    Header="History"
+    mc:Ignorable="d">
+    <Design.DataContext>
+        <x:Static Member="designtime:DesignData.History" />
+    </Design.DataContext>
+
+    <ScrollViewer>
+        <Border Classes="page">
+            <StackPanel
+                MaxWidth="1024"
+                HorizontalAlignment="Stretch"
+                Classes="page-sections">
+
+                <TextBlock Classes="title" Text="Print history" />
+                <controls:PrintHistoryPanel />
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</ContentPage>
