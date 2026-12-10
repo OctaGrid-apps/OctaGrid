@@ -1,8 +1,11 @@
+using Microsoft.EntityFrameworkCore;
+using OctaGrid.Application.Agents;
 using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
 
@@ -227,6 +230,239 @@ public sealed class PrintHistoryServiceTests : IDisposable
         return await Service(context).GetHistory(_fixture.UserId, _fixture.WorkspaceId, query, Token);
     }
 
+    private const string PrintedFile = "part.gcode";
+    private const long PrintedSize = 2048;
+    private static readonly DateTimeOffset PrintedModifiedAt = Day.AddHours(-1);
+
+    [Fact]
+    public async Task A_repeat_uses_the_printers_file_while_its_size_and_time_are_the_printed_ones_and_keeps_the_choices()
+    {
+        var printer = await ReadyPrinter();
+        var job = await RecordRepeatable(printer, new PrintStartChoices(2, new Dictionary<string, string> { ["timelapse"] = "true" }));
+        _fixture.Link.Files.Add(new PrintMetadata(PrintedFile, PrintedSize, null, null, null, PrintedModifiedAt, null));
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatSource.Printer, plan.Source);
+        Assert.Equal(PrintedFile, plan.FileName);
+        Assert.Equal(printer, plan.PrinterId);
+        Assert.Equal(2, plan.Choices.Plate);
+        Assert.Equal("true", plan.Choices.Options!["timelapse"]);
+        Assert.Null(plan.Unavailable);
+    }
+
+    [Theory]
+    [InlineData(PrintedSize + 1, 0)]
+    [InlineData(PrintedSize, 1)]
+    public async Task A_repeat_warns_when_the_printers_file_of_that_name_changed(long size, int laterMinutes)
+    {
+        var printer = await ReadyPrinter();
+        var job = await RecordRepeatable(printer);
+        _fixture.Link.Files.Add(new PrintMetadata(PrintedFile, size, null, null, null, PrintedModifiedAt.AddMinutes(laterMinutes), null));
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatSource.ChangedOnPrinter, plan.Source);
+        Assert.Equal(PrintedFile, plan.FileName);
+    }
+
+    [Fact]
+    public async Task A_repeat_prefers_the_library_file_it_was_sent_from_over_a_changed_printer_file()
+    {
+        var printer = await ReadyPrinter();
+        var sent = await AddLibraryFile(PrintedFile, "abc");
+        var job = await RecordRepeatable(printer, library: sent);
+        _fixture.Link.Files.Add(new PrintMetadata(PrintedFile, PrintedSize + 1, null, null, null, PrintedModifiedAt, null));
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatSource.LibraryFile, plan.Source);
+        Assert.Equal(sent.Id, plan.LibraryFileId);
+        Assert.Equal(PrintedFile, plan.FileName);
+        Assert.True(plan.ReplacesPrinterFile);
+    }
+
+    [Fact]
+    public async Task A_repeat_finds_a_library_file_with_the_same_content_once_the_one_sent_is_gone()
+    {
+        var printer = await ReadyPrinter();
+        var sent = await AddLibraryFile(PrintedFile, "abc");
+        var job = await RecordRepeatable(printer, library: sent);
+        await DeleteLibraryFile(sent.Id);
+        var same = await AddLibraryFile("renamed.gcode", "abc");
+        await AddLibraryFile(PrintedFile, "other");
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatSource.SameContentInLibrary, plan.Source);
+        Assert.Equal(same.Id, plan.LibraryFileId);
+        Assert.Equal("renamed.gcode", plan.FileName);
+    }
+
+    [Fact]
+    public async Task A_repeat_only_suggests_a_library_file_of_the_same_name()
+    {
+        var printer = await ReadyPrinter();
+        var job = await RecordRepeatable(printer);
+        var named = await AddLibraryFile("PART.gcode", "other");
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatSource.SameNameInLibrary, plan.Source);
+        Assert.Equal(named.Id, plan.LibraryFileId);
+    }
+
+    [Fact]
+    public async Task A_repeat_without_the_file_anywhere_says_it_is_not_found()
+    {
+        var job = await RecordRepeatable(await ReadyPrinter());
+        _fixture.Link.Files.Add(new PrintMetadata("other.gcode", PrintedSize, null, null, null, PrintedModifiedAt, null));
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatSource.None, plan.Source);
+        Assert.Equal(PrintRepeatUnavailable.FileNotFound, plan.Unavailable);
+        Assert.Null(plan.FileName);
+    }
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Printing, PrintRepeatUnavailable.PrinterBusy)]
+    [InlineData(UniversalPrinterState.Paused, PrintRepeatUnavailable.PrinterBusy)]
+    [InlineData(UniversalPrinterState.Preparing, PrintRepeatUnavailable.PrinterBusy)]
+    [InlineData(UniversalPrinterState.Error, PrintRepeatUnavailable.PrinterError)]
+    [InlineData(UniversalPrinterState.Offline, PrintRepeatUnavailable.PrinterOffline)]
+    [InlineData(null, PrintRepeatUnavailable.PrinterOffline)]
+    public async Task A_repeat_on_a_printer_that_is_not_free_says_why_without_asking_the_agent(
+        UniversalPrinterState? state, PrintRepeatUnavailable reason)
+    {
+        var printer = (await _fixture.CreatePrinter()).Id;
+        if (state is { } observed)
+        {
+            await Observe(printer, observed);
+        }
+
+        var job = await RecordRepeatable(printer);
+        _fixture.Link.Sent.Clear();
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(reason, plan.Unavailable);
+        Assert.Empty(_fixture.Link.Sent);
+    }
+
+    [Fact]
+    public async Task A_repeat_whose_agent_cannot_be_reached_says_the_printer_is_offline()
+    {
+        var job = await RecordRepeatable(await ReadyPrinter());
+        _fixture.Link.Unreachable.Add(_fixture.AgentId);
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatUnavailable.PrinterOffline, plan.Unavailable);
+    }
+
+    [Fact]
+    public async Task A_repeat_on_a_printer_whose_session_is_not_running_says_it_is_offline()
+    {
+        var job = await RecordRepeatable(await ReadyPrinter());
+        _fixture.Link.WithoutSession = typeof(ListPrinterFilesRequest);
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatUnavailable.PrinterOffline, plan.Unavailable);
+    }
+
+    [Fact]
+    public async Task A_repeat_on_a_printer_that_cannot_list_its_files_says_so()
+    {
+        var job = await RecordRepeatable(await ReadyPrinter());
+        _fixture.Link.Refused = typeof(ListPrinterFilesRequest);
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatUnavailable.NoFileStorage, plan.Unavailable);
+    }
+
+    [Fact]
+    public async Task A_repeat_of_a_deleted_printers_print_says_the_printer_is_gone()
+    {
+        var printer = await ReadyPrinter();
+        var job = await RecordRepeatable(printer);
+        await using (var context = _fixture.NewContext())
+        {
+            await _fixture.Printers(context).Delete(_fixture.UserId, printer, Token);
+        }
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatUnavailable.PrinterDeleted, plan.Unavailable);
+        Assert.Null(plan.PrinterId);
+    }
+
+    [Fact]
+    public async Task A_repeat_of_an_unknown_job_is_not_found()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() => RepeatPlan(Guid.NewGuid()));
+    }
+
+    private async Task<PrintRepeatPlan> RepeatPlan(Guid jobId)
+    {
+        await using var context = _fixture.NewContext();
+        return await Service(context).GetRepeatPlan(_fixture.UserId, jobId, Token);
+    }
+
+    private async Task<Guid> ReadyPrinter()
+    {
+        var printer = (await _fixture.CreatePrinter()).Id;
+        await Observe(printer, UniversalPrinterState.Completed);
+        return printer;
+    }
+
+    private async Task Observe(Guid printerId, UniversalPrinterState state)
+    {
+        await using var context = _fixture.NewContext();
+        var printer = await context.Printers.SingleAsync(p => p.Id == printerId, Token);
+        printer.ObserveState(state, Day);
+        await context.SaveChangesAsync(Token);
+    }
+
+    // A print OctaGrid started, whose file details were read while it ran.
+    private async Task<Guid> RecordRepeatable(Guid printerId, PrintStartChoices? choices = null, LibraryFile? library = null)
+    {
+        var job = PrintJob.Start(_fixture.WorkspaceId, printerId, "Printer", PrintedFile, Day);
+        var copy = library is null ? null : LibraryFileCopy.Record(library, printerId, PrintedFile, PrintedSize, Day);
+        job.TakeStart(PrintStart.Record(_fixture.WorkspaceId, printerId, _fixture.UserId, PrintedFile, choices, copy, Day));
+        job.RecordFileDetails(new PrintFileDetails(PrintedFile, PrintedSize, PrintedModifiedAt, null, null, null, null, []));
+        await using var context = _fixture.NewContext();
+        context.PrintJobs.Add(job);
+        await context.SaveChangesAsync(Token);
+        return job.Id;
+    }
+
+    private async Task<LibraryFile> AddLibraryFile(string name, string sha256)
+    {
+        await using var context = _fixture.NewContext();
+        var library = await context.Libraries.Include(l => l.Folders).FirstOrDefaultAsync(l => l.WorkspaceId == _fixture.WorkspaceId, Token);
+        if (library is null)
+        {
+            library = Data.Models.Library.Create(_fixture.WorkspaceId);
+            context.Libraries.Add(library);
+        }
+
+        var file = LibraryFile.Create(
+            Guid.NewGuid(), _fixture.WorkspaceId, library.Root.Id, _fixture.UserId, name, LibraryFileKind.Gcode, PrintedSize, sha256, new LibraryDetails(), null);
+        context.LibraryFiles.Add(file);
+        await context.SaveChangesAsync(Token);
+        return file;
+    }
+
+    private async Task DeleteLibraryFile(Guid fileId)
+    {
+        await using var context = _fixture.NewContext();
+        context.LibraryFiles.Remove(await context.LibraryFiles.SingleAsync(f => f.Id == fileId, Token));
+        await context.SaveChangesAsync(Token);
+    }
+
     private async Task<PrintStatisticsResponse> Statistics(GetPrintStatisticsQuery query)
     {
         await using var context = _fixture.NewContext();
@@ -234,8 +470,12 @@ public sealed class PrintHistoryServiceTests : IDisposable
     }
 
     // Statistics and listing never read an image, so the store is never asked.
-    private static PrintHistoryService Service(Data.OctaGridContext context) =>
-        new(context, TestAccess.For(context), new FolderPrintPictureStore(Path.Combine(Path.GetTempPath(), "octagrid-unused")));
+    private PrintHistoryService Service(Data.OctaGridContext context)
+    {
+        var access = TestAccess.For(context);
+        var printers = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
+        return new(context, access, new FolderPrintPictureStore(Path.Combine(Path.GetTempPath(), "octagrid-unused")), printers);
+    }
 
     private async Task<(Guid AlphaId, Guid BravoId)> RecordSample()
     {

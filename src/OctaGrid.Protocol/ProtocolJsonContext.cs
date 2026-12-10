@@ -45,6 +45,7 @@ namespace OctaGrid.Protocol;
 [JsonSerializable(typeof(PrintHistoryPage))]
 [JsonSerializable(typeof(GetPrintStatisticsQuery))]
 [JsonSerializable(typeof(PrintStatisticsResponse))]
+[JsonSerializable(typeof(PrintRepeatPlan))]
 [JsonSerializable(typeof(CreatePrinterRequest))]
 [JsonSerializable(typeof(UpdatePrinterRequest))]
 [JsonSerializable(typeof(UpdatePrinterIdentityRequest))]

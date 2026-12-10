@@ -18,7 +18,7 @@ namespace OctaGrid.Client.ViewModels;
 /// first, a page at a time as the list is scrolled. Both follow the same filters, and both are read again when a print
 /// job changes.
 /// </summary>
-public partial class PrintHistoryViewModel : ViewModelBase
+public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 {
     // How many printers and materials the statistics list until all are asked for.
     private const int TopTotals = 5;
@@ -43,16 +43,22 @@ public partial class PrintHistoryViewModel : ViewModelBase
         IByteArrayImageCache images,
         ILogger<PrintHistoryViewModel>? logger = null,
         IPrintersClient? printers = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        PrintRepeatServices? repeat = null,
+        WorkspacePermissions? permissions = null)
     {
         _client = client;
         _appState = appState;
         _images = images;
         _printers = printers;
         _time = time ?? TimeProvider.System;
+        _repeat = repeat;
+        Permissions = permissions ?? WorkspacePermissions.Unrestricted;
         _logger = logger ?? NullLogger<PrintHistoryViewModel>.Instance;
         SelectedRange = Ranges[1];
         SelectedOutcome = Outcomes[0];
+        AskToStart = ShowStartDialogAsync;
+        AskToConfirm = ShowConfirmAsync;
         WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
     }
 
@@ -213,7 +219,7 @@ public partial class PrintHistoryViewModel : ViewModelBase
     /// </summary>
     public PrintHistoryViewModel ForPrinter(Guid printerId, string printerName)
     {
-        var history = new PrintHistoryViewModel(_client, _appState, _images, _logger, printers: null, _time) { IsPrinterFixed = true };
+        var history = new PrintHistoryViewModel(_client, _appState, _images, _logger, printers: null, _time, _repeat, Permissions) { IsPrinterFixed = true };
         history.ShowPrinter(printerId, printerName);
         return history;
     }

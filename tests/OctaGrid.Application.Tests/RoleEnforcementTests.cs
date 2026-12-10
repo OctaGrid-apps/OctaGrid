@@ -58,6 +58,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["history.list"] = (Permission.View, (s, u) => s.History.GetHistory(u, s.WorkspaceId, new GetPrintHistoryQuery(), None)),
         ["history.statistics"] = (Permission.View, (s, u) => s.History.GetStatistics(u, s.WorkspaceId, new GetPrintStatisticsQuery(), None)),
         ["history.picture"] = (Permission.View, (s, u) => s.History.GetPicture(u, s.PictureId, None)),
+        ["history.repeat-plan"] = (Permission.ControlPrint, (s, u) => s.History.GetRepeatPlan(u, s.JobId, None)),
 
         ["dashboards.list"] = (Permission.View, (s, u) => s.Dashboards.GetList(u, s.WorkspaceId, None)),
         ["dashboards.create"] = (Permission.ManageDashboards, (s, u) => s.Dashboards.Create(u, s.WorkspaceId, new CreateDashboardRequest("New", DashboardType.List), None)),
@@ -140,6 +141,7 @@ public sealed class RoleEnforcementTests : IDisposable
 
         var files = await AddLibraryContent();
         var pictureId = await AddPicture();
+        var jobId = await AddJob(printer.Id);
         var userId = _fixture.AddMember(role);
 
         // The printer's connector takes G-code, so that sending the library's file is allowed to succeed.
@@ -148,7 +150,7 @@ public sealed class RoleEnforcementTests : IDisposable
         await using var context = _fixture.NewContext();
         var access = TestAccess.For(context);
         var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
-        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context, printers: commands), files, _pictures.Store, pictureId), userId));
+        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context, printers: commands), files, _pictures.Store, pictureId, jobId), userId));
 
         if (_policy.For(role).Contains(needs))
         {
@@ -171,6 +173,16 @@ public sealed class RoleEnforcementTests : IDisposable
         context.PrintPictures.Add(picture);
         await context.SaveChangesAsync(None);
         return picture.Id;
+    }
+
+    // A print the printer finished.
+    private async Task<Guid> AddJob(Guid printerId)
+    {
+        var job = PrintJob.Start(_fixture.WorkspaceId, printerId, "Printer", "a.gcode", DateTimeOffset.UtcNow);
+        await using var context = _fixture.NewContext();
+        context.PrintJobs.Add(job);
+        await context.SaveChangesAsync(None);
+        return job.Id;
     }
 
     // A folder with nothing in it, another, and a file at the top.
@@ -198,7 +210,8 @@ public sealed class RoleEnforcementTests : IDisposable
             LibraryService library,
             LibraryContent files,
             IPrintPictureStore pictures,
-            Guid pictureId)
+            Guid pictureId,
+            Guid jobId)
         {
             Library = library;
             Files = files;
@@ -215,13 +228,16 @@ public sealed class RoleEnforcementTests : IDisposable
             Dashboards = new DashboardsService(context, access);
             Agents = new AgentsService(context, access, fixture.Link);
             Workspaces = new WorkspacesService(context, access);
-            History = new PrintHistoryService(context, access, pictures);
+            History = new PrintHistoryService(context, access, pictures, Commands);
             PictureId = pictureId;
+            JobId = jobId;
         }
 
         public PrintHistoryService History { get; }
 
         public Guid PictureId { get; }
+
+        public Guid JobId { get; }
 
         public Guid AgentId { get; }
 

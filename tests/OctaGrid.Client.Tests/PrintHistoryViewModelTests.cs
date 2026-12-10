@@ -372,7 +372,7 @@ public class PrintHistoryViewModelTests
         public override DateTimeOffset GetUtcNow() => _now;
     }
 
-    private sealed class FakeHistory : IPrintHistoryClient
+    internal sealed class FakeHistory : IPrintHistoryClient
     {
         private readonly List<PrintJobResponse> _jobs = [];
         private int _running;
@@ -460,5 +460,10 @@ public class PrintHistoryViewModelTests
             Pictures.TryGetValue(pictureId, out var picture)
                 ? Task.FromResult(picture)
                 : Task.FromException<PrintThumbnail>(new NotFoundException("Print picture", pictureId));
+
+        public PrintRepeatPlan? RepeatPlan { get; set; }
+
+        public Task<PrintRepeatPlan> GetRepeatPlanAsync(Guid jobId, CancellationToken cancellationToken) =>
+            RepeatPlan is { } plan ? Task.FromResult(plan with { JobId = jobId }) : Task.FromException<PrintRepeatPlan>(new NotFoundException("Print job", jobId));
     }
 }

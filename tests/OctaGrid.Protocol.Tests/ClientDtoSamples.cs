@@ -112,6 +112,13 @@ internal static class ClientDtoSamples
             ],
             NextCursor: "638680734000000000.000000000000000000000000000000d2"),
         new PrintJobResponse(Id, OtherId, "Voron", "cube.gcode", At, At.AddHours(1), PrintOutcome.Completed) { EndObserved = true },
+        new PrintRepeatPlan(Id, OtherId, PrintRepeatSource.SameContentInLibrary)
+        {
+            FileName = "cube.gcode",
+            LibraryFileId = OtherId,
+            ReplacesPrinterFile = true,
+            Choices = new PrintStartChoices(2, new Dictionary<string, string> { ["timelapse"] = "true" }),
+        },
         new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1),
         new PrinterPrintStatistics(Id, "Voron", new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1)),
         new MaterialPrintStatistics("PETG", new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1) { MeasuredFilamentGrams = 4.5 }),

@@ -45,6 +45,11 @@
                     Text="{Binding FileName}"
                     TextTrimming="CharacterEllipsis"
                     ToolTip.Tip="{Binding FileName}" />
+                <TextBlock
+                    Classes="body"
+                    IsVisible="{Binding HasWarning}"
+                    Text="{Binding Warning}"
+                    TextWrapping="Wrap" />
 
                 <!--  Loading  -->
                 <StackPanel IsVisible="{Binding IsLoading}" Spacing="{DynamicResource Gap.Inline}">

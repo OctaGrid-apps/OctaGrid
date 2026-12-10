@@ -7,8 +7,10 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     d:DesignWidth="1000"
+    services:DialogManager.Register="{Binding}"
     x:DataType="vm:PrintHistoryViewModel"
     mc:Ignorable="d">
     <UserControl.Styles>
@@ -400,6 +402,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="RowTime" />
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="RowFilament" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="RowActions" />
                                 </Grid.ColumnDefinitions>
 
                                 <controls:FileThumbnail
@@ -490,6 +493,25 @@
                                         Text="{Binding FilamentNote}"
                                         ToolTip.Tip="{Binding FilamentNoteTip}" />
                                 </StackPanel>
+
+                                <!--  Printing it again opens the start dialog; it never starts by itself  -->
+                                <Button
+                                    Grid.Column="4"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{Binding FileName, StringFormat='Repeat {0}'}"
+                                    Classes="small"
+                                    Command="{Binding $parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).RepeatCommand}"
+                                    CommandParameter="{Binding}"
+                                    Content="Repeat"
+                                    ToolTip.Tip="Print this file again on the same printer">
+                                    <Button.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="CanRepeat" />
+                                            <Binding Path="$parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).CanRepeat" />
+                                            <Binding Path="$parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).Permissions.CanControlPrint" />
+                                        </MultiBinding>
+                                    </Button.IsVisible>
+                                </Button>
                             </Grid>
                         </Border>
                     </DataTemplate>

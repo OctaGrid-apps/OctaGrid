@@ -33,6 +33,9 @@ public partial class PrintJobRowViewModel : ViewModelBase
     /// <summary>How long it printed, pauses left out; "Not known" when the printer did not say and the ends were not seen.</summary>
     public string DurationText => PrintHistoryText.Duration(Job.PrintDuration) ?? PrintHistoryText.NotKnown;
 
+    /// <summary>An ended print on a printer that still exists, which can be offered to be printed again.</summary>
+    public bool CanRepeat => Job.Outcome is not null && Job.PrinterId is not null && !string.IsNullOrEmpty(Job.FileName);
+
     public string OutcomeText => Job.Outcome switch
     {
         null => "Printing",

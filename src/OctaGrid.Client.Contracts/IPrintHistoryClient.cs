@@ -19,4 +19,10 @@ public interface IPrintHistoryClient
     /// as a job without a picture, not as an error.
     /// </remarks>
     Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Where the file of a past print is, to print it again on the same printer. It starts nothing: the client sends a
+    /// library file to the printer if the plan says so, then opens the start dialog with the plan's choices.
+    /// </summary>
+    Task<PrintRepeatPlan> GetRepeatPlanAsync(Guid jobId, CancellationToken cancellationToken);
 }
