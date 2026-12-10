@@ -325,6 +325,15 @@ public class PrintHistoryViewModelTests
     }
 
     [Fact]
+    public void A_running_print_shows_no_progress_because_the_kept_one_is_from_when_it_started()
+    {
+        var row = new PrintJobRowViewModel(new PrintJobResponse(Guid.NewGuid(), null, "Voron", "a.gcode", Now, null, null) { Progress = 0 });
+
+        Assert.Null(row.ProgressText);
+        Assert.Equal("Printing", row.StatusText);
+    }
+
+    [Fact]
     public void The_summary_names_only_the_outcomes_that_happened_and_what_the_success_rate_is_out_of()
     {
         var totals = new PrintTotalsViewModel(string.Empty, new PrintTotals(9, 2, 0, 0, TimeSpan.Zero, 0, 0, 0, 9 / 11.0));

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using OctaGrid.Client.ViewModels;
 
@@ -23,7 +24,28 @@ public partial class PrintHistoryPanel : UserControl
         InitializeComponent();
         AddHandler(GotFocusEvent, OnSearchFocused, handledEventsToo: true);
         AddHandler(LostFocusEvent, OnSearchLeft, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, OnSearchClicked, handledEventsToo: true);
+        foreach (var box in this.GetLogicalDescendants().OfType<AutoCompleteBox>().Where(IsSearch))
+        {
+            box.ItemFilter = (search, item) => Matches(box, search, item);
+        }
     }
+
+    // A click on a closed search opens it, as on a drop-down. A click while it is open lands on its list's dismiss
+    // layer, which closes it, so clicking again toggles it.
+    private static void OnSearchClicked(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton == MouseButton.Left && Search(e.Source) is { } box && !box.IsDropDownOpen)
+        {
+            box.IsDropDownOpen = true;
+        }
+    }
+
+    // The text of the chosen item lists every item, so a search that has chosen one opens like a drop-down.
+    private static bool Matches(AutoCompleteBox box, string? search, object? item) =>
+        string.IsNullOrEmpty(search)
+        || (box.SelectedItem is { } chosen && search == chosen.ToString())
+        || item?.ToString()?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true;
 
     // An empty search lists every printer or material as soon as it is entered, as a drop-down would.
     private static void OnSearchFocused(object? sender, FocusChangedEventArgs e)
@@ -44,10 +66,11 @@ public partial class PrintHistoryPanel : UserControl
     }
 
     private static AutoCompleteBox? Search(object? source) =>
-        source is Visual visual && visual.FindAncestorOfType<AutoCompleteBox>(includeSelf: true) is { } box
-        && box.Classes.Contains("history-search")
+        source is Visual visual && visual.FindAncestorOfType<AutoCompleteBox>(includeSelf: true) is { } box && IsSearch(box)
             ? box
             : null;
+
+    private static bool IsSearch(AutoCompleteBox box) => box.Classes.Contains("history-search");
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {

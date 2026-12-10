@@ -23,7 +23,14 @@ internal static class HeadlessUi
     public static Task<T> Run<T>(Func<T> func) => Session.Dispatch(func, CancellationToken.None);
 
     /// <summary>Runs async code on the UI thread, so awaits continue there and bindings update as they do in the app.</summary>
-    public static Task RunAsync(Func<Task> action) => Session.Dispatch(action, CancellationToken.None);
+    // The session has no overload for Func<Task>: passed as is, it binds to Dispatch<T>(Func<T>), which returns at the
+    // body's first await and loses what fails after it. Returning a value picks the overload that awaits the body.
+    public static Task RunAsync(Func<Task> action) =>
+        Session.Dispatch(async () =>
+        {
+            await action();
+            return true;
+        }, CancellationToken.None);
 }
 
 /// <summary>
