@@ -23,12 +23,14 @@ public sealed class PrintHistoryService
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
     private readonly IPrintPictureStore _pictures;
+    private readonly PrinterCommandsService _printers;
 
-    public PrintHistoryService(OctaGridContext context, WorkspaceAccess access, IPrintPictureStore pictures)
+    public PrintHistoryService(OctaGridContext context, WorkspaceAccess access, IPrintPictureStore pictures, PrinterCommandsService printers)
     {
         _context = context;
         _access = access;
         _pictures = pictures;
+        _printers = printers;
     }
 
     /// <summary>A page of the workspace's print jobs, newest start first.</summary>
@@ -123,6 +125,143 @@ public sealed class PrintHistoryService
         await _access.Require(userId, picture.WorkspaceId, Permission.View, cancellationToken);
 
         return new PrintThumbnail(picture.ContentType, await _pictures.ReadAsync(picture.WorkspaceId, picture.Id, cancellationToken));
+    }
+
+    /// <summary>
+    /// Where the file of a past print is, to print it again on the same printer. Needs
+    /// <see cref="Permission.ControlPrint"/>; the library is searched only for a user who may also
+    /// <see cref="Permission.ManageFiles"/>, who is the one who can send a library file to the printer. A print that
+    /// cannot be repeated now is answered with the reason, not an exception.
+    /// </summary>
+    /// <exception cref="NotFoundException">There is no such print job.</exception>
+    public async Task<PrintRepeatPlan> GetRepeatPlan(Guid userId, Guid jobId, CancellationToken cancellationToken)
+    {
+        var job = await _context.PrintJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, cancellationToken)
+            ?? throw new NotFoundException(nameof(PrintJob), jobId);
+        await _access.Require(userId, job.WorkspaceId, Permission.ControlPrint, cancellationToken);
+
+        var plan = new PrintRepeatPlan(job.Id, job.PrinterId, PrintRepeatSource.None)
+        {
+            Choices = new PrintStartChoices(job.StartedPlate, job.StartOptions.Count > 0 ? new Dictionary<string, string>(job.StartOptions) : null),
+        };
+        if (job.PrinterId is not { } printerId
+            || await _context.Printers.AsNoTracking().Where(p => p.Id == printerId).Select(p => new { State = p.Status!.State, HasAgent = p.AgentId != null }).FirstOrDefaultAsync(cancellationToken)
+                is not { } printer)
+        {
+            return plan with { Unavailable = PrintRepeatUnavailable.PrinterDeleted };
+        }
+
+        if (NotReady(printer.State) is { } busy)
+        {
+            return plan with { Unavailable = busy };
+        }
+
+        IReadOnlyList<PrintMetadata> files;
+        try
+        {
+            files = await _printers.GetFiles(userId, printerId, cancellationToken);
+        }
+        catch (Exception ex) when (ex is AgentUnavailableException or NotFoundException)
+        {
+            // An agent that cannot be reached, or a printer whose session is not running.
+            return plan with { Unavailable = PrintRepeatUnavailable.PrinterOffline };
+        }
+        catch (ValidationException)
+        {
+            // A printer without an agent is offline; the agent refuses a listing only for a connector without storage.
+            return plan with { Unavailable = printer.HasAgent ? PrintRepeatUnavailable.NoFileStorage : PrintRepeatUnavailable.PrinterOffline };
+        }
+
+        var onPrinter = OnPrinter(job, files);
+        if (onPrinter is not null && SameFile(job, onPrinter))
+        {
+            return plan with { Source = PrintRepeatSource.Printer, FileName = onPrinter.FileName };
+        }
+
+        var permissions = await _access.GetPermissions(userId, job.WorkspaceId, cancellationToken);
+        var library = permissions.Contains(Permission.ManageFiles)
+            ? _context.LibraryFiles.AsNoTracking().Where(f => f.WorkspaceId == job.WorkspaceId)
+            : null;
+        if (library is not null && await SentFrom(library, job, cancellationToken) is { } sent)
+        {
+            return plan with
+            {
+                Source = sent.Source,
+                FileName = sent.File.Name,
+                LibraryFileId = sent.File.Id,
+                ReplacesPrinterFile = files.Any(f => string.Equals(f.FileName, sent.File.Name, StringComparison.Ordinal)),
+            };
+        }
+
+        if (onPrinter is not null)
+        {
+            return plan with { Source = PrintRepeatSource.ChangedOnPrinter, FileName = onPrinter.FileName };
+        }
+
+        if (library is not null && await SameName(library, job, cancellationToken) is { } named)
+        {
+            return plan with
+            {
+                Source = PrintRepeatSource.SameNameInLibrary,
+                FileName = named.Name,
+                LibraryFileId = named.Id,
+                ReplacesPrinterFile = files.Any(f => string.Equals(f.FileName, named.Name, StringComparison.Ordinal)),
+            };
+        }
+
+        return plan with { Unavailable = PrintRepeatUnavailable.FileNotFound };
+    }
+
+    // The state kept from the printer's last report; the agent is asked only once that says the printer is free.
+    private static PrintRepeatUnavailable? NotReady(UniversalPrinterState? state) => state switch
+    {
+        UniversalPrinterState.Idle or UniversalPrinterState.Completed or UniversalPrinterState.Cancelled or UniversalPrinterState.Failed => null,
+        UniversalPrinterState.Preparing or UniversalPrinterState.Printing or UniversalPrinterState.Paused => PrintRepeatUnavailable.PrinterBusy,
+        UniversalPrinterState.Error => PrintRepeatUnavailable.PrinterError,
+        _ => PrintRepeatUnavailable.PrinterOffline,
+    };
+
+    // The printer's file of the job's name: the name its details were read under, else the name the printer reported,
+    // which for a Bambu project leaves out the extension.
+    private static PrintMetadata? OnPrinter(PrintJob job, IReadOnlyList<PrintMetadata> files) =>
+        job.PrinterFileName is { } name
+            ? files.FirstOrDefault(f => string.Equals(f.FileName, name, StringComparison.Ordinal))
+            : job.FileName is { } jobName
+                ? files.FirstOrDefault(f => PrintFileNames.IsJobOf(f.FileName, jobName))
+                : null;
+
+    // A file only counts as the one printed when both its size and time were recorded and still match; a name alone
+    // cannot tell it from a new file saved under the same name.
+    private static bool SameFile(PrintJob job, PrintMetadata file) =>
+        job.FileSize is { } size && size == file.FileSize
+        && job.FileModifiedAt is { } modified && file.ModifiedAt is { } now && modified == now;
+
+    private static async Task<(LibraryFile File, PrintRepeatSource Source)?> SentFrom(
+        IQueryable<LibraryFile> library, PrintJob job, CancellationToken cancellationToken)
+    {
+        if (job.LibraryFileId is { } id && await library.FirstOrDefaultAsync(f => f.Id == id, cancellationToken) is { } file)
+        {
+            return (file, PrintRepeatSource.LibraryFile);
+        }
+
+        if (job.LibraryFileSha256 is { } sha256
+            && await library.Where(f => f.Sha256 == sha256).OrderBy(f => f.Id).FirstOrDefaultAsync(cancellationToken) is { } same)
+        {
+            return (same, PrintRepeatSource.SameContentInLibrary);
+        }
+
+        return null;
+    }
+
+    private static async Task<LibraryFile?> SameName(IQueryable<LibraryFile> library, PrintJob job, CancellationToken cancellationToken)
+    {
+        if ((job.PrinterFileName ?? job.FileName) is not { } name)
+        {
+            return null;
+        }
+
+        var normalized = LibraryFile.Normalize(name);
+        return await library.Where(f => f.NormalizedName == normalized).OrderBy(f => f.Id).FirstOrDefaultAsync(cancellationToken);
     }
 
     private IQueryable<PrintJob> Jobs(

@@ -42,6 +42,7 @@ public partial class App : Application
             services.AddSingleton<AgentDirectory>();
             services.AddSingleton<ConnectorCatalog>();
             services.AddSingleton<WorkspacePermissions>();
+            services.AddSingleton<PrintRepeatServices>();
             services.AddSingleton<ClientRuntimeHost>();
             services.AddSingleton<IAppRestarter, AppRestarter>();
             services.AddSingleton<IReleaseNotesViewer, ReleaseNotesViewer>();

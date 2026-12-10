@@ -316,3 +316,43 @@ OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedByOctaGrid.get -> bool
 OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedByOctaGrid.init -> void
 OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedPlate.get -> int?
 OctaGrid.Protocol.PrintHistory.PrintJobResponse.StartedPlate.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.<Clone>$() -> OctaGrid.Protocol.PrintHistory.PrintRepeatPlan!
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Choices.get -> OctaGrid.Extensions.Models.PrintStartChoices!
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Choices.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Deconstruct(out System.Guid JobId, out System.Guid? PrinterId, out OctaGrid.Protocol.PrintHistory.PrintRepeatSource Source) -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Equals(OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? other) -> bool
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.FileName.get -> string?
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.FileName.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.JobId.get -> System.Guid
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.JobId.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.LibraryFileId.get -> System.Guid?
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.LibraryFileId.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.PrintRepeatPlan(System.Guid JobId, System.Guid? PrinterId, OctaGrid.Protocol.PrintHistory.PrintRepeatSource Source) -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.PrinterId.get -> System.Guid?
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.ReplacesPrinterFile.get -> bool
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.ReplacesPrinterFile.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.PrinterId.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Source.get -> OctaGrid.Protocol.PrintHistory.PrintRepeatSource
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Source.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Unavailable.get -> OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable?
+OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Unavailable.init -> void
+OctaGrid.Protocol.PrintHistory.PrintRepeatSource
+OctaGrid.Protocol.PrintHistory.PrintRepeatSource.ChangedOnPrinter = 2 -> OctaGrid.Protocol.PrintHistory.PrintRepeatSource
+OctaGrid.Protocol.PrintHistory.PrintRepeatSource.LibraryFile = 3 -> OctaGrid.Protocol.PrintHistory.PrintRepeatSource
+OctaGrid.Protocol.PrintHistory.PrintRepeatSource.None = 0 -> OctaGrid.Protocol.PrintHistory.PrintRepeatSource
+OctaGrid.Protocol.PrintHistory.PrintRepeatSource.Printer = 1 -> OctaGrid.Protocol.PrintHistory.PrintRepeatSource
+OctaGrid.Protocol.PrintHistory.PrintRepeatSource.SameContentInLibrary = 4 -> OctaGrid.Protocol.PrintHistory.PrintRepeatSource
+OctaGrid.Protocol.PrintHistory.PrintRepeatSource.SameNameInLibrary = 5 -> OctaGrid.Protocol.PrintHistory.PrintRepeatSource
+OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable
+OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable.FileNotFound = 4 -> OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable
+OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable.NoFileStorage = 5 -> OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable
+OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable.PrinterBusy = 2 -> OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable
+OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable.PrinterDeleted = 0 -> OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable
+OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable.PrinterError = 3 -> OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable
+OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable.PrinterOffline = 1 -> OctaGrid.Protocol.PrintHistory.PrintRepeatUnavailable
+override OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.ToString() -> string!
+static OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.operator !=(OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? left, OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.operator ==(OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? left, OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? right) -> bool

@@ -173,8 +173,14 @@ public class PrinterPageTabsTests
         {
         }
 
-        public Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, CancellationToken cancellationToken = default, object? subject = null) =>
-            work(new Progress<double?>(), cancellationToken);
+        /// <summary>The messages of the work run with progress shown.</summary>
+        public List<string?> Progress { get; } = [];
+
+        public Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, CancellationToken cancellationToken = default, object? subject = null)
+        {
+            Progress.Add(message);
+            return work(new Progress<double?>(), cancellationToken);
+        }
 
         public ToastContent? FindProgress(object subject) => null;
     }

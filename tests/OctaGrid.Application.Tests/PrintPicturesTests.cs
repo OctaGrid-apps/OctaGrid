@@ -321,5 +321,10 @@ public sealed class PrintPicturesTests : IDisposable
         return await Service(context).GetPicture(_fixture.UserId, pictureId, Token);
     }
 
-    private PrintHistoryService Service(Data.OctaGridContext context) => new(context, TestAccess.For(context), _pictures.Store);
+    private PrintHistoryService Service(Data.OctaGridContext context)
+    {
+        var access = TestAccess.For(context);
+        var printers = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
+        return new(context, access, _pictures.Store, printers);
+    }
 }

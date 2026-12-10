@@ -97,4 +97,14 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
     // No sample job has a picture, so none is asked for.
     public Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken) =>
         Task.FromException<PrintThumbnail>(new NotFoundException("Print picture", pictureId));
+
+    // Every design print is still on its printer, so a repeat goes straight to the start dialog.
+    public Task<PrintRepeatPlan> GetRepeatPlanAsync(Guid jobId, CancellationToken cancellationToken) =>
+        Jobs.FirstOrDefault(j => j.Id == jobId) is { } job
+            ? Task.FromResult(new PrintRepeatPlan(job.Id, job.PrinterId, PrintRepeatSource.Printer)
+            {
+                FileName = job.PrinterFileName ?? job.FileName,
+                Choices = new PrintStartChoices(job.StartedPlate),
+            })
+            : Task.FromException<PrintRepeatPlan>(new NotFoundException("Print job", jobId));
 }

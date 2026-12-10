@@ -26,4 +26,8 @@ internal sealed class LocalPrintHistoryClient : IPrintHistoryClient
     public Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken) =>
         _calls.Run<PrintHistoryService, PrintThumbnail>(
             (history, userId) => history.GetPicture(userId, pictureId, cancellationToken), cancellationToken);
+
+    public Task<PrintRepeatPlan> GetRepeatPlanAsync(Guid jobId, CancellationToken cancellationToken) =>
+        _calls.Run<PrintHistoryService, PrintRepeatPlan>(
+            (history, userId) => history.GetRepeatPlan(userId, jobId, cancellationToken), cancellationToken);
 }

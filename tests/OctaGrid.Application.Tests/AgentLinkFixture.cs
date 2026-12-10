@@ -168,6 +168,9 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>Requests of this type are refused by the agent with a validation error, as an agent that rejects them.</summary>
     public Type? Refused { get; set; }
 
+    /// <summary>Requests of this type find no running session for their printer, as the agent answers them then.</summary>
+    public Type? WithoutSession { get; set; }
+
     /// <summary>Requests of this type reach the agent, but the wait for its reply is cancelled.</summary>
     public Type? CancelledAfterSending { get; set; }
 
@@ -189,6 +192,12 @@ internal sealed class RecordingAgentLink : IAgentLink
         {
             var refusal = AgentError.From(new ValidationException("request", "The agent refused the request."));
             throw AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, Reply: null, refusal)).Error!.ToException();
+        }
+
+        if (received.GetType() == WithoutSession)
+        {
+            var missing = AgentError.From(new NotFoundException("The printer is not connected."));
+            throw AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, Reply: null, missing)).Error!.ToException();
         }
 
         Sent.Add((agentId, received));

@@ -20,25 +20,36 @@ public partial class PrintStartViewModel : ViewModelBase, IDialogParticipant<Pri
     private readonly IPrinterCommandsClient _commands;
     private readonly ILogger<PrintStartViewModel> _logger;
     private readonly Guid _printerId;
+    private readonly PrintStartChoices? _previous;
     private PrintStartPlan? _plan;
 
+    /// <param name="previous">The choices of a print being repeated, chosen again where the file still offers them.</param>
+    /// <param name="warning">Something the user should know before starting, such as that the file may have changed.</param>
     public PrintStartViewModel(
         Guid printerId,
         string printerName,
         string fileName,
         IPrinterCommandsClient commands,
-        ILogger<PrintStartViewModel>? logger = null)
+        ILogger<PrintStartViewModel>? logger = null,
+        PrintStartChoices? previous = null,
+        string? warning = null)
     {
         _printerId = printerId;
         PrinterName = printerName;
         FileName = fileName;
         _commands = commands;
         _logger = logger ?? NullLogger<PrintStartViewModel>.Instance;
+        _previous = previous;
+        Warning = warning;
     }
 
     public string PrinterName { get; }
 
     public string FileName { get; }
+
+    public string? Warning { get; }
+
+    public bool HasWarning => !string.IsNullOrEmpty(Warning);
 
     public ObservableCollection<PrintPlateViewModel> Plates { get; } = [];
 
@@ -99,11 +110,15 @@ public partial class PrintStartViewModel : ViewModelBase, IDialogParticipant<Pri
 
                 foreach (var option in _plan.Options)
                 {
-                    Options.Add(new SettingFieldViewModel(option, option.DefaultValue ?? string.Empty));
+                    var value = _previous?.Options?.GetValueOrDefault(option.Key) ?? option.DefaultValue ?? string.Empty;
+                    Options.Add(new SettingFieldViewModel(option, value));
                 }
 
-                // The first plate that can start, so a click on Start does what the user most likely wants.
-                SelectedPlate = Plates.FirstOrDefault(p => p.CanStart) ?? Plates.FirstOrDefault();
+                // The plate printed before, else the first that can start, so a click on Start does what the user most
+                // likely wants.
+                SelectedPlate = Plates.FirstOrDefault(p => p.Number == _previous?.Plate && p.CanStart)
+                    ?? Plates.FirstOrDefault(p => p.CanStart)
+                    ?? Plates.FirstOrDefault();
             }
 
             OnPropertyChanged(nameof(HasPlateChoice));
