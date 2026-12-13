@@ -368,26 +368,45 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
     </Style>
 
     <!--
-        Tabs. The control theme gives every tab a 48px minimum height with the header centred, which leaves a wide gap
-        above the selection pipe at the bottom, so the minimum is lowered. The height has to come from MinHeight and not
-        from vertical padding: the template places the pipe at the bottom of the padded area, so padding would push the
-        text onto it. A hairline under each tab joins into one baseline, so the strip reads as navigation and not as
-        loose text, and the content sits one section gap below it.
+        Tabs, drawn like the chips: each tab is a rounded pill, the selected one filled and with the accent pipe, the
+        others in secondary text. The control theme stacks the header and the pipe at the top of the tab and gives it a
+        48px minimum height, which leaves all the spare height below the pipe; so the minimum is dropped and the pill
+        gets the same padding above the header and below the pipe. The tab's own Padding is a margin on the header
+        alone (it would sit between the header and the pipe), so the vertical padding goes on the template's root.
+        The content sits one section gap below the strip.
     -->
     <Style Selector="TabControl">
         <Setter Property="Padding" Value="{DynamicResource Padding.DividedSection}" />
     </Style>
 
+    <Style Selector="TabControl /template/ ItemsPresenter#PART_ItemsPresenter &gt; WrapPanel">
+        <Setter Property="ItemSpacing" Value="{DynamicResource Gap.Hairline}" />
+    </Style>
+
     <Style Selector="TabItem">
-        <Setter Property="MinHeight" Value="{DynamicResource Space10}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Space0}" />
         <Setter Property="Padding" Value="{DynamicResource Padding.Tab}" />
-        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
+    </Style>
+
+    <Style Selector="TabItem /template/ Border#PART_LayoutRoot">
+        <Setter Property="Padding" Value="{DynamicResource Padding.TabFrame}" />
+    </Style>
+
+    <Style Selector="TabItem:not(:selected)">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+    </Style>
+
+    <Style Selector="TabItem:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource ChipBackgroundChecked}" />
     </Style>
 
     <Style Selector="TabItem:pointerover /template/ Border#PART_LayoutRoot">
-        <Setter Property="Background" Value="{DynamicResource TileBackground}" />
+        <Setter Property="Background" Value="{DynamicResource ChipBackgroundPointerOver}" />
+    </Style>
+
+    <Style Selector="TabItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource ChipBackgroundCheckedPointerOver}" />
     </Style>
 
 </Styles>
