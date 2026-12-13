@@ -22,6 +22,7 @@ OctaGrid.Extensions.Models.ConnectorCapabilities.Console = 32 -> OctaGrid.Extens
 OctaGrid.Extensions.Models.ConnectorCapabilities.ConsoleCommands = 64 -> OctaGrid.Extensions.Models.ConnectorCapabilities
 OctaGrid.Extensions.Models.ConnectorCapabilities.CustomCommands = 8 -> OctaGrid.Extensions.Models.ConnectorCapabilities
 OctaGrid.Extensions.Models.ConnectorCapabilities.Discovery = 16 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorCapabilities.FileDownload = 128 -> OctaGrid.Extensions.Models.ConnectorCapabilities
 OctaGrid.Extensions.Models.ConnectorCapabilities.Files = 2 -> OctaGrid.Extensions.Models.ConnectorCapabilities
 OctaGrid.Extensions.Models.ConnectorCapabilities.None = 0 -> OctaGrid.Extensions.Models.ConnectorCapabilities
 OctaGrid.Extensions.Models.ConnectorCapabilities.PrintControl = 1 -> OctaGrid.Extensions.Models.ConnectorCapabilities
@@ -120,6 +121,7 @@ OctaGrid.Extensions.Models.PlateFilament.Source.get -> string?
 OctaGrid.Extensions.Models.PlateFilament.Source.init -> void
 OctaGrid.Extensions.Models.PlateFilament.Type.get -> string!
 OctaGrid.Extensions.Models.PlateFilament.Type.init -> void
+OctaGrid.Extensions.Models.PrintFileNames
 OctaGrid.Extensions.Models.PrintMetadata
 OctaGrid.Extensions.Models.PrintMetadata.<Clone>$() -> OctaGrid.Extensions.Models.PrintMetadata!
 OctaGrid.Extensions.Models.PrintMetadata.Deconstruct(out string! FileName, out long FileSize, out string? MaterialType, out double? NozzleDiameter, out double? EstimatedTimeSeconds, out System.DateTimeOffset? ModifiedAt, out double? FilamentWeightGrams, out bool DetailsPending) -> void
@@ -128,6 +130,8 @@ OctaGrid.Extensions.Models.PrintMetadata.DetailsPending.init -> void
 OctaGrid.Extensions.Models.PrintMetadata.Equals(OctaGrid.Extensions.Models.PrintMetadata? other) -> bool
 OctaGrid.Extensions.Models.PrintMetadata.EstimatedTimeSeconds.get -> double?
 OctaGrid.Extensions.Models.PrintMetadata.EstimatedTimeSeconds.init -> void
+OctaGrid.Extensions.Models.PrintMetadata.FilamentLengthMm.get -> double?
+OctaGrid.Extensions.Models.PrintMetadata.FilamentLengthMm.init -> void
 OctaGrid.Extensions.Models.PrintMetadata.FilamentWeightGrams.get -> double?
 OctaGrid.Extensions.Models.PrintMetadata.FilamentWeightGrams.init -> void
 OctaGrid.Extensions.Models.PrintMetadata.FileName.get -> string!
@@ -183,6 +187,8 @@ OctaGrid.Extensions.Models.PrintStartPlan.PrintStartPlan(string! FileName, Syste
 OctaGrid.Extensions.Models.PrintStatus
 OctaGrid.Extensions.Models.PrintStatus.CurrentLayer.get -> int?
 OctaGrid.Extensions.Models.PrintStatus.CurrentLayer.set -> void
+OctaGrid.Extensions.Models.PrintStatus.FilamentUsedMm.get -> double?
+OctaGrid.Extensions.Models.PrintStatus.FilamentUsedMm.set -> void
 OctaGrid.Extensions.Models.PrintStatus.FileName.get -> string?
 OctaGrid.Extensions.Models.PrintStatus.FileName.set -> void
 OctaGrid.Extensions.Models.PrintStatus.LayersCount.get -> int?
@@ -244,6 +250,25 @@ OctaGrid.Extensions.Models.PrinterTelemetry.PrinterTelemetry(OctaGrid.Extensions
 OctaGrid.Extensions.Models.PrinterTelemetry.PrinterTelemetry(System.Guid PrinterId) -> void
 OctaGrid.Extensions.Models.PrinterTelemetry.State.get -> OctaGrid.Extensions.Models.UniversalPrinterState
 OctaGrid.Extensions.Models.PrinterTelemetry.State.set -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.Temperatures.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.TemperatureSensor!>!
+OctaGrid.Extensions.Models.PrinterTelemetry.Temperatures.init -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.Tools.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterTool!>!
+OctaGrid.Extensions.Models.PrinterTelemetry.Tools.init -> void
+OctaGrid.Extensions.Models.PrinterTool
+OctaGrid.Extensions.Models.PrinterTool.<Clone>$() -> OctaGrid.Extensions.Models.PrinterTool!
+OctaGrid.Extensions.Models.PrinterTool.Deconstruct(out string! Id, out int Index) -> void
+OctaGrid.Extensions.Models.PrinterTool.Equals(OctaGrid.Extensions.Models.PrinterTool? other) -> bool
+OctaGrid.Extensions.Models.PrinterTool.Id.get -> string!
+OctaGrid.Extensions.Models.PrinterTool.Id.init -> void
+OctaGrid.Extensions.Models.PrinterTool.Index.get -> int
+OctaGrid.Extensions.Models.PrinterTool.Index.init -> void
+OctaGrid.Extensions.Models.PrinterTool.IsActive.get -> bool
+OctaGrid.Extensions.Models.PrinterTool.IsActive.init -> void
+OctaGrid.Extensions.Models.PrinterTool.Name.get -> string?
+OctaGrid.Extensions.Models.PrinterTool.Name.init -> void
+OctaGrid.Extensions.Models.PrinterTool.NozzleDiameter.get -> double?
+OctaGrid.Extensions.Models.PrinterTool.NozzleDiameter.init -> void
+OctaGrid.Extensions.Models.PrinterTool.PrinterTool(string! Id, int Index) -> void
 OctaGrid.Extensions.Models.SettingField
 OctaGrid.Extensions.Models.SettingField.<Clone>$() -> OctaGrid.Extensions.Models.SettingField!
 OctaGrid.Extensions.Models.SettingField.Choices.get -> System.Collections.Generic.IReadOnlyList<string!>?
@@ -271,6 +296,32 @@ OctaGrid.Extensions.Models.SettingFieldType.Choice = 4 -> OctaGrid.Extensions.Mo
 OctaGrid.Extensions.Models.SettingFieldType.Number = 2 -> OctaGrid.Extensions.Models.SettingFieldType
 OctaGrid.Extensions.Models.SettingFieldType.Text = 0 -> OctaGrid.Extensions.Models.SettingFieldType
 OctaGrid.Extensions.Models.SettingFieldType.Url = 1 -> OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Bed = 2 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Board = 4 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Chamber = 3 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Driver = 6 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Host = 5 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Nozzle = 1 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureRole.Other = 0 -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureSensor
+OctaGrid.Extensions.Models.TemperatureSensor.<Clone>$() -> OctaGrid.Extensions.Models.TemperatureSensor!
+OctaGrid.Extensions.Models.TemperatureSensor.Current.get -> double?
+OctaGrid.Extensions.Models.TemperatureSensor.Current.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Deconstruct(out string! Id, out OctaGrid.Extensions.Models.TemperatureRole Role, out double? Current) -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Equals(OctaGrid.Extensions.Models.TemperatureSensor? other) -> bool
+OctaGrid.Extensions.Models.TemperatureSensor.Id.get -> string!
+OctaGrid.Extensions.Models.TemperatureSensor.Id.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Name.get -> string?
+OctaGrid.Extensions.Models.TemperatureSensor.Name.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Role.get -> OctaGrid.Extensions.Models.TemperatureRole
+OctaGrid.Extensions.Models.TemperatureSensor.Role.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.Target.get -> double?
+OctaGrid.Extensions.Models.TemperatureSensor.Target.init -> void
+OctaGrid.Extensions.Models.TemperatureSensor.TemperatureSensor(string! Id, OctaGrid.Extensions.Models.TemperatureRole Role, double? Current) -> void
+OctaGrid.Extensions.Models.TemperatureSensor.ToolId.get -> string?
+OctaGrid.Extensions.Models.TemperatureSensor.ToolId.init -> void
+OctaGrid.Extensions.Models.TemperatureSensorIds
 OctaGrid.Extensions.Models.UniversalPrinterState
 OctaGrid.Extensions.Models.UniversalPrinterState.Cancelled = 5 -> OctaGrid.Extensions.Models.UniversalPrinterState
 OctaGrid.Extensions.Models.UniversalPrinterState.Completed = 6 -> OctaGrid.Extensions.Models.UniversalPrinterState
@@ -293,6 +344,8 @@ const OctaGrid.Extensions.Models.Exceptions.NotFoundException.Uri = "/errors/not
 const OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException.Uri = "/errors/storage-unavailable" -> string!
 const OctaGrid.Extensions.Models.Exceptions.ValidationException.Uri = "/errors/validation" -> string!
 const OctaGrid.Extensions.Models.ExtensionId.MaxLength = 100 -> int
+const OctaGrid.Extensions.Models.TemperatureSensorIds.Bed = "bed" -> string!
+const OctaGrid.Extensions.Models.TemperatureSensorIds.Nozzle = "nozzle" -> string!
 override OctaGrid.Extensions.Models.CommandResult.GetHashCode() -> int
 override OctaGrid.Extensions.Models.ConnectionTestResult.GetHashCode() -> int
 override OctaGrid.Extensions.Models.ConnectorDescriptor.Equals(object? obj) -> bool
@@ -348,9 +401,15 @@ override OctaGrid.Extensions.Models.PrinterProfile.ToString() -> string!
 override OctaGrid.Extensions.Models.PrinterTelemetry.Equals(object? obj) -> bool
 override OctaGrid.Extensions.Models.PrinterTelemetry.GetHashCode() -> int
 override OctaGrid.Extensions.Models.PrinterTelemetry.ToString() -> string!
+override OctaGrid.Extensions.Models.PrinterTool.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrinterTool.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrinterTool.ToString() -> string!
 override OctaGrid.Extensions.Models.SettingField.Equals(object? obj) -> bool
 override OctaGrid.Extensions.Models.SettingField.GetHashCode() -> int
 override OctaGrid.Extensions.Models.SettingField.ToString() -> string!
+override OctaGrid.Extensions.Models.TemperatureSensor.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.TemperatureSensor.GetHashCode() -> int
+override OctaGrid.Extensions.Models.TemperatureSensor.ToString() -> string!
 static OctaGrid.Extensions.Models.CommandResult.Fail(string! message) -> OctaGrid.Extensions.Models.CommandResult
 static OctaGrid.Extensions.Models.CommandResult.Ok(string? message = null) -> OctaGrid.Extensions.Models.CommandResult
 static OctaGrid.Extensions.Models.CommandResult.operator !=(OctaGrid.Extensions.Models.CommandResult left, OctaGrid.Extensions.Models.CommandResult right) -> bool
@@ -370,6 +429,7 @@ static OctaGrid.Extensions.Models.DiscoveredPrinter.operator ==(OctaGrid.Extensi
 static OctaGrid.Extensions.Models.ExtensionId.IsValid(string? id) -> bool
 static OctaGrid.Extensions.Models.PlateFilament.operator !=(OctaGrid.Extensions.Models.PlateFilament? left, OctaGrid.Extensions.Models.PlateFilament? right) -> bool
 static OctaGrid.Extensions.Models.PlateFilament.operator ==(OctaGrid.Extensions.Models.PlateFilament? left, OctaGrid.Extensions.Models.PlateFilament? right) -> bool
+static OctaGrid.Extensions.Models.PrintFileNames.IsJobOf(string! fileName, string! jobName) -> bool
 static OctaGrid.Extensions.Models.PrintMetadata.operator !=(OctaGrid.Extensions.Models.PrintMetadata? left, OctaGrid.Extensions.Models.PrintMetadata? right) -> bool
 static OctaGrid.Extensions.Models.PrintMetadata.operator ==(OctaGrid.Extensions.Models.PrintMetadata? left, OctaGrid.Extensions.Models.PrintMetadata? right) -> bool
 static OctaGrid.Extensions.Models.PrintPlate.operator !=(OctaGrid.Extensions.Models.PrintPlate? left, OctaGrid.Extensions.Models.PrintPlate? right) -> bool
@@ -388,8 +448,12 @@ static OctaGrid.Extensions.Models.PrinterProfile.operator !=(OctaGrid.Extensions
 static OctaGrid.Extensions.Models.PrinterProfile.operator ==(OctaGrid.Extensions.Models.PrinterProfile? left, OctaGrid.Extensions.Models.PrinterProfile? right) -> bool
 static OctaGrid.Extensions.Models.PrinterTelemetry.operator !=(OctaGrid.Extensions.Models.PrinterTelemetry? left, OctaGrid.Extensions.Models.PrinterTelemetry? right) -> bool
 static OctaGrid.Extensions.Models.PrinterTelemetry.operator ==(OctaGrid.Extensions.Models.PrinterTelemetry? left, OctaGrid.Extensions.Models.PrinterTelemetry? right) -> bool
+static OctaGrid.Extensions.Models.PrinterTool.operator !=(OctaGrid.Extensions.Models.PrinterTool? left, OctaGrid.Extensions.Models.PrinterTool? right) -> bool
+static OctaGrid.Extensions.Models.PrinterTool.operator ==(OctaGrid.Extensions.Models.PrinterTool? left, OctaGrid.Extensions.Models.PrinterTool? right) -> bool
 static OctaGrid.Extensions.Models.SettingField.operator !=(OctaGrid.Extensions.Models.SettingField? left, OctaGrid.Extensions.Models.SettingField? right) -> bool
 static OctaGrid.Extensions.Models.SettingField.operator ==(OctaGrid.Extensions.Models.SettingField? left, OctaGrid.Extensions.Models.SettingField? right) -> bool
+static OctaGrid.Extensions.Models.TemperatureSensor.operator !=(OctaGrid.Extensions.Models.TemperatureSensor? left, OctaGrid.Extensions.Models.TemperatureSensor? right) -> bool
+static OctaGrid.Extensions.Models.TemperatureSensor.operator ==(OctaGrid.Extensions.Models.TemperatureSensor? left, OctaGrid.Extensions.Models.TemperatureSensor? right) -> bool
 virtual OctaGrid.Extensions.Models.PrintStatus.<Clone>$() -> OctaGrid.Extensions.Models.PrintStatus!
 virtual OctaGrid.Extensions.Models.PrintStatus.EqualityContract.get -> System.Type!
 virtual OctaGrid.Extensions.Models.PrintStatus.Equals(OctaGrid.Extensions.Models.PrintStatus? other) -> bool
