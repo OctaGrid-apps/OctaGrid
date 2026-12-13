@@ -458,6 +458,7 @@
                     <DataTemplate x:DataType="vm:PrintJobRowViewModel">
                         <Border
                             Padding="{DynamicResource Padding.Tile}"
+                            controls:RowActions.MenuButton="{Binding #MenuButton}"
                             AutomationProperties.Name="{Binding AccessibleName}"
                             Background="{DynamicResource CardBackground}"
                             BorderBrush="{DynamicResource CardBorderBrush}"
@@ -576,6 +577,7 @@
 
                                 <!--  Repeat opens the start dialog; it never starts a print by itself  -->
                                 <Button
+                                    x:Name="MenuButton"
                                     Grid.Column="4"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="{Binding FileName, StringFormat='More actions for {0}'}"
