@@ -60,7 +60,8 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Padding.ButtonSm` | 12,6 | "Open", inline actions |
 | `Padding.Input` | 12,8 | search and text inputs |
 | `Padding.Chip` | 12,6 | filter chips |
-| `Padding.Tab` | 12,0 | tab headers; their height is `MinHeight` = `Space10` (40), not vertical padding, which would push the text onto the selection pipe |
+| `Padding.Tab` | 12,0 | tab headers, left and right; vertical padding there would sit between the text and the selection pipe |
+| `Padding.TabFrame` | 0,6 | tab pills, above the header and below the selection pipe (on the template root, `MinHeight` 0) |
 | `Padding.IconButton` | 4 | "⋮" more-options button |
 | `Padding.DividedSection` | 0,12,0,0 | a section under a top hairline |
 | `Padding.ScrollGutter` | 0,0,12,0 | `ScrollViewer.Padding`, so the scroll bar does not cover the content (dialog bodies) |

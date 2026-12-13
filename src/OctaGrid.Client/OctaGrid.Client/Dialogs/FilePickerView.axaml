@@ -6,9 +6,8 @@
     xmlns:converters="using:Avalonia.Data.Converters"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
-    MinWidth="350"
+    Width="600"
     MinHeight="150"
-    MaxWidth="650"
     services:DialogManager.Register="{Binding}"
     x:DataType="vm:FilePickerViewModel">
 
@@ -76,7 +75,10 @@
                     Classes="body secondary"
                     Text="{Binding UploadStatus}"
                     TextWrapping="Wrap" />
-                <ProgressBar AutomationProperties.Name="{Binding UploadStatus}" controls:ProgressBarRestart.RestartsWhenAttached="True" IsIndeterminate="True" />
+                <ProgressBar
+                    controls:ProgressBarRestart.RestartsWhenAttached="True"
+                    AutomationProperties.Name="{Binding UploadStatus}"
+                    IsIndeterminate="True" />
             </StackPanel>
         </StackPanel>
 

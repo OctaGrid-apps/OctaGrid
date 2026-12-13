@@ -108,6 +108,7 @@ Merge into App.axaml:
     <!--  Space3 / Space2  -->
     <Thickness x:Key="Padding.Chip">12,6</Thickness>
     <Thickness x:Key="Padding.Tab">12,0</Thickness>
+    <Thickness x:Key="Padding.TabFrame">0,6</Thickness>
     <!--  Space3 / Space1_5  -->
     <Thickness x:Key="Padding.IconButton">4</Thickness>
     <!--  Space1  -->

@@ -1,4 +1,4 @@
-﻿<UserControl
+<UserControl
     x:Class="OctaGrid.Client.Views.PrinterPageView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -30,10 +30,10 @@
         </Style>
 
         <!--
-            The page adapts to its own width (the container below), not to the window: it can sit next to a navigation
-            rail or in a narrow window. Wide: the job and the temperatures side by side. Narrow: one below the other, with
-            the temperature tiles in one column when even that is tight, and the extras of a file row dropped.
-            The wide layout is a style as well (not an attribute) so that the narrow styles below can override it.
+        The page adapts to its own width (the container below), not to the window: it can sit next to a navigation
+        rail or in a narrow window. Wide: the job and the temperatures side by side. Narrow: one below the other, with
+        the temperature tiles in one column when even that is tight, and the extras of a file row dropped.
+        The wide layout is a style as well (not an attribute) so that the narrow styles below can override it.
         -->
         <Style Selector="Border#JobCard">
             <Setter Property="Grid.Row" Value="0" />
@@ -47,6 +47,12 @@
         </Style>
         <Style Selector="UniformGrid#TemperatureTiles">
             <Setter Property="Columns" Value="2" />
+        </Style>
+
+        <!--  Every tab but the overview keeps the width of the History and Library pages instead of stretching on a large screen  -->
+        <Style Selector=":is(Control).tab-page">
+            <Setter Property="MaxWidth" Value="1024" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
 
         <ContainerQuery Name="printerPage" Query="max-width:780">
@@ -336,7 +342,10 @@
                     <!--  Files on the printer  -->
                     <TabItem Header="Files">
                         <!--  The file list asks before it deletes, so it needs a place to show that question.  -->
-                        <StackPanel services:DialogManager.Register="{Binding Files}" Spacing="{DynamicResource Gap.CardContent}">
+                        <StackPanel
+                            services:DialogManager.Register="{Binding Files}"
+                            Classes="tab-page"
+                            Spacing="{DynamicResource Gap.CardContent}">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock
                                     VerticalAlignment="Center"
@@ -415,17 +424,22 @@
 
                     <!--  What happened to the printer  -->
                     <TabItem Header="Events">
-                        <controls:PrinterEventsPanel DataContext="{Binding PrinterEvents}" />
+                        <Border Background="{DynamicResource CardBackground}"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
+                                BorderThickness="1"
+                                Classes="card tab-page">
+                            <controls:PrinterEventsPanel DataContext="{Binding PrinterEvents}" />
+                        </Border>
                     </TabItem>
 
                     <!--  The printer's prints  -->
                     <TabItem Header="History" IsVisible="{Binding HasHistory}">
-                        <controls:PrintHistoryPanel DataContext="{Binding History}" />
+                        <controls:PrintHistoryPanel Classes="tab-page" DataContext="{Binding History}" />
                     </TabItem>
 
                     <!--  What the printer writes to its console; only for connectors that report one  -->
                     <TabItem Header="Console" IsVisible="{Binding HasConsole}">
-                        <controls:PrinterConsolePanel DataContext="{Binding PrinterConsole}" />
+                        <controls:PrinterConsolePanel Classes="tab-page" DataContext="{Binding PrinterConsole}" />
                     </TabItem>
                 </TabControl>
             </StackPanel>
