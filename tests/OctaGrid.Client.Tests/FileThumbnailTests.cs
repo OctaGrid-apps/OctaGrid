@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using OctaGrid.Client.Controls;
 
 namespace OctaGrid.Client.Tests;
@@ -61,6 +64,65 @@ public class FileThumbnailTests
             Assert.NotSame(first, thumbnail.Picture);
             Assert.True(IsDisposed(first), "The replaced picture was not disposed.");
             Assert.False(IsDisposed(thumbnail.Picture!));
+            window.Close();
+        });
+    }
+
+    [Theory]
+    // A 512 px print picture in a 64 px tile on a 150% screen needs 96 px.
+    [InlineData(512, 512, 64, 64, Stretch.UniformToFill, 1.5, 96, 96)]
+    // Filling a wide tile, the picture is scaled by the tile's width and keeps its aspect ratio.
+    [InlineData(400, 300, 80, 40, Stretch.UniformToFill, 1.0, 80, 60)]
+    // Fitting the same tile, it is scaled by the tile's height.
+    [InlineData(400, 300, 80, 40, Stretch.Uniform, 1.0, 54, 40)]
+    // A picture smaller than the tile is never scaled up.
+    [InlineData(32, 32, 64, 64, Stretch.UniformToFill, 2.0, 32, 32)]
+    // A tile not laid out yet, or a picture shown at its own size, gets the whole picture.
+    [InlineData(512, 512, 0, 0, Stretch.UniformToFill, 1.0, 512, 512)]
+    [InlineData(512, 512, 64, 64, Stretch.None, 1.0, 512, 512)]
+    public void SizeToDecode_covers_the_tile_without_scaling_up(
+        int sourceWidth, int sourceHeight, double boxWidth, double boxHeight, Stretch stretch, double scaling, int width, int height)
+    {
+        var size = FileThumbnail.SizeToDecode(new PixelSize(sourceWidth, sourceHeight), new Size(boxWidth, boxHeight), stretch, scaling);
+
+        Assert.Equal(new PixelSize(width, height), size);
+    }
+
+    [Fact]
+    public async Task The_full_picture_is_not_decoded_until_the_preview_opens()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var thumbnail = new FileThumbnail { Data = Png };
+            var window = Show(thumbnail);
+
+            Assert.NotNull(thumbnail.Picture);
+            Assert.Null(thumbnail.Preview);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task Pointing_at_the_picture_shows_it_at_full_size()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var thumbnail = new FileThumbnail { Data = Png, Width = 64, Height = 64 };
+            var window = Show(thumbnail);
+            var image = thumbnail.GetVisualDescendants().OfType<Image>().Single();
+
+            ToolTip.SetIsOpen(image, true);
+            Dispatcher.UIThread.RunJobs();
+
+            var preview = Assert.IsType<Image>(ToolTip.GetTip(image));
+            Assert.True(ToolTip.GetIsOpen(image));
+            Assert.NotNull(thumbnail.Preview);
+            Assert.Same(thumbnail.Preview, preview.Source);
+
+            ToolTip.SetIsOpen(image, false);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Null(thumbnail.Preview);
             window.Close();
         });
     }

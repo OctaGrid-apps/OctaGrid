@@ -133,7 +133,7 @@ public class PrinterFileRowTests
     }
 
     [Fact]
-    public async Task The_picture_is_decoded_once_and_shared_by_the_image_and_its_preview()
+    public async Task The_full_picture_is_decoded_while_the_preview_is_open()
     {
         await HeadlessUi.Run(() =>
         {
@@ -148,9 +148,19 @@ public class PrinterFileRowTests
 
             var image = control.GetVisualDescendants().OfType<Image>().Single();
             var preview = Assert.IsType<Image>(ToolTip.GetTip(image));
-
             Assert.NotNull(image.Source);
-            Assert.Same(image.Source, preview.Source);
+            Assert.Null(preview.Source);
+
+            ToolTip.SetIsOpen(image, true);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.NotNull(preview.Source);
+            Assert.NotSame(image.Source, preview.Source);
+
+            ToolTip.SetIsOpen(image, false);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Null(preview.Source);
             window.Close();
         });
     }

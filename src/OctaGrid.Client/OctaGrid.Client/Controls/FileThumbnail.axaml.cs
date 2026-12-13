@@ -1,43 +1,100 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 
 namespace OctaGrid.Client.Controls;
 
 /// <summary>
 /// The picture of a print file in a tile, with a cube in its place while the picture has not arrived (or there is none).
-/// The picture is decoded once, here, and shared by the tile and its larger preview, and it is released when the tile
-/// leaves the screen: a list of files is made again each time it is shown, and decoded pictures that nobody disposes add up.
+/// The tile keeps the picture scaled down to the pixels it covers: print files carry pictures of 512 px and more, and a
+/// list of files decoded at full size holds megabytes for each row. The full picture is decoded only while its preview
+/// is open. Both are released when the tile leaves the screen: a list of files is made again each time it is shown, and
+/// decoded pictures that nobody disposes add up.
 /// </summary>
 public partial class FileThumbnail : UserControl
 {
     private bool _isAttached;
+    private PixelSize _sourceSize;
 
     public FileThumbnail()
     {
         InitializeComponent();
+        ToolTip.AddToolTipOpeningHandler(TileImage, OnPreviewOpening);
+
+        // Not on ToolTipClosing: Avalonia raises it while opening the tooltip too, right after ToolTipOpening, which
+        // would release the preview before it is shown.
+        TileImage.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ToolTip.IsOpenProperty && !ToolTip.GetIsOpen(TileImage))
+            {
+                ShowPreview(null);
+            }
+        };
     }
 
     /// <summary>The encoded image; null or empty shows the placeholder.</summary>
     [GeneratedStyledProperty]
     public partial byte[]? Data { get; set; }
 
+    /// <summary>How the picture fills the tile; it covers the whole tile unless set otherwise.</summary>
+    [GeneratedStyledProperty(DefaultValue = Stretch.UniformToFill)]
+    public partial Stretch Stretch { get; set; }
+
+    /// <summary>Text under the cube while there is no picture; none when null or empty.</summary>
+    [GeneratedStyledProperty]
+    public partial string? PlaceholderText { get; set; }
+
+    /// <summary>Whether pointing at the picture shows it at full size.</summary>
+    [GeneratedStyledProperty(DefaultValue = true)]
+    public partial bool ShowsPreview { get; set; }
+
     /// <summary>True when there is a picture to show, and not the placeholder.</summary>
     [GeneratedDirectProperty]
     public partial bool HasImage { get; private set; }
 
     /// <summary>
-    /// The decoded picture, shared by everything in the tile that shows it; null when there is none. Set it only through
+    /// The picture the tile shows, scaled to the tile; null when there is none. Set it only through
     /// <see cref="ShowPicture" />, which disposes the one it replaces.
     /// </summary>
     [GeneratedDirectProperty]
     public partial Bitmap? Picture { get; private set; }
 
+    /// <summary>The full-size picture, while the preview is open; null otherwise. Set it only through <see cref="ShowPreview" />.</summary>
+    [GeneratedDirectProperty]
+    public partial Bitmap? Preview { get; private set; }
+
+    /// <summary>
+    /// The pixels a picture of <paramref name="source" /> size needs to look sharp in <paramref name="box" /> (device
+    /// independent) at <paramref name="scaling" />: never more than the picture has, and its aspect ratio kept.
+    /// </summary>
+    internal static PixelSize SizeToDecode(PixelSize source, Size box, Stretch stretch, double scaling)
+    {
+        if (source.Width <= 0 || source.Height <= 0 || box.Width <= 0 || box.Height <= 0 || stretch == Stretch.None)
+        {
+            return source;
+        }
+
+        var scaleX = box.Width * scaling / source.Width;
+        var scaleY = box.Height * scaling / source.Height;
+        var scale = stretch == Stretch.Uniform ? Math.Min(scaleX, scaleY) : Math.Max(scaleX, scaleY);
+        if (scale >= 1)
+        {
+            return source;
+        }
+
+        return new PixelSize(Pixels(source.Width * scale), Pixels(source.Height * scale));
+    }
+
+    // Rounded up, so the picture is never short of a pixel, but not for the rounding error of the division (0.2 * 300).
+    private static int Pixels(double size) => Math.Max(1, (int)Math.Ceiling(size - 1e-6));
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
         _isAttached = true;
-        Decode();
+        Decode(replace: true);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -47,6 +104,17 @@ public partial class FileThumbnail : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+
+        // A tile that grew may need more pixels than its picture has; one that shrank keeps what it has.
+        if (_isAttached)
+        {
+            Decode(replace: false);
+        }
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -54,11 +122,16 @@ public partial class FileThumbnail : UserControl
         // Nothing is decoded for a tile that is not on screen; it is done when it arrives.
         if (change.Property == DataProperty && _isAttached)
         {
-            Decode();
+            ShowPreview(null);
+            Decode(replace: true);
+        }
+        else if (change.Property == StretchProperty && _isAttached)
+        {
+            Decode(replace: false);
         }
     }
 
-    private void Decode()
+    private void Decode(bool replace)
     {
         if (Data is not { Length: > 0 } bytes)
         {
@@ -66,10 +139,30 @@ public partial class FileThumbnail : UserControl
             return;
         }
 
+        // Before its first layout the tile has no size to scale to; OnSizeChanged decodes it then.
+        if (Bounds.Width <= 0 || Bounds.Height <= 0)
+        {
+            if (replace)
+            {
+                Release();
+            }
+
+            return;
+        }
+
+        var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+        if (!replace && Picture is { } shown)
+        {
+            var needed = SizeToDecode(_sourceSize, Bounds.Size, Stretch, scaling);
+            if (shown.PixelSize.Width >= needed.Width && shown.PixelSize.Height >= needed.Height)
+            {
+                return;
+            }
+        }
+
         try
         {
-            using var stream = new MemoryStream(bytes);
-            ShowPicture(new Bitmap(stream));
+            ShowPicture(DecodeScaled(bytes, Bounds.Size, scaling));
             HasImage = true;
         }
         catch (Exception)
@@ -79,8 +172,45 @@ public partial class FileThumbnail : UserControl
         }
     }
 
+    private Bitmap DecodeScaled(byte[] bytes, Size box, double scaling)
+    {
+        using var stream = new MemoryStream(bytes);
+        var full = new Bitmap(stream);
+        _sourceSize = full.PixelSize;
+        var size = SizeToDecode(full.PixelSize, box, Stretch, scaling);
+        if (size == full.PixelSize)
+        {
+            return full;
+        }
+
+        using (full)
+        {
+            return full.CreateScaledBitmap(size, BitmapInterpolationMode.HighQuality);
+        }
+    }
+
+    private void OnPreviewOpening(object? sender, CancelRoutedEventArgs e)
+    {
+        if (!ShowsPreview || !HasImage || Data is not { Length: > 0 } bytes)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes);
+            ShowPreview(new Bitmap(stream));
+        }
+        catch (Exception)
+        {
+            e.Cancel = true;
+        }
+    }
+
     private void Release()
     {
+        ShowPreview(null);
         ShowPicture(null);
         HasImage = false;
     }
@@ -92,6 +222,16 @@ public partial class FileThumbnail : UserControl
 
         // After the bindings moved to the new picture, so nothing shows one that is already disposed.
         if (!ReferenceEquals(old, picture))
+        {
+            old?.Dispose();
+        }
+    }
+
+    private void ShowPreview(Bitmap? preview)
+    {
+        var old = Preview;
+        Preview = preview;
+        if (!ReferenceEquals(old, preview))
         {
             old?.Dispose();
         }

@@ -14,18 +14,29 @@
         Classes="tile"
         ClipToBounds="True">
         <Grid>
-            <PathIcon
-                Width="24"
-                Height="24"
+            <StackPanel
+                HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Data="{StaticResource cube-regular}"
-                IsVisible="{Binding !HasImage, ElementName=Root}" />
+                IsVisible="{Binding !HasImage, ElementName=Root}"
+                Spacing="{DynamicResource Gap.CardContent}">
+                <PathIcon
+                    Width="24"
+                    Height="24"
+                    Classes="placeholder"
+                    Data="{StaticResource cube-regular}" />
+                <TextBlock
+                    Classes="overline placeholder"
+                    IsVisible="{Binding PlaceholderText, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    Text="{Binding PlaceholderText, ElementName=Root}"
+                    TextAlignment="Center" />
+            </StackPanel>
             <Image
+                x:Name="TileImage"
                 IsVisible="{Binding HasImage, ElementName=Root}"
                 Source="{Binding Picture, ElementName=Root}"
-                Stretch="UniformToFill">
+                Stretch="{Binding Stretch, ElementName=Root}">
                 <ToolTip.Tip>
-                    <Image Source="{Binding Picture, ElementName=Root}" />
+                    <Image Source="{Binding Preview, ElementName=Root}" />
                 </ToolTip.Tip>
             </Image>
         </Grid>
