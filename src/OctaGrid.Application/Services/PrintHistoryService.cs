@@ -13,24 +13,35 @@ namespace OctaGrid.Application.Services;
 
 /// <summary>
 /// A workspace's print history and what it adds up to, read from its <see cref="PrintJob"/>s. Reading it needs
-/// <see cref="Permission.View"/>. A job belongs to a time range by when it started.
+/// <see cref="Permission.View"/>, deleting from it <see cref="Permission.ManagePrintHistory"/>. A job belongs to a time
+/// range by when it started.
 /// </summary>
 public sealed class PrintHistoryService
 {
     private static readonly GetPrintHistoryQueryValidator HistoryValidator = new();
     private static readonly GetPrintStatisticsQueryValidator StatisticsValidator = new();
+    private static readonly DeletePrintJobsRequestValidator DeleteValidator = new();
+
+    // A capture takes a picture just before its job shows it, so a picture taken this recently is left for the job
+    // about to show it, even when no job shows it yet; PrintPictureExpiry removes it later if none does.
+    private static readonly TimeSpan RecentlyTaken = TimeSpan.FromMinutes(1);
+
+    private const int ClearBatchSize = 500;
 
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
     private readonly IPrintPictureStore _pictures;
     private readonly PrinterCommandsService _printers;
+    private readonly TimeProvider _time;
 
-    public PrintHistoryService(OctaGridContext context, WorkspaceAccess access, IPrintPictureStore pictures, PrinterCommandsService printers)
+    public PrintHistoryService(
+        OctaGridContext context, WorkspaceAccess access, IPrintPictureStore pictures, PrinterCommandsService printers, TimeProvider? time = null)
     {
         _context = context;
         _access = access;
         _pictures = pictures;
         _printers = printers;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>A page of the workspace's print jobs, newest start first.</summary>
@@ -210,6 +221,106 @@ public sealed class PrintHistoryService
         }
 
         return plan with { Unavailable = PrintRepeatUnavailable.FileNotFound };
+    }
+
+    /// <summary>
+    /// Deletes print jobs from the workspace's history, with the pictures no other job shows; their images are deleted
+    /// once the removal is saved. Ids that are not of the workspace's jobs are passed over.
+    /// </summary>
+    /// <exception cref="ValidationException">
+    /// The request is not accepted, or names a job whose print still runs; nothing is deleted.
+    /// </exception>
+    /// <returns>How many jobs were deleted.</returns>
+    /// <exception cref="ConflictException">A job or picture changed meanwhile; nothing is deleted.</exception>
+    public async Task<PrintJobsDeleted> DeleteJobs(Guid userId, Guid workspaceId, DeletePrintJobsRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await _access.Require(userId, workspaceId, Permission.ManagePrintHistory, cancellationToken);
+        DeleteValidator.ValidateOrThrow(request);
+
+        var ids = request.JobIds.Distinct().ToList();
+        var jobs = await _context.PrintJobs
+            .Where(j => j.WorkspaceId == workspaceId && ids.Contains(j.Id))
+            .ToListAsync(cancellationToken);
+        if (jobs.Any(j => j.IsRunning))
+        {
+            throw new ValidationException(nameof(DeletePrintJobsRequest.JobIds), "A print that is still running cannot be deleted. Delete it once it ends.");
+        }
+
+        await RemoveAsync(workspaceId, jobs, cancellationToken);
+        return new PrintJobsDeleted(jobs.Count, 0);
+    }
+
+    /// <summary>
+    /// Deletes every ended print job of the workspace, whatever the history page filters, with the pictures no job
+    /// shows any more. Jobs whose print still runs are kept. It deletes in batches, each saved on its own: one that
+    /// fails leaves the batches before it deleted, and clearing again finishes the rest.
+    /// </summary>
+    /// <exception cref="ConflictException">A job or picture changed meanwhile.</exception>
+    public async Task<PrintJobsDeleted> ClearHistory(Guid userId, Guid workspaceId, CancellationToken cancellationToken)
+    {
+        await _access.Require(userId, workspaceId, Permission.ManagePrintHistory, cancellationToken);
+
+        var deleted = 0;
+        while (true)
+        {
+            var jobs = await _context.PrintJobs
+                .Where(j => j.WorkspaceId == workspaceId && j.Outcome != null)
+                .OrderBy(j => j.Id)
+                .Take(ClearBatchSize)
+                .ToListAsync(cancellationToken);
+            if (jobs.Count == 0)
+            {
+                break;
+            }
+
+            await RemoveAsync(workspaceId, jobs, cancellationToken);
+            deleted += jobs.Count;
+        }
+
+        var running = await _context.PrintJobs.CountAsync(j => j.WorkspaceId == workspaceId && j.Outcome == null, cancellationToken);
+        return new PrintJobsDeleted(deleted, running);
+    }
+
+    // Removes ended jobs and, in the same save, the pictures they showed that no other job shows.
+    private async Task RemoveAsync(Guid workspaceId, List<PrintJob> jobs, CancellationToken cancellationToken)
+    {
+        if (jobs.Count == 0)
+        {
+            return;
+        }
+
+        var jobIds = jobs.Select(j => j.Id).ToList();
+        var pictureIds = jobs.Select(j => j.PictureId).OfType<Guid>().Distinct().ToList();
+        var takenBefore = _time.GetUtcNow() - RecentlyTaken;
+        // A capture that takes one of these pictures after it was read here rotates its version, so this save conflicts.
+        var pictures = pictureIds.Count == 0
+            ? []
+            : await _context.PrintPictures
+                .Where(p => p.WorkspaceId == workspaceId && pictureIds.Contains(p.Id) && p.LastTakenAt < takenBefore
+                    && !_context.PrintJobs.Any(j => j.PictureId == p.Id && !jobIds.Contains(j.Id)))
+                .ToListAsync(cancellationToken);
+
+        foreach (var job in jobs)
+        {
+            job.MarkRemoved();
+        }
+
+        foreach (var picture in pictures)
+        {
+            picture.MarkRemoved();
+        }
+
+        _context.PrintJobs.RemoveRange(jobs);
+        _context.PrintPictures.RemoveRange(pictures);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        finally
+        {
+            _context.ChangeTracker.Clear();
+        }
     }
 
     // The state kept from the printer's last report; the agent is asked only once that says the printer is free.

@@ -393,6 +393,13 @@ public class PrintHistoryViewModelTests
 
         public bool Idle => _running == 0;
 
+        public List<DeletePrintJobsRequest> DeleteRequests { get; } = [];
+
+        public Exception? DeleteFails { get; set; }
+
+        public void AddRunning() =>
+            _jobs.Insert(0, new PrintJobResponse(Guid.NewGuid(), Guid.NewGuid(), "Printer", "running.gcode", Now, null, null));
+
         public void AddNewest() =>
             _jobs.Insert(0, new PrintJobResponse(Guid.NewGuid(), Guid.NewGuid(), "Printer", "newest.gcode", Now.AddMinutes(1), null, null));
 
@@ -465,5 +472,34 @@ public class PrintHistoryViewModelTests
 
         public Task<PrintRepeatPlan> GetRepeatPlanAsync(Guid jobId, CancellationToken cancellationToken) =>
             RepeatPlan is { } plan ? Task.FromResult(plan with { JobId = jobId }) : Task.FromException<PrintRepeatPlan>(new NotFoundException("Print job", jobId));
+
+        public async Task<PrintJobsDeleted> DeleteJobsAsync(Guid workspaceId, DeletePrintJobsRequest request, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            if (DeleteFails is { } failure)
+            {
+                throw failure;
+            }
+
+            DeleteRequests.Add(request);
+            return new PrintJobsDeleted(_jobs.RemoveAll(j => request.JobIds.Contains(j.Id)), 0);
+        }
+
+        /// <summary>Deletes a job as another view would, without this page knowing.</summary>
+        public void DeleteElsewhere(Guid jobId) => _jobs.RemoveAll(j => j.Id == jobId);
+
+        public Exception? ClearFails { get; set; }
+
+        public async Task<PrintJobsDeleted> ClearHistoryAsync(Guid workspaceId, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            if (ClearFails is { } failure)
+            {
+                throw failure;
+            }
+
+            var deleted = _jobs.RemoveAll(j => j.Outcome is not null);
+            return new PrintJobsDeleted(deleted, _jobs.Count);
+        }
     }
 }

@@ -30,4 +30,12 @@ internal sealed class LocalPrintHistoryClient : IPrintHistoryClient
     public Task<PrintRepeatPlan> GetRepeatPlanAsync(Guid jobId, CancellationToken cancellationToken) =>
         _calls.Run<PrintHistoryService, PrintRepeatPlan>(
             (history, userId) => history.GetRepeatPlan(userId, jobId, cancellationToken), cancellationToken);
+
+    public Task<PrintJobsDeleted> DeleteJobsAsync(Guid workspaceId, DeletePrintJobsRequest request, CancellationToken cancellationToken) =>
+        _calls.Run<PrintHistoryService, PrintJobsDeleted>(
+            (history, userId) => history.DeleteJobs(userId, workspaceId, request, cancellationToken), cancellationToken);
+
+    public Task<PrintJobsDeleted> ClearHistoryAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        _calls.Run<PrintHistoryService, PrintJobsDeleted>(
+            (history, userId) => history.ClearHistory(userId, workspaceId, cancellationToken), cancellationToken);
 }

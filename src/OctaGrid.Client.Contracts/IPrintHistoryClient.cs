@@ -25,4 +25,13 @@ public interface IPrintHistoryClient
     /// library file to the printer if the plan says so, then opens the start dialog with the plan's choices.
     /// </summary>
     Task<PrintRepeatPlan> GetRepeatPlanAsync(Guid jobId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes ended print jobs from the workspace's history, at most <see cref="DeletePrintJobsRequest.MaxJobs"/> at a
+    /// time. A request that names a running print deletes nothing. Jobs already gone are passed over and not counted.
+    /// </summary>
+    Task<PrintJobsDeleted> DeleteJobsAsync(Guid workspaceId, DeletePrintJobsRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Deletes every ended print job of the workspace; prints still running are kept.</summary>
+    Task<PrintJobsDeleted> ClearHistoryAsync(Guid workspaceId, CancellationToken cancellationToken);
 }

@@ -356,3 +356,31 @@ override OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.GetHashCode() -> int
 override OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.ToString() -> string!
 static OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.operator !=(OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? left, OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? right) -> bool
 static OctaGrid.Protocol.PrintHistory.PrintRepeatPlan.operator ==(OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? left, OctaGrid.Protocol.PrintHistory.PrintRepeatPlan? right) -> bool
+OctaGrid.Protocol.Permissions.Permission.ManagePrintHistory = 10 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest
+OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.<Clone>$() -> OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest!
+OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.Deconstruct(out System.Collections.Generic.IReadOnlyList<System.Guid>! JobIds) -> void
+OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.DeletePrintJobsRequest(System.Collections.Generic.IReadOnlyList<System.Guid>! JobIds) -> void
+OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.Equals(OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest? other) -> bool
+OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.JobIds.get -> System.Collections.Generic.IReadOnlyList<System.Guid>!
+OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.JobIds.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.<Clone>$() -> OctaGrid.Protocol.PrintHistory.PrintJobsDeleted!
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.Deconstruct(out int DeletedJobs, out int RunningJobs) -> void
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.DeletedJobs.get -> int
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.DeletedJobs.init -> void
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.Equals(OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? other) -> bool
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.PrintJobsDeleted(int DeletedJobs, int RunningJobs) -> void
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.RunningJobs.get -> int
+OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.RunningJobs.init -> void
+const OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.MaxJobs = 500 -> int
+override OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.ToString() -> string!
+override OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.Equals(object? obj) -> bool
+override OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.GetHashCode() -> int
+override OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.ToString() -> string!
+static OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.operator !=(OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest? left, OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest? right) -> bool
+static OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.operator ==(OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest? left, OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.operator !=(OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? left, OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? right) -> bool
+static OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.operator ==(OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? left, OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? right) -> bool

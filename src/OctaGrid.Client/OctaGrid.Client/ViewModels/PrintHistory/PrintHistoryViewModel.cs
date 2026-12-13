@@ -8,6 +8,7 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
 
@@ -45,7 +46,8 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         IPrintersClient? printers = null,
         TimeProvider? time = null,
         PrintRepeatServices? repeat = null,
-        WorkspacePermissions? permissions = null)
+        WorkspacePermissions? permissions = null,
+        INotificationService? notifications = null)
     {
         _client = client;
         _appState = appState;
@@ -54,11 +56,14 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         _time = time ?? TimeProvider.System;
         _repeat = repeat;
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
+        _notifications = notifications;
         _logger = logger ?? NullLogger<PrintHistoryViewModel>.Instance;
         SelectedRange = Ranges[1];
         SelectedOutcome = Outcomes[0];
         AskToStart = ShowStartDialogAsync;
         AskToConfirm = ShowConfirmAsync;
+        Jobs.CollectionChanged += (_, _) => UpdateSelection();
+        Permissions.Changed += OnPermissionsChanged;
         WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
     }
 
@@ -219,15 +224,18 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     /// </summary>
     public PrintHistoryViewModel ForPrinter(Guid printerId, string printerName)
     {
-        var history = new PrintHistoryViewModel(_client, _appState, _images, _logger, printers: null, _time, _repeat, Permissions) { IsPrinterFixed = true };
+        var history = new PrintHistoryViewModel(_client, _appState, _images, _logger, printers: null, _time, _repeat, Permissions, _notifications) { IsPrinterFixed = true };
         history.ShowPrinter(printerId, printerName);
         return history;
     }
 
-    /// <summary>Stops following print job changes and reading pictures, as when the printer page is closed.</summary>
+    /// <summary>
+    /// Stops following print job changes, permission changes and reading pictures, as when the printer page is closed.
+    /// </summary>
     public void Stop()
     {
         WeakReferenceMessenger.Default.UnregisterAll(this);
+        Permissions.Changed -= OnPermissionsChanged;
         _pictures?.Cancel();
     }
 
@@ -330,7 +338,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             var page = await _client.GetHistoryAsync(workspaceId, HistoryQuery() with { Cursor = cursor }, cancellationToken);
             if (load == _loads)
             {
-                var rows = page.Jobs.Select(j => new PrintJobRowViewModel(j)).ToList();
+                var rows = page.Jobs.Select(NewRow).ToList();
                 foreach (var row in rows)
                 {
                     Jobs.Add(row);
@@ -468,8 +476,15 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             // that follows them, so the list keeps what was scrolled to.
             var tail = keepShown ? ShownAfter(page) : [];
             var cursor = tail.Count > 0 ? _cursor : page.NextCursor;
+            // A print chosen to be deleted stays chosen when the page is read again.
+            var selected = Jobs.Where(row => row.IsSelected).Select(row => row.Job.Id).ToHashSet();
             ClearJobs();
-            var rows = page.Jobs.Select(j => new PrintJobRowViewModel(j)).ToList();
+            var rows = page.Jobs.Select(NewRow).ToList();
+            foreach (var row in rows)
+            {
+                row.IsSelected = row.CanDelete && selected.Contains(row.Job.Id);
+            }
+
             foreach (var row in rows.Concat(tail))
             {
                 Jobs.Add(row);
@@ -686,6 +701,12 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         if (!_loaded || message.Value.WorkspaceId != _workspaceId)
         {
             return;
+        }
+
+        // A reload keeps the rows below its first page as they are, so a deleted print is taken out here.
+        if (message.Value.Kind == ChangeKind.Deleted && Jobs.FirstOrDefault(row => row.Job.Id == message.Value.EntityId) is { } deleted)
+        {
+            Jobs.Remove(deleted);
         }
 
         try

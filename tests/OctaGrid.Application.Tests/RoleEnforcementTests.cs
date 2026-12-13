@@ -59,6 +59,8 @@ public sealed class RoleEnforcementTests : IDisposable
         ["history.statistics"] = (Permission.View, (s, u) => s.History.GetStatistics(u, s.WorkspaceId, new GetPrintStatisticsQuery(), None)),
         ["history.picture"] = (Permission.View, (s, u) => s.History.GetPicture(u, s.PictureId, None)),
         ["history.repeat-plan"] = (Permission.ControlPrint, (s, u) => s.History.GetRepeatPlan(u, s.JobId, None)),
+        ["history.delete"] = (Permission.ManagePrintHistory, (s, u) => s.History.DeleteJobs(u, s.WorkspaceId, new DeletePrintJobsRequest([s.JobId]), None)),
+        ["history.clear"] = (Permission.ManagePrintHistory, (s, u) => s.History.ClearHistory(u, s.WorkspaceId, None)),
 
         ["dashboards.list"] = (Permission.View, (s, u) => s.Dashboards.GetList(u, s.WorkspaceId, None)),
         ["dashboards.create"] = (Permission.ManageDashboards, (s, u) => s.Dashboards.Create(u, s.WorkspaceId, new CreateDashboardRequest("New", DashboardType.List), None)),
@@ -179,6 +181,7 @@ public sealed class RoleEnforcementTests : IDisposable
     private async Task<Guid> AddJob(Guid printerId)
     {
         var job = PrintJob.Start(_fixture.WorkspaceId, printerId, "Printer", "a.gcode", DateTimeOffset.UtcNow);
+        job.Finish(PrintJobOutcome.Completed, DateTimeOffset.UtcNow);
         await using var context = _fixture.NewContext();
         context.PrintJobs.Add(job);
         await context.SaveChangesAsync(None);

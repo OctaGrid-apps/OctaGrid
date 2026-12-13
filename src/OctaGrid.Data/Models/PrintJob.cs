@@ -6,7 +6,8 @@ namespace OctaGrid.Data.Models;
 /// <summary>
 /// One print on one printer, from when the printer started printing a file to when it reported an end state.
 /// An aggregate of its own: it refers to its printer by id and changes only through <see cref="Start"/>,
-/// <see cref="Follow"/> and <see cref="Finish"/>, which raise the matching <see cref="DomainEvent"/>s.
+/// <see cref="Follow"/> and <see cref="Finish"/>, which raise the matching <see cref="DomainEvent"/>s. Once ended, it
+/// can be removed from the history (<see cref="MarkRemoved"/>).
 /// </summary>
 public sealed class PrintJob : Entity
 {
@@ -365,6 +366,20 @@ public sealed class PrintJob : Entity
         }
 
         Raise(new PrintJobDetailsRecorded(Id, WorkspaceId));
+    }
+
+    /// <summary>Records that the job is removed from the history; the caller removes it in the same save.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The job still runs: its printer's next report would start it again as a print whose start was not seen.
+    /// </exception>
+    public void MarkRemoved()
+    {
+        if (IsRunning)
+        {
+            throw new InvalidOperationException($"Print job {Id} is still running.");
+        }
+
+        Raise(new PrintJobDeleted(Id, WorkspaceId));
     }
 
     /// <summary>Stops showing a picture, as when the history keeps pictures for a limited time.</summary>
