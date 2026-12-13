@@ -111,6 +111,7 @@
                             Grid.Column="1"
                             VerticalAlignment="Center"
                             Classes="inline">
+                            <!--  Searches once typing pauses: each search rebuilds every row and decodes its picture again  -->
                             <TextBox
                                 Width="220"
                                 AutomationProperties.Name="Search the library"
@@ -229,7 +230,10 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:LibraryFolderRowViewModel">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                    <Grid
+                                        controls:RowActions.MenuButton="{Binding #FolderMenuButton}"
+                                        ColumnDefinitions="*,Auto"
+                                        ColumnSpacing="{DynamicResource Gap.Inline}">
                                         <Button
                                             HorizontalAlignment="Stretch"
                                             HorizontalContentAlignment="Left"
@@ -248,6 +252,7 @@
                                             </StackPanel>
                                         </Button>
                                         <Button
+                                            x:Name="FolderMenuButton"
                                             Grid.Column="1"
                                             VerticalAlignment="Center"
                                             AutomationProperties.Name="{Binding Name, StringFormat='More actions for folder {0}'}"
@@ -298,6 +303,7 @@
                                 <DataTemplate x:DataType="vm:LibraryFileRowViewModel">
                                     <Border
                                         Padding="{DynamicResource Padding.Tile}"
+                                        controls:RowActions.MenuButton="{Binding #FileMenuButton}"
                                         Background="{DynamicResource CardBackground}"
                                         BorderBrush="{DynamicResource CardBorderBrush}"
                                         BorderThickness="1"
@@ -344,6 +350,7 @@
                                             </StackPanel>
 
                                             <Button
+                                                x:Name="FileMenuButton"
                                                 Grid.Column="4"
                                                 VerticalAlignment="Center"
                                                 AutomationProperties.Name="{Binding Name, StringFormat='More actions for {0}'}"

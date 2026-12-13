@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="OctaGrid.Client.Controls.PrinterFileRow"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -9,6 +9,7 @@
     <!--  A file as a row of its own, like an entry of the Microsoft Store library: thumbnail, name, details and its buttons.  -->
     <Border
         Padding="{DynamicResource Padding.Tile}"
+        controls:RowActions.MenuButton="{Binding #MenuButton}"
         Background="{DynamicResource CardBackground}"
         BorderBrush="{DynamicResource CardBorderBrush}"
         BorderThickness="1"
@@ -83,6 +84,7 @@
             </Button>
 
             <Button
+                x:Name="MenuButton"
                 Grid.Column="6"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="More actions"
