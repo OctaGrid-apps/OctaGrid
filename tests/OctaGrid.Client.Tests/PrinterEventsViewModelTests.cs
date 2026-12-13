@@ -55,6 +55,8 @@ public class PrinterEventsViewModelTests
 
         public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<PrintMetadata>> GetPrinterFilesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<PrintMetadata>> GetPrinterFileDetailsAsync(Guid printerId, IReadOnlyList<string> fileNames, CancellationToken cancellationToken) => throw new NotSupportedException();

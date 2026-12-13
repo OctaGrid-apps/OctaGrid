@@ -16,7 +16,8 @@ public enum Permission
     ControlPrint,
 
     /// <summary>
-    /// Upload files to a printer and delete them from it, and everything in the file library, including reading it.
+    /// Upload files to a printer, download them from it and delete them, and everything in the file library, including
+    /// reading it.
     /// </summary>
     ManageFiles,
 

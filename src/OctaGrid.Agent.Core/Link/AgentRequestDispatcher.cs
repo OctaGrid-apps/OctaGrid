@@ -24,6 +24,7 @@ public sealed class AgentRequestDispatcher : IDisposable
 
     private static readonly AgentAck Ack = new();
 
+    private readonly AgentDownloads _downloads;
     private readonly AgentNotificationHub _hub;
     private readonly ILogger<AgentRequestDispatcher> _logger;
     private readonly PrinterStateTracker _states;
@@ -36,12 +37,14 @@ public sealed class AgentRequestDispatcher : IDisposable
     public AgentRequestDispatcher(
         AgentWorker worker,
         AgentUploads uploads,
+        AgentDownloads downloads,
         AgentNotificationHub hub,
         ILogger<AgentRequestDispatcher>? logger = null,
         TimeProvider? time = null)
     {
         _worker = worker;
         _uploads = uploads;
+        _downloads = downloads;
         _hub = hub;
         _states = new PrinterStateTracker(time);
         _logger = logger ?? NullLogger<AgentRequestDispatcher>.Instance;
@@ -135,6 +138,15 @@ public sealed class AgentRequestDispatcher : IDisposable
                     await _worker.UploadFileAsync(r.PrinterId, content, r.FileName, ct);
                 }
 
+                return Ack;
+            case DownloadPrinterFileRequest r:
+                var (downloadId, length) = await _downloads.BeginAsync(
+                    (destination, token) => _worker.DownloadFileAsync(r.PrinterId, r.FileName, destination, token), ct);
+                return new DownloadStartedReply(downloadId, length);
+            case DownloadChunkRequest r:
+                return new DownloadChunkReply(await _downloads.ReadAsync(r.DownloadId, r.Sequence, ct));
+            case AbortDownloadRequest r:
+                await _downloads.AbortAsync(r.DownloadId);
                 return Ack;
 
             case GetPrinterConsoleRequest r:

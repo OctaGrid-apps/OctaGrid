@@ -51,10 +51,10 @@ public sealed class AgentMessageSetTests
     {
         string[] expected =
         [
-            "connection.test", "connectors.get", "console.get", "console.send", "events.get",
+            "connection.test", "connectors.get", "console.get", "console.send", "download.abort", "download.chunk", "events.get",
             "extensions.approve", "extensions.dev-folder.get", "extensions.dev-folder.reload", "extensions.dev-folder.set",
             "extensions.get", "extensions.install", "extensions.set-enabled", "extensions.uninstall",
-            "files.delete", "files.details", "files.list", "files.store", "files.thumbnail",
+            "files.delete", "files.details", "files.download", "files.list", "files.store", "files.thumbnail",
             "print.details", "print.pause", "print.picture", "print.plan", "print.resume", "print.start", "print.stop",
             "profiles.apply", "telemetry.backfill", "telemetry.watch", "upload.abort", "upload.begin", "upload.chunk",
         ];
@@ -67,7 +67,7 @@ public sealed class AgentMessageSetTests
     {
         string[] expected =
         [
-            "ack", "backfill", "connection-test", "connectors", "console", "dev-folder", "events",
+            "ack", "backfill", "connection-test", "connectors", "console", "dev-folder", "download-chunk", "download-started", "events",
             "extension-change", "extensions", "files", "print-details", "print-plan", "thumbnail", "upload-started",
         ];
 

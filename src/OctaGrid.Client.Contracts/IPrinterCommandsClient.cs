@@ -15,6 +15,13 @@ public interface IPrinterCommandsClient
     Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The content of a file on a printer whose connector declares <see cref="ConnectorCapabilities.FileDownload"/>. The
+    /// whole file is copied from the printer before this returns, so it can take a while. The caller disposes the stream,
+    /// which reads only asynchronously and cannot tell its length.
+    /// </summary>
+    Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken);
+
+    /// <summary>
     /// What a printer wrote to its console, oldest first. Pass the sequence of the last line already shown as
     /// <paramref name="afterSequence"/> to get only what came after it, or null for the newest lines. Only printers whose
     /// connector declares <see cref="ConnectorCapabilities.Console"/> have any.

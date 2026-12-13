@@ -139,6 +139,9 @@ public class AgentWorker : IAsyncDisposable
     public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
             _orchestrator.DeleteFileAsync(printerId, fileName, cancellationToken);
 
+    public Task DownloadFileAsync(Guid printerId, string fileName, Stream destination, CancellationToken cancellationToken) =>
+        _orchestrator.DownloadFileAsync(printerId, fileName, destination, cancellationToken);
+
     public ValueTask DisposeAsync()
     {
         _logger.LogInformation("Disposing AgentWorker and stopping all printer sessions");

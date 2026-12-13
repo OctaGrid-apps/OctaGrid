@@ -22,6 +22,8 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
     private readonly FakeConnector _connector;
     private readonly AgentRequestDispatcher _dispatcher;
+    private readonly AgentDownloads _downloads;
+    private readonly string _downloadFolder = Path.Combine(Path.GetTempPath(), "octagrid-tests", "dispatcher-downloads", Guid.NewGuid().ToString("N"));
     private readonly AgentNotificationHub _hub = new();
     private readonly List<AgentNotification> _notifications = [];
     private readonly PrinterProfile _printer = new(Guid.NewGuid(), "acme.fake", new Dictionary<string, string> { ["url"] = "10.0.0.1" });
@@ -40,7 +42,8 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         });
         _worker = new AgentWorker(new ExtensionManager(new ConnectorRegistry().Add(_connector), new InMemoryStateStore()));
         _uploads = new AgentUploads(_uploadFolder);
-        _dispatcher = new AgentRequestDispatcher(_worker, _uploads, _hub);
+        _downloads = new AgentDownloads(_downloadFolder);
+        _dispatcher = new AgentRequestDispatcher(_worker, _uploads, _downloads, _hub);
         _hub.Published += n =>
         {
             lock (_notifications)
@@ -56,15 +59,19 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         _ = Notified<AgentNotification>();
         _dispatcher.Dispose();
         _uploads.Dispose();
+        _downloads.Dispose();
         await _worker.DisposeAsync();
-        if (Directory.Exists(_uploadFolder))
+        foreach (var folder in new[] { _uploadFolder, _downloadFolder })
         {
-            Directory.Delete(_uploadFolder, recursive: true);
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
         }
     }
 
     /// <summary>A session that keeps what is uploaded to it and can be told to refuse commands.</summary>
-    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IThumbnails, IConsoleInput
+    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput
     {
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -112,6 +119,16 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         }
 
         public Task DeleteFileAsync(string fileName, CancellationToken cancellationToken) => Record($"delete:{fileName}");
+
+        public async Task DownloadFileAsync(string fileName, Stream destination, CancellationToken cancellationToken)
+        {
+            if (!Stored.TryGetValue(fileName, out var content))
+            {
+                throw new NotFoundException($"'{fileName}' is not on the printer.");
+            }
+
+            await destination.WriteAsync(content, cancellationToken);
+        }
 
         public Task SendCommandAsync(string command, CancellationToken cancellationToken) =>
             throw new ValidationException("command", $"Unknown command \"{command}\".");
@@ -286,6 +303,56 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_file_downloaded_in_pieces_is_the_file_on_the_printer_and_the_temporary_file_is_removed()
+    {
+        var session = await StartPrinterAsync();
+        var content = Enumerable.Range(0, 150_000).Select(i => (byte)i).ToArray();
+        session.Stored["part.gcode"] = content;
+
+        var started = await Ask(new DownloadPrinterFileRequest(_printer.PrinterId, "part.gcode"));
+        var received = new List<byte>();
+        var sequence = 0;
+        byte[] piece;
+        while ((piece = (await Ask(new DownloadChunkRequest(started.DownloadId, sequence++))).Data).Length > 0)
+        {
+            received.AddRange(piece);
+        }
+
+        Assert.Equal(content.Length, started.Length);
+        Assert.True(sequence > 2);
+        Assert.Equal(content, received);
+        Assert.Empty(Directory.GetFiles(_downloadFolder));
+    }
+
+    [Fact]
+    public async Task A_file_the_printer_does_not_have_is_an_error_and_leaves_nothing_behind()
+    {
+        await StartPrinterAsync();
+
+        var answer = await Send(new DownloadPrinterFileRequest(_printer.PrinterId, "missing.gcode"));
+
+        Assert.False(answer.Succeeded);
+        Assert.Equal(NotFoundException.Uri, answer.Error!.TypeUri);
+        Assert.Empty(Directory.GetFiles(_downloadFolder));
+    }
+
+    [Fact]
+    public async Task An_aborted_download_is_discarded_and_cannot_be_read_further()
+    {
+        var session = await StartPrinterAsync();
+        session.Stored["part.gcode"] = new byte[100_000];
+        var started = await Ask(new DownloadPrinterFileRequest(_printer.PrinterId, "part.gcode"));
+        await Ask(new DownloadChunkRequest(started.DownloadId, 0));
+
+        await Ask(new AbortDownloadRequest(started.DownloadId));
+        var answer = await Send(new DownloadChunkRequest(started.DownloadId, 1));
+
+        Assert.False(answer.Succeeded);
+        Assert.Equal(ValidationException.Uri, answer.Error!.TypeUri);
+        Assert.Empty(Directory.GetFiles(_downloadFolder));
+    }
+
+    [Fact]
     public async Task An_error_the_app_understands_comes_back_as_an_error_not_an_exception()
     {
         await StartPrinterAsync();
@@ -319,6 +386,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     [InlineData("resume")]
     [InlineData("stop")]
     [InlineData("delete")]
+    [InlineData("download")]
     public async Task A_command_for_a_printer_without_a_session_is_an_error_not_an_ack(string command)
     {
         var unknown = Guid.NewGuid();
@@ -328,6 +396,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             "resume" => new ResumePrintRequest(unknown),
             "stop" => new StopPrintRequest(unknown),
             "delete" => new DeletePrinterFileRequest(unknown, "a.gcode"),
+            "download" => new DownloadPrinterFileRequest(unknown, "a.gcode"),
             _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
         };
 

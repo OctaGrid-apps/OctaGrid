@@ -115,6 +115,14 @@ public class PrinterOrchestrator : IAsyncDisposable
             .DeleteFileAsync(fileName, cancellationToken);
     }
 
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot download files.</exception>
+    public async Task DownloadFileAsync(Guid printerId, string fileName, Stream destination, CancellationToken cancellationToken)
+    {
+        await RequireCapability<IFileDownload>(printerId, "fileName", "This printer's connector cannot download files.")
+            .DownloadFileAsync(fileName, destination, cancellationToken);
+    }
+
     public async ValueTask DisposeAsync()
     {
         foreach (var id in _sessions.Keys)

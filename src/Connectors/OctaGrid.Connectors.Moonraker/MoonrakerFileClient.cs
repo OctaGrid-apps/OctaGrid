@@ -18,8 +18,18 @@ namespace OctaGrid.Connectors.Moonraker;
 /// <param name="baseAddress">The base of the Moonraker HTTP API, ending with a slash (<see cref="MoonrakerAddress.Http"/>).</param>
 /// <param name="logger">Optional logger.</param>
 /// <param name="uploads">Sends uploads; by default the shared client with the upload timeout.</param>
-internal sealed class MoonrakerFileClient(Uri baseAddress, ILogger<MoonrakerFileClient>? logger = null, HttpClient? uploads = null)
+/// <param name="downloads">Fetches downloads; by default the shared client.</param>
+/// <param name="downloadStall">How long a download may receive nothing before it fails; by default <see cref="DefaultDownloadStall"/>.</param>
+internal sealed class MoonrakerFileClient(
+    Uri baseAddress,
+    ILogger<MoonrakerFileClient>? logger = null,
+    HttpClient? uploads = null,
+    HttpClient? downloads = null,
+    TimeSpan? downloadStall = null)
 {
+    /// <summary>How long a download may receive nothing before it fails.</summary>
+    public static readonly TimeSpan DefaultDownloadStall = TimeSpan.FromMinutes(1);
+
     // Shared across every call this instance makes (and safe to share across printers too, since
     // HttpClient is designed for concurrent reuse) — never `new HttpClient()` per request.
     private static readonly HttpClient Http = new();
@@ -30,6 +40,8 @@ internal sealed class MoonrakerFileClient(Uri baseAddress, ILogger<MoonrakerFile
 
     private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(10);
     private readonly ILogger<MoonrakerFileClient> _logger = logger ?? NullLogger<MoonrakerFileClient>.Instance;
+    private readonly HttpClient _downloads = downloads ?? Http;
+    private readonly TimeSpan _downloadStall = downloadStall ?? DefaultDownloadStall;
     private readonly HttpClient _uploads = uploads ?? UploadHttp;
 
     public readonly record struct FileMetadataResult(
@@ -161,6 +173,87 @@ internal sealed class MoonrakerFileClient(Uri baseAddress, ILogger<MoonrakerFile
             _logger.LogError(ex, "Uploading file '{FileName}' to Moonraker host {Host} timed out", fileName, baseAddress.Authority);
             throw new StorageUnavailableException($"Uploading \"{fileName}\" to the printer took too long. Try again.");
         }
+    }
+
+    /// <param name="fileName">The file's path in the gcodes folder, as the file list names it.</param>
+    /// <exception cref="ValidationException">The name is not a path inside the gcodes folder.</exception>
+    /// <exception cref="NotFoundException">The printer has no such file.</exception>
+    /// <exception cref="StorageUnavailableException">The printer could not be reached, refused, or took too long.</exception>
+    public async Task DownloadFileAsync(string fileName, Stream destination, CancellationToken cancellationToken)
+    {
+        var url = $"{baseAddress.AbsoluteUri}server/files/gcodes/{EscapedPath(fileName)}";
+
+        // HttpClient's timeout ends with the response headers; the body is read under this one, which every piece that
+        // arrives starts again, so a large file may take as long as it needs while a stalled one still ends.
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stall.CancelAfter(_downloadStall);
+        try
+        {
+            using var response = await _downloads.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                throw new NotFoundException($"\"{fileName}\" is not on the printer.");
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Moonraker host {Host} refused to send file '{FileName}' with HTTP {StatusCode}", baseAddress.Authority, fileName, (int)response.StatusCode);
+                throw new StorageUnavailableException($"The printer did not send \"{fileName}\" (HTTP {(int)response.StatusCode}).");
+            }
+
+            await using var content = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await ReadFromPrinterAsync(content, buffer, stall, fileName).ConfigureAwait(false)) > 0)
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            throw Unreachable(ex, fileName);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient reports its own timeout as a cancellation, and so does the stall; left as one, the failure
+            // would pass for a cancel.
+            _logger.LogWarning(ex, "Downloading file '{FileName}' from Moonraker host {Host} timed out", fileName, baseAddress.Authority);
+            throw new StorageUnavailableException($"Downloading \"{fileName}\" from the printer took too long. Try again.");
+        }
+    }
+
+    // A connection that breaks while the body arrives fails as an IOException, not an HttpRequestException. Only the
+    // read is mapped: a write that fails is the agent's disk, not the printer.
+    private async Task<int> ReadFromPrinterAsync(Stream content, byte[] buffer, CancellationTokenSource stall, string fileName)
+    {
+        try
+        {
+            var read = await content.ReadAsync(buffer, stall.Token).ConfigureAwait(false);
+            stall.CancelAfter(_downloadStall);
+            return read;
+        }
+        catch (IOException ex)
+        {
+            throw Unreachable(ex, fileName);
+        }
+    }
+
+    private StorageUnavailableException Unreachable(Exception ex, string fileName)
+    {
+        _logger.LogWarning(ex, "Failed to download file '{FileName}' from Moonraker host {Host}", fileName, baseAddress.Authority);
+        return new StorageUnavailableException(
+            $"\"{fileName}\" could not be downloaded because the printer could not be reached. Check that it is on and connected, then try again.");
+    }
+
+    private static string EscapedPath(string fileName)
+    {
+        var segments = (fileName ?? string.Empty).Split('/');
+        if (segments.Any(s => s.Length == 0 || s is "." or ".." || s.Contains('\\') || s.Any(char.IsControl)))
+        {
+            throw new ValidationException("fileName", "Only files in the printer's gcodes folder can be downloaded.");
+        }
+
+        return string.Join('/', segments.Select(Uri.EscapeDataString));
     }
 
     private static string? GetBestThumbnailPath(JsonElement metadata)

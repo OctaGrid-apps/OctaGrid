@@ -123,6 +123,12 @@ public class PrinterPageTabsTests
 
         public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        /// <summary>What a download of a file opens; by default the printer cannot send files.</summary>
+        public Func<string, CancellationToken, Task<Stream>>? Open { get; set; }
+
+        public Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
+            Open?.Invoke(fileName, cancellationToken) ?? throw new NotSupportedException();
+
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -193,7 +199,7 @@ public class PrinterPageTabsTests
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, [], []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = UniversalPrinterState.Idle, ConnectorId = ConnectorId, AgentId = commands.AgentId };
-        var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog())
+        var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog(), notifications: notifications)
         {
             // No one answers a dialog in a headless test: the user confirms with the defaults.
             AskToStart = _ => Task.FromResult<PrintStartChoices?>(new PrintStartChoices()),

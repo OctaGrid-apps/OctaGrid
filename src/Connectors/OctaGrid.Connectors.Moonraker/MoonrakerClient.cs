@@ -9,7 +9,7 @@ using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
 
-internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IThumbnails, IConsoleOutput, IConsoleInput
+internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput
 {
     // Subscribed to besides the temperatures. print_stats.message holds why a print failed (state "error");
     // webhooks.state_message only explains Klipper itself.
@@ -386,6 +386,12 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     {
         var files = _fileClient ?? throw new StorageUnavailableException(MoonrakerAddress.Unusable);
         await files.UploadFileAsync(content, fileName, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DownloadFileAsync(string fileName, Stream destination, CancellationToken cancellationToken)
+    {
+        var files = _fileClient ?? throw new StorageUnavailableException(MoonrakerAddress.Unusable);
+        await files.DownloadFileAsync(fileName, destination, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task CloseQuietlyAsync(ClientWebSocket ws)

@@ -49,6 +49,9 @@ public static class AgentHosting
         services.AddSingleton(sp => new AgentUploads(
             options().UploadsFolder ?? Path.Combine(Path.GetTempPath(), "OctaGrid", "uploads"),
             logger: sp.GetService<ILogger<AgentUploads>>()));
+        services.AddSingleton(sp => new AgentDownloads(
+            options().DownloadsFolder ?? Path.Combine(Path.GetTempPath(), "OctaGrid", "downloads"),
+            logger: sp.GetService<ILogger<AgentDownloads>>()));
         services.AddSingleton(sp => new PrinterFileCache(
             options().FileCacheFolder ?? PrinterFileCache.DefaultRoot,
             sp.GetService<TimeProvider>(),

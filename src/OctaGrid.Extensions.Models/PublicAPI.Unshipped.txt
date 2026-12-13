@@ -62,3 +62,4 @@ OctaGrid.Extensions.Models.PrintMetadata.FilamentLengthMm.get -> double?
 OctaGrid.Extensions.Models.PrintMetadata.FilamentLengthMm.init -> void
 OctaGrid.Extensions.Models.PrintFileNames
 static OctaGrid.Extensions.Models.PrintFileNames.IsJobOf(string! fileName, string! jobName) -> bool
+OctaGrid.Extensions.Models.ConnectorCapabilities.FileDownload = 128 -> OctaGrid.Extensions.Models.ConnectorCapabilities

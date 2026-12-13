@@ -17,7 +17,7 @@ public sealed class BambuLabConnector(ILoggerFactory? loggerFactory = null) : IC
         "Bambu Lab (LAN mode)",
         ConnectorVersion.Current(typeof(BambuLabConnector)),
         "OctaGrid",
-        ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.Thumbnails,
+        ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.FileDownload | ConnectorCapabilities.Thumbnails,
         [
             new SettingField("url", "Printer address", SettingFieldType.Url,
                 Help: "IP address of the printer on your network."),

@@ -49,6 +49,25 @@ public interface IFileStorage
 }
 
 /// <summary>
+/// Optional capability: copy a file stored on the printer, so the user can save it. Declare
+/// <see cref="ConnectorCapabilities.FileDownload"/>.
+/// </summary>
+public interface IFileDownload
+{
+    /// <summary>
+    /// Writes the content of a file on the printer to <paramref name="destination"/>, unchanged, from the start to the
+    /// end. The host keeps the content in a temporary file until the user has it, and bounds its size. Do not dispose
+    /// <paramref name="destination"/>.
+    /// </summary>
+    /// <param name="fileName">The file, as <see cref="IFileStorage.ListFilesAsync"/> named it.</param>
+    /// <param name="destination">Where the content goes.</param>
+    /// <param name="cancellationToken">Cancels the download.</param>
+    /// <exception cref="Models.Exceptions.NotFoundException">The file is not on the printer, or the printer is not connected.</exception>
+    /// <exception cref="Models.Exceptions.StorageUnavailableException">The printer could not be read; the user can try again.</exception>
+    Task DownloadFileAsync(string fileName, Stream destination, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional part of <see cref="IFileStorage"/>: reading what the slicer recorded in a file costs a connector a lot (a
 /// read over the network per file), so <see cref="IFileStorage.ListFilesAsync"/> may return only the name, size and
 /// date, with <see cref="PrintMetadata.DetailsPending"/> set, and the app asks here for the files it shows.

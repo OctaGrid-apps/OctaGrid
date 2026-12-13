@@ -12,6 +12,9 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
+    public Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
+        Task.FromResult<Stream>(new MemoryStream());
+
     public Task<ConsolePage> GetPrinterConsoleAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.Now;

@@ -24,6 +24,9 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
     public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService>((printers, userId) => printers.DeleteFile(userId, printerId, fileName, cancellationToken), cancellationToken);
 
+    public Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService, Stream>((printers, userId) => printers.OpenFile(userId, printerId, fileName, cancellationToken), cancellationToken);
+
     public Task<ConsolePage> GetPrinterConsoleAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, ConsolePage>((printers, userId) => printers.GetConsole(userId, printerId, afterSequence, limit, cancellationToken), cancellationToken);
 

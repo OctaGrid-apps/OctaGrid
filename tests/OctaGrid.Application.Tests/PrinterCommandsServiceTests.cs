@@ -71,6 +71,65 @@ public sealed class PrinterCommandsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_downloaded_file_is_read_from_the_printers_agent_piece_by_piece()
+    {
+        var printer = await _fixture.CreatePrinter();
+        var content = Enumerable.Range(0, 10).Select(i => (byte)i).ToArray();
+        _fixture.Link.Downloadable["benchy.gcode"] = content;
+
+        await using var context = _fixture.NewContext();
+        await using var stream = await NewService(context).OpenFile(_fixture.UserId, printer.Id, "benchy.gcode", CancellationToken.None);
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, CancellationToken.None);
+
+        Assert.Equal(content, copy.ToArray());
+        Assert.All(_fixture.Link.Sent, sent => Assert.Equal(_fixture.AgentId, sent.AgentId));
+        Assert.Equal(new DownloadPrinterFileRequest(printer.Id, "benchy.gcode"), _fixture.Link.Sent[0].Request);
+        // Three pieces of the file and the empty one that ends it; nothing to abort.
+        Assert.Equal(4, _fixture.Link.Sent.Count(s => s.Request is DownloadChunkRequest));
+        Assert.DoesNotContain(_fixture.Link.Sent, s => s.Request is AbortDownloadRequest);
+    }
+
+    [Fact]
+    public async Task A_download_closed_before_its_end_is_discarded_on_the_agent()
+    {
+        var printer = await _fixture.CreatePrinter();
+        _fixture.Link.Downloadable["benchy.gcode"] = new byte[10];
+
+        await using var context = _fixture.NewContext();
+        var stream = await NewService(context).OpenFile(_fixture.UserId, printer.Id, "benchy.gcode", CancellationToken.None);
+        await stream.ReadExactlyAsync(new byte[2], CancellationToken.None);
+        await stream.DisposeAsync();
+
+        var started = Assert.IsType<DownloadPrinterFileRequest>(_fixture.Link.Sent[0].Request);
+        var abort = Assert.IsType<AbortDownloadRequest>(_fixture.Link.Sent[^1].Request);
+        Assert.Equal(Assert.IsType<DownloadChunkRequest>(_fixture.Link.Sent[1].Request).DownloadId, abort.DownloadId);
+    }
+
+    [Fact]
+    public async Task A_file_the_printer_does_not_have_fails_before_anything_is_returned()
+    {
+        var printer = await _fixture.CreatePrinter();
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            NewService(context).OpenFile(_fixture.UserId, printer.Id, "missing.gcode", CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task A_download_without_a_file_name_is_refused_before_it_reaches_the_agent(string fileName)
+    {
+        var printer = await _fixture.CreatePrinter();
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            NewService(context).OpenFile(_fixture.UserId, printer.Id, fileName, CancellationToken.None));
+        Assert.Empty(_fixture.Link.Sent);
+    }
+
+    [Fact]
     public async Task A_user_outside_the_workspace_cannot_command_a_printer()
     {
         var printer = await _fixture.CreatePrinter();

@@ -174,6 +174,16 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>Requests of this type reach the agent, but the wait for its reply is cancelled.</summary>
     public Type? CancelledAfterSending { get; set; }
 
+    /// <summary>
+    /// The content of the files the agent can download, by name. A download hands them out in pieces of
+    /// <see cref="DownloadChunkSize"/> bytes; a file left out is not on the printer.
+    /// </summary>
+    public Dictionary<string, byte[]> Downloadable { get; } = [];
+
+    public const int DownloadChunkSize = 4;
+
+    private readonly Dictionary<Guid, byte[]> _downloads = [];
+
     /// <summary>The files the agent answers <see cref="ListPrinterFilesRequest"/> with.</summary>
     public List<PrintMetadata> Files { get; } = [];
 
@@ -194,6 +204,12 @@ internal sealed class RecordingAgentLink : IAgentLink
             throw AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, Reply: null, refusal)).Error!.ToException();
         }
 
+        if (received is DownloadPrinterFileRequest { FileName: var wanted } && !Downloadable.ContainsKey(wanted))
+        {
+            var missing = AgentError.From(new NotFoundException($"'{wanted}' is not on the printer."));
+            throw AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, Reply: null, missing)).Error!.ToException();
+        }
+
         if (received.GetType() == WithoutSession)
         {
             var missing = AgentError.From(new NotFoundException("The printer is not connected."));
@@ -211,6 +227,8 @@ internal sealed class RecordingAgentLink : IAgentLink
             // Small pieces, so a short stream still arrives as several of them.
             BeginUploadRequest => new UploadStartedReply(UploadId, MaxChunkSize: 4),
             ListPrinterFilesRequest => new PrinterFilesReply(Files.ToList()),
+            DownloadPrinterFileRequest r => StartDownload(Downloadable[r.FileName]),
+            DownloadChunkRequest r => new DownloadChunkReply(_downloads[r.DownloadId].Skip(r.Sequence * DownloadChunkSize).Take(DownloadChunkSize).ToArray()),
             GetPrinterFileDetailsRequest => new PrinterFilesReply([]),
             GetPrintStartPlanRequest => new PrintStartPlanReply(null),
             GetPrintThumbnailRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
@@ -236,6 +254,13 @@ internal sealed class RecordingAgentLink : IAgentLink
         return received is GetPrintJobPictureRequest && ThumbnailsHang is { } hang
             ? hang.ContinueWith(_ => answer, TaskScheduler.Default)
             : Task.FromResult(answer);
+    }
+
+    private DownloadStartedReply StartDownload(byte[] content)
+    {
+        var id = Guid.NewGuid();
+        _downloads[id] = content;
+        return new DownloadStartedReply(id, content.Length);
     }
 
     private readonly AgentNotificationFanOut _fanOut = new();
