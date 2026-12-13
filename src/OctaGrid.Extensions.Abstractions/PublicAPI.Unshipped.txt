@@ -1,3 +1,1 @@
 #nullable enable
-OctaGrid.Extensions.Abstractions.IFileDownload
-OctaGrid.Extensions.Abstractions.IFileDownload.DownloadFileAsync(string! fileName, System.IO.Stream! destination, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

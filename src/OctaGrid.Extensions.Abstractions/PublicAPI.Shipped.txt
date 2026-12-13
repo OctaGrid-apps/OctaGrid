@@ -56,6 +56,8 @@ OctaGrid.Extensions.Abstractions.ICustomCommands
 OctaGrid.Extensions.Abstractions.ICustomCommands.ExecuteAsync(string! commandId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! arguments, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<OctaGrid.Extensions.Models.CommandResult>!
 OctaGrid.Extensions.Abstractions.IFileDetails
 OctaGrid.Extensions.Abstractions.IFileDetails.GetFileDetailsAsync(System.Collections.Generic.IReadOnlyList<string!>! fileNames, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintMetadata!>!>!
+OctaGrid.Extensions.Abstractions.IFileDownload
+OctaGrid.Extensions.Abstractions.IFileDownload.DownloadFileAsync(string! fileName, System.IO.Stream! destination, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 OctaGrid.Extensions.Abstractions.IFileStorage
 OctaGrid.Extensions.Abstractions.IFileStorage.DeleteFileAsync(string! fileName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 OctaGrid.Extensions.Abstractions.IFileStorage.ListFilesAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintMetadata!>!>!
