@@ -447,11 +447,14 @@
                 IsVisible="{Binding IsEmpty}"
                 Message="{Binding EmptyMessage}" />
 
-            <!--  Rows share the widths of their figures, so print time and filament line up down the list  -->
-            <ItemsControl Grid.IsSharedSizeScope="True" ItemsSource="{Binding Jobs}">
+            <!--  Rows share the widths of their figures, so print time and filament line up; only rows on screen count, so the columns have a minimum width  -->
+            <ItemsControl
+                Classes="rows-gap-2"
+                Grid.IsSharedSizeScope="True"
+                ItemsSource="{Binding Jobs}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <StackPanel Classes="gap-2" />
+                        <VirtualizingStackPanel />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
@@ -469,8 +472,8 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="RowTime" />
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="RowFilament" />
+                                    <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Width.FigureColumn}" SharedSizeGroup="RowTime" />
+                                    <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Width.FigureColumn}" SharedSizeGroup="RowFilament" />
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="RowActions" />
                                 </Grid.ColumnDefinitions>
 

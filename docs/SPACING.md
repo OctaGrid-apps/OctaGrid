@@ -66,6 +66,9 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Padding.DividedSection` | 0,12,0,0 | a section under a top hairline |
 | `Padding.ScrollGutter` | 0,0,12,0 | `ScrollViewer.Padding`, so the scroll bar does not cover the content (dialog bodies) |
 | `Margin.CardStack` | 0,20,0,0 | top margin of a card that has moved below another card when the page is narrow |
+| `Margin.RowGap` | 0,8,0,0 | each row after the first of a virtualized list (`ItemsControl.rows-gap-2`): `VirtualizingStackPanel` has no `Spacing`, so this gives the `gap-2` gap |
+| `Margin.RowGapCardContent` | 0,12,0,0 | the same for `ItemsControl.rows-card-content`, the `card-content` gap |
+| `Width.FigureColumn` | 96 | the narrowest a figure column of a virtualized list gets (Library date and size, History print time and filament): shared sizes count only the rows on screen |
 | `Padding.Tile` | 12 | stat tiles inside a card (temperatures) |
 | `Padding.Badge` | 8,2 | status pills |
 | `Margin.DialogInset` | 24 | space between an overlay dialog and the window edge |

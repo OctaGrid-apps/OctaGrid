@@ -222,10 +222,10 @@
 
                     <StackPanel Classes="gap-2" Grid.IsSharedSizeScope="True">
 
-                        <ItemsControl ItemsSource="{Binding Folders}">
+                        <ItemsControl Classes="rows-gap-2" ItemsSource="{Binding Folders}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <StackPanel Classes="gap-2" />
+                                    <VirtualizingStackPanel />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -293,10 +293,10 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <ItemsControl ItemsSource="{Binding Files}">
+                        <ItemsControl Classes="rows-gap-2" ItemsSource="{Binding Files}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <StackPanel Classes="gap-2" />
+                                    <VirtualizingStackPanel />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -313,8 +313,8 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="LibraryAdded" />
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="LibrarySize" />
+                                                <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Width.FigureColumn}" SharedSizeGroup="LibraryAdded" />
+                                                <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Width.FigureColumn}" SharedSizeGroup="LibrarySize" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
 

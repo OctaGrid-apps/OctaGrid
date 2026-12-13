@@ -28,10 +28,10 @@
             IsVisible="{Binding IsEmpty}"
             Text="Nothing has happened to this printer yet." />
 
-        <ItemsControl ItemsSource="{Binding Events}">
+        <ItemsControl Classes="rows-card-content" ItemsSource="{Binding Events}">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <StackPanel Classes="card-content" />
+                    <VirtualizingStackPanel />
                 </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>

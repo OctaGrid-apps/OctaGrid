@@ -388,12 +388,13 @@
                                 IsVisible="{Binding Files.IsEmpty}"
                                 Text="There are no files on this printer." />
                             <ItemsControl
+                                Classes="rows-card-content"
                                 Grid.IsSharedSizeScope="True"
                                 IsVisible="{Binding !Files.IsOffline}"
                                 ItemsSource="{Binding FileRows}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <StackPanel Spacing="{DynamicResource Gap.CardContent}" />
+                                        <VirtualizingStackPanel />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
