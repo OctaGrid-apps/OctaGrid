@@ -119,13 +119,6 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" Classes="inline">
                         <Button
-                            AutomationProperties.Name="Print history"
-                            Classes="icon"
-                            Command="{Binding OpenHistoryCommand}"
-                            ToolTip.Tip="Print history">
-                            <PathIcon Data="{StaticResource history-regular}" />
-                        </Button>
-                        <Button
                             AutomationProperties.Name="Stop print"
                             Classes="icon"
                             Command="{Binding Card.StopButtonClickedCommand}"

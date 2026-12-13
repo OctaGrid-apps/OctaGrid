@@ -211,18 +211,6 @@ public class PrintHistoryViewModelTests
     }
 
     [Fact]
-    public void The_printer_page_opens_the_history_filtered_to_its_printer()
-    {
-        var main = DesignData.Main;
-
-        WeakReferenceMessenger.Default.Send(new ShowPrintHistoryRequested(DesignOctaGridClient.VoronPrinterId, "Voron 2.4"));
-
-        Assert.Same(main.HistoryPage, main.SelectedPage);
-        Assert.Equal(DesignOctaGridClient.VoronPrinterId, main.HistoryPage.SelectedPrinter.PrinterId);
-        GC.KeepAlive(main);
-    }
-
-    [Fact]
     public async Task The_printer_page_reads_its_printers_history_when_the_tab_is_first_shown_and_stops_with_the_page()
     {
         var printerId = Guid.NewGuid();
