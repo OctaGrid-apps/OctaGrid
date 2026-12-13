@@ -111,12 +111,13 @@
                             Grid.Column="1"
                             VerticalAlignment="Center"
                             Classes="inline">
+                            <!--  Searches once typing pauses: each search rebuilds every row and decodes its picture again  -->
                             <TextBox
                                 Width="220"
                                 AutomationProperties.Name="Search the library"
                                 Classes="search"
                                 PlaceholderText="Search by name"
-                                Text="{Binding SearchText}" />
+                                Text="{Binding SearchText, Delay=300}" />
                             <Button Command="{Binding NewFolderCommand}">
                                 <StackPanel Classes="inline">
                                     <PathIcon Width="12" Data="{StaticResource folder-regular}" />

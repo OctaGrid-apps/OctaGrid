@@ -30,6 +30,9 @@
         <Style Selector="PathIcon.startPause.paused">
             <Setter Property="Data" Value="{StaticResource pause-filled}" />
         </Style>
+        <Style Selector="controls|FileThumbnail TextBlock.placeholder">
+            <Setter Property="FontSize" Value="9" />
+        </Style>
     </UserControl.Styles>
 
     <Border
@@ -79,40 +82,12 @@
                 Height="80"
                 ColumnDefinitions="Auto,*,Auto,Auto"
                 RowDefinitions="Auto,*,Auto">
-                <Border
+                <controls:FileThumbnail
                     Grid.RowSpan="3"
                     Width="{Binding $self.Bounds.Height}"
                     Margin="0,0,8,0"
-                    Padding="0"
-                    Background="{DynamicResource TileBackground}"
-                    BorderBrush="{DynamicResource CardBorderBrush}"
-                    BorderThickness="1"
-                    Classes="tile">
-                    <Grid>
-                        <StackPanel
-                            VerticalAlignment="Center"
-                            IsVisible="{Binding Item.ThumbnailData, Converter={x:Static conv:CollectionIsNullOrEmptyConverter.Instance}}"
-                            Spacing="{DynamicResource Gap.CardContent}">
-                            <PathIcon
-                                Width="24"
-                                Height="24"
-                                Data="{StaticResource cube-regular}" />
-                            <TextBlock
-                                Classes="overline"
-                                FontSize="9"
-                                Text="NO PREVIEW"
-                                TextAlignment="Center" />
-                        </StackPanel>
-                        <Image
-                            IsVisible="{Binding !Item.ThumbnailData, Converter={x:Static conv:CollectionIsNullOrEmptyConverter.Instance}}"
-                            Source="{Binding Item.ThumbnailData, Converter={x:Static conv:ByteArrayToBitmapConverter.Instance}}"
-                            Stretch="UniformToFill">
-                            <ToolTip.Tip>
-                                <Image Source="{Binding Item.ThumbnailData, Converter={x:Static conv:ByteArrayToBitmapConverter.Instance}}" />
-                            </ToolTip.Tip>
-                        </Image>
-                    </Grid>
-                </Border>
+                    Data="{Binding Item.ThumbnailData}"
+                    PlaceholderText="NO PREVIEW" />
                 <TextBlock
                     Grid.Column="1"
                     Grid.ColumnSpan="3"

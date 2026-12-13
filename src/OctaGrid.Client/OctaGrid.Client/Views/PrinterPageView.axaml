@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="OctaGrid.Client.Views.PrinterPageView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -30,10 +30,10 @@
         </Style>
 
         <!--
-        The page adapts to its own width (the container below), not to the window: it can sit next to a navigation
-        rail or in a narrow window. Wide: the job and the temperatures side by side. Narrow: one below the other, with
-        the temperature tiles in one column when even that is tight, and the extras of a file row dropped.
-        The wide layout is a style as well (not an attribute) so that the narrow styles below can override it.
+            The page adapts to its own width (the container below), not to the window: it can sit next to a navigation
+            rail or in a narrow window. Wide: the job and the temperatures side by side. Narrow: one below the other, with
+            the temperature tiles in one column when even that is tight, and the extras of a file row dropped.
+            The wide layout is a style as well (not an attribute) so that the narrow styles below can override it.
         -->
         <Style Selector="Border#JobCard">
             <Setter Property="Grid.Row" Value="0" />
@@ -78,6 +78,10 @@
                 <Setter Property="Columns" Value="1" />
             </Style>
         </ContainerQuery>
+        <Style Selector="controls|FileThumbnail PathIcon.placeholder">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+        </Style>
     </UserControl.Styles>
 
     <ScrollViewer>
@@ -184,33 +188,12 @@
                                     Classes="card">
                                     <StackPanel Classes="card-content">
                                         <TextBlock Classes="overline" Text="CURRENT JOB" />
-                                        <Border
+                                        <controls:FileThumbnail
                                             Height="200"
-                                            Background="{DynamicResource TileBackground}"
-                                            BorderBrush="{DynamicResource CardBorderBrush}"
-                                            BorderThickness="1"
-                                            Classes="tile">
-                                            <Grid>
-                                                <StackPanel
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    IsVisible="{Binding Item.ThumbnailData, Converter={x:Static conv:CollectionIsNullOrEmptyConverter.Instance}}"
-                                                    Spacing="{DynamicResource Gap.CardContent}">
-                                                    <PathIcon
-                                                        Width="32"
-                                                        Height="32"
-                                                        Data="{StaticResource cube-regular}" />
-                                                    <TextBlock
-                                                        Classes="overline"
-                                                        Text="NO PREVIEW"
-                                                        TextAlignment="Center" />
-                                                </StackPanel>
-                                                <Image
-                                                    IsVisible="{Binding !Item.ThumbnailData, Converter={x:Static conv:CollectionIsNullOrEmptyConverter.Instance}}"
-                                                    Source="{Binding Item.ThumbnailData, Converter={x:Static conv:ByteArrayToBitmapConverter.Instance}}"
-                                                    Stretch="Uniform" />
-                                            </Grid>
-                                        </Border>
+                                            Data="{Binding Item.ThumbnailData}"
+                                            PlaceholderText="NO PREVIEW"
+                                            ShowsPreview="False"
+                                            Stretch="Uniform" />
                                         <TextBlock
                                             Classes="caption mono"
                                             Text="{Binding Item.PrintFileName}"
@@ -424,10 +407,11 @@
 
                     <!--  What happened to the printer  -->
                     <TabItem Header="Events">
-                        <Border Background="{DynamicResource CardBackground}"
-                                BorderBrush="{DynamicResource CardBorderBrush}"
-                                BorderThickness="1"
-                                Classes="card tab-page">
+                        <Border
+                            Background="{DynamicResource CardBackground}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            Classes="card tab-page">
                             <controls:PrinterEventsPanel DataContext="{Binding PrinterEvents}" />
                         </Border>
                     </TabItem>
