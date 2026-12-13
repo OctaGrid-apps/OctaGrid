@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
@@ -175,11 +174,6 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     [RelayCommand]
     private void GoBack() => _close();
-
-    /// <summary>Opens the print history, showing only this printer's prints.</summary>
-    [RelayCommand]
-    private void OpenHistory() =>
-        WeakReferenceMessenger.Default.Send(new ShowPrintHistoryRequested(Item.Id, Item.Name));
 
     // The card's command and the file list log what goes wrong before they rethrow, so a failure is only reported here:
     // a row's button must show the user what happened, and must not let the error escape from the click.

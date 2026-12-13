@@ -65,12 +65,6 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
                 _appSettings,
                 _notifications,
                 HistoryPage.ForPrinter(message.Card.Item.Id, message.Card.Item.Name)));
-        WeakReferenceMessenger.Default.Register<ShowPrintHistoryRequested>(this, (_, message) =>
-        {
-            HistoryPage.ShowPrinter(message.PrinterId, message.PrinterName);
-            PrinterPage = null;
-            SelectedPage = HistoryPage;
-        });
         WeakReferenceMessenger.Default.Register<NavigateToPageRequested>(this, (_, message) =>
             SelectedPage = Pages.FirstOrDefault(page => page.GetType() == message.PageViewModelType) ?? SelectedPage);
 
