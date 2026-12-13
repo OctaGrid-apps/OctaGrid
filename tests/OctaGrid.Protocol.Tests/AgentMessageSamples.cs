@@ -16,6 +16,7 @@ internal static class AgentMessageSamples
 {
     private static readonly Guid PrinterId = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
     private static readonly Guid UploadId = Guid.Parse("00000000-0000-0000-0000-0000000000b2");
+    private static readonly Guid DownloadId = Guid.Parse("00000000-0000-0000-0000-0000000000d4");
     private static readonly Guid StreamId = Guid.Parse("00000000-0000-0000-0000-0000000000c3");
     private static readonly DateTimeOffset At = new(2026, 11, 12, 10, 30, 0, TimeSpan.Zero);
 
@@ -66,6 +67,9 @@ internal static class AgentMessageSamples
         new BeginUploadRequest(1024),
         new UploadChunkRequest(UploadId, 0, [1, 2, 3]),
         new AbortUploadRequest(UploadId),
+        new DownloadPrinterFileRequest(PrinterId, "benchy.gcode.3mf"),
+        new DownloadChunkRequest(DownloadId, 3),
+        new AbortDownloadRequest(DownloadId),
         new GetPrinterBackfillRequest([new PrinterBackfillQuery(PrinterId, At), new PrinterBackfillQuery(Guid.Empty, null)]),
         new SetWatchedPrintersRequest([PrinterId]),
     ];
@@ -89,6 +93,8 @@ internal static class AgentMessageSamples
         new ExtensionChangeReply(ExtensionInstallResult.Ok("acme.printer", "Installed")),
         new DeveloperFolderReply(null),
         new UploadStartedReply(UploadId, 65536),
+        new DownloadStartedReply(DownloadId, 1_048_576),
+        new DownloadChunkReply([1, 2, 3]),
         new PrinterBackfillReply(
         [
             new PrinterBackfill(

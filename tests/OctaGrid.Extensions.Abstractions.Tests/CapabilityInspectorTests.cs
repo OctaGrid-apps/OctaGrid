@@ -21,6 +21,7 @@ public class CapabilityInspectorTests
         Assert.Equal(ConnectorCapabilities.CustomCommands, CapabilityInspector.Detect(new CommandSession()));
         Assert.Equal(ConnectorCapabilities.Console, CapabilityInspector.Detect(new ConsoleSession()));
         Assert.Equal(ConnectorCapabilities.ConsoleCommands, CapabilityInspector.Detect(new ConsoleInputSession()));
+        Assert.Equal(ConnectorCapabilities.FileDownload, CapabilityInspector.Detect(new DownloadSession()));
         Assert.Equal(
             ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands,
             CapabilityInspector.Detect(new ConsoleAndInputSession()));
@@ -115,6 +116,11 @@ public class CapabilityInspectorTests
             Task.CompletedTask;
 
         public Task DeleteFileAsync(string fileName, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class DownloadSession : BareSession, IFileDownload
+    {
+        public Task DownloadFileAsync(string fileName, Stream destination, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class ThumbnailSession : BareSession, IThumbnails

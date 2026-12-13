@@ -13,7 +13,7 @@ namespace OctaGrid.Client.Tests;
 public class PrinterFileRowTests
 {
     private static (Window Window, PrinterFileRow Control, PrinterFileRowViewModel Row, List<string> Printed, List<string> Deleted) Show(
-        bool canPrint = true)
+        bool canPrint = true, bool canDownload = false)
     {
         var printed = new List<string>();
         var deleted = new List<string>();
@@ -30,7 +30,8 @@ public class PrinterFileRowTests
                 deleted.Add(f.Metadata.FileName);
                 return Task.CompletedTask;
             },
-            () => canPrint);
+            () => canPrint,
+            download: canDownload ? (_, _, _) => Task.CompletedTask : null);
         var control = new PrinterFileRow { DataContext = row };
         var window = new Window { Content = control, Width = 900, Height = 200 };
         window.Show();
@@ -80,12 +81,30 @@ public class PrinterFileRowTests
             more.Flyout!.ShowAt(more);
             Dispatcher.UIThread.RunJobs();
 
-            var delete = ((MenuFlyout)more.Flyout).Items.OfType<MenuItem>().Single();
-            Assert.Equal("Delete", delete.Header);
+            var delete = ((MenuFlyout)more.Flyout).Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Delete"));
             Assert.Same(row.DeleteCommand, delete.Command);
 
             await row.DeleteCommand.ExecuteAsync(null);
             Assert.Equal(["benchy.gcode"], deleted);
+            window.Close();
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_more_menu_offers_download_only_when_the_printer_can_send_the_file(bool canDownload)
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, control, _, _, _) = Show(canDownload: canDownload);
+            var more = ButtonNamed(control, "More actions");
+
+            more.Flyout!.ShowAt(more);
+            Dispatcher.UIThread.RunJobs();
+
+            var download = ((MenuFlyout)more.Flyout).Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Download"));
+            Assert.Equal(canDownload, download.IsVisible);
             window.Close();
         });
     }

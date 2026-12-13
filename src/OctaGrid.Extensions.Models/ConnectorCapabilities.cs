@@ -38,4 +38,10 @@ public enum ConnectorCapabilities
     /// should also declare <see cref="Console"/>, so the user sees the answer.
     /// </summary>
     ConsoleCommands = 64,
+
+    /// <summary>
+    /// Copy a file stored on the printer to the user, unchanged. A connector that declares it should also declare
+    /// <see cref="Files"/>, so the user can see which files there are.
+    /// </summary>
+    FileDownload = 128,
 }

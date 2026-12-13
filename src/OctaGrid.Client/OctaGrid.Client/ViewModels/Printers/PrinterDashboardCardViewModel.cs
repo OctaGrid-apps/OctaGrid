@@ -89,6 +89,9 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     /// <summary>True when the printer's connector can report a console. Printers without one show no Console tab.</summary>
     internal bool SupportsConsole => Supports(ConnectorCapabilities.Console);
 
+    /// <summary>True when the printer's connector can send a copy of a file on the printer.</summary>
+    internal bool SupportsFileDownload => Supports(ConnectorCapabilities.FileDownload);
+
     /// <summary>True when the printer's connector can take commands typed in its console (the console must report as well).</summary>
     internal bool SupportsConsoleCommands => Supports(ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands);
 

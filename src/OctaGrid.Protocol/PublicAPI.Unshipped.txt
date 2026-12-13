@@ -384,3 +384,74 @@ static OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.operator !=(OctaGri
 static OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest.operator ==(OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest? left, OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest? right) -> bool
 static OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.operator !=(OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? left, OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? right) -> bool
 static OctaGrid.Protocol.PrintHistory.PrintJobsDeleted.operator ==(OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? left, OctaGrid.Protocol.PrintHistory.PrintJobsDeleted? right) -> bool
+OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply
+OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.Data.get -> byte[]!
+OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.Data.init -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.Deconstruct(out byte[]! Data) -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.DownloadChunkReply(byte[]! Data) -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.Equals(OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply? other) -> bool
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Deconstruct(out System.Guid DownloadId, out long Length) -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.DownloadId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.DownloadId.init -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.DownloadStartedReply(System.Guid DownloadId, long Length) -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Equals(OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply? other) -> bool
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Length.get -> long
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Length.init -> void
+OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest
+OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.AbortDownloadRequest(System.Guid DownloadId) -> void
+OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.Deconstruct(out System.Guid DownloadId) -> void
+OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.DownloadId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.DownloadId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest
+OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.Deconstruct(out System.Guid DownloadId, out int Sequence) -> void
+OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.DownloadChunkRequest(System.Guid DownloadId, int Sequence) -> void
+OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.DownloadId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.DownloadId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.Sequence.get -> int
+OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.Sequence.init -> void
+OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest
+OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.Deconstruct(out System.Guid PrinterId, out string! FileName) -> void
+OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.DownloadPrinterFileRequest(System.Guid PrinterId, string! FileName) -> void
+OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.FileName.get -> string!
+OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.FileName.init -> void
+OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.PrinterId.init -> void
+override OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.<Clone>$() -> OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply!
+override OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.<Clone>$() -> OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply!
+override OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest!
+override OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest!
+override OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest!
+override OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.Equals(OctaGrid.Protocol.AgentLink.AgentReply? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Equals(OctaGrid.Protocol.AgentLink.AgentReply? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply!>? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.operator !=(OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply? left, OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply? right) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.operator ==(OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply? left, OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply? right) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.operator !=(OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply? left, OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply? right) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.operator ==(OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply? left, OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest? left, OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest? left, OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest? left, OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest? left, OctaGrid.Protocol.AgentLink.Requests.DownloadChunkRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest? left, OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest? left, OctaGrid.Protocol.AgentLink.Requests.DownloadPrinterFileRequest? right) -> bool

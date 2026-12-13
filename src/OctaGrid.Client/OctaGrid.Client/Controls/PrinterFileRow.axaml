@@ -94,6 +94,15 @@
                 <PathIcon Data="{StaticResource more-vertical-regular}" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem
+                            Click="Download_Click"
+                            Header="Download"
+                            IsEnabled="{Binding !DownloadCommand.IsRunning}"
+                            IsVisible="{Binding CanDownload}">
+                            <MenuItem.Icon>
+                                <PathIcon Data="{StaticResource arrow-download-regular}" />
+                            </MenuItem.Icon>
+                        </MenuItem>
                         <MenuItem Command="{Binding DeleteCommand}" Header="Delete">
                             <MenuItem.Icon>
                                 <PathIcon Data="{StaticResource delete-regular}" />

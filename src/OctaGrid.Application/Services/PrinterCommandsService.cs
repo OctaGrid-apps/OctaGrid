@@ -18,6 +18,7 @@ namespace OctaGrid.Application.Services;
 public sealed class PrinterCommandsService
 {
     private static readonly FileDetailsRequestValidator FileDetailsValidator = new();
+    private static readonly PrinterFileNameValidator FileNameValidator = new();
     private static readonly PrintStartChoicesValidator StartChoicesValidator = new();
 
     private readonly WorkspaceAccess _access;
@@ -52,6 +53,19 @@ public sealed class PrinterCommandsService
     {
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ManageFiles, cancellationToken), new DeletePrinterFileRequest(printerId, fileName), cancellationToken);
         await _starts.ForgetCopyAsync(printerId, fileName);
+    }
+
+    /// <summary>
+    /// Opens a file on the printer for reading. The agent copies the whole file from the printer first, so a file that
+    /// cannot be read fails here. Dispose the stream; disposing it before its end discards the rest on the agent.
+    /// </summary>
+    /// <exception cref="NotFoundException">The printer is not connected, or the file is not on it.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot download files, or the file is too large.</exception>
+    public async Task<Stream> OpenFile(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.ManageFiles, cancellationToken);
+        FileNameValidator.ValidateOrThrow(fileName);
+        return await _link.DownloadAsync(agentId, new DownloadPrinterFileRequest(printerId, fileName), cancellationToken);
     }
 
     public async Task<ConsolePage> GetConsole(Guid userId, Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) =>

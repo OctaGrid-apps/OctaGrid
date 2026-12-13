@@ -21,6 +21,7 @@ public static class CapabilityInspector
         if (session is ICustomCommands) found |= ConnectorCapabilities.CustomCommands;
         if (session is IConsoleOutput) found |= ConnectorCapabilities.Console;
         if (session is IConsoleInput) found |= ConnectorCapabilities.ConsoleCommands;
+        if (session is IFileDownload) found |= ConnectorCapabilities.FileDownload;
         return found;
     }
 

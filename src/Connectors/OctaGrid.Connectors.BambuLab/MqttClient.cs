@@ -19,7 +19,7 @@ using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IThumbnails
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails
 {
     private const int DefaultPort = 8883;
     private const string Username = "bblp";
@@ -605,6 +605,74 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         await BambuUpload.RunAsync(_ftp, client => new BambuFtpCard(client), content, fileName, _logger, cancellationToken);
         _logger.LogInformation("Uploaded '{FileName}' to Bambu printer {PrinterId} in {ElapsedMs}ms",
             fileName, PrinterId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+
+    public async Task DownloadFileAsync(string fileName, Stream destination, CancellationToken cancellationToken)
+    {
+        var name = fileName?.Trim() ?? string.Empty;
+        if (name.Length == 0 || name.IndexOfAny(['/', '\\']) >= 0 || name.Any(char.IsControl))
+        {
+            throw new ValidationException("fileName", "Only files on the printer's SD card can be downloaded.");
+        }
+
+        if (_ftp is null)
+        {
+            throw new NotFoundException("The printer's LAN access code is not configured.");
+        }
+
+        if (HasNoSdCard)
+        {
+            throw new StorageUnavailableException(NoSdCardMessage);
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        var written = false;
+        bool? downloaded;
+        try
+        {
+            // FluentFTP's DownloadStream reports a failed transfer as false, not as an exception; null is a missing file.
+            downloaded = await _ftp.RunAsync<bool?>(async ftp =>
+            {
+                // The pool runs this again when a kept connection turns out to be lost. Once bytes may have gone to the
+                // destination, a second run would append the file to its own beginning, so it fails instead.
+                if (written)
+                {
+                    throw new StorageUnavailableException($"The connection to the printer was lost while downloading '{name}'. Try again.");
+                }
+
+                if (await ftp.GetObjectInfo("/" + name, token: cancellationToken) is not { Type: FtpObjectType.File })
+                {
+                    return null;
+                }
+
+                written = true;
+                return await ftp.DownloadStream(destination, "/" + name, token: cancellationToken);
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not AppException)
+        {
+            if (ex.InnerException is AppException refused)
+            {
+                throw refused;
+            }
+
+            _logger.LogWarning(ex, "Failed to download '{FileName}' from Bambu printer {PrinterId}", name, PrinterId);
+            throw new StorageUnavailableException($"OctaGrid could not read '{name}' from the printer's SD card. Try again in a moment.");
+        }
+
+        if (downloaded is null)
+        {
+            throw new NotFoundException($"'{name}' is not on the printer's SD card.");
+        }
+
+        if (downloaded == false)
+        {
+            _logger.LogWarning("FTP download of '{FileName}' from Bambu printer {PrinterId} reported failure", name, PrinterId);
+            throw new StorageUnavailableException($"OctaGrid could not read '{name}' from the printer's SD card. Try again in a moment.");
+        }
+
+        _logger.LogInformation("Downloaded '{FileName}' from Bambu printer {PrinterId} in {ElapsedMs}ms",
+            name, PrinterId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
     private static string Describe(Exception ex, string host, int port) => ex switch

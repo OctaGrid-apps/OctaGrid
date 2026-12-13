@@ -216,6 +216,17 @@ compared without regard to case; with the default, an empty list, no file is off
 `IPrinterSession` as the Files capability does for any upload, and never
 starts a print.
 
+## Sending files to the user
+
+A connector that can copy a file from its printer implements `IFileDownload` and declares
+`ConnectorCapabilities.FileDownload`, together with `Files` so the user can see which files there are. The file list of
+its printers then offers **Download** in each file's menu. `DownloadFileAsync` gets the name as `ListFilesAsync` gave it
+and a stream to write the whole file to, unchanged; do not dispose it. OctaGrid keeps what you write in a temporary file
+on the agent until the user has it, refuses a file larger than 1 GB, and deletes the temporary file when the download
+ends, is cancelled or is left unread. Throw `NotFoundException` for a file that is not on the printer and
+`StorageUnavailableException` when the printer could not be read. Downloading needs the same permission as uploading and
+deleting files.
+
 ## Reporting the console
 
 Raw console output (for example G-code responses such as `ok` or a temperature report) is not state and does not belong in

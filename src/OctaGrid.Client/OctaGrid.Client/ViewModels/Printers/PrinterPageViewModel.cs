@@ -70,7 +70,7 @@ public partial class PrinterPageViewModel : ViewModelBase
     /// <summary>The files on the printer.</summary>
     public FilePickerViewModel Files { get; }
 
-    /// <summary>The files as rows with their own Print and Delete buttons; they follow <see cref="Files" />.</summary>
+    /// <summary>The files as rows with their own Print, Download and Delete commands; they follow <see cref="Files" />.</summary>
     public ObservableCollection<PrinterFileRowViewModel> FileRows { get; } = [];
 
     /// <summary>
@@ -246,7 +246,9 @@ public partial class PrinterPageViewModel : ViewModelBase
         FileRows.Clear();
         foreach (var file in Files.Files)
         {
-            FileRows.Add(new PrinterFileRowViewModel(file, PrintFileAsync, DeleteFileAsync, () => Item.CanStartNewPrint, Card.Permissions));
+            FileRows.Add(new PrinterFileRowViewModel(
+                file, PrintFileAsync, DeleteFileAsync, () => Item.CanStartNewPrint, Card.Permissions,
+                Card.SupportsFileDownload ? Files.DownloadItemAsync : null));
         }
     }
 

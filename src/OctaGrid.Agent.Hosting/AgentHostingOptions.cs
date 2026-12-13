@@ -15,9 +15,13 @@ namespace OctaGrid.Agent.Hosting;
 /// The parent of each connector's private folder, where connectors keep data per printer. Null uses
 /// <c>%LocalAppData%/OctaGrid.Data/connectors</c>.
 /// </param>
+/// <param name="DownloadsFolder">
+/// Where files copied from printers are kept until they are read. Null puts them in the system's temporary folder.
+/// </param>
 public sealed record AgentHostingOptions(
     string ExtensionsFolder,
     string ExtensionStatePath,
     string? UploadsFolder = null,
     string? FileCacheFolder = null,
-    string? ConnectorDataFolder = null);
+    string? ConnectorDataFolder = null,
+    string? DownloadsFolder = null);

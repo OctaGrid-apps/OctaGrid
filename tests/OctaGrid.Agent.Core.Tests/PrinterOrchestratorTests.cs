@@ -623,7 +623,7 @@ public class PrinterOrchestratorTests
         Assert.Null(await orchestrator.GetThumbnailAsync(unknown, "a.gcode", ct));
     }
 
-    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete"];
+    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download"];
 
     private static Task Command(PrinterOrchestrator orchestrator, string command, Guid printerId, CancellationToken ct) =>
         command switch
@@ -632,6 +632,7 @@ public class PrinterOrchestratorTests
             "resume" => orchestrator.ResumePrintJobAsync(printerId, ct),
             "stop" => orchestrator.StopPrintJobAsync(printerId, ct),
             "delete" => orchestrator.DeleteFileAsync(printerId, "a.gcode", ct),
+            "download" => orchestrator.DownloadFileAsync(printerId, "a.gcode", Stream.Null, ct),
             _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
         };
 

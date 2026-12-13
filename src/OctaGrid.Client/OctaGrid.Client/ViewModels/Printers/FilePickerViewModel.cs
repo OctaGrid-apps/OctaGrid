@@ -231,6 +231,82 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         }
     }
 
+    /// <summary>
+    /// Copies one file from the printer to where the user chose, with its progress in a notification. Reports the outcome
+    /// to the user and never throws: a half-written target is removed.
+    /// </summary>
+    internal async Task DownloadItemAsync(PrintMetadataListItem item, FileSaveTarget target, CancellationToken cancellationToken)
+    {
+        var fileName = item.Metadata.FileName;
+        var targetOpened = false;
+        var saved = false;
+        try
+        {
+            async Task Download(IProgress<double?> progress, CancellationToken ct)
+            {
+                _logger.LogInformation("Downloading file '{FileName}' from printer {PrinterId}", fileName, _printerId);
+
+                // The source first: when the printer cannot send the file, the user's target file is left alone.
+                await using var source = await _printerCommands.OpenFileAsync(_printerId, fileName, ct);
+                await using (var destination = await target.OpenAsync())
+                {
+                    targetOpened = true;
+                    await source.CopyToAsync(destination, progress, ct, item.Metadata.FileSize);
+                }
+
+                saved = true;
+            }
+
+            if (_notifications is null)
+            {
+                await Download(new Progress<double?>(), cancellationToken);
+                return;
+            }
+
+            await _notifications.RunWithProgressAsync("File downloading", fileName, Download, cancellationToken);
+            _notifications.ShowSuccess("File downloaded", fileName);
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Downloading file '{FileName}' from printer {PrinterId} was cancelled", fileName, _printerId);
+        }
+        catch (AppException ex)
+        {
+            _logger.LogWarning("File '{FileName}' was not downloaded from printer {PrinterId}: {Reason}", fileName, _printerId, ex.Title);
+            _notifications?.ShowError("File not downloaded", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to download file '{FileName}' from printer {PrinterId}", fileName, _printerId);
+            _notifications?.ShowError("File not downloaded", "Something went wrong. Check the printer and the folder you chose, then try again.");
+        }
+        finally
+        {
+            if (targetOpened && !saved)
+            {
+                await DiscardTargetAsync(target, fileName);
+            }
+        }
+    }
+
+    // Opening the target emptied a file the user chose to replace, so the part that is left is worth no more than nothing.
+    private async Task DiscardTargetAsync(FileSaveTarget target, string fileName)
+    {
+        if (target.DeleteAsync is not { } delete)
+        {
+            return;
+        }
+
+        try
+        {
+            await delete();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not remove the unfinished download of file '{FileName}'", fileName);
+        }
+    }
+
     private bool CanLoadData() => !IsOffline;
 
     // A failure is shown in the list (ErrorMessage) and not rethrown: this runs from buttons (Refresh, Try again), and an
