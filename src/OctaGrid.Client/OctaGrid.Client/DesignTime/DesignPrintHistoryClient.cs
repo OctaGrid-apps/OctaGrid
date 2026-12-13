@@ -10,7 +10,7 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly IReadOnlyList<PrintJobResponse> Jobs =
+    private static readonly IReadOnlyList<PrintJobResponse> Sample =
     [
         new(Guid.NewGuid(), DesignOctaGridClient.VoronPrinterId, "Voron 2.4", "stealthburner.gcode", Now.AddMinutes(-40), null, null)
         {
@@ -88,8 +88,11 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
         ],
     };
 
+    // Each client deletes from its own copy, so one designer or test does not empty another's history.
+    private readonly List<PrintJobResponse> _jobs = [.. Sample];
+
     public Task<PrintHistoryPage> GetHistoryAsync(Guid workspaceId, GetPrintHistoryQuery query, CancellationToken cancellationToken) =>
-        Task.FromResult(new PrintHistoryPage(Jobs.Take(query.Limit).ToList(), null));
+        Task.FromResult(new PrintHistoryPage(_jobs.Take(query.Limit).ToList(), null));
 
     public Task<PrintStatisticsResponse> GetStatisticsAsync(Guid workspaceId, GetPrintStatisticsQuery query, CancellationToken cancellationToken) =>
         Task.FromResult(Statistics);
@@ -100,11 +103,27 @@ internal sealed class DesignPrintHistoryClient : IPrintHistoryClient
 
     // Every design print is still on its printer, so a repeat goes straight to the start dialog.
     public Task<PrintRepeatPlan> GetRepeatPlanAsync(Guid jobId, CancellationToken cancellationToken) =>
-        Jobs.FirstOrDefault(j => j.Id == jobId) is { } job
+        _jobs.FirstOrDefault(j => j.Id == jobId) is { } job
             ? Task.FromResult(new PrintRepeatPlan(job.Id, job.PrinterId, PrintRepeatSource.Printer)
             {
                 FileName = job.PrinterFileName ?? job.FileName,
                 Choices = new PrintStartChoices(job.StartedPlate),
             })
             : Task.FromException<PrintRepeatPlan>(new NotFoundException("Print job", jobId));
+
+    public Task<PrintJobsDeleted> DeleteJobsAsync(Guid workspaceId, DeletePrintJobsRequest request, CancellationToken cancellationToken)
+    {
+        if (_jobs.Any(j => request.JobIds.Contains(j.Id) && j.Outcome is null))
+        {
+            return Task.FromException<PrintJobsDeleted>(new ValidationException(nameof(request.JobIds), "A print that is still running cannot be deleted."));
+        }
+
+        return Task.FromResult(new PrintJobsDeleted(_jobs.RemoveAll(j => request.JobIds.Contains(j.Id)), 0));
+    }
+
+    public Task<PrintJobsDeleted> ClearHistoryAsync(Guid workspaceId, CancellationToken cancellationToken)
+    {
+        var deleted = _jobs.RemoveAll(j => j.Outcome is not null);
+        return Task.FromResult(new PrintJobsDeleted(deleted, _jobs.Count));
+    }
 }

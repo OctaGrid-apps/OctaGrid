@@ -40,4 +40,7 @@ public enum Permission
 
     /// <summary>Add and remove members of the workspace and change their roles.</summary>
     ManageMembers,
+
+    /// <summary>Delete print jobs from the workspace's print history.</summary>
+    ManagePrintHistory,
 }

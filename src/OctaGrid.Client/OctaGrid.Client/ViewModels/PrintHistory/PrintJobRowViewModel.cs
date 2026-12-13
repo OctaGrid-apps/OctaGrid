@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.PrintHistory;
 
@@ -9,16 +10,58 @@ public partial class PrintJobRowViewModel : ViewModelBase
 {
     private const string Separator = " • ";
 
-    public PrintJobRowViewModel(PrintJobResponse job)
+    /// <param name="owner">The history the row is shown in, whose commands its menu runs; null for a row on its own.</param>
+    public PrintJobRowViewModel(PrintJobResponse job, PrintHistoryViewModel? owner = null)
     {
         Job = job;
+        Owner = owner;
     }
 
     public PrintJobResponse Job { get; }
 
+    // The row's menu opens in a popup outside the list, where it cannot find the history by its ancestors.
+    public PrintHistoryViewModel? Owner { get; }
+
     /// <summary>The picture of what was printed, once it is loaded; empty shows the placeholder.</summary>
     [ObservableProperty]
     public partial byte[] PictureData { get; set; } = [];
+
+    /// <summary>Chosen to be deleted with the other chosen rows.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsSelect))]
+    public partial bool IsSelected { get; set; }
+
+    /// <summary>Raised when <see cref="IsSelected"/> changes.</summary>
+    public event EventHandler? SelectionChanged;
+
+    /// <summary>An ended print, which can be deleted; a running one is followed by its printer and cannot.</summary>
+    public bool CanDelete => Job.Outcome is not null;
+
+    /// <summary>The menu offers Repeat: the print can be repeated, here, by this user.</summary>
+    public bool ShowsRepeat => CanRepeat && Owner is { CanRepeat: true } owner && owner.Permissions.CanControlPrint;
+
+    /// <summary>The menu offers Delete: the print has ended and this user may delete from the history.</summary>
+    public bool ShowsDelete => CanDelete && Owner?.Permissions.CanManagePrintHistory == true;
+
+    public bool ShowsSelect => ShowsDelete && !IsSelected;
+
+    /// <summary>The menu has something to offer.</summary>
+    public bool HasActions => ShowsRepeat || ShowsDelete;
+
+    /// <summary>Shows the menu's actions again for what the user may do now.</summary>
+    internal void RefreshActions()
+    {
+        OnPropertyChanged(nameof(ShowsRepeat));
+        OnPropertyChanged(nameof(ShowsDelete));
+        OnPropertyChanged(nameof(ShowsSelect));
+        OnPropertyChanged(nameof(HasActions));
+    }
+
+    /// <summary>Chooses the print, which shows every row's check box until nothing is chosen.</summary>
+    [RelayCommand]
+    private void Select() => IsSelected = true;
+
+    partial void OnIsSelectedChanged(bool value) => SelectionChanged?.Invoke(this, EventArgs.Empty);
 
     public string FileName => Job.PrinterFileName ?? Job.FileName ?? "Unknown file";
 

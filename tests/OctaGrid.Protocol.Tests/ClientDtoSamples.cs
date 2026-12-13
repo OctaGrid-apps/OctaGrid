@@ -119,6 +119,8 @@ internal static class ClientDtoSamples
             ReplacesPrinterFile = true,
             Choices = new PrintStartChoices(2, new Dictionary<string, string> { ["timelapse"] = "true" }),
         },
+        new DeletePrintJobsRequest([Id, OtherId]),
+        new PrintJobsDeleted(12, 1),
         new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1),
         new PrinterPrintStatistics(Id, "Voron", new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1)),
         new MaterialPrintStatistics("PETG", new PrintTotals(1, 0, 0, 0, TimeSpan.FromHours(1), 0, 1500, 1, 1) { MeasuredFilamentGrams = 4.5 }),

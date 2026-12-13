@@ -13,7 +13,8 @@ namespace OctaGrid.Application.Tests;
 
 /// <summary>
 /// A workspace's picture retention: older jobs stop showing their picture, pictures no job shows are removed and
-/// their images deleted after the save; jobs are always kept, and unlimited retention removes nothing.
+/// their images deleted after the save; jobs are always kept, and unlimited retention removes only pictures no job
+/// shows.
 /// </summary>
 public sealed class PrintPictureExpiryTests : IDisposable
 {
@@ -97,7 +98,7 @@ public sealed class PrintPictureExpiryTests : IDisposable
     }
 
     [Fact]
-    public async Task Unlimited_retention_removes_nothing()
+    public async Task Unlimited_retention_keeps_every_shown_picture_and_removes_those_no_job_shows()
     {
         var picture = await AddPicture(daysAgo: 400);
         var job = await AddJob(daysAgo: 400, picture);
@@ -106,13 +107,13 @@ public sealed class PrintPictureExpiryTests : IDisposable
         await Expiry(new DefaultPrintHistoryLimits()).ExpireAsync(Token);
         await Deliver(_pictures.Store);
 
-        Assert.Equal(2, (await PictureIds()).Count);
-        Assert.Equal(2, _pictures.Files().Count);
+        Assert.Equal([picture.Id], await PictureIds());
+        Assert.Equal([PictureFile(picture)], _pictures.Files());
         Assert.Equal(picture.Id, (await ShownPictures())[job.Id]);
     }
 
     [Fact]
-    public async Task A_picture_no_job_shows_is_kept_while_newer_than_the_retention()
+    public async Task A_picture_no_job_shows_is_kept_while_a_job_took_it_lately()
     {
         // As a capture that saved its picture and has not shown it yet.
         var justCaptured = await AddPicture(daysAgo: 0);

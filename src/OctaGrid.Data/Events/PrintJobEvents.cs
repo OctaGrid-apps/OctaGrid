@@ -20,6 +20,11 @@ public sealed record PrintJobPictureChanged(Guid PrintJobId, Guid WorkspaceId, G
 /// <param name="WorkspaceId">The workspace of the job.</param>
 public sealed record PrintJobDetailsRecorded(Guid PrintJobId, Guid WorkspaceId) : DomainEvent;
 
+/// <summary>A print job was removed from the history.</summary>
+/// <param name="PrintJobId">The job.</param>
+/// <param name="WorkspaceId">The workspace of the job.</param>
+public sealed record PrintJobDeleted(Guid PrintJobId, Guid WorkspaceId) : DomainEvent;
+
 /// <summary>A print job ended.</summary>
 /// <param name="PrintJobId">The job.</param>
 /// <param name="WorkspaceId">The workspace of the printer.</param>

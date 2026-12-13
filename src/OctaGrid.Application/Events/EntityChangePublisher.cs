@@ -36,6 +36,7 @@ public sealed class EntityChangePublisher : IDomainEventHandler
             PrintJobPictureChanged e => PrintJob(e.PrintJobId, e.WorkspaceId),
             PrintJobDetailsRecorded e => PrintJob(e.PrintJobId, e.WorkspaceId),
             PrintJobFinished e => PrintJob(e.PrintJobId, e.WorkspaceId),
+            PrintJobDeleted e => PrintJob(e.PrintJobId, e.WorkspaceId, ChangeKind.Deleted),
             LibraryFoldersChanged e => new EntityChanged(EntityTypes.Library, e.LibraryId, e.AggregateVersion, ChangeKind.Upserted, e.WorkspaceId),
             _ => null,
         };
@@ -50,8 +51,8 @@ public sealed class EntityChangePublisher : IDomainEventHandler
         EntityChanged Printer(Guid printerId, Guid workspaceId, ChangeKind kind) =>
             new(EntityTypes.Printer, printerId, domainEvent.AggregateVersion, kind, workspaceId);
 
-        EntityChanged PrintJob(Guid printJobId, Guid workspaceId) =>
-            new(EntityTypes.PrintJob, printJobId, domainEvent.AggregateVersion, ChangeKind.Upserted, workspaceId);
+        EntityChanged PrintJob(Guid printJobId, Guid workspaceId, ChangeKind kind = ChangeKind.Upserted) =>
+            new(EntityTypes.PrintJob, printJobId, domainEvent.AggregateVersion, kind, workspaceId);
 
         EntityChanged LibraryFile(Guid fileId, Guid workspaceId, ChangeKind kind) =>
             new(EntityTypes.LibraryFile, fileId, domainEvent.AggregateVersion, kind, workspaceId);

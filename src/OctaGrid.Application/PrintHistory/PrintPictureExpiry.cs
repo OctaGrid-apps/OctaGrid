@@ -9,13 +9,21 @@ namespace OctaGrid.Application.PrintHistory;
 
 /// <summary>
 /// Applies each workspace's <see cref="PrintHistoryLimits.PictureRetention"/>: ended jobs that started before it stop
-/// showing their picture, and pictures no job shows any more are removed, their images deleted after the removal is saved
-/// (<see cref="PrintPictureRemover"/>). Job rows are never removed. Every host runs it next to the outbox.
+/// showing their picture. Then, whatever the retention, pictures no job shows are removed once
+/// <see cref="UnshownGrace"/> has passed since a job last took them, as those left by a retention or by deleted jobs;
+/// their images are deleted after the removal is saved (<see cref="PrintPictureRemover"/>). Job rows are never removed
+/// here. Every host runs it next to the outbox.
 /// </summary>
 public sealed class PrintPictureExpiry
 {
     /// <summary>How long the loop waits between two passes.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromHours(6);
+
+    /// <summary>
+    /// How long a picture no job shows is kept after a job last took it: a capture takes a picture before its job
+    /// shows it.
+    /// </summary>
+    public static readonly TimeSpan UnshownGrace = TimeSpan.FromHours(1);
 
     private const int BatchSize = 500;
 
@@ -54,7 +62,7 @@ public sealed class PrintPictureExpiry
         }
     }
 
-    /// <summary>Applies the retention of every workspace that has pictures, once.</summary>
+    /// <summary>Applies the retention of every workspace that has pictures, and removes the pictures no job shows, once.</summary>
     public async Task ExpireAsync(CancellationToken cancellationToken)
     {
         await using var scope = _scopes.CreateAsyncScope();
@@ -70,10 +78,8 @@ public sealed class PrintPictureExpiry
         {
             try
             {
-                if ((await limits.ForWorkspaceAsync(workspaceId, cancellationToken)).PictureRetention is { } retention)
-                {
-                    await ExpireAsync(context, workspaceId, _time.GetUtcNow() - retention, cancellationToken);
-                }
+                var retention = (await limits.ForWorkspaceAsync(workspaceId, cancellationToken)).PictureRetention;
+                await ExpireAsync(context, workspaceId, retention is { } kept ? _time.GetUtcNow() - kept : null, cancellationToken);
             }
             catch (ConflictException ex)
             {
@@ -89,15 +95,15 @@ public sealed class PrintPictureExpiry
         }
     }
 
-    private async Task ExpireAsync(OctaGridContext context, Guid workspaceId, DateTimeOffset cutoff, CancellationToken cancellationToken)
+    private async Task ExpireAsync(OctaGridContext context, Guid workspaceId, DateTimeOffset? cutoff, CancellationToken cancellationToken)
     {
         var forgotten = 0;
-        while (true)
+        while (cutoff is { } before)
         {
             // Only ended jobs: a running one is saved on every state change its printer reports, and one left running
             // for longer than the retention would make every batch conflict. It expires on a pass after it ends.
             var jobs = await context.PrintJobs
-                .Where(j => j.WorkspaceId == workspaceId && j.PictureId != null && j.Outcome != null && j.StartedAt < cutoff)
+                .Where(j => j.WorkspaceId == workspaceId && j.PictureId != null && j.Outcome != null && j.StartedAt < before)
                 .Take(BatchSize)
                 .ToListAsync(cancellationToken);
             if (jobs.Count == 0)
@@ -115,14 +121,15 @@ public sealed class PrintPictureExpiry
             forgotten += jobs.Count;
         }
 
-        // Only pictures no job took since the cutoff: one a capture just made or found is about to be shown. A capture
-        // that takes a picture after it was read here rotates its version, so its removal conflicts. Removing pictures
-        // by what no job shows, rather than by the jobs above, also finishes what an earlier pass left.
+        // Only pictures no job took lately: one a capture just made or found is about to be shown. A capture that takes
+        // a picture after it was read here rotates its version, so its removal conflicts. Removing pictures by what no
+        // job shows, rather than by the jobs above, also finishes what an earlier pass or a deletion of jobs left.
+        var takenBefore = _time.GetUtcNow() - UnshownGrace;
         var removed = 0;
         while (true)
         {
             var pictures = await context.PrintPictures
-                .Where(p => p.WorkspaceId == workspaceId && p.LastTakenAt < cutoff && !context.PrintJobs.Any(j => j.PictureId == p.Id))
+                .Where(p => p.WorkspaceId == workspaceId && p.LastTakenAt < takenBefore && !context.PrintJobs.Any(j => j.PictureId == p.Id))
                 .Take(BatchSize)
                 .ToListAsync(cancellationToken);
             if (pictures.Count == 0)

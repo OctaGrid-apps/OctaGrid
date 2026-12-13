@@ -43,7 +43,10 @@
 
     <StackPanel Classes="page-sections">
         <!--  Filters  -->
-        <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}">
+        <WrapPanel
+            HorizontalAlignment="Right"
+            ItemSpacing="{DynamicResource Gap.Inline}"
+            LineSpacing="{DynamicResource Gap.Inline}">
             <ComboBox
                 MinWidth="{DynamicResource Width.HistoryFilter}"
                 AutomationProperties.Name="Time range"
@@ -355,7 +358,72 @@
 
         <!--  Prints  -->
         <StackPanel Classes="gap-2">
-            <TextBlock Classes="overline" Text="PRINT JOBS" />
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Classes="overline"
+                    Text="PRINT JOBS" />
+                <!--  Deleting from the history; a running print cannot be chosen  -->
+                <StackPanel
+                    Grid.Column="1"
+                    Classes="inline"
+                    IsVisible="{Binding Permissions.CanManagePrintHistory}">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Classes="small secondary"
+                        IsVisible="{Binding HasSelection}"
+                        Text="{Binding SelectionText}" />
+                    <Button
+                        AutomationProperties.Name="Select all"
+                        Classes="icon"
+                        Command="{Binding SelectAllCommand}"
+                        ToolTip.Tip="Select every ended print shown">
+                        <Button.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="HasSelection" />
+                                <Binding Path="CanSelectAll" />
+                            </MultiBinding>
+                        </Button.IsVisible>
+                        <PathIcon Data="{StaticResource select-all-on-regular}" />
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="Clear selection"
+                        Classes="icon"
+                        Command="{Binding ClearSelectionCommand}"
+                        IsVisible="{Binding HasSelection}"
+                        ToolTip.Tip="Clear selection">
+                        <PathIcon Data="{StaticResource select-all-off-regular}" />
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="Delete selected"
+                        Classes="icon"
+                        Command="{Binding DeleteSelectedCommand}"
+                        IsVisible="{Binding HasSelection}"
+                        ToolTip.Tip="Delete the selected prints from the history">
+                        <PathIcon Data="{StaticResource delete-regular}" />
+                    </Button>
+                    <Button
+                        Classes="small"
+                        Command="{Binding ClearHistoryCommand}"
+                        ToolTip.Tip="Delete every ended print of this workspace from the history">
+                        <Button.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="CanClearHistory" />
+                                <Binding Path="!HasSelection" />
+                            </MultiBinding>
+                        </Button.IsVisible>
+                        <StackPanel Classes="inline">
+                            <PathIcon Width="12" Data="{StaticResource delete-regular}" />
+                            <TextBlock VerticalAlignment="Center" Text="Clear history" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <ProgressBar
+                AutomationProperties.Name="Deleting from the print history"
+                IsIndeterminate="True"
+                IsVisible="{Binding IsDeleting}" />
 
             <ProgressBar
                 AutomationProperties.Name="Loading the print history"
@@ -405,11 +473,23 @@
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="RowActions" />
                                 </Grid.ColumnDefinitions>
 
-                                <controls:FileThumbnail
-                                    Width="{DynamicResource Space16}"
-                                    Height="{DynamicResource Space16}"
-                                    VerticalAlignment="Top"
-                                    Data="{Binding PictureData}" />
+                                <!--  Check boxes show while some print is chosen; a running print cannot be chosen until it ends  -->
+                                <StackPanel Classes="inline">
+                                    <CheckBox
+                                        MinWidth="0"
+                                        Padding="0"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{Binding FileName, StringFormat='Select {0}'}"
+                                        IsChecked="{Binding IsSelected}"
+                                        IsEnabled="{Binding CanDelete}"
+                                        IsVisible="{Binding $parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).HasSelection}"
+                                        ToolTip.Tip="Select to delete" />
+                                    <controls:FileThumbnail
+                                        Width="{DynamicResource Space16}"
+                                        Height="{DynamicResource Space16}"
+                                        VerticalAlignment="Top"
+                                        Data="{Binding PictureData}" />
+                                </StackPanel>
 
                                 <!--  What, where and when  -->
                                 <StackPanel
@@ -494,23 +574,45 @@
                                         ToolTip.Tip="{Binding FilamentNoteTip}" />
                                 </StackPanel>
 
-                                <!--  Printing it again opens the start dialog; it never starts by itself  -->
+                                <!--  Repeat opens the start dialog; it never starts a print by itself  -->
                                 <Button
                                     Grid.Column="4"
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="{Binding FileName, StringFormat='Repeat {0}'}"
-                                    Classes="small"
-                                    Command="{Binding $parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).RepeatCommand}"
-                                    CommandParameter="{Binding}"
-                                    Content="Repeat"
-                                    ToolTip.Tip="Print this file again on the same printer">
-                                    <Button.IsVisible>
-                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                            <Binding Path="CanRepeat" />
-                                            <Binding Path="$parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).CanRepeat" />
-                                            <Binding Path="$parent[ItemsControl].((vm:PrintHistoryViewModel)DataContext).Permissions.CanControlPrint" />
-                                        </MultiBinding>
-                                    </Button.IsVisible>
+                                    AutomationProperties.Name="{Binding FileName, StringFormat='More actions for {0}'}"
+                                    Classes="icon"
+                                    IsVisible="{Binding HasActions}"
+                                    ToolTip.Tip="More actions">
+                                    <PathIcon Data="{StaticResource more-vertical-regular}" />
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                            <MenuItem
+                                                Command="{Binding Owner.RepeatCommand}"
+                                                CommandParameter="{Binding}"
+                                                Header="Repeat"
+                                                IsVisible="{Binding ShowsRepeat}">
+                                                <MenuItem.Icon>
+                                                    <PathIcon Data="{StaticResource arrow-repeat-all-regular}" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem
+                                                Command="{Binding SelectCommand}"
+                                                Header="Select"
+                                                IsVisible="{Binding ShowsSelect}">
+                                                <MenuItem.Icon>
+                                                    <PathIcon Data="{StaticResource select-all-on-regular}" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem
+                                                Command="{Binding Owner.DeleteJobCommand}"
+                                                CommandParameter="{Binding}"
+                                                Header="Delete"
+                                                IsVisible="{Binding ShowsDelete}">
+                                                <MenuItem.Icon>
+                                                    <PathIcon Data="{StaticResource delete-regular}" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </MenuFlyout>
+                                    </Button.Flyout>
                                 </Button>
                             </Grid>
                         </Border>

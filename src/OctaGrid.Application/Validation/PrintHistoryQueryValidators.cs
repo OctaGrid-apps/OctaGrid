@@ -36,6 +36,20 @@ public sealed class GetPrintHistoryQueryValidator : AbstractValidator<GetPrintHi
     }
 }
 
+public sealed class DeletePrintJobsRequestValidator : AbstractValidator<DeletePrintJobsRequest>
+{
+    public DeletePrintJobsRequestValidator()
+    {
+        RuleFor(x => x.JobIds)
+            .NotNull()
+            .Must(ids => ids is { Count: > 0 and <= DeletePrintJobsRequest.MaxJobs })
+            .WithMessage($"Name from 1 to {DeletePrintJobsRequest.MaxJobs} print jobs.");
+
+        RuleForEach(x => x.JobIds)
+            .NotEmpty();
+    }
+}
+
 public sealed class GetPrintStatisticsQueryValidator : AbstractValidator<GetPrintStatisticsQuery>
 {
     public GetPrintStatisticsQueryValidator()

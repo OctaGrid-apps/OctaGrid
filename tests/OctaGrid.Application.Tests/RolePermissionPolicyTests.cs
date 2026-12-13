@@ -21,6 +21,7 @@ public sealed class RolePermissionPolicyTests
             [
                 Permission.View, Permission.ControlPrint, Permission.ManageFiles, Permission.SendCommands,
                 Permission.ManagePrinters, Permission.ManageDashboards, Permission.ManageAgents, Permission.ManageExtensions,
+                Permission.ManagePrintHistory,
             ]
         },
         { Role.Owner, Enum.GetValues<Permission>() },

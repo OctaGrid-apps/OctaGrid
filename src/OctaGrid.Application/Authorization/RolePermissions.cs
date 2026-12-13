@@ -30,6 +30,7 @@ internal static class RolePermissions
         Permission.ManageDashboards,
         Permission.ManageAgents,
         Permission.ManageExtensions,
+        Permission.ManagePrintHistory,
     ];
 
     private static readonly Permission[] Owner =
