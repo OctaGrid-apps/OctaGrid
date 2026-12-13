@@ -168,6 +168,21 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         <Setter Property="Spacing" Value="{DynamicResource Space8}" />
     </Style>
 
+    <!--
+        Rows of a long list, made only while on screen: VirtualizingStackPanel has no Spacing, so each row after the
+        first is spaced as StackPanel.gap-2 (rows-gap-2) or StackPanel.card-content (rows-card-content) would space it,
+        and Tab moves on to rows that are not made yet.
+    -->
+    <Style Selector="ItemsControl.rows-gap-2, ItemsControl.rows-card-content">
+        <Setter Property="controls:RowTabNavigation.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="ItemsControl.rows-gap-2 &gt; ContentPresenter:not(:nth-child(1))">
+        <Setter Property="Margin" Value="{DynamicResource Margin.RowGap}" />
+    </Style>
+    <Style Selector="ItemsControl.rows-card-content &gt; ContentPresenter:not(:nth-child(1))">
+        <Setter Property="Margin" Value="{DynamicResource Margin.RowGapCardContent}" />
+    </Style>
+
     <!--  ═══════════════ SURFACES ═══════════════  -->
 
     <Style Selector="Border.page">

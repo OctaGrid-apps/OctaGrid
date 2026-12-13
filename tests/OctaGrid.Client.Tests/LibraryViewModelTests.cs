@@ -299,7 +299,7 @@ public class LibraryViewModelTests
         });
     }
 
-    private sealed class FakeLibrary : ILibraryClient
+    internal sealed class FakeLibrary : ILibraryClient
     {
         private long _version;
 

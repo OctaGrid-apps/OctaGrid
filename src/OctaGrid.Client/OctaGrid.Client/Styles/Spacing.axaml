@@ -113,9 +113,12 @@ Merge into App.axaml:
     <Thickness x:Key="Padding.IconButton">4</Thickness>
     <!--  Space1  -->
     <Thickness x:Key="Padding.DividedSection">0,12,0,0</Thickness>
+    <!--  top padding under a divider  -->
     <!--  Space above a card that sits below another one (the same as Gap.CardGrid, which separates cards side by side)  -->
     <Thickness x:Key="Margin.CardStack">0,20,0,0</Thickness>
-    <!--  top padding under a divider  -->
+    <!--  Space above each row of a virtualized list after the first, as StackPanel.gap-2 and .card-content space theirs  -->
+    <Thickness x:Key="Margin.RowGap">0,8,0,0</Thickness>
+    <Thickness x:Key="Margin.RowGapCardContent">0,12,0,0</Thickness>
     <Thickness x:Key="Padding.Tile">12</Thickness>
     <!--  Space3 · stat tiles inside a card  -->
     <x:Double x:Key="Width.TemperatureTile">104</x:Double>
@@ -126,6 +129,8 @@ Merge into App.axaml:
     <!--  a print history drop-down filter (time range, outcome)  -->
     <x:Double x:Key="Width.HistorySearch">200</x:Double>
     <!--  a print history search filter: wider, as it is typed into  -->
+    <x:Double x:Key="Width.FigureColumn">96</x:Double>
+    <!--  the narrowest a figure column of a long list gets (date, size, print time), so it keeps its width while rows scroll in and out  -->
     <Thickness x:Key="Padding.Badge">8,2</Thickness>
     <!--  Space2 / Space0_5 · status pills  -->
     <Thickness x:Key="Padding.ScrollGutter">0,0,12,0</Thickness>
