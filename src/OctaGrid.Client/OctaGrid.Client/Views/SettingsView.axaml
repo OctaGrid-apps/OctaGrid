@@ -96,6 +96,17 @@
                 <!--  Background Section  -->
                 <controls:SettingsGroup Header="Background">
                     <controls:SettingsCard
+                        Description="{Binding LaunchAtStartupNote, TargetNullValue='Starts OctaGrid in the notification area when you sign in to Windows, so your printers are monitored from the start.'}"
+                        Header="Launch at startup"
+                        Icon="{StaticResource play-regular}"
+                        IsVisible="{Binding IsLaunchAtStartupSupported}">
+                        <ToggleSwitch
+                            IsChecked="{Binding LaunchAtStartup}"
+                            OffContent="Off"
+                            OnContent="On" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard
                         Description="Closing the window keeps OctaGrid in the notification area, so it goes on monitoring your printers. Use Exit in the tray icon's menu to quit."
                         Header="Close to the system tray"
                         Icon="{StaticResource arrow-download-regular}">

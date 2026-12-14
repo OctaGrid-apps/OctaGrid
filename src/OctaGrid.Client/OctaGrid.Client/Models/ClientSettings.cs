@@ -80,6 +80,12 @@ public sealed record ClientSettings
     /// </summary>
     public bool CloseToTray { get; init; } = true;
 
+    /// <summary>
+    /// Starts OctaGrid when the user signs in, in the tray (or minimized when <see cref="CloseToTray" /> is off). What
+    /// the user or a policy set in the operating system still wins.
+    /// </summary>
+    public bool LaunchAtStartup { get; init; } = true;
+
     /// <summary>The user's choice about pre-release updates, or, before they choose, whether the installed version is one.</summary>
     public bool ReceivesPreReleaseUpdates(bool preReleaseInstalled) => ReceivePreReleaseUpdates ?? preReleaseInstalled;
 }

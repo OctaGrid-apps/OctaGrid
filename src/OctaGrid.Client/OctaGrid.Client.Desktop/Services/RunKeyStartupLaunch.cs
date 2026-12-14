@@ -1,0 +1,98 @@
+using System.Runtime.Versioning;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Win32;
+using OctaGrid.Client.Services;
+using Velopack.Locators;
+
+namespace OctaGrid.Client.Desktop.Services;
+
+/// <summary>
+/// The Velopack install starts at sign-in through the current user's Run key. Velopack updates replace the files in
+/// the same "current" folder, so the path written here stays valid across updates.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class RunKeyStartupLaunch : IStartupLaunch
+{
+    public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    // Where Task Manager and Settings > Apps > Startup record that the user turned a Run entry off.
+    private const string StartupApprovedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    public const string ValueName = "OctaGrid";
+
+    private readonly ILogger<RunKeyStartupLaunch> _logger;
+
+    public RunKeyStartupLaunch(ILogger<RunKeyStartupLaunch>? logger = null)
+    {
+        _logger = logger ?? NullLogger<RunKeyStartupLaunch>.Instance;
+    }
+
+    /// <summary>Only an install made by Setup.exe, not a development build or a portable copy.</summary>
+    public bool IsSupported => ExecutablePath is not null;
+
+    private static string? ExecutablePath
+    {
+        get
+        {
+            if (!VelopackLocator.IsCurrentSet
+                || VelopackLocator.Current is not { CurrentlyInstalledVersion: not null, IsPortable: false, AppContentDir: { } contentDir, ThisExeRelativePath: { } exe })
+            {
+                return null;
+            }
+
+            return Path.Combine(contentDir, exe);
+        }
+    }
+
+    public Task<StartupLaunchState> ApplyAsync(bool enabled, CancellationToken cancellationToken)
+    {
+        if (ExecutablePath is not { } path)
+        {
+            return Task.FromResult(StartupLaunchState.Unsupported);
+        }
+
+        using var run = Registry.CurrentUser.CreateSubKey(RunKeyPath);
+        if (!enabled)
+        {
+            if (run.GetValue(ValueName) is not null)
+            {
+                run.DeleteValue(ValueName, throwOnMissingValue: false);
+                _logger.LogInformation("Removed the sign-in start entry");
+            }
+
+            return Task.FromResult(StartupLaunchState.Disabled);
+        }
+
+        var command = $"\"{path}\" {StartupArguments.Background}";
+        if (!string.Equals(run.GetValue(ValueName) as string, command, StringComparison.Ordinal))
+        {
+            run.SetValue(ValueName, command);
+            _logger.LogInformation("Wrote the sign-in start entry for {Path}", path);
+        }
+
+        using var approved = Registry.CurrentUser.OpenSubKey(StartupApprovedPath);
+        return Task.FromResult(IsTurnedOffByUser(approved?.GetValue(ValueName) as byte[])
+            ? StartupLaunchState.DisabledByUser
+            : StartupLaunchState.Enabled);
+    }
+
+    /// <summary>
+    /// Task Manager writes a first byte of 0x02 for an entry the user turned on and 0x03 for one they turned off; the
+    /// rest records when. No value means the user never switched it.
+    /// </summary>
+    public static bool IsTurnedOffByUser(byte[]? approved) => approved is { Length: > 0 } && (approved[0] & 1) == 1;
+
+    /// <summary>Removes the entry when the app is uninstalled. Best effort: an uninstall must not fail over it.</summary>
+    public static void Remove()
+    {
+        try
+        {
+            using var run = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+            run?.DeleteValue(ValueName, throwOnMissingValue: false);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+        }
+    }
+}

@@ -27,7 +27,11 @@ internal sealed class Program
     public static void Main(string[] args)
     {
         VelopackApp.Build()
-            .OnBeforeUninstallFastCallback(_ => UninstallCleanup.DeleteFolder(LocalModeFolders.FileCache))
+            .OnBeforeUninstallFastCallback(_ =>
+            {
+                UninstallCleanup.DeleteFolder(LocalModeFolders.FileCache);
+                RunKeyStartupLaunch.Remove();
+            })
             .Run();
 
         DesktopLogging.Initialize();
@@ -51,13 +55,22 @@ internal sealed class Program
             services.AddSingleton<IBackdropCapabilities, WindowsBackdropCapabilities>();
             services.AddSingleton<ILogsFolderLauncher, DesktopLogsFolderLauncher>();
 
-            if (PackageEnvironment.IsRunningAsPackaged())
+            var packaged = PackageEnvironment.IsRunningAsPackaged();
+            if (packaged)
             {
                 services.AddSingleton<IUpdateService, StoreUpdateService>();
+                services.AddSingleton<IStartupLaunch, StoreStartupLaunch>();
             }
             else
             {
                 services.AddSingleton<IUpdateService, VelopackUpdateService>();
+                services.AddSingleton<IStartupLaunch, RunKeyStartupLaunch>();
+            }
+
+            // The Run key passes the argument itself; the MSIX startup task cannot, so it is added here.
+            if (packaged && StoreStartupLaunch.WasStartedAtSignIn() && !StartupArguments.IsBackground(args))
+            {
+                args = [.. args, StartupArguments.Background];
             }
 
             services.AddLocalMode();

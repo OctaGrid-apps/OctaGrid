@@ -209,18 +209,33 @@ public partial class App : Application
             var runtimes = services.GetRequiredService<ClientRuntimeHost>();
             // The app ends only through ExitAsync, so printers stay monitored while the window is hidden in the tray.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var trayIcon = CreateTrayIcon(mainWindow, () => _ = ExitAsync(desktop, runtimes), settings.CloseToTray);
+            var trayIcon = CreateTrayIcon(() => ShowMainWindow(desktop, mainWindow), () => _ = ExitAsync(desktop, runtimes), settings.CloseToTray);
             settingsStore.SettingsChanged += (_, changed) =>
             {
                 ApplyAppearance(mainWindow, changed);
                 trayIcon.IsVisible = changed.CloseToTray;
             };
             HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore);
-            desktop.MainWindow = mainWindow;
+            if (StartupArguments.IsBackground(desktop.Args) && settings.CloseToTray)
+            {
+                // Started at sign-in: the lifetime shows the main window it is given, so it gets one only when the user opens it.
+                logger.LogInformation("Started at sign-in: staying in the tray");
+                ShowWhenStartupFails(startup, desktop, mainWindow);
+            }
+            else
+            {
+                if (StartupArguments.IsBackground(desktop.Args))
+                {
+                    mainWindow.WindowState = WindowState.Minimized;
+                }
+
+                desktop.MainWindow = mainWindow;
+            }
+
             _ = startup.StartAsync(_cts.Token);
 
             logger.LogInformation("Applying theme {ElementTheme} to main window", settings.ElementTheme);
-            var window = desktop.MainWindow;
+            var window = mainWindow;
             window.PropertyChanged += (_, e) =>
             {
                 if (e.Property == TopLevel.ActualTransparencyLevelProperty)
@@ -265,10 +280,10 @@ public partial class App : Application
         };
     }
 
-    private TrayIcon CreateTrayIcon(Window window, Action exit, bool visible)
+    private TrayIcon CreateTrayIcon(Action show, Action exit, bool visible)
     {
         var open = new NativeMenuItem("Open OctaGrid");
-        open.Click += (_, _) => ShowMainWindow(window);
+        open.Click += (_, _) => show();
         var exitItem = new NativeMenuItem("Exit");
         exitItem.Click += (_, _) => exit();
 
@@ -279,13 +294,14 @@ public partial class App : Application
             Menu = new NativeMenu { Items = { open, new NativeMenuItemSeparator(), exitItem } },
             IsVisible = visible
         };
-        trayIcon.Clicked += (_, _) => ShowMainWindow(window);
+        trayIcon.Clicked += (_, _) => show();
         TrayIcon.SetIcons(this, [trayIcon]);
         return trayIcon;
     }
 
-    private static void ShowMainWindow(Window window)
+    private static void ShowMainWindow(IClassicDesktopStyleApplicationLifetime desktop, Window window)
     {
+        desktop.MainWindow ??= window;
         window.Show();
         if (window.WindowState == WindowState.Minimized)
         {
@@ -293,6 +309,18 @@ public partial class App : Application
         }
 
         window.Activate();
+    }
+
+    /// <summary>A start in the tray that fails shows the window, where the error can be read and retried.</summary>
+    private static void ShowWhenStartupFails(StartupViewModel startup, IClassicDesktopStyleApplicationLifetime desktop, Window window)
+    {
+        startup.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StartupViewModel.HasError) && startup.HasError)
+            {
+                Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, window));
+            }
+        };
     }
 
     /// <summary>
@@ -344,6 +372,7 @@ public partial class App : Application
         services.GetRequiredService<ClientRuntimeHost>().Start();
 
         _ = StartDeveloperModeAsync(services, args, settings, logger);
+        _ = ApplyLaunchAtStartupAsync(services, logger, _cts.Token);
         _ = LoadConnectorsAsync(services, logger, _cts.Token);
 
         window.DataContext = services.GetRequiredService<MainViewModel>();
@@ -384,6 +413,29 @@ public partial class App : Application
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to start developer mode");
+        }
+    }
+
+    // Every start, so the sign-in entry follows the setting after a reinstall, and a Velopack entry follows the app.
+    private static async Task ApplyLaunchAtStartupAsync(IServiceProvider services, ILogger logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (services.GetService<IStartupLaunch>() is not { IsSupported: true } startupLaunch)
+            {
+                return;
+            }
+
+            var enabled = services.GetRequiredService<IAppSettingsStore>().ClientSettings.LaunchAtStartup;
+            var state = await startupLaunch.ApplyAsync(enabled, cancellationToken);
+            logger.LogInformation("Start at sign-in: wanted {Enabled}, Windows says {State}", enabled, state);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to apply the start at sign-in setting");
         }
     }
 
