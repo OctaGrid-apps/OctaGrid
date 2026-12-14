@@ -40,7 +40,15 @@ internal sealed class Program
 
         try
         {
+            using var instance = SingleInstance.TryStart(DesktopDataPaths.DataFolder, StartupArguments.IsRestarted(args));
+            if (instance is null)
+            {
+                Log.Information("OctaGrid is already running; asked it to show its window");
+                return;
+            }
+
             var services = new ServiceCollection();
+            services.AddSingleton<IAppActivation>(instance);
             services.AddDesktopConfiguration();
             services.AddDesktopLogging();
             services.AddSingleton<ICurrentUserAccessor, CurrentUserAccessor>();

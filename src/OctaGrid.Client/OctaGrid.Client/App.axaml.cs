@@ -216,6 +216,11 @@ public partial class App : Application
                 trayIcon.IsVisible = changed.CloseToTray;
             };
             HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore);
+            if (services.GetService<IAppActivation>() is { } activation)
+            {
+                activation.ShowRequested += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
+            }
+
             if (StartupArguments.IsBackground(desktop.Args) && settings.CloseToTray)
             {
                 // Started at sign-in: the lifetime shows the main window it is given, so it gets one only when the user opens it.

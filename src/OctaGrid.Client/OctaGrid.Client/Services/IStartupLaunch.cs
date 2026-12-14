@@ -45,12 +45,19 @@ public sealed class NullStartupLaunch : IStartupLaunch
         Task.FromResult(StartupLaunchState.Unsupported);
 }
 
-/// <summary>The command-line arguments the operating system starts the app with.</summary>
+/// <summary>Command-line arguments the app is started with by Windows or by itself.</summary>
 public static class StartupArguments
 {
     /// <summary>Started at sign-in: the app opens in the tray instead of showing its window.</summary>
     public const string Background = "--background";
 
-    public static bool IsBackground(IReadOnlyList<string>? args) =>
-        args?.Any(a => string.Equals(a, Background, StringComparison.OrdinalIgnoreCase)) == true;
+    /// <summary>Started by the app restarting itself: wait for the old process to end rather than hand over to it.</summary>
+    public const string Restarted = "--restarted";
+
+    public static bool IsBackground(IReadOnlyList<string>? args) => Has(args, Background);
+
+    public static bool IsRestarted(IReadOnlyList<string>? args) => Has(args, Restarted);
+
+    private static bool Has(IReadOnlyList<string>? args, string argument) =>
+        args?.Any(a => string.Equals(a, argument, StringComparison.OrdinalIgnoreCase)) == true;
 }
