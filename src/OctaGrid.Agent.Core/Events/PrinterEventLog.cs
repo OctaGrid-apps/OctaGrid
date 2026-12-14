@@ -133,7 +133,7 @@ public sealed class PrinterEventLog
             // Connecting is where every session starts, so recording it would fill the history with app restarts.
             if (clean.State != journal.State && clean.State != UniversalPrinterState.Connecting)
             {
-                RecordLocked(journal, recorded, StateSeverity(clean.State), "state.changed", $"State changed to {clean.State}.");
+                RecordLocked(journal, recorded, StateSeverity(clean.State), "state.changed", $"State changed to {clean.State}.", state: clean.State);
             }
 
             foreach (var condition in clean.Conditions)
@@ -246,7 +246,8 @@ public sealed class PrinterEventLog
     }
 
     private PrinterEvent? RecordLocked(
-        Journal journal, List<PrinterEvent> recorded, PrinterSeverity severity, string code, string message, bool rateLimited = true)
+        Journal journal, List<PrinterEvent> recorded, PrinterSeverity severity, string code, string message, bool rateLimited = true,
+        UniversalPrinterState? state = null)
     {
         code = Limit(code.Trim(), Limits.MaxCodeLength);
         message = Limit(message.Trim(), Limits.MaxMessageLength);
@@ -292,13 +293,14 @@ public sealed class PrinterEventLog
             journal.Suppressed = 0;
         }
 
-        return Append(journal, recorded, now, severity, code, message);
+        return Append(journal, recorded, now, severity, code, message, state);
     }
 
     private PrinterEvent Append(
-        Journal journal, List<PrinterEvent> recorded, DateTimeOffset now, PrinterSeverity severity, string code, string message)
+        Journal journal, List<PrinterEvent> recorded, DateTimeOffset now, PrinterSeverity severity, string code, string message,
+        UniversalPrinterState? state = null)
     {
-        var appended = new PrinterEvent(++journal.LastSequence, now, severity, code, message);
+        var appended = new PrinterEvent(++journal.LastSequence, now, severity, code, message) { State = state };
         journal.Events.Enqueue(appended);
         journal.Newest = appended;
         recorded.Add(appended);

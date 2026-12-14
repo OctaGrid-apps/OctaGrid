@@ -31,6 +31,7 @@ internal sealed class Program
             {
                 UninstallCleanup.DeleteFolder(LocalModeFolders.FileCache);
                 RunKeyStartupLaunch.Remove();
+                WindowsNotifications.Unregister();
             })
             .Run();
 
@@ -62,6 +63,7 @@ internal sealed class Program
             services.AddSingleton<ISecretKeySource, WindowsSecretKeySource>();
             services.AddSingleton<IBackdropCapabilities, WindowsBackdropCapabilities>();
             services.AddSingleton<ILogsFolderLauncher, DesktopLogsFolderLauncher>();
+            services.AddSingleton<ISystemNotifications, WindowsNotifications>();
 
             var packaged = PackageEnvironment.IsRunningAsPackaged();
             if (packaged)

@@ -257,6 +257,18 @@ public class PrinterEventLogTests
         var events = log.Get(Printer, null, 10).Events;
         Assert.Equal(["State changed to Printing.", "State changed to Paused."], events.Select(e => e.Message));
         Assert.All(events, e => Assert.Equal("state.changed", e.Code));
+        Assert.Equal([UniversalPrinterState.Printing, UniversalPrinterState.Paused], events.Select(e => e.State));
+    }
+
+    [Fact]
+    public void Only_a_state_change_names_a_state()
+    {
+        var (log, _) = Create();
+
+        log.Observe(Snapshot(UniversalPrinterState.Printing, Condition("door.open", "Door open", PrinterSeverity.Warning)));
+
+        var condition = Assert.Single(log.Get(Printer, null, 10).Events, e => e.Code == "door.open");
+        Assert.Null(condition.State);
     }
 
     [Theory]

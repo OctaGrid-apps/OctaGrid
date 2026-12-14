@@ -1,1 +1,3 @@
 #nullable enable
+OctaGrid.Protocol.Messaging.PrinterEvent.State.get -> OctaGrid.Extensions.Models.UniversalPrinterState?
+OctaGrid.Protocol.Messaging.PrinterEvent.State.init -> void

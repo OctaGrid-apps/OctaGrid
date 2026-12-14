@@ -36,6 +36,7 @@ public partial class App : Application
         {
             services.AddLogging();
             services.AddSingleton<IClientMessageHandler, MessageHandler>();
+            services.AddSingleton<PrinterAlerts>();
             services.AddSingleton<INotificationService, NotificationService>();
             services.AddSingleton<UnhandledErrorReporter>();
             services.AddSingleton<IByteArrayImageCache, ByteArrayImageCache>();
@@ -215,11 +216,15 @@ public partial class App : Application
                 ApplyAppearance(mainWindow, changed);
                 trayIcon.IsVisible = changed.CloseToTray;
             };
-            HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore);
+            var systemNotifications = services.GetService<ISystemNotifications>() ?? new NullSystemNotifications();
+            HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore, systemNotifications);
             if (services.GetService<IAppActivation>() is { } activation)
             {
                 activation.ShowRequested += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
             }
+
+            systemNotifications.Activated += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
+            FollowBackground(mainWindow, services.GetRequiredService<PrinterAlerts>());
 
             if (StartupArguments.IsBackground(desktop.Args) && settings.CloseToTray)
             {
@@ -316,6 +321,21 @@ public partial class App : Application
         window.Activate();
     }
 
+    /// <summary>Printer alerts are shown while the window is hidden or minimized, never while the user is looking at it.</summary>
+    private static void FollowBackground(Window window, PrinterAlerts alerts)
+    {
+        void Update() => alerts.IsAppInBackground = !window.IsVisible || window.WindowState == WindowState.Minimized;
+
+        window.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Visual.IsVisibleProperty || e.Property == Window.WindowStateProperty)
+            {
+                Update();
+            }
+        };
+        Update();
+    }
+
     /// <summary>A start in the tray that fails shows the window, where the error can be read and retried.</summary>
     private static void ShowWhenStartupFails(StartupViewModel startup, IClassicDesktopStyleApplicationLifetime desktop, Window window)
     {
@@ -332,7 +352,8 @@ public partial class App : Application
     /// The user closing the window hides it to the tray when the setting is on. Any other close is held until the
     /// runtimes have stopped, so printer sessions end before the process does.
     /// </summary>
-    private void HideOrExitOnClose(Window window, IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes, IAppSettingsStore settingsStore)
+    private void HideOrExitOnClose(
+        Window window, IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes, IAppSettingsStore settingsStore, ISystemNotifications notifications)
     {
         window.Closing += async (_, e) =>
         {
@@ -346,6 +367,12 @@ public partial class App : Application
             {
                 Logger.LogInformation("Main window hidden to the tray");
                 window.Hide();
+                if (!settingsStore.ClientSettings.TrayNoticeShown)
+                {
+                    notifications.Show("OctaGrid is still running", "It keeps monitoring your printers. Open or exit it from its icon in the notification area.");
+                    settingsStore.Update(s => s with { TrayNoticeShown = true });
+                }
+
                 return;
             }
 

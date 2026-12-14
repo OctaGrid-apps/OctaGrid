@@ -80,6 +80,9 @@ public sealed record ClientSettings
     /// </summary>
     public bool CloseToTray { get; init; } = true;
 
+    /// <summary>Whether the user was told, the first time the window went to the tray, that OctaGrid keeps running there.</summary>
+    public bool TrayNoticeShown { get; init; }
+
     /// <summary>
     /// Starts OctaGrid when the user signs in, in the tray (or minimized when <see cref="CloseToTray" /> is off). What
     /// the user or a policy set in the operating system still wins.

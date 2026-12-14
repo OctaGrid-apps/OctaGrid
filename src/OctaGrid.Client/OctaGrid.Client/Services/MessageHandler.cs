@@ -18,13 +18,16 @@ namespace OctaGrid.Client.Services;
 /// </summary>
 internal sealed class MessageHandler : IClientMessageHandler
 {
+    private readonly PrinterAlerts? _alerts;
     private readonly PrinterTelemetryArrivals? _arrivals;
     private readonly ITemperatureHistoryStore? _temperatureHistories;
 
     /// <param name="temperatureHistories">Where the temperatures of every printer are collected for its chart; none means they are not.</param>
     /// <param name="arrivals">Where telemetry arrivals are counted; none means they are not.</param>
-    public MessageHandler(ITemperatureHistoryStore? temperatureHistories = null, PrinterTelemetryArrivals? arrivals = null)
+    /// <param name="alerts">What tells the user about printer events while the window is hidden; none means nothing does.</param>
+    public MessageHandler(ITemperatureHistoryStore? temperatureHistories = null, PrinterTelemetryArrivals? arrivals = null, PrinterAlerts? alerts = null)
     {
+        _alerts = alerts;
         _temperatureHistories = temperatureHistories;
         _arrivals = arrivals;
     }
@@ -63,6 +66,8 @@ internal sealed class MessageHandler : IClientMessageHandler
 
     public void Handle(PrinterEventRecorded recorded)
     {
+        // Not through the messenger: it only reaches what is shown, and the alerts are for when nothing is.
+        _alerts?.Handle(recorded);
         PostTo(new PrinterEventData(recorded), recorded.PrinterId);
     }
 
