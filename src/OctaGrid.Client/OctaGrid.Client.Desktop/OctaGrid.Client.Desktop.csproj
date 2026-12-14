@@ -10,7 +10,7 @@
     <!-- The UI is English only. Without this, dependencies (StreamJsonRpc and the threading libraries
          it uses) add a folder of translated resources for each of 13 cultures. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <!-- LibraryImport generates its Win32 call stubs as unsafe code. -->
+    <!-- The [LibraryImport] Win32 calls (SingleInstance, WindowsProcessEfficiency) compile to unsafe code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 

@@ -3,8 +3,8 @@ using OctaGrid.Client.Desktop.Services;
 namespace OctaGrid.Client.Desktop.Tests;
 
 /// <summary>
-/// One app per data folder. These tests stay on one thread from start to dispose, because the instance's mutex belongs
-/// to the thread that took it.
+/// One OctaGrid per data folder. Each test takes and releases the mutex on the same thread, because only the thread
+/// that took a mutex can release it.
 /// </summary>
 public sealed class SingleInstanceTests
 {
@@ -19,7 +19,8 @@ public sealed class SingleInstanceTests
         using var shown = new ManualResetEventSlim();
         first.Activation.ShowRequested += (_, _) => shown.Set();
 
-        // On another thread, as another process would be: the thread that holds a mutex can take it again.
+        // Started on another thread, standing in for another process: the thread that holds the mutex would just take
+        // it again.
         SingleInstance? second = null;
         var other = new Thread(() => second = SingleInstance.TryStart(folder, restarted: false));
         other.Start();

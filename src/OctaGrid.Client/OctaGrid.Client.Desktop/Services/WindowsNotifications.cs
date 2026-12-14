@@ -9,9 +9,9 @@ using Windows.UI.Notifications;
 namespace OctaGrid.Client.Desktop.Services;
 
 /// <summary>
-/// Windows toast notifications. The MSIX install has its identity from the package. Any other install names itself
-/// with an app user model id registered for the current user, which gives the toasts the name OctaGrid; the Velopack
-/// install uses the id its shortcuts carry.
+/// Windows notifications (toasts). Windows shows the app's name on each one, taken from the app's identity. The MSIX
+/// package has its own. Other builds register an AppUserModelId for the current user with the display name OctaGrid:
+/// the Setup.exe install uses the id of its Start menu shortcut, and other builds use OctaGrid.Desktop.
 /// </summary>
 [SupportedOSPlatform("windows10.0.17763.0")]
 public sealed class WindowsNotifications : ISystemNotifications
@@ -63,7 +63,9 @@ public sealed class WindowsNotifications : ISystemNotifications
         }
     }
 
-    /// <summary>Removes the registration when the app is uninstalled. Best effort: an uninstall must not fail over it.</summary>
+    /// <summary>
+    /// Removes the registration when the app is uninstalled. Errors are ignored, so they cannot fail the uninstall.
+    /// </summary>
     public static void Unregister()
     {
         try

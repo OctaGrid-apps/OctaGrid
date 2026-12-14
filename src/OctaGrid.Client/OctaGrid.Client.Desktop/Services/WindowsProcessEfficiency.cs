@@ -6,8 +6,8 @@ using OctaGrid.Client.Services;
 namespace OctaGrid.Client.Desktop.Services;
 
 /// <summary>
-/// Windows efficiency mode (EcoQoS): with execution-speed throttling on, Windows schedules the process on efficient
-/// cores and lower clock speeds. Work is slowed, not stopped, so printers stay monitored.
+/// Windows efficiency mode (EcoQoS). Windows then runs the process on its most efficient cores at lower clock speeds.
+/// The process still runs, only slower, so printers stay monitored.
 /// </summary>
 public sealed partial class WindowsProcessEfficiency : IProcessEfficiency
 {

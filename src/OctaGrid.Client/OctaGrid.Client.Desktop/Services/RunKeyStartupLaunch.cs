@@ -8,8 +8,9 @@ using Velopack.Locators;
 namespace OctaGrid.Client.Desktop.Services;
 
 /// <summary>
-/// The Velopack install starts at sign-in through the current user's Run key. Velopack updates replace the files in
-/// the same "current" folder, so the path written here stays valid across updates.
+/// Launch at startup for the Setup.exe (Velopack) install: a value under the current user's Run registry key. It points
+/// into Velopack's "current" folder, whose path stays the same across updates, so an update does not need to rewrite
+/// it.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class RunKeyStartupLaunch : IStartupLaunch
@@ -28,7 +29,9 @@ public sealed class RunKeyStartupLaunch : IStartupLaunch
         _logger = logger ?? NullLogger<RunKeyStartupLaunch>.Instance;
     }
 
-    /// <summary>Only an install made by Setup.exe, not a development build or a portable copy.</summary>
+    /// <summary>
+    /// True only for an install made by Setup.exe. A development build or a portable copy has no fixed path to start.
+    /// </summary>
     public bool IsSupported => ExecutablePath is not null;
 
     private static string? ExecutablePath
@@ -78,12 +81,15 @@ public sealed class RunKeyStartupLaunch : IStartupLaunch
     }
 
     /// <summary>
-    /// Undocumented: Task Manager writes a first byte of 0x02 for an entry the user turned on and 0x03 for one they
-    /// turned off, and the rest records when. No value means the user never switched it.
+    /// Reads the value Task Manager and Windows Settings keep for a startup entry. Its format is undocumented: the
+    /// first byte is 0x02 when the user turned the entry on and 0x03 when they turned it off, and the rest holds the
+    /// time of the change. No value means the user never changed it.
     /// </summary>
     public static bool IsTurnedOffByUser(byte[]? approved) => approved is { Length: > 0 } && (approved[0] & 1) == 1;
 
-    /// <summary>Removes the entry when the app is uninstalled. Best effort: an uninstall must not fail over it.</summary>
+    /// <summary>
+    /// Removes the entry when the app is uninstalled. Errors are ignored, so they cannot fail the uninstall.
+    /// </summary>
     public static void Remove()
     {
         try

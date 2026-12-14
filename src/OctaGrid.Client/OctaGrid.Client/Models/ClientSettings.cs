@@ -75,17 +75,20 @@ public sealed record ClientSettings
     public bool? ReceivePreReleaseUpdates { get; init; }
 
     /// <summary>
-    /// Closing the main window hides it and leaves OctaGrid running in the notification area, so it keeps monitoring
-    /// printers; the tray icon's Exit quits. When off, closing the window quits.
+    /// When on, closing the main window hides it and OctaGrid keeps running in the notification area, monitoring
+    /// printers; Exit in the tray icon's menu quits. When off, closing the window quits.
     /// </summary>
     public bool CloseToTray { get; init; } = true;
 
-    /// <summary>Whether the user was told, the first time the window went to the tray, that OctaGrid keeps running there.</summary>
+    /// <summary>
+    /// Whether the one-time notification "OctaGrid is still running" was shown, the first time the window was hidden to
+    /// the tray.
+    /// </summary>
     public bool TrayNoticeShown { get; init; }
 
     /// <summary>
-    /// Starts OctaGrid when the user signs in, in the tray (or minimized when <see cref="CloseToTray" /> is off). What
-    /// the user or a policy set in the operating system still wins.
+    /// Start OctaGrid when the user signs in to Windows, hidden in the tray (minimized when <see cref="CloseToTray" />
+    /// is off). When the user or a policy turned this off in Windows, Windows' setting wins.
     /// </summary>
     public bool LaunchAtStartup { get; init; } = true;
 

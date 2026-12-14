@@ -9,9 +9,9 @@ using OctaGrid.Protocol.Messaging;
 namespace OctaGrid.Client.Services;
 
 /// <summary>
-/// Tells the user, through the operating system, about printer events that need them (a print finished, failed or
-/// paused, an error, a warning) while the app's window is hidden or minimized. With the window open the user sees the
-/// printers themselves.
+/// Shows Windows notifications for printer events that need the user (a print finished, failed or paused, a printer
+/// error or warning) while the window is hidden or minimized. While the window is visible none is shown: the user sees
+/// the printers on screen.
 /// </summary>
 public sealed class PrinterAlerts
 {
@@ -37,22 +37,27 @@ public sealed class PrinterAlerts
         _logger = logger ?? NullLogger<PrinterAlerts>.Instance;
     }
 
-    /// <summary>Whether the window is hidden or minimized. Set by the UI; read on the threads events arrive on.</summary>
+    /// <summary>
+    /// True while the window is hidden or minimized. Set on the UI thread, read on the threads printer events arrive
+    /// on.
+    /// </summary>
     public bool IsAppInBackground
     {
         get => _inBackground;
         set => _inBackground = value;
     }
 
-    /// <summary>Takes every recorded event, on any thread, and shows those that need the user.</summary>
+    /// <summary>
+    /// Receives every recorded printer event, on any thread, and shows a notification for those that need the user.
+    /// </summary>
     public void Handle(PrinterEventRecorded recorded)
     {
         UniversalPrinterState? previous;
         lock (_states)
         {
             previous = _states.GetValueOrDefault(recorded.PrinterId);
-            // Not the connection's own states: a print that ends right after a dropped connection came back still
-            // ended a print this app saw running.
+            // Offline and Connecting are not kept as the previous state: after a short disconnect, a print that then
+            // finishes is still compared with Printing and gets its notification.
             if (recorded.Event.State is { } state and not (UniversalPrinterState.Offline or UniversalPrinterState.Connecting))
             {
                 _states[recorded.PrinterId] = state;
@@ -68,12 +73,14 @@ public sealed class PrinterAlerts
     }
 
     /// <summary>
-    /// What to tell the user about the event, or null when it does not need them. Only what ends or interrupts a print
-    /// this app saw running counts: the state a printer is in when the app connects to it (such as a print that
-    /// finished last night) and warnings while it is idle would otherwise come again at every start.
+    /// Returns the notification text for an event, or null when it needs none. Only an event that ends or interrupts a
+    /// print this app saw running gets one. Otherwise the app would notify at every start about the state the printer
+    /// was already in (such as a print that finished last night), and about warnings while the printer is idle.
     /// </summary>
     /// <param name="printerEvent">The event.</param>
-    /// <param name="previous">The state the printer's last state change named before this event; null when none was seen.</param>
+    /// <param name="previous">
+    /// The state named by the printer's previous state change, or null when none was seen.
+    /// </param>
     public static string? Describe(PrinterEvent printerEvent, UniversalPrinterState? previous)
     {
         if (previous is not (UniversalPrinterState.Preparing or UniversalPrinterState.Printing or UniversalPrinterState.Paused))
@@ -101,8 +108,8 @@ public sealed class PrinterAlerts
         _notifications.Show(name, text);
     }
 
-    // Looked up each time, so a renamed printer shows its new name. The selected workspace is tried first; with the
-    // window hidden since sign-in none may be selected yet.
+    // The name is looked up for each notification, so a renamed printer shows its new name. The selected workspace is
+    // tried first; after a start at sign-in none may be selected yet, so all workspaces are tried after it.
     private async Task<string?> FindNameAsync(Guid printerId)
     {
         if (_printers is null)

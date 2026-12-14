@@ -1,16 +1,21 @@
 namespace OctaGrid.Client.Services;
 
-/// <summary>Requests, from outside the app, to bring its window back, such as the user starting OctaGrid again.</summary>
+/// <summary>
+/// Requests from outside the app to show its window, such as the user starting OctaGrid while it already runs.
+/// </summary>
 public interface IAppActivation
 {
     /// <summary>
-    /// Raised on any thread when the window should be shown. A request made before anyone listened is raised for the
-    /// first listener when it subscribes.
+    /// Raised, on any thread, when the window should be shown. A request made before anything subscribed is raised for
+    /// the first subscriber as soon as it subscribes.
     /// </summary>
     event EventHandler? ShowRequested;
 }
 
-/// <summary>Raises show requests, keeping one that comes before the app listens (the app is still starting).</summary>
+/// <summary>
+/// Delivers show requests. One that arrives while the app is still starting, before it subscribes, is kept and
+/// delivered when it does.
+/// </summary>
 public sealed class AppActivation : IAppActivation
 {
     private readonly Lock _lock = new();

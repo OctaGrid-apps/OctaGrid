@@ -5,7 +5,7 @@ using OctaGrid.Client.ViewModels;
 
 namespace OctaGrid.Client.Tests;
 
-/// <summary>Closing the main window hides it to the tray only when the user closes it and the setting is on.</summary>
+/// <summary>What closing the main window does, and the Close to the system tray setting.</summary>
 public class CloseToTrayTests
 {
     [Theory]

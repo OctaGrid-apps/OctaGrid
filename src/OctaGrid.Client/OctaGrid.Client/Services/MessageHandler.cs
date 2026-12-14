@@ -22,9 +22,9 @@ internal sealed class MessageHandler : IClientMessageHandler
     private readonly PrinterTelemetryArrivals? _arrivals;
     private readonly ITemperatureHistoryStore? _temperatureHistories;
 
-    /// <param name="temperatureHistories">Where the temperatures of every printer are collected for its chart; none means they are not.</param>
-    /// <param name="arrivals">Where telemetry arrivals are counted; none means they are not.</param>
-    /// <param name="alerts">What tells the user about printer events while the window is hidden; none means nothing does.</param>
+    /// <param name="alerts">
+    /// Shows printer events as Windows notifications while the window is hidden; null means none are shown.
+    /// </param>
     public MessageHandler(ITemperatureHistoryStore? temperatureHistories = null, PrinterTelemetryArrivals? arrivals = null, PrinterAlerts? alerts = null)
     {
         _alerts = alerts;
@@ -66,7 +66,8 @@ internal sealed class MessageHandler : IClientMessageHandler
 
     public void Handle(PrinterEventRecorded recorded)
     {
-        // Not through the messenger: it only reaches what is shown, and the alerts are for when nothing is.
+        // Called directly rather than through the messenger: messenger recipients are the view models on screen, and
+        // these alerts matter most when nothing is on screen.
         _alerts?.Handle(recorded);
         PostTo(new PrinterEventData(recorded), recorded.PrinterId);
     }

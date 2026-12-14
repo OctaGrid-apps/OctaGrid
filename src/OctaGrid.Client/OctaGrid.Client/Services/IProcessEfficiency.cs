@@ -1,6 +1,8 @@
 namespace OctaGrid.Client.Services;
 
-/// <summary>Lets the operating system run the app on less power while nobody looks at it.</summary>
+/// <summary>
+/// Switches the operating system's efficiency mode for this process, used while the window is hidden or minimized.
+/// </summary>
 public interface IProcessEfficiency
 {
     /// <summary>Turns the operating system's efficiency mode for this process on or off. Never throws.</summary>

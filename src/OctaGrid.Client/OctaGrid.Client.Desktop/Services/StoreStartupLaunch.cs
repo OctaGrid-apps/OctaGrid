@@ -5,7 +5,9 @@ using Windows.ApplicationModel;
 
 namespace OctaGrid.Client.Desktop.Services;
 
-/// <summary>The MSIX install's startup task, declared in Package.appxmanifest.</summary>
+/// <summary>
+/// Launch at startup for the Microsoft Store (MSIX) install: the startup task declared in Package.appxmanifest.
+/// </summary>
 public sealed class StoreStartupLaunch : IStartupLaunch
 {
     /// <summary>The TaskId in Package.appxmanifest.</summary>
@@ -26,7 +28,8 @@ public sealed class StoreStartupLaunch : IStartupLaunch
         var state = task.State;
         if (enabled && state == StartupTaskState.Disabled)
         {
-            // A packaged desktop app is not asked for consent; a task the user turned off stays off.
+            // For a packaged desktop app Windows enables the task without asking the user. A task the user turned off
+            // in Windows stays off: RequestEnableAsync then returns DisabledByUser.
             state = await task.RequestEnableAsync().AsTask(cancellationToken);
             _logger.LogInformation("Startup task enable requested: {State}", state);
         }

@@ -6,12 +6,13 @@ using OctaGrid.Client.Services;
 namespace OctaGrid.Client.Desktop.Services;
 
 /// <summary>
-/// One OctaGrid per data folder: a second one would start a second agent on the same database and printers. Starting
-/// the app again brings the running one's window back instead.
+/// Makes sure only one OctaGrid runs per data folder: a second copy would start a second agent on the same database and
+/// printers. When OctaGrid is started again, the new process asks the running one to show its window and exits.
 /// </summary>
 public sealed partial class SingleInstance : IDisposable
 {
-    // Longer than ClientRuntimeHost.StopTimeout, so a restarting app has stopped its agent before giving up.
+    // Longer than ClientRuntimeHost.StopTimeout, the most the old process waits for its printer sessions to stop, so a
+    // restart does not give up while the old process is still exiting.
     private static readonly TimeSpan RestartWait = TimeSpan.FromSeconds(30);
 
     private readonly Mutex _mutex;
@@ -26,13 +27,21 @@ public sealed partial class SingleInstance : IDisposable
         _wait = ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => _activation.RequestShow(), null, Timeout.Infinite, executeOnlyOnce: false);
     }
 
-    /// <summary>Show requests from later starts, kept until the app listens.</summary>
+    /// <summary>
+    /// Show requests from later starts of OctaGrid. One that arrives before the app subscribes is delivered when it
+    /// does.
+    /// </summary>
     public IAppActivation Activation => _activation;
 
     /// <summary>
-    /// Becomes the app's only instance, or, when another one runs, asks it to show its window and returns null. A
-    /// restarted app waits for the instance it replaces to end first.
+    /// Claims the data folder for this process. When another OctaGrid already holds it, asks that one to show its
+    /// window and returns null.
     /// </summary>
+    /// <param name="dataFolder">The folder with the database and settings; one OctaGrid may run per folder.</param>
+    /// <param name="restarted">
+    /// Whether the app restarted itself. The new process then waits for the old one to exit instead of asking it to
+    /// show its window.
+    /// </param>
     public static SingleInstance? TryStart(string dataFolder, bool restarted)
     {
         var name = InstanceName(dataFolder);
@@ -43,7 +52,8 @@ public sealed partial class SingleInstance : IDisposable
             return new SingleInstance(mutex, show);
         }
 
-        // The running instance is in the background, so Windows would not let it bring its window to the front.
+        // Windows lets only the foreground process bring a window to the front. This process is in the foreground (the
+        // user just started it), so it passes that right on to the running OctaGrid.
         _ = AllowSetForegroundWindow(AsfwAny);
         show.Set();
         show.Dispose();
@@ -75,7 +85,7 @@ public sealed partial class SingleInstance : IDisposable
         }
         catch (AbandonedMutexException)
         {
-            // The previous instance ended without releasing it (a crash); it is ours now.
+            // The previous OctaGrid crashed while holding the mutex; Windows hands it to this process anyway.
             return true;
         }
     }

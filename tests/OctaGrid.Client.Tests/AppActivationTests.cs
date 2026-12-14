@@ -2,7 +2,10 @@ using OctaGrid.Client.Services;
 
 namespace OctaGrid.Client.Tests;
 
-/// <summary>A request to show the window is kept until the app listens for one, so a start made while it starts up is not lost.</summary>
+/// <summary>
+/// A request to show the window is kept until the app subscribes, so starting OctaGrid again while it is still starting
+/// is not lost.
+/// </summary>
 public class AppActivationTests
 {
     [Fact]

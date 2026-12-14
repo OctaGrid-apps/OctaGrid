@@ -1,16 +1,16 @@
 namespace OctaGrid.Client.Services;
 
-/// <summary>Whether the operating system starts the app when the user signs in.</summary>
+/// <summary>Launch at startup: whether the operating system starts the app when the user signs in.</summary>
 public interface IStartupLaunch
 {
     /// <summary>Whether this install can be started at sign-in. A development build or a portable copy cannot.</summary>
     bool IsSupported { get; }
 
     /// <summary>
-    /// Asks the operating system to start the app at sign-in, or not to. The user's and the administrator's own choice
-    /// (Windows Settings, Task Manager, group policy) is never overridden.
+    /// Asks the operating system to start the app at sign-in, or not to. Never overrides a choice the user or an
+    /// administrator made in Windows (Settings, Task Manager, group policy).
     /// </summary>
-    /// <returns>What the operating system will do after the request.</returns>
+    /// <returns>What the operating system will do at the next sign-in.</returns>
     Task<StartupLaunchState> ApplyAsync(bool enabled, CancellationToken cancellationToken);
 }
 
@@ -48,10 +48,12 @@ public sealed class NullStartupLaunch : IStartupLaunch
 /// <summary>Command-line arguments the app is started with by Windows or by itself.</summary>
 public static class StartupArguments
 {
-    /// <summary>Started at sign-in: the app opens in the tray instead of showing its window.</summary>
+    /// <summary>The app was started at sign-in: it starts hidden in the tray instead of showing its window.</summary>
     public const string Background = "--background";
 
-    /// <summary>Started by the app restarting itself: wait for the old process to end rather than hand over to it.</summary>
+    /// <summary>
+    /// The app restarted itself: wait for the old process to exit instead of asking it to show its window.
+    /// </summary>
     public const string Restarted = "--restarted";
 
     public static bool IsBackground(IReadOnlyList<string>? args) => Has(args, Background);

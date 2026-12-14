@@ -188,7 +188,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial bool LaunchAtStartup { get; set; } = true;
 
-    /// <summary>Why Windows does not do what the switch says, or null when it does.</summary>
+    /// <summary>
+    /// Explains why Windows will not do what the switch says (turned off in Windows, or a policy), or null when it
+    /// will.
+    /// </summary>
     [ObservableProperty]
     public partial string? LaunchAtStartupNote { get; private set; }
 

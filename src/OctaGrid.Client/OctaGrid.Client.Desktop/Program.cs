@@ -35,7 +35,8 @@ internal sealed class Program
             })
             .Run();
 
-        // Before logging starts, so a start that only hands over to the running app leaves no log file of its own.
+        // Checked before logging starts: when OctaGrid is already running, this process only asks it to show its window
+        // and exits, and should not create a log file.
         using var instance = SingleInstance.TryStart(DesktopDataPaths.DataFolder, StartupArguments.IsRestarted(args));
         if (instance is null)
         {
@@ -78,7 +79,9 @@ internal sealed class Program
                 services.AddSingleton<IStartupLaunch, RunKeyStartupLaunch>();
             }
 
-            // The Run key passes the argument itself; the MSIX startup task cannot, so it is added here.
+            // A start from the Run key (Setup.exe install) already has --background on its command line. The MSIX
+            // startup task cannot pass arguments, so --background is added here when Windows started the app for that
+            // task.
             if (packaged && StoreStartupLaunch.WasStartedAtSignIn() && !StartupArguments.IsBackground(args))
             {
                 args = [.. args, StartupArguments.Background];

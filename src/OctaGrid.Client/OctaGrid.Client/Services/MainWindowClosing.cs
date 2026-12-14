@@ -2,28 +2,42 @@ using Avalonia.Controls;
 
 namespace OctaGrid.Client.Services;
 
-/// <summary>What closing the main window does.</summary>
+/// <summary>What to do when the main window is about to close.</summary>
 public enum MainWindowCloseAction
 {
     /// <summary>Let the window close.</summary>
     Close,
 
-    /// <summary>Hide the window; the app keeps running in the tray.</summary>
+    /// <summary>
+    /// Cancel the close and hide the window. The app keeps running, with its icon in the notification area.
+    /// </summary>
     HideToTray,
 
-    /// <summary>Hold the close, stop the runtimes, then shut the app down.</summary>
+    /// <summary>
+    /// Cancel the close, stop the client runtimes (which ends the printer sessions), then shut the app down.
+    /// </summary>
     ExitFirst
 }
 
-/// <summary>What closing the main window does: hide it to the tray, or quit the app.</summary>
+/// <summary>Decides what closing the main window does.</summary>
 public static class MainWindowClosing
 {
-    /// <summary>
-    /// Only the user closing the window hides it. The app's own closes (Exit from the tray, an update or a restart
-    /// shutting the app down) quit, whatever the setting. Whether the close was programmatic says nothing here: the
-    /// window draws its own caption buttons, and their X closes it from code. While Windows ends the session the close
-    /// is never held: Windows would report that OctaGrid prevents it.
-    /// </summary>
+    /// <summary>Decides what to do when the main window is about to close.</summary>
+    /// <remarks>
+    /// The window is hidden to the tray only when the user closes it and the Close to the system tray setting is on.
+    /// The X button in the window's title bar counts as the user closing it: Avalonia reports it as
+    /// <see cref="WindowCloseReason.WindowClosing" />, like Alt+F4. Every other close quits the app: Exit in the tray
+    /// menu, an update or a restart.
+    /// <para>
+    /// When Windows signs out or shuts down, the close is never cancelled. Windows treats a cancelled close as the app
+    /// refusing to end the session and lists OctaGrid as blocking the sign-out.
+    /// </para>
+    /// </remarks>
+    /// <param name="closeToTray">The Close to the system tray setting.</param>
+    /// <param name="exitRequested">Whether the app is already exiting, for example after Exit in the tray menu.</param>
+    /// <param name="stopped">Whether the client runtimes have stopped, so there is nothing left to wait for.</param>
+    /// <param name="sessionEnding">Whether Windows is signing out or shutting down.</param>
+    /// <param name="reason">Why Avalonia is closing the window.</param>
     public static MainWindowCloseAction Decide(
         bool closeToTray, bool exitRequested, bool stopped, bool sessionEnding, WindowCloseReason reason)
     {

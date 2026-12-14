@@ -209,7 +209,8 @@ public partial class App : Application
             // Posted, so a failure to build the main view reaches the unhandled-error reporter instead of the startup task.
             startup.Ready += (_, _) => Dispatcher.UIThread.Post(() => ShowMainView(mainWindow, services, desktop.Args, settings, logger));
             var runtimes = services.GetRequiredService<ClientRuntimeHost>();
-            // Only an explicit shutdown ends the app, so a closed window can leave it in the tray, still monitoring printers.
+            // Closing the last window does not end the app; only desktop.Shutdown() does. With the window hidden in the
+            // tray, the app keeps running and printers stay monitored.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var trayIcon = CreateTrayIcon(() => ShowMainWindow(desktop, mainWindow), () => _ = ExitAsync(desktop, runtimes), settings.CloseToTray);
             settingsStore.SettingsChanged += (_, changed) =>
@@ -229,7 +230,8 @@ public partial class App : Application
 
             if (StartupArguments.IsBackground(desktop.Args) && settings.CloseToTray)
             {
-                // Started at sign-in: the lifetime shows the main window it is given, so it gets one only when the user opens it.
+                // Started at sign-in: the window stays hidden. The lifetime shows the window set as MainWindow when the
+                // app starts, so MainWindow is set only when the user first opens the window (ShowMainWindow).
                 logger.LogInformation("Started at sign-in: staying in the tray");
                 ShowWhenStartupFails(startup, desktop, mainWindow);
             }
@@ -323,8 +325,9 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// While the window is hidden or minimized, printer alerts are shown and the process runs in the operating system's
-    /// efficiency mode; neither while the user is looking at it.
+    /// Keeps two things in step with whether the user can see the window. While it is hidden or minimized, printer
+    /// alerts are shown as Windows notifications and the process runs in Windows efficiency mode. While it is visible,
+    /// neither.
     /// </summary>
     private static void FollowBackground(Window window, PrinterAlerts alerts, IProcessEfficiency? efficiency)
     {
@@ -345,7 +348,10 @@ public partial class App : Application
         Update();
     }
 
-    /// <summary>A start in the tray that fails shows the window, where the error can be read and retried.</summary>
+    /// <summary>
+    /// When the app started hidden in the tray and its startup fails, shows the window so the user can see the error
+    /// and retry.
+    /// </summary>
     private static void ShowWhenStartupFails(StartupViewModel startup, IClassicDesktopStyleApplicationLifetime desktop, Window window)
     {
         startup.PropertyChanged += (_, e) =>
@@ -358,8 +364,9 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// The user closing the window hides it to the tray when the setting is on. Any other close is held until the
-    /// runtimes have stopped, so printer sessions end before the process does, except while Windows ends the session.
+    /// Handles the main window closing, as <see cref="MainWindowClosing.Decide" /> decides: hide it to the tray, quit
+    /// after the client runtimes have stopped (so printer sessions end before the process does), or let it close at
+    /// once while Windows signs out or shuts down.
     /// </summary>
     private void HideOrExitOnClose(
         Window window,
@@ -369,8 +376,10 @@ public partial class App : Application
         ISystemNotifications notifications,
         IUpdateService updates)
     {
-        // Raised here only when Windows signs out or shuts down: the app's own exits call Shutdown(), which does not raise
-        // it. The runtimes get what time is left; holding the close would make Windows report that OctaGrid prevents it.
+        // Avalonia raises ShutdownRequested when Windows signs out or shuts down, and for TryShutdown(). This app never
+        // calls TryShutdown(): its exits call Shutdown(), which does not raise the event. So here it always means
+        // Windows is ending the session. The runtimes are told to stop but not waited for: waiting would hold up the
+        // close, and Windows would list OctaGrid as blocking the sign-out.
         desktop.ShutdownRequested += (_, e) =>
         {
             if (e.Cancel || _stopping)
@@ -409,7 +418,8 @@ public partial class App : Application
                 settingsStore.Update(s => s with { TrayNoticeShown = true });
             }
 
-            // An update that waits for the app to exit would otherwise wait as long as the app stays in the tray.
+            // Velopack installs a downloaded update when the app exits. With the window in the tray the app may not
+            // exit for days, so it restarts now into the update and comes back hidden in the tray.
             if (updates.RestartInBackgroundOnExit())
             {
                 Logger.LogInformation("Restarting in the background to install the downloaded update");
@@ -418,7 +428,10 @@ public partial class App : Application
         };
     }
 
-    /// <summary>Stops the runtimes, then shuts the app down. Asking again while they stop does nothing more.</summary>
+    /// <summary>
+    /// Stops the client runtimes, then shuts the app down. A call made while the app is already stopping returns at
+    /// once.
+    /// </summary>
     private async Task ExitAsync(IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes)
     {
         _exitRequested = true;
@@ -486,7 +499,8 @@ public partial class App : Application
         }
     }
 
-    // Every start, so the sign-in entry matches the setting again after a reinstall or a change made outside the app.
+    // At every start, not only when the setting changes: after an uninstall and a reinstall the startup entry is gone
+    // while the setting is still on.
     private static async Task ApplyLaunchAtStartupAsync(IServiceProvider services, ILogger logger, CancellationToken cancellationToken)
     {
         try
