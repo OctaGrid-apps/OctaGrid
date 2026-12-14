@@ -8,8 +8,6 @@ namespace OctaGrid.Client.Tests;
 /// <summary>Closing the main window hides it to the tray only when the user closes it and the setting is on.</summary>
 public class CloseToTrayTests
 {
-    // The main window draws its own caption buttons, and their X closes the window programmatically, so a
-    // programmatic close is a user's close too.
     [Theory]
     [InlineData(true, false, WindowCloseReason.WindowClosing, MainWindowCloseAction.HideToTray)]
     [InlineData(false, false, WindowCloseReason.WindowClosing, MainWindowCloseAction.ExitFirst)]
@@ -21,7 +19,6 @@ public class CloseToTrayTests
         Assert.Equal(expected, MainWindowClosing.Decide(closeToTray, exitRequested, stopped: false, sessionEnding: false, reason));
     }
 
-    // Holding the close while Windows ends the session would make Windows report that OctaGrid prevents it.
     [Theory]
     [InlineData(false, true, WindowCloseReason.ApplicationShutdown)]
     [InlineData(false, true, WindowCloseReason.WindowClosing)]

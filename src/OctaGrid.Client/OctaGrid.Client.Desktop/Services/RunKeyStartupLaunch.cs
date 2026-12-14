@@ -78,8 +78,8 @@ public sealed class RunKeyStartupLaunch : IStartupLaunch
     }
 
     /// <summary>
-    /// Task Manager writes a first byte of 0x02 for an entry the user turned on and 0x03 for one they turned off; the
-    /// rest records when. No value means the user never switched it.
+    /// Undocumented: Task Manager writes a first byte of 0x02 for an entry the user turned on and 0x03 for one they
+    /// turned off, and the rest records when. No value means the user never switched it.
     /// </summary>
     public static bool IsTurnedOffByUser(byte[]? approved) => approved is { Length: > 0 } && (approved[0] & 1) == 1;
 

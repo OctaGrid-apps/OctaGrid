@@ -181,7 +181,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial bool TransparencyEffects { get; set; } = true;
 
-    /// <summary>Whether this install can start at sign-in; a development build cannot.</summary>
+    /// <summary>Whether this install can start at sign-in; a development build or a portable copy cannot.</summary>
     public bool IsLaunchAtStartupSupported => _startupLaunch.IsSupported;
 
     /// <summary>Whether OctaGrid starts at sign-in. Saved and applied at once; see <see cref="ApplyLaunchAtStartupAsync" />.</summary>

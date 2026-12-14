@@ -209,7 +209,7 @@ public partial class App : Application
             // Posted, so a failure to build the main view reaches the unhandled-error reporter instead of the startup task.
             startup.Ready += (_, _) => Dispatcher.UIThread.Post(() => ShowMainView(mainWindow, services, desktop.Args, settings, logger));
             var runtimes = services.GetRequiredService<ClientRuntimeHost>();
-            // The app ends only through ExitAsync, so printers stay monitored while the window is hidden in the tray.
+            // Only an explicit shutdown ends the app, so a closed window can leave it in the tray, still monitoring printers.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var trayIcon = CreateTrayIcon(() => ShowMainWindow(desktop, mainWindow), () => _ = ExitAsync(desktop, runtimes), settings.CloseToTray);
             settingsStore.SettingsChanged += (_, changed) =>
@@ -359,7 +359,7 @@ public partial class App : Application
 
     /// <summary>
     /// The user closing the window hides it to the tray when the setting is on. Any other close is held until the
-    /// runtimes have stopped, so printer sessions end before the process does.
+    /// runtimes have stopped, so printer sessions end before the process does, except while Windows ends the session.
     /// </summary>
     private void HideOrExitOnClose(
         Window window,
@@ -369,8 +369,8 @@ public partial class App : Application
         ISystemNotifications notifications,
         IUpdateService updates)
     {
-        // Raised, in this app, only when Windows signs out or shuts down: every exit of the app's own forces the shutdown.
-        // The runtimes get what time is left; holding the close would make Windows report that OctaGrid prevents it.
+        // Raised here only when Windows signs out or shuts down: the app's own exits call Shutdown(), which does not raise
+        // it. The runtimes get what time is left; holding the close would make Windows report that OctaGrid prevents it.
         desktop.ShutdownRequested += (_, e) =>
         {
             if (e.Cancel || _stopping)
@@ -486,7 +486,7 @@ public partial class App : Application
         }
     }
 
-    // Every start, so the sign-in entry follows the setting after a reinstall, and a Velopack entry follows the app.
+    // Every start, so the sign-in entry matches the setting again after a reinstall or a change made outside the app.
     private static async Task ApplyLaunchAtStartupAsync(IServiceProvider services, ILogger logger, CancellationToken cancellationToken)
     {
         try
