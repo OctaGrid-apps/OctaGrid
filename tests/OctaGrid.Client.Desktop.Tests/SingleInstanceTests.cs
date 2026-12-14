@@ -17,7 +17,7 @@ public sealed class SingleInstanceTests
         using var first = SingleInstance.TryStart(folder, restarted: false);
         Assert.NotNull(first);
         using var shown = new ManualResetEventSlim();
-        first.ShowRequested += (_, _) => shown.Set();
+        first.Activation.ShowRequested += (_, _) => shown.Set();
 
         // On another thread, as another process would be: the thread that holds a mutex can take it again.
         SingleInstance? second = null;

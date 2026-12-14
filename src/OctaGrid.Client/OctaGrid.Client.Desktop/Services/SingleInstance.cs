@@ -9,23 +9,25 @@ namespace OctaGrid.Client.Desktop.Services;
 /// One OctaGrid per data folder: a second one would start a second agent on the same database and printers. Starting
 /// the app again brings the running one's window back instead.
 /// </summary>
-public sealed partial class SingleInstance : IAppActivation, IDisposable
+public sealed partial class SingleInstance : IDisposable
 {
     // Longer than ClientRuntimeHost.StopTimeout, so a restarting app has stopped its agent before giving up.
     private static readonly TimeSpan RestartWait = TimeSpan.FromSeconds(30);
 
     private readonly Mutex _mutex;
     private readonly EventWaitHandle _show;
+    private readonly AppActivation _activation = new();
     private RegisteredWaitHandle? _wait;
 
     private SingleInstance(Mutex mutex, EventWaitHandle show)
     {
         _mutex = mutex;
         _show = show;
-        _wait = ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => ShowRequested?.Invoke(this, EventArgs.Empty), null, Timeout.Infinite, executeOnlyOnce: false);
+        _wait = ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => _activation.RequestShow(), null, Timeout.Infinite, executeOnlyOnce: false);
     }
 
-    public event EventHandler? ShowRequested;
+    /// <summary>Show requests from later starts, kept until the app listens.</summary>
+    public IAppActivation Activation => _activation;
 
     /// <summary>
     /// Becomes the app's only instance, or, when another one runs, asks it to show its window and returns null. A

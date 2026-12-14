@@ -49,7 +49,7 @@ internal sealed class Program
         try
         {
             var services = new ServiceCollection();
-            services.AddSingleton<IAppActivation>(instance);
+            services.AddSingleton(instance.Activation);
             services.AddDesktopConfiguration();
             services.AddDesktopLogging();
             services.AddSingleton<ICurrentUserAccessor, CurrentUserAccessor>();
