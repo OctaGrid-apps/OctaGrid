@@ -20,6 +20,11 @@
                 <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square71x71Logo="Assets\SmallTile.png" Square310x310Logo="Assets\LargeTile.png" />
                 <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#00292C" />
             </uap:VisualElements>
+            <Extensions>
+                <desktop:Extension Category="windows.startupTask" Executable="OctaGrid.Client.Desktop.exe" EntryPoint="Windows.FullTrustApplication">
+                    <desktop:StartupTask TaskId="OctaGridStartup" Enabled="true" DisplayName="OctaGrid" />
+                </desktop:Extension>
+            </Extensions>
         </Application>
     </Applications>
     <Capabilities>

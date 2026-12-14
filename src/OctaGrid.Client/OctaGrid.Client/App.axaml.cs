@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,10 @@ namespace OctaGrid.Client;
 public partial class App : Application
 {
     private readonly CancellationTokenSource _cts = new();
+    private bool _exitRequested;
+    private bool _stopping;
+    private bool _stopped;
+    private bool _sessionEnding;
 
     /// <summary>
     /// The application container. Set once at startup and used only by the application root to create
@@ -32,6 +37,7 @@ public partial class App : Application
         {
             services.AddLogging();
             services.AddSingleton<IClientMessageHandler, MessageHandler>();
+            services.AddSingleton<PrinterAlerts>();
             services.AddSingleton<INotificationService, NotificationService>();
             services.AddSingleton<UnhandledErrorReporter>();
             services.AddSingleton<IByteArrayImageCache, ByteArrayImageCache>();
@@ -202,16 +208,47 @@ public partial class App : Application
             AttachNotificationsWhenLoaded(mainWindow, services);
             // Posted, so a failure to build the main view reaches the unhandled-error reporter instead of the startup task.
             startup.Ready += (_, _) => Dispatcher.UIThread.Post(() => ShowMainView(mainWindow, services, desktop.Args, settings, logger));
+            var runtimes = services.GetRequiredService<ClientRuntimeHost>();
+            // Closing the last window does not end the app; only desktop.Shutdown() does. With the window hidden in the
+            // tray, the app keeps running and printers stay monitored.
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var trayIcon = CreateTrayIcon(() => ShowMainWindow(desktop, mainWindow), () => _ = ExitAsync(desktop, runtimes), settings.CloseToTray);
             settingsStore.SettingsChanged += (_, changed) =>
             {
                 ApplyAppearance(mainWindow, changed);
+                trayIcon.IsVisible = changed.CloseToTray;
             };
-            StopRuntimesBeforeClosing(mainWindow, services.GetRequiredService<ClientRuntimeHost>());
-            desktop.MainWindow = mainWindow;
+            var systemNotifications = services.GetService<ISystemNotifications>() ?? new NullSystemNotifications();
+            HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore, systemNotifications, services.GetRequiredService<IUpdateService>());
+            if (services.GetService<IAppActivation>() is { } activation)
+            {
+                activation.ShowRequested += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
+            }
+
+            systemNotifications.Activated += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
+            FollowBackground(mainWindow, services.GetRequiredService<PrinterAlerts>(), services.GetService<IProcessEfficiency>());
+
+            if (StartupArguments.IsBackground(desktop.Args) && settings.CloseToTray)
+            {
+                // Started at sign-in: the window stays hidden. The lifetime shows the window set as MainWindow when the
+                // app starts, so MainWindow is set only when the user first opens the window (ShowMainWindow).
+                logger.LogInformation("Started at sign-in: staying in the tray");
+                ShowWhenStartupFails(startup, desktop, mainWindow);
+            }
+            else
+            {
+                if (StartupArguments.IsBackground(desktop.Args))
+                {
+                    mainWindow.WindowState = WindowState.Minimized;
+                }
+
+                desktop.MainWindow = mainWindow;
+            }
+
             _ = startup.StartAsync(_cts.Token);
 
             logger.LogInformation("Applying theme {ElementTheme} to main window", settings.ElementTheme);
-            var window = desktop.MainWindow;
+            var window = mainWindow;
             window.PropertyChanged += (_, e) =>
             {
                 if (e.Property == TopLevel.ActualTransparencyLevelProperty)
@@ -256,34 +293,159 @@ public partial class App : Application
         };
     }
 
-    /// <summary>
-    /// The first close is held until the runtimes have stopped, so printer sessions end before the process does. The
-    /// window then closes for real; closing again while they stop does nothing more.
-    /// </summary>
-    private void StopRuntimesBeforeClosing(Window window, ClientRuntimeHost runtimes)
+    private TrayIcon CreateTrayIcon(Action show, Action exit, bool visible)
     {
-        var stopping = false;
-        var stopped = false;
+        var open = new NativeMenuItem("Open OctaGrid");
+        open.Click += (_, _) => show();
+        var exitItem = new NativeMenuItem("Exit");
+        exitItem.Click += (_, _) => exit();
+
+        var trayIcon = new TrayIcon
+        {
+            Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://OctaGrid.Client/Assets/OctaGrid-logo.ico"))),
+            ToolTipText = "OctaGrid",
+            Menu = new NativeMenu { Items = { open, new NativeMenuItemSeparator(), exitItem } },
+            IsVisible = visible
+        };
+        trayIcon.Clicked += (_, _) => show();
+        TrayIcon.SetIcons(this, [trayIcon]);
+        return trayIcon;
+    }
+
+    private static void ShowMainWindow(IClassicDesktopStyleApplicationLifetime desktop, Window window)
+    {
+        desktop.MainWindow ??= window;
+        window.Show();
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Activate();
+    }
+
+    /// <summary>
+    /// Keeps two things in step with whether the user can see the window. While it is hidden or minimized, printer
+    /// alerts are shown as Windows notifications and the process runs in Windows efficiency mode. While it is visible,
+    /// neither.
+    /// </summary>
+    private static void FollowBackground(Window window, PrinterAlerts alerts, IProcessEfficiency? efficiency)
+    {
+        void Update()
+        {
+            var background = !window.IsVisible || window.WindowState == WindowState.Minimized;
+            alerts.IsAppInBackground = background;
+            efficiency?.SetEfficiencyMode(background);
+        }
+
+        window.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Visual.IsVisibleProperty || e.Property == Window.WindowStateProperty)
+            {
+                Update();
+            }
+        };
+        Update();
+    }
+
+    /// <summary>
+    /// When the app started hidden in the tray and its startup fails, shows the window so the user can see the error
+    /// and retry.
+    /// </summary>
+    private static void ShowWhenStartupFails(StartupViewModel startup, IClassicDesktopStyleApplicationLifetime desktop, Window window)
+    {
+        startup.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StartupViewModel.HasError) && startup.HasError)
+            {
+                Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, window));
+            }
+        };
+    }
+
+    /// <summary>
+    /// Handles the main window closing, as <see cref="MainWindowClosing.Decide" /> decides: hide it to the tray, quit
+    /// after the client runtimes have stopped (so printer sessions end before the process does), or let it close at
+    /// once while Windows signs out or shuts down.
+    /// </summary>
+    private void HideOrExitOnClose(
+        Window window,
+        IClassicDesktopStyleApplicationLifetime desktop,
+        ClientRuntimeHost runtimes,
+        IAppSettingsStore settingsStore,
+        ISystemNotifications notifications,
+        IUpdateService updates)
+    {
+        // Avalonia raises ShutdownRequested when Windows signs out or shuts down, and for TryShutdown(). This app never
+        // calls TryShutdown(): its exits call Shutdown(), which does not raise the event. So here it always means
+        // Windows is ending the session. The runtimes are told to stop but not waited for: waiting would hold up the
+        // close, and Windows would list OctaGrid as blocking the sign-out.
+        desktop.ShutdownRequested += (_, e) =>
+        {
+            if (e.Cancel || _stopping)
+            {
+                return;
+            }
+
+            _sessionEnding = true;
+            _exitRequested = true;
+            Logger.LogInformation("Windows is ending the session: stopping client runtimes");
+            _cts.Cancel();
+            _ = runtimes.StopAsync(ClientRuntimeHost.StopTimeout);
+        };
+
         window.Closing += async (_, e) =>
         {
-            if (stopped)
+            var action = MainWindowClosing.Decide(
+                settingsStore.ClientSettings.CloseToTray, _exitRequested, _stopped, _sessionEnding, e.CloseReason);
+            if (action == MainWindowCloseAction.Close)
             {
                 return;
             }
 
             e.Cancel = true;
-            if (stopping)
+            if (action == MainWindowCloseAction.ExitFirst)
             {
+                await ExitAsync(desktop, runtimes);
                 return;
             }
 
-            stopping = true;
-            Logger.LogInformation("Main window closing: stopping client runtimes");
-            await _cts.CancelAsync();
-            await runtimes.StopAsync(ClientRuntimeHost.StopTimeout);
-            stopped = true;
-            window.Close();
+            Logger.LogInformation("Main window hidden to the tray");
+            window.Hide();
+            if (!settingsStore.ClientSettings.TrayNoticeShown)
+            {
+                notifications.Show("OctaGrid is still running", "It keeps monitoring your printers. Open or exit it from its icon in the notification area.");
+                settingsStore.Update(s => s with { TrayNoticeShown = true });
+            }
+
+            // Velopack installs a downloaded update when the app exits. With the window in the tray the app may not
+            // exit for days, so it restarts now into the update and comes back hidden in the tray.
+            if (updates.RestartInBackgroundOnExit())
+            {
+                Logger.LogInformation("Restarting in the background to install the downloaded update");
+                await ExitAsync(desktop, runtimes);
+            }
         };
+    }
+
+    /// <summary>
+    /// Stops the client runtimes, then shuts the app down. A call made while the app is already stopping returns at
+    /// once.
+    /// </summary>
+    private async Task ExitAsync(IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes)
+    {
+        _exitRequested = true;
+        if (_stopping)
+        {
+            return;
+        }
+
+        _stopping = true;
+        Logger.LogInformation("Exiting: stopping client runtimes");
+        await _cts.CancelAsync();
+        await runtimes.StopAsync(ClientRuntimeHost.StopTimeout);
+        _stopped = true;
+        desktop.Shutdown();
     }
 
     private void ShowMainView(Window window, IServiceProvider services, IReadOnlyList<string>? args, ClientSettings settings, ILogger logger)
@@ -293,6 +455,7 @@ public partial class App : Application
         services.GetRequiredService<ClientRuntimeHost>().Start();
 
         _ = StartDeveloperModeAsync(services, args, settings, logger);
+        _ = ApplyLaunchAtStartupAsync(services, logger, _cts.Token);
         _ = LoadConnectorsAsync(services, logger, _cts.Token);
 
         window.DataContext = services.GetRequiredService<MainViewModel>();
@@ -333,6 +496,30 @@ public partial class App : Application
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to start developer mode");
+        }
+    }
+
+    // At every start, not only when the setting changes: after an uninstall and a reinstall the startup entry is gone
+    // while the setting is still on.
+    private static async Task ApplyLaunchAtStartupAsync(IServiceProvider services, ILogger logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (services.GetService<IStartupLaunch>() is not { IsSupported: true } startupLaunch)
+            {
+                return;
+            }
+
+            var enabled = services.GetRequiredService<IAppSettingsStore>().ClientSettings.LaunchAtStartup;
+            var state = await startupLaunch.ApplyAsync(enabled, cancellationToken);
+            logger.LogInformation("Start at sign-in: wanted {Enabled}, Windows says {State}", enabled, state);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to apply the start at sign-in setting");
         }
     }
 

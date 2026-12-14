@@ -23,6 +23,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     private readonly IReleaseNotesViewer? _releaseNotes;
     private readonly IAppRestarter? _restarter;
     private readonly IUpdateService _updateService;
+    private readonly IStartupLaunch _startupLaunch;
 
     public SettingsViewModel(
         IAppSettingsStore appSettingsStore,
@@ -36,8 +37,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         AgentDirectory? agentDirectory = null,
         ILogsFolderLauncher? logsFolder = null,
         IReleaseNotesViewer? releaseNotes = null,
-        IAppRestarter? restarter = null)
+        IAppRestarter? restarter = null,
+        IStartupLaunch? startupLaunch = null)
     {
+        _startupLaunch = startupLaunch ?? new NullStartupLaunch();
         _appSettings = appSettingsStore;
         _backdropCapabilities = backdropCapabilities ?? new NullBackdropCapabilities();
         _appState = appState;
@@ -178,6 +181,24 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial bool TransparencyEffects { get; set; } = true;
 
+    /// <summary>Whether this install can start at sign-in; a development build or a portable copy cannot.</summary>
+    public bool IsLaunchAtStartupSupported => _startupLaunch.IsSupported;
+
+    /// <summary>Whether OctaGrid starts at sign-in. Saved and applied at once; see <see cref="ApplyLaunchAtStartupAsync" />.</summary>
+    [ObservableProperty]
+    public partial bool LaunchAtStartup { get; set; } = true;
+
+    /// <summary>
+    /// Explains why Windows will not do what the switch says (turned off in Windows, or a policy), or null when it
+    /// will.
+    /// </summary>
+    [ObservableProperty]
+    public partial string? LaunchAtStartupNote { get; private set; }
+
+    /// <summary>Whether closing the window leaves OctaGrid running in the tray. Saved at once.</summary>
+    [ObservableProperty]
+    public partial bool CloseToTray { get; set; } = true;
+
     /// <summary>Whether Expert mode is on. Turning it on asks first; see <see cref="OnIsExpertModeChanged" />.</summary>
     [ObservableProperty]
     public partial bool IsExpertMode { get; set; }
@@ -222,7 +243,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     public string UpdateRestartNotice => _updateService.Channel == UpdateChannel.MicrosoftStore
         ? "The update is installed by Microsoft Store."
         : _updateService.InstallsUpdateOnExit
-            ? "OctaGrid keeps running while the update downloads. It is installed when you close OctaGrid, or right away if you restart."
+            ? "OctaGrid keeps running while the update downloads. It is installed when you close or exit OctaGrid, or right away if you restart."
             : "OctaGrid will close and restart automatically to finish the update. Save your work first.";
 
     [ObservableProperty]
@@ -269,7 +290,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to restart to install the update");
-                UpdateStatusText = $"Could not restart: {ex.Message}. The update is installed when you close OctaGrid";
+                UpdateStatusText = $"Could not restart: {ex.Message}. The update is installed when you close or exit OctaGrid";
             }
 
             return;
@@ -295,7 +316,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             UpdateStatus = UpdateStatus.ReadyToRestart;
             if (installsOnExit)
             {
-                UpdateStatusText = $"Version {AvailableUpdate.TargetVersion} is ready. It is installed when you close OctaGrid";
+                UpdateStatusText = $"Version {AvailableUpdate.TargetVersion} is ready. It is installed when you close or exit OctaGrid";
             }
         }
         catch (OperationCanceledException)
@@ -382,6 +403,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         SelectedAppClientMode = AppClientModes.FirstOrDefault(x => x.Value == currentMode) ?? AppClientModes.First();
         SelectedAppElementTheme = AppElementThemes.FirstOrDefault(x => x.Value == _appSettings.ClientSettings.ElementTheme) ?? AppElementThemes.First();
         TransparencyEffects = _appSettings.ClientSettings.TransparencyEffects;
+        CloseToTray = _appSettings.ClientSettings.CloseToTray;
+        LaunchAtStartup = _appSettings.ClientSettings.LaunchAtStartup;
+        await ApplyLaunchAtStartupAsync(LaunchAtStartup, cancellationToken);
         IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
         IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
         IsDebugLogging = _appSettings.ClientSettings.IsDebugLogging;
@@ -644,6 +668,56 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         _logger.LogInformation("Setting TransparencyEffects changed to {Value}", value);
         _appSettings.Update(s => s with { TransparencyEffects = value });
     }
+
+    partial void OnCloseToTrayChanged(bool value)
+    {
+        if (_appSettings.ClientSettings.CloseToTray == value)
+        {
+            return;
+        }
+
+        _logger.LogInformation("Setting CloseToTray changed to {Value}", value);
+        _appSettings.Update(s => s with { CloseToTray = value });
+    }
+
+    partial void OnLaunchAtStartupChanged(bool value)
+    {
+        if (_appSettings.ClientSettings.LaunchAtStartup == value)
+        {
+            return;
+        }
+
+        _logger.LogInformation("Setting LaunchAtStartup changed to {Value}", value);
+        _appSettings.Update(s => s with { LaunchAtStartup = value });
+        _ = ApplyLaunchAtStartupAsync(value, CancellationToken.None);
+    }
+
+    private async Task ApplyLaunchAtStartupAsync(bool enabled, CancellationToken cancellationToken)
+    {
+        if (!_startupLaunch.IsSupported)
+        {
+            return;
+        }
+
+        try
+        {
+            var state = await _startupLaunch.ApplyAsync(enabled, cancellationToken);
+            LaunchAtStartupNote = StartupLaunchNote(enabled, state);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Failed to change whether OctaGrid starts at sign-in");
+            LaunchAtStartupNote = "Windows did not accept the change. Try again, or change it in Windows Settings > Apps > Startup.";
+        }
+    }
+
+    internal static string? StartupLaunchNote(bool enabled, StartupLaunchState state) => (enabled, state) switch
+    {
+        (true, StartupLaunchState.DisabledByUser) => "Turned off in Windows. Turn OctaGrid on in Windows Settings > Apps > Startup.",
+        (true, StartupLaunchState.DisabledByPolicy) => "Your organization's policy does not let OctaGrid start when you sign in.",
+        (false, StartupLaunchState.EnabledByPolicy) => "Your organization's policy starts OctaGrid when you sign in.",
+        _ => null
+    };
 
     private async Task RefreshExtensionsSummaryAsync(CancellationToken cancellationToken)
     {

@@ -113,7 +113,7 @@ public class UpdateOnExitTests
         await viewModel.ApplyUpdateCommand.ExecuteAsync(null);
 
         Assert.Equal(UpdateStatus.ReadyToRestart, viewModel.UpdateStatus);
-        Assert.Contains("when you close OctaGrid", viewModel.UpdateStatusText);
+        Assert.Contains("when you close or exit OctaGrid", viewModel.UpdateStatusText);
         Assert.Equal("Restart to apply", viewModel.UpdateActionText);
         Assert.False(viewModel.CheckForUpdatesCommand.CanExecute(null));
         Assert.False(viewModel.CanChangePreReleaseUpdates);

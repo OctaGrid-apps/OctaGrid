@@ -6,6 +6,7 @@ using Avalonia.Styling;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OctaGrid.Client.Models;
+using OctaGrid.Client.Services;
 
 namespace OctaGrid.Client;
 
@@ -89,7 +90,8 @@ public static class Extensions
             throw new InvalidOperationException("Could not determine process path.");
         }
 
-        Process.Start(new ProcessStartInfo(exePath)
+        // The new process waits for this one to end instead of handing over to it as a second instance would.
+        Process.Start(new ProcessStartInfo(exePath, [StartupArguments.Restarted])
         {
             UseShellExecute = true,
             WorkingDirectory = Environment.CurrentDirectory

@@ -33,5 +33,13 @@ public interface IUpdateService
     /// <summary>Closes the app, installs the downloaded update and starts the app again. Used when <see cref="InstallsUpdateOnExit" />.</summary>
     Task RestartToApplyUpdateAsync() => Task.CompletedTask;
 
+    /// <summary>
+    /// When a downloaded update waits to be installed on exit, arranges for that exit to install it silently and start
+    /// the app again, hidden in the tray. Called when the window is hidden to the tray; only relevant when
+    /// <see cref="InstallsUpdateOnExit" />.
+    /// </summary>
+    /// <returns>True when an update is waiting; the caller should then exit the app to install it.</returns>
+    bool RestartInBackgroundOnExit() => false;
+
     Task OpenStoreListingAsync();
 }

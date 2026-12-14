@@ -4,6 +4,7 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.Tests;
@@ -30,7 +31,10 @@ public class DashboardFilterTests
 
         public Task DeletePrinterAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) =>
+            _printers.FirstOrDefault(p => p.Id == printerId) is { } printer
+                ? Task.FromResult(printer)
+                : throw new NotFoundException("Printer", printerId);
 
         public Task SetPrinterEnabledAsync(Guid printerId, bool state, CancellationToken cancellationToken) => throw new NotSupportedException();
 

@@ -27,8 +27,21 @@ internal sealed class Program
     public static void Main(string[] args)
     {
         VelopackApp.Build()
-            .OnBeforeUninstallFastCallback(_ => UninstallCleanup.DeleteFolder(LocalModeFolders.FileCache))
+            .OnBeforeUninstallFastCallback(_ =>
+            {
+                UninstallCleanup.DeleteFolder(LocalModeFolders.FileCache);
+                RunKeyStartupLaunch.Remove();
+                WindowsNotifications.Unregister();
+            })
             .Run();
+
+        // Checked before logging starts: when OctaGrid is already running, this process only asks it to show its window
+        // and exits, and should not create a log file.
+        using var instance = SingleInstance.TryStart(DesktopDataPaths.DataFolder, StartupArguments.IsRestarted(args));
+        if (instance is null)
+        {
+            return;
+        }
 
         DesktopLogging.Initialize();
         Log.Information("Starting OctaGrid Desktop {Version}...", Helper.GetInfoVersion());
@@ -37,6 +50,7 @@ internal sealed class Program
         try
         {
             var services = new ServiceCollection();
+            services.AddSingleton(instance.Activation);
             services.AddDesktopConfiguration();
             services.AddDesktopLogging();
             services.AddSingleton<ICurrentUserAccessor, CurrentUserAccessor>();
@@ -50,14 +64,27 @@ internal sealed class Program
             services.AddSingleton<ISecretKeySource, WindowsSecretKeySource>();
             services.AddSingleton<IBackdropCapabilities, WindowsBackdropCapabilities>();
             services.AddSingleton<ILogsFolderLauncher, DesktopLogsFolderLauncher>();
+            services.AddSingleton<ISystemNotifications, WindowsNotifications>();
+            services.AddSingleton<IProcessEfficiency, WindowsProcessEfficiency>();
 
-            if (PackageEnvironment.IsRunningAsPackaged())
+            var packaged = PackageEnvironment.IsRunningAsPackaged();
+            if (packaged)
             {
                 services.AddSingleton<IUpdateService, StoreUpdateService>();
+                services.AddSingleton<IStartupLaunch, StoreStartupLaunch>();
             }
             else
             {
                 services.AddSingleton<IUpdateService, VelopackUpdateService>();
+                services.AddSingleton<IStartupLaunch, RunKeyStartupLaunch>();
+            }
+
+            // A start from the Run key (Setup.exe install) already has --background on its command line. The MSIX
+            // startup task cannot pass arguments, so --background is added here when Windows started the app for that
+            // task.
+            if (packaged && StoreStartupLaunch.WasStartedAtSignIn() && !StartupArguments.IsBackground(args))
+            {
+                args = [.. args, StartupArguments.Background];
             }
 
             services.AddLocalMode();

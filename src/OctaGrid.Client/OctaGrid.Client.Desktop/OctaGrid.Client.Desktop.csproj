@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>OctaGrid.Client.Desktop</RootNamespace>
+    <AssemblyTitle>OctaGrid</AssemblyTitle>
     <OutputType>WinExe</OutputType>
     <PublishReadyToRun>true</PublishReadyToRun>
     <TieredCompilation>true</TieredCompilation>
@@ -9,6 +10,8 @@
     <!-- The UI is English only. Without this, dependencies (StreamJsonRpc and the threading libraries
          it uses) add a folder of translated resources for each of 13 cultures. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The [LibraryImport] Win32 calls (SingleInstance, WindowsProcessEfficiency) compile to unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <PropertyGroup>

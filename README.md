@@ -18,6 +18,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 - **File Management & G-code Preview**: Browse, upload, delete, and inspect files on your printers with embedded thumbnail generation.
 - **File Library**: Keep G-code and 3MF files on your computer, organized in folders, with search and drag and drop. Send a file to a printer from the library with "Send to printer" (Moonraker takes G-code, Bambu Lab takes 3MF).
 - **Modern Fluent Design**: Native Windows 11 Mica backdrop support, Dark/Light themes, and responsive navigation.
+- **Runs in the Background**: Starts when you sign in to Windows and stays in the notification area when you close the window, so your printers are monitored all the time. While the window is hidden, Windows notifications tell you when a print finishes, fails or pauses, or the printer reports a problem. Both are on by default and can be turned off in **Settings > Background**. The portable copy does not start at sign-in.
 
 ---
 
@@ -53,7 +54,7 @@ All local data, configuration, and printer profiles are safely stored in `%AppDa
 
 ### Uninstalling
 
-Uninstalling the installed version removes the app and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, dashboards, settings and library files (`%LocalAppData%\OctaGrid.Data\library`) stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
+Uninstalling the installed version removes the app, its start at sign-in, and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, dashboards, settings and library files (`%LocalAppData%\OctaGrid.Data\library`) stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
 
 To remove OctaGrid completely, after uninstalling delete:
 - `%AppData%\OctaGrid` (database, settings, logs, extensions)

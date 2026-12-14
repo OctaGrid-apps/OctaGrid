@@ -17,4 +17,11 @@ namespace OctaGrid.Protocol.Messaging;
 /// <param name="Severity">How serious the event is.</param>
 /// <param name="Code">A stable, machine-readable identifier such as <c>state.changed</c>.</param>
 /// <param name="Message">A short sentence for the user.</param>
-public record PrinterEvent(long Sequence, DateTimeOffset Timestamp, PrinterSeverity Severity, string Code, string Message);
+public record PrinterEvent(long Sequence, DateTimeOffset Timestamp, PrinterSeverity Severity, string Code, string Message)
+{
+    /// <summary>
+    /// The state the printer changed to, for a <c>state.changed</c> event; null for every other event, and from agents
+    /// that do not send it.
+    /// </summary>
+    public UniversalPrinterState? State { get; init; }
+}
