@@ -35,19 +35,19 @@ internal sealed class Program
             })
             .Run();
 
+        // Before logging starts, so a start that only hands over to the running app leaves no log file of its own.
+        using var instance = SingleInstance.TryStart(DesktopDataPaths.DataFolder, StartupArguments.IsRestarted(args));
+        if (instance is null)
+        {
+            return;
+        }
+
         DesktopLogging.Initialize();
         Log.Information("Starting OctaGrid Desktop {Version}...", Helper.GetInfoVersion());
         Log.Information("Logs directory: {LogsDirectory}", DesktopDataPaths.LogsFolder);
 
         try
         {
-            using var instance = SingleInstance.TryStart(DesktopDataPaths.DataFolder, StartupArguments.IsRestarted(args));
-            if (instance is null)
-            {
-                Log.Information("OctaGrid is already running; asked it to show its window");
-                return;
-            }
-
             var services = new ServiceCollection();
             services.AddSingleton<IAppActivation>(instance);
             services.AddDesktopConfiguration();
