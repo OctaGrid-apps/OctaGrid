@@ -178,6 +178,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial bool TransparencyEffects { get; set; } = true;
 
+    /// <summary>Whether closing the window leaves OctaGrid running in the tray. Saved at once.</summary>
+    [ObservableProperty]
+    public partial bool CloseToTray { get; set; } = true;
+
     /// <summary>Whether Expert mode is on. Turning it on asks first; see <see cref="OnIsExpertModeChanged" />.</summary>
     [ObservableProperty]
     public partial bool IsExpertMode { get; set; }
@@ -222,7 +226,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     public string UpdateRestartNotice => _updateService.Channel == UpdateChannel.MicrosoftStore
         ? "The update is installed by Microsoft Store."
         : _updateService.InstallsUpdateOnExit
-            ? "OctaGrid keeps running while the update downloads. It is installed when you close OctaGrid, or right away if you restart."
+            ? "OctaGrid keeps running while the update downloads. It is installed when you exit OctaGrid, or right away if you restart."
             : "OctaGrid will close and restart automatically to finish the update. Save your work first.";
 
     [ObservableProperty]
@@ -269,7 +273,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to restart to install the update");
-                UpdateStatusText = $"Could not restart: {ex.Message}. The update is installed when you close OctaGrid";
+                UpdateStatusText = $"Could not restart: {ex.Message}. The update is installed when you exit OctaGrid";
             }
 
             return;
@@ -295,7 +299,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             UpdateStatus = UpdateStatus.ReadyToRestart;
             if (installsOnExit)
             {
-                UpdateStatusText = $"Version {AvailableUpdate.TargetVersion} is ready. It is installed when you close OctaGrid";
+                UpdateStatusText = $"Version {AvailableUpdate.TargetVersion} is ready. It is installed when you exit OctaGrid";
             }
         }
         catch (OperationCanceledException)
@@ -382,6 +386,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         SelectedAppClientMode = AppClientModes.FirstOrDefault(x => x.Value == currentMode) ?? AppClientModes.First();
         SelectedAppElementTheme = AppElementThemes.FirstOrDefault(x => x.Value == _appSettings.ClientSettings.ElementTheme) ?? AppElementThemes.First();
         TransparencyEffects = _appSettings.ClientSettings.TransparencyEffects;
+        CloseToTray = _appSettings.ClientSettings.CloseToTray;
         IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
         IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
         IsDebugLogging = _appSettings.ClientSettings.IsDebugLogging;
@@ -643,6 +648,17 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
 
         _logger.LogInformation("Setting TransparencyEffects changed to {Value}", value);
         _appSettings.Update(s => s with { TransparencyEffects = value });
+    }
+
+    partial void OnCloseToTrayChanged(bool value)
+    {
+        if (_appSettings.ClientSettings.CloseToTray == value)
+        {
+            return;
+        }
+
+        _logger.LogInformation("Setting CloseToTray changed to {Value}", value);
+        _appSettings.Update(s => s with { CloseToTray = value });
     }
 
     private async Task RefreshExtensionsSummaryAsync(CancellationToken cancellationToken)

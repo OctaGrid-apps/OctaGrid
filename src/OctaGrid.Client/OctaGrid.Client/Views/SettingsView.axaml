@@ -93,6 +93,19 @@
                     </controls:SettingsCard>
                 </controls:SettingsGroup>
 
+                <!--  Background Section  -->
+                <controls:SettingsGroup Header="Background">
+                    <controls:SettingsCard
+                        Description="Closing the window keeps OctaGrid in the notification area, so it goes on monitoring your printers. Use Exit in the tray icon's menu to quit."
+                        Header="Close to the system tray"
+                        Icon="{StaticResource arrow-download-regular}">
+                        <ToggleSwitch
+                            IsChecked="{Binding CloseToTray}"
+                            OffContent="Off"
+                            OnContent="On" />
+                    </controls:SettingsCard>
+                </controls:SettingsGroup>
+
                 <!--  Advanced Section  -->
                 <controls:SettingsGroup Header="Advanced">
                     <controls:SettingsCard

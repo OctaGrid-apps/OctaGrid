@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,9 @@ namespace OctaGrid.Client;
 public partial class App : Application
 {
     private readonly CancellationTokenSource _cts = new();
+    private bool _exitRequested;
+    private bool _stopping;
+    private bool _stopped;
 
     /// <summary>
     /// The application container. Set once at startup and used only by the application root to create
@@ -202,11 +206,16 @@ public partial class App : Application
             AttachNotificationsWhenLoaded(mainWindow, services);
             // Posted, so a failure to build the main view reaches the unhandled-error reporter instead of the startup task.
             startup.Ready += (_, _) => Dispatcher.UIThread.Post(() => ShowMainView(mainWindow, services, desktop.Args, settings, logger));
+            var runtimes = services.GetRequiredService<ClientRuntimeHost>();
+            // The app ends only through ExitAsync, so printers stay monitored while the window is hidden in the tray.
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var trayIcon = CreateTrayIcon(mainWindow, () => _ = ExitAsync(desktop, runtimes), settings.CloseToTray);
             settingsStore.SettingsChanged += (_, changed) =>
             {
                 ApplyAppearance(mainWindow, changed);
+                trayIcon.IsVisible = changed.CloseToTray;
             };
-            StopRuntimesBeforeClosing(mainWindow, services.GetRequiredService<ClientRuntimeHost>());
+            HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore);
             desktop.MainWindow = mainWindow;
             _ = startup.StartAsync(_cts.Token);
 
@@ -256,34 +265,76 @@ public partial class App : Application
         };
     }
 
-    /// <summary>
-    /// The first close is held until the runtimes have stopped, so printer sessions end before the process does. The
-    /// window then closes for real; closing again while they stop does nothing more.
-    /// </summary>
-    private void StopRuntimesBeforeClosing(Window window, ClientRuntimeHost runtimes)
+    private TrayIcon CreateTrayIcon(Window window, Action exit, bool visible)
     {
-        var stopping = false;
-        var stopped = false;
+        var open = new NativeMenuItem("Open OctaGrid");
+        open.Click += (_, _) => ShowMainWindow(window);
+        var exitItem = new NativeMenuItem("Exit");
+        exitItem.Click += (_, _) => exit();
+
+        var trayIcon = new TrayIcon
+        {
+            Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://OctaGrid.Client/Assets/OctaGrid-logo.ico"))),
+            ToolTipText = "OctaGrid",
+            Menu = new NativeMenu { Items = { open, new NativeMenuItemSeparator(), exitItem } },
+            IsVisible = visible
+        };
+        trayIcon.Clicked += (_, _) => ShowMainWindow(window);
+        TrayIcon.SetIcons(this, [trayIcon]);
+        return trayIcon;
+    }
+
+    private static void ShowMainWindow(Window window)
+    {
+        window.Show();
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Activate();
+    }
+
+    /// <summary>
+    /// The user closing the window hides it to the tray when the setting is on. Any other close is held until the
+    /// runtimes have stopped, so printer sessions end before the process does.
+    /// </summary>
+    private void HideOrExitOnClose(Window window, IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes, IAppSettingsStore settingsStore)
+    {
         window.Closing += async (_, e) =>
         {
-            if (stopped)
+            if (_stopped)
             {
                 return;
             }
 
             e.Cancel = true;
-            if (stopping)
+            if (MainWindowClosing.HidesToTray(settingsStore.ClientSettings.CloseToTray, _exitRequested, e.CloseReason, e.IsProgrammatic))
             {
+                Logger.LogInformation("Main window hidden to the tray");
+                window.Hide();
                 return;
             }
 
-            stopping = true;
-            Logger.LogInformation("Main window closing: stopping client runtimes");
-            await _cts.CancelAsync();
-            await runtimes.StopAsync(ClientRuntimeHost.StopTimeout);
-            stopped = true;
-            window.Close();
+            await ExitAsync(desktop, runtimes);
         };
+    }
+
+    /// <summary>Stops the runtimes, then shuts the app down. Asking again while they stop does nothing more.</summary>
+    private async Task ExitAsync(IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes)
+    {
+        _exitRequested = true;
+        if (_stopping)
+        {
+            return;
+        }
+
+        _stopping = true;
+        Logger.LogInformation("Exiting: stopping client runtimes");
+        await _cts.CancelAsync();
+        await runtimes.StopAsync(ClientRuntimeHost.StopTimeout);
+        _stopped = true;
+        desktop.Shutdown();
     }
 
     private void ShowMainView(Window window, IServiceProvider services, IReadOnlyList<string>? args, ClientSettings settings, ILogger logger)

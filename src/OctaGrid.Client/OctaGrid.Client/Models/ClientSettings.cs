@@ -74,6 +74,12 @@ public sealed record ClientSettings
     /// </summary>
     public bool? ReceivePreReleaseUpdates { get; init; }
 
+    /// <summary>
+    /// Closing the main window hides it and leaves OctaGrid running in the notification area, so it keeps monitoring
+    /// printers; the tray icon's Exit quits. When off, closing the window quits.
+    /// </summary>
+    public bool CloseToTray { get; init; } = true;
+
     /// <summary>The user's choice about pre-release updates, or, before they choose, whether the installed version is one.</summary>
     public bool ReceivesPreReleaseUpdates(bool preReleaseInstalled) => ReceivePreReleaseUpdates ?? preReleaseInstalled;
 }
