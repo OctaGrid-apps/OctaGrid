@@ -64,6 +64,7 @@ internal sealed class Program
             services.AddSingleton<IBackdropCapabilities, WindowsBackdropCapabilities>();
             services.AddSingleton<ILogsFolderLauncher, DesktopLogsFolderLauncher>();
             services.AddSingleton<ISystemNotifications, WindowsNotifications>();
+            services.AddSingleton<IProcessEfficiency, WindowsProcessEfficiency>();
 
             var packaged = PackageEnvironment.IsRunningAsPackaged();
             if (packaged)

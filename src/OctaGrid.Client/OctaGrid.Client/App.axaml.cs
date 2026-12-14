@@ -224,7 +224,7 @@ public partial class App : Application
             }
 
             systemNotifications.Activated += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
-            FollowBackground(mainWindow, services.GetRequiredService<PrinterAlerts>());
+            FollowBackground(mainWindow, services.GetRequiredService<PrinterAlerts>(), services.GetService<IProcessEfficiency>());
 
             if (StartupArguments.IsBackground(desktop.Args) && settings.CloseToTray)
             {
@@ -321,10 +321,18 @@ public partial class App : Application
         window.Activate();
     }
 
-    /// <summary>Printer alerts are shown while the window is hidden or minimized, never while the user is looking at it.</summary>
-    private static void FollowBackground(Window window, PrinterAlerts alerts)
+    /// <summary>
+    /// While the window is hidden or minimized, printer alerts are shown and the process runs in the operating system's
+    /// efficiency mode; neither while the user is looking at it.
+    /// </summary>
+    private static void FollowBackground(Window window, PrinterAlerts alerts, IProcessEfficiency? efficiency)
     {
-        void Update() => alerts.IsAppInBackground = !window.IsVisible || window.WindowState == WindowState.Minimized;
+        void Update()
+        {
+            var background = !window.IsVisible || window.WindowState == WindowState.Minimized;
+            alerts.IsAppInBackground = background;
+            efficiency?.SetEfficiencyMode(background);
+        }
 
         window.PropertyChanged += (_, e) =>
         {
