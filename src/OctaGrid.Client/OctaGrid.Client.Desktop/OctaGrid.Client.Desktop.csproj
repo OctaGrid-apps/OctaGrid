@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>OctaGrid.Client.Desktop</RootNamespace>
+    <AssemblyTitle>OctaGrid</AssemblyTitle>
     <OutputType>WinExe</OutputType>
     <PublishReadyToRun>true</PublishReadyToRun>
     <TieredCompilation>true</TieredCompilation>
