@@ -23,6 +23,7 @@ public partial class App : Application
     private bool _exitRequested;
     private bool _stopping;
     private bool _stopped;
+    private bool _sessionEnding;
 
     /// <summary>
     /// The application container. Set once at startup and used only by the application root to create
@@ -361,30 +362,51 @@ public partial class App : Application
     /// runtimes have stopped, so printer sessions end before the process does.
     /// </summary>
     private void HideOrExitOnClose(
-        Window window, IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes, IAppSettingsStore settingsStore, ISystemNotifications notifications)
+        Window window,
+        IClassicDesktopStyleApplicationLifetime desktop,
+        ClientRuntimeHost runtimes,
+        IAppSettingsStore settingsStore,
+        ISystemNotifications notifications)
     {
+        // Raised, in this app, only when Windows signs out or shuts down: every exit of the app's own forces the shutdown.
+        // The runtimes get what time is left; holding the close would make Windows report that OctaGrid prevents it.
+        desktop.ShutdownRequested += (_, e) =>
+        {
+            if (e.Cancel || _stopping)
+            {
+                return;
+            }
+
+            _sessionEnding = true;
+            _exitRequested = true;
+            Logger.LogInformation("Windows is ending the session: stopping client runtimes");
+            _cts.Cancel();
+            _ = runtimes.StopAsync(ClientRuntimeHost.StopTimeout);
+        };
+
         window.Closing += async (_, e) =>
         {
-            if (_stopped)
+            var action = MainWindowClosing.Decide(
+                settingsStore.ClientSettings.CloseToTray, _exitRequested, _stopped, _sessionEnding, e.CloseReason);
+            if (action == MainWindowCloseAction.Close)
             {
                 return;
             }
 
             e.Cancel = true;
-            if (MainWindowClosing.HidesToTray(settingsStore.ClientSettings.CloseToTray, _exitRequested, e.CloseReason))
+            if (action == MainWindowCloseAction.ExitFirst)
             {
-                Logger.LogInformation("Main window hidden to the tray");
-                window.Hide();
-                if (!settingsStore.ClientSettings.TrayNoticeShown)
-                {
-                    notifications.Show("OctaGrid is still running", "It keeps monitoring your printers. Open or exit it from its icon in the notification area.");
-                    settingsStore.Update(s => s with { TrayNoticeShown = true });
-                }
-
+                await ExitAsync(desktop, runtimes);
                 return;
             }
 
-            await ExitAsync(desktop, runtimes);
+            Logger.LogInformation("Main window hidden to the tray");
+            window.Hide();
+            if (!settingsStore.ClientSettings.TrayNoticeShown)
+            {
+                notifications.Show("OctaGrid is still running", "It keeps monitoring your printers. Open or exit it from its icon in the notification area.");
+                settingsStore.Update(s => s with { TrayNoticeShown = true });
+            }
         };
     }
 

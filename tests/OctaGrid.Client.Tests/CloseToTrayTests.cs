@@ -11,15 +11,26 @@ public class CloseToTrayTests
     // The main window draws its own caption buttons, and their X closes the window programmatically, so a
     // programmatic close is a user's close too.
     [Theory]
-    [InlineData(true, false, WindowCloseReason.WindowClosing, true)]
-    [InlineData(false, false, WindowCloseReason.WindowClosing, false)]
-    [InlineData(true, true, WindowCloseReason.WindowClosing, false)]
-    [InlineData(true, false, WindowCloseReason.ApplicationShutdown, false)]
-    [InlineData(true, false, WindowCloseReason.OSShutdown, false)]
-    public void HidesToTray_only_for_a_user_close_with_the_setting_on(
-        bool closeToTray, bool exitRequested, WindowCloseReason reason, bool hides)
+    [InlineData(true, false, WindowCloseReason.WindowClosing, MainWindowCloseAction.HideToTray)]
+    [InlineData(false, false, WindowCloseReason.WindowClosing, MainWindowCloseAction.ExitFirst)]
+    [InlineData(true, true, WindowCloseReason.WindowClosing, MainWindowCloseAction.ExitFirst)]
+    [InlineData(true, false, WindowCloseReason.ApplicationShutdown, MainWindowCloseAction.ExitFirst)]
+    public void A_user_close_hides_to_the_tray_only_with_the_setting_on(
+        bool closeToTray, bool exitRequested, WindowCloseReason reason, MainWindowCloseAction expected)
     {
-        Assert.Equal(hides, MainWindowClosing.HidesToTray(closeToTray, exitRequested, reason));
+        Assert.Equal(expected, MainWindowClosing.Decide(closeToTray, exitRequested, stopped: false, sessionEnding: false, reason));
+    }
+
+    // Holding the close while Windows ends the session would make Windows report that OctaGrid prevents it.
+    [Theory]
+    [InlineData(false, true, WindowCloseReason.ApplicationShutdown)]
+    [InlineData(false, true, WindowCloseReason.WindowClosing)]
+    [InlineData(false, false, WindowCloseReason.OSShutdown)]
+    [InlineData(true, false, WindowCloseReason.ApplicationShutdown)]
+    public void The_window_closes_at_once_when_Windows_ends_the_session_or_the_runtimes_have_stopped(
+        bool stopped, bool sessionEnding, WindowCloseReason reason)
+    {
+        Assert.Equal(MainWindowCloseAction.Close, MainWindowClosing.Decide(closeToTray: true, exitRequested: false, stopped, sessionEnding, reason));
     }
 
     [Fact]
