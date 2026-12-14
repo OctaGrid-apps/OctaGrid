@@ -8,17 +8,18 @@ namespace OctaGrid.Client.Tests;
 /// <summary>Closing the main window hides it to the tray only when the user closes it and the setting is on.</summary>
 public class CloseToTrayTests
 {
+    // The main window draws its own caption buttons, and their X closes the window programmatically, so a
+    // programmatic close is a user's close too.
     [Theory]
-    [InlineData(true, false, WindowCloseReason.WindowClosing, false, true)]
-    [InlineData(false, false, WindowCloseReason.WindowClosing, false, false)]
-    [InlineData(true, true, WindowCloseReason.WindowClosing, false, false)]
-    [InlineData(true, false, WindowCloseReason.WindowClosing, true, false)]
-    [InlineData(true, false, WindowCloseReason.ApplicationShutdown, false, false)]
-    [InlineData(true, false, WindowCloseReason.OSShutdown, false, false)]
+    [InlineData(true, false, WindowCloseReason.WindowClosing, true)]
+    [InlineData(false, false, WindowCloseReason.WindowClosing, false)]
+    [InlineData(true, true, WindowCloseReason.WindowClosing, false)]
+    [InlineData(true, false, WindowCloseReason.ApplicationShutdown, false)]
+    [InlineData(true, false, WindowCloseReason.OSShutdown, false)]
     public void HidesToTray_only_for_a_user_close_with_the_setting_on(
-        bool closeToTray, bool exitRequested, WindowCloseReason reason, bool isProgrammatic, bool hides)
+        bool closeToTray, bool exitRequested, WindowCloseReason reason, bool hides)
     {
-        Assert.Equal(hides, MainWindowClosing.HidesToTray(closeToTray, exitRequested, reason, isProgrammatic));
+        Assert.Equal(hides, MainWindowClosing.HidesToTray(closeToTray, exitRequested, reason));
     }
 
     [Fact]

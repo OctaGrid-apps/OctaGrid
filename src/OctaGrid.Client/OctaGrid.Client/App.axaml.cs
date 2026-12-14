@@ -371,7 +371,7 @@ public partial class App : Application
             }
 
             e.Cancel = true;
-            if (MainWindowClosing.HidesToTray(settingsStore.ClientSettings.CloseToTray, _exitRequested, e.CloseReason, e.IsProgrammatic))
+            if (MainWindowClosing.HidesToTray(settingsStore.ClientSettings.CloseToTray, _exitRequested, e.CloseReason))
             {
                 Logger.LogInformation("Main window hidden to the tray");
                 window.Hide();
