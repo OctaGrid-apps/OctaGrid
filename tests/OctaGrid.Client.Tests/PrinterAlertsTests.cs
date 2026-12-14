@@ -84,6 +84,20 @@ public class PrinterAlertsTests
     }
 
     [Fact]
+    public async Task A_print_that_finishes_after_the_connection_dropped_for_a_moment_is_still_told()
+    {
+        var (alerts, notifications, printerId) = Create();
+        alerts.IsAppInBackground = true;
+
+        alerts.Handle(new PrinterEventRecorded(printerId, Guid.NewGuid(), StateChanged(UniversalPrinterState.Printing)));
+        alerts.Handle(new PrinterEventRecorded(printerId, Guid.NewGuid(), StateChanged(UniversalPrinterState.Offline, PrinterSeverity.Warning)));
+        alerts.Handle(new PrinterEventRecorded(printerId, Guid.NewGuid(), StateChanged(UniversalPrinterState.Completed)));
+
+        Assert.Equal(("Voron", "Print finished."), await notifications.First.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal(1, notifications.Count);
+    }
+
+    [Fact]
     public void Nothing_is_shown_while_the_window_is_open_but_the_print_is_still_followed()
     {
         var (alerts, notifications, printerId) = Create();

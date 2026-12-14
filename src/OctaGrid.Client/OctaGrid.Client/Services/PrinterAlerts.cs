@@ -51,7 +51,9 @@ public sealed class PrinterAlerts
         lock (_states)
         {
             previous = _states.GetValueOrDefault(recorded.PrinterId);
-            if (recorded.Event.State is { } state)
+            // Not the connection's own states: a print that ends right after a dropped connection came back still
+            // ended a print this app saw running.
+            if (recorded.Event.State is { } state and not (UniversalPrinterState.Offline or UniversalPrinterState.Connecting))
             {
                 _states[recorded.PrinterId] = state;
             }
