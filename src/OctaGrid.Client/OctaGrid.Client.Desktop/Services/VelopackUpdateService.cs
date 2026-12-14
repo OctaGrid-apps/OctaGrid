@@ -9,8 +9,9 @@ using Velopack.Sources;
 namespace OctaGrid.Client.Desktop.Services;
 
 /// <summary>
-/// Updates an app installed by Velopack from the GitHub releases. A downloaded update is installed when the app closes
-/// (or when the user chooses to restart), so a download never interrupts someone watching a print.
+/// Updates an app installed by Velopack from the GitHub releases. A downloaded update is installed when the app exits,
+/// when its window is hidden to the tray (the app restarts there), or when the user chooses to restart, so a download
+/// never interrupts someone watching a print.
 /// </summary>
 public sealed class VelopackUpdateService : IUpdateService
 {
@@ -25,6 +26,7 @@ public sealed class VelopackUpdateService : IUpdateService
     private bool _exitHookAttached;
     private VelopackAsset? _pendingUpdate;
     private bool _restartAfterUpdate;
+    private bool _restartInBackground;
 
     public VelopackUpdateService(IAppSettingsStore settings, ILogger<VelopackUpdateService>? logger = null)
     {
@@ -138,6 +140,17 @@ public sealed class VelopackUpdateService : IUpdateService
         return Task.CompletedTask;
     }
 
+    public bool RestartInBackgroundOnExit()
+    {
+        if (_pendingUpdate is null || _installed is null || !_exitHookAttached)
+        {
+            return false;
+        }
+
+        _restartInBackground = true;
+        return true;
+    }
+
     private static UpdateManager CreateManager(bool includePreReleases) =>
         new(new GithubSource(RepoUrl, null, includePreReleases));
 
@@ -170,8 +183,11 @@ public sealed class VelopackUpdateService : IUpdateService
         try
         {
             // The updater waits (up to 60 seconds) for this process to end, then installs. Closing the app is silent;
-            // a restart the user asked for shows the updater's progress until the app is back.
-            _installed.WaitExitThenApplyUpdates(_pendingUpdate, silent: !_restartAfterUpdate, restart: _restartAfterUpdate);
+            // a restart the user asked for shows the updater's progress until the app is back. A restart from the tray
+            // is silent and comes back in the tray.
+            var restart = _restartAfterUpdate || _restartInBackground;
+            string[]? restartArgs = _restartInBackground && !_restartAfterUpdate ? [StartupArguments.Background] : null;
+            _installed.WaitExitThenApplyUpdates(_pendingUpdate, silent: !_restartAfterUpdate, restart: restart, restartArgs: restartArgs);
             _logger.LogInformation("Velopack will install update {Version} after the app exits", _pendingUpdate.Version.ToFullString());
         }
         catch (Exception ex)

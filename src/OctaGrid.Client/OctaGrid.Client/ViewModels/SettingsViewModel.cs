@@ -240,7 +240,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     public string UpdateRestartNotice => _updateService.Channel == UpdateChannel.MicrosoftStore
         ? "The update is installed by Microsoft Store."
         : _updateService.InstallsUpdateOnExit
-            ? "OctaGrid keeps running while the update downloads. It is installed when you exit OctaGrid, or right away if you restart."
+            ? "OctaGrid keeps running while the update downloads. It is installed when you close or exit OctaGrid, or right away if you restart."
             : "OctaGrid will close and restart automatically to finish the update. Save your work first.";
 
     [ObservableProperty]
@@ -287,7 +287,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to restart to install the update");
-                UpdateStatusText = $"Could not restart: {ex.Message}. The update is installed when you exit OctaGrid";
+                UpdateStatusText = $"Could not restart: {ex.Message}. The update is installed when you close or exit OctaGrid";
             }
 
             return;
@@ -313,7 +313,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             UpdateStatus = UpdateStatus.ReadyToRestart;
             if (installsOnExit)
             {
-                UpdateStatusText = $"Version {AvailableUpdate.TargetVersion} is ready. It is installed when you exit OctaGrid";
+                UpdateStatusText = $"Version {AvailableUpdate.TargetVersion} is ready. It is installed when you close or exit OctaGrid";
             }
         }
         catch (OperationCanceledException)

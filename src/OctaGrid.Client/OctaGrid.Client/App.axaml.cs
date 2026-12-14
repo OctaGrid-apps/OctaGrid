@@ -218,7 +218,7 @@ public partial class App : Application
                 trayIcon.IsVisible = changed.CloseToTray;
             };
             var systemNotifications = services.GetService<ISystemNotifications>() ?? new NullSystemNotifications();
-            HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore, systemNotifications);
+            HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore, systemNotifications, services.GetRequiredService<IUpdateService>());
             if (services.GetService<IAppActivation>() is { } activation)
             {
                 activation.ShowRequested += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
@@ -366,7 +366,8 @@ public partial class App : Application
         IClassicDesktopStyleApplicationLifetime desktop,
         ClientRuntimeHost runtimes,
         IAppSettingsStore settingsStore,
-        ISystemNotifications notifications)
+        ISystemNotifications notifications,
+        IUpdateService updates)
     {
         // Raised, in this app, only when Windows signs out or shuts down: every exit of the app's own forces the shutdown.
         // The runtimes get what time is left; holding the close would make Windows report that OctaGrid prevents it.
@@ -406,6 +407,13 @@ public partial class App : Application
             {
                 notifications.Show("OctaGrid is still running", "It keeps monitoring your printers. Open or exit it from its icon in the notification area.");
                 settingsStore.Update(s => s with { TrayNoticeShown = true });
+            }
+
+            // An update that waits for the app to exit would otherwise wait as long as the app stays in the tray.
+            if (updates.RestartInBackgroundOnExit())
+            {
+                Logger.LogInformation("Restarting in the background to install the downloaded update");
+                await ExitAsync(desktop, runtimes);
             }
         };
     }
