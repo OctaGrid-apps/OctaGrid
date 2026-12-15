@@ -44,6 +44,15 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
     public Task DeletePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
+    public Task ExportPrinterProfilesAsync(Guid workspaceId, ExportPrinterProfilesRequest request, Stream destination, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
+    public Task<IReadOnlyList<PrinterResponse>> ImportPrinterProfilesAsync(Guid workspaceId, ImportPrinterProfilesRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<PrinterResponse>>([]);
+
+    public Task<PrinterProfilesFile> ReadPrinterProfilesAsync(Guid workspaceId, Stream content, CancellationToken cancellationToken) =>
+        Task.FromResult(new PrinterProfilesFile(PrinterProfilesFile.FormatName, PrinterProfilesFile.CurrentVersion, DateTimeOffset.UnixEpoch, []));
+
     public Task<IReadOnlyList<AgentResponse>> GetAgentListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<AgentResponse>>([
             new AgentResponse(DesignAgentId, "Local Agent", AgentLifecycleState.Active, "octa_local_token", 1) { Connection = AgentConnectionState.Online }

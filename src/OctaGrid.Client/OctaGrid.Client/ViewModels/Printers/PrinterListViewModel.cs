@@ -9,6 +9,7 @@ using OctaGrid.Client.Controls.Dialogs;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
@@ -16,6 +17,7 @@ namespace OctaGrid.Client.ViewModels;
 public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 {
     private readonly IPrinterCommandsClient _printerCommands;
+    private readonly IAgentsClient? _agents;
     private readonly ConnectorCatalog? _connectors;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ApplicationState _appState;
@@ -33,9 +35,11 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         IPrinterCommandsClient printerCommands,
         ILoggerFactory? loggerFactory = null,
         WorkspacePermissions? permissions = null,
-        ConnectorCatalog? connectors = null)
+        ConnectorCatalog? connectors = null,
+        IAgentsClient? agents = null)
     {
         _connectors = connectors;
+        _agents = agents;
         _printersClient = printersClient;
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
         _notification = notification;
@@ -150,6 +154,149 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             throw;
         }
     }
+
+    /// <summary>
+    /// Asks which printers to export and whether with their secrets, then where to save the file, and writes it. Reports the
+    /// outcome to the user and never throws: a half-written file is removed.
+    /// </summary>
+    /// <param name="pickTarget">Opens the save picker with a suggested file name; null when the user cancelled it.</param>
+    [RelayCommand]
+    private async Task ExportPrinters(Func<string, Task<FileSaveTarget?>> pickTarget, CancellationToken cancellationToken)
+    {
+        var printers = Printers.OfType<PrinterListItem>().ToList();
+        if (printers.Count == 0)
+        {
+            return;
+        }
+
+        var request = await this.ShowOverlayDialogAsync("Export printers", new ExportPrintersViewModel(printers, Permissions));
+        if (request is null)
+        {
+            return;
+        }
+
+        var target = await pickTarget(request.IncludeSecrets ? "octagrid-printers-with-secrets.json" : "octagrid-printers.json");
+        if (target is not null)
+        {
+            await WriteExportAsync(request, target, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Writes the export to where the user chose and reports the outcome. Never throws: a target it emptied and could not
+    /// finish is removed, and one it could not open is left alone.
+    /// </summary>
+    internal async Task WriteExportAsync(ExportPrinterProfilesRequest request, FileSaveTarget target, CancellationToken cancellationToken)
+    {
+        var workspaceId = _appState.GetWorkspaceId();
+        var targetOpened = false;
+        var saved = false;
+        try
+        {
+            _logger.LogInformation("Exporting {PrinterCount} printer(s) from workspace {WorkspaceId}, IncludeSecrets={IncludeSecrets}",
+                request.PrinterIds.Count, workspaceId, request.IncludeSecrets);
+            await using (var destination = await target.OpenAsync())
+            {
+                targetOpened = true;
+                await _printersClient.ExportPrinterProfilesAsync(workspaceId, request, destination, cancellationToken);
+            }
+
+            saved = true;
+            _notification.ShowSuccess("Printers exported", request.PrinterIds.Count == 1 ? "1 printer was saved to the file." : $"{request.PrinterIds.Count} printers were saved to the file.");
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Exporting printers from workspace {WorkspaceId} was cancelled", workspaceId);
+        }
+        catch (AppException ex)
+        {
+            _logger.LogWarning("Printers were not exported from workspace {WorkspaceId}: {Reason}", workspaceId, ex.Title);
+            _notification.ShowError("Printers not exported", Describe(ex));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to export printers from workspace {WorkspaceId}", workspaceId);
+            _notification.ShowError("Printers not exported", "Something went wrong. Check the folder you chose, then try again.");
+        }
+        finally
+        {
+            // Only a target this export opened was emptied; one that could not be opened still holds the user's file.
+            if (targetOpened && !saved && target.DeleteAsync is { } delete)
+            {
+                try
+                {
+                    await delete();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not remove the unfinished printer export");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads a printer profile file the user picked, lets them choose what to import and enter missing secrets, and creates
+    /// the printers. Reports the outcome to the user and never throws.
+    /// </summary>
+    /// <param name="pickFile">Opens the file picker and the chosen file; null when the user cancelled it. Disposed here.</param>
+    [RelayCommand]
+    private async Task ImportPrinters(Func<Task<Stream?>> pickFile, CancellationToken cancellationToken)
+    {
+        var workspaceId = _appState.GetWorkspaceId();
+        try
+        {
+            PrinterProfilesFile file;
+            await using (var content = await pickFile())
+            {
+                if (content is null)
+                {
+                    return;
+                }
+
+                file = await _printersClient.ReadPrinterProfilesAsync(workspaceId, content, cancellationToken);
+            }
+
+            var agents = _agents is null
+                ? []
+                : (await _agents.GetAgentListAsync(workspaceId, cancellationToken)).Select(a => new ImportAgentChoice(a.Id, a.Name)).ToList();
+            var existing = Printers.OfType<PrinterListItem>().Select(p => p.Name);
+            var choice = new ImportPrintersViewModel(
+                file,
+                existing,
+                agents,
+                agentId => agentId is { } id ? _connectors?.ForAgent(id) ?? [] : _connectors?.Connectors ?? []);
+            var request = await this.ShowOverlayDialogAsync("Import printers", choice);
+            if (request is null)
+            {
+                return;
+            }
+
+            _logger.LogInformation("Importing {PrinterCount} printer(s) into workspace {WorkspaceId}", request.Printers.Count, workspaceId);
+            var created = await _printersClient.ImportPrinterProfilesAsync(workspaceId, request, cancellationToken);
+            _notification.ShowSuccess("Printers imported", created.Count == 1 ? "1 printer was added." : $"{created.Count} printers were added.");
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Importing printers into workspace {WorkspaceId} was cancelled", workspaceId);
+        }
+        catch (AppException ex)
+        {
+            _logger.LogWarning("Printers were not imported into workspace {WorkspaceId}: {Reason}", workspaceId, ex.Title);
+            _notification.ShowError("Printers not imported", Describe(ex));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to import printers into workspace {WorkspaceId}", workspaceId);
+            _notification.ShowError("Printers not imported", "Something went wrong. The details are in the log.");
+        }
+    }
+
+    // A validation failure with several problems has a message that only says there are some; each problem names its printer.
+    private static string Describe(AppException ex) =>
+        ex is ValidationException validation
+            ? string.Join(Environment.NewLine, validation.Failures.Values.SelectMany(m => m))
+            : ex.Message;
 
     private void HandlePrinterEntityDelete(object recipient, PrinterEntityDelete message)
     {

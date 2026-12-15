@@ -38,6 +38,9 @@ internal static class RolePermissions
         .. Admin,
         Permission.ManageWorkspace,
         Permission.ManageMembers,
+
+        // Reads back secrets that an admin can only replace.
+        Permission.ExportPrinterSecrets,
     ];
 
     public static FrozenDictionary<Role, FrozenSet<Permission>> ByRole { get; } = new Dictionary<Role, FrozenSet<Permission>>

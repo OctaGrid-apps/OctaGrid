@@ -1,3 +1,72 @@
 #nullable enable
 OctaGrid.Protocol.Messaging.PrinterEvent.State.get -> OctaGrid.Extensions.Models.UniversalPrinterState?
 OctaGrid.Protocol.Messaging.PrinterEvent.State.init -> void
+OctaGrid.Protocol.Permissions.Permission.ExportPrinterSecrets = 11 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.<Clone>$() -> OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest!
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.Deconstruct(out System.Collections.Generic.IReadOnlyList<System.Guid>! PrinterIds, out bool IncludeSecrets) -> void
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.Equals(OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? other) -> bool
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.ExportPrinterProfilesRequest(System.Collections.Generic.IReadOnlyList<System.Guid>! PrinterIds, bool IncludeSecrets = false) -> void
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.IncludeSecrets.get -> bool
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.IncludeSecrets.init -> void
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.PrinterIds.get -> System.Collections.Generic.IReadOnlyList<System.Guid>!
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.PrinterIds.init -> void
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.<Clone>$() -> OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest!
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.AgentId.get -> System.Guid?
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.AgentId.init -> void
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.Deconstruct(out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterProfileEntry!>! Printers, out System.Guid? AgentId) -> void
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.Equals(OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest? other) -> bool
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.ImportPrinterProfilesRequest(System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterProfileEntry!>! Printers, System.Guid? AgentId = null) -> void
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.Printers.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterProfileEntry!>!
+OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.Printers.init -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry
+OctaGrid.Protocol.Printers.PrinterProfileEntry.<Clone>$() -> OctaGrid.Protocol.Printers.PrinterProfileEntry!
+OctaGrid.Protocol.Printers.PrinterProfileEntry.ConnectorId.get -> string!
+OctaGrid.Protocol.Printers.PrinterProfileEntry.ConnectorId.init -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Deconstruct(out string! Name, out string! ConnectorId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets, out bool Enabled) -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Enabled.get -> bool
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Enabled.init -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Equals(OctaGrid.Protocol.Printers.PrinterProfileEntry? other) -> bool
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Name.get -> string!
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Name.init -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry.PrinterProfileEntry(string! Name, string! ConnectorId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets = null, bool Enabled = true) -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Secrets.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Secrets.init -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Settings.init -> void
+OctaGrid.Protocol.Printers.PrinterProfilesFile
+OctaGrid.Protocol.Printers.PrinterProfilesFile.<Clone>$() -> OctaGrid.Protocol.Printers.PrinterProfilesFile!
+OctaGrid.Protocol.Printers.PrinterProfilesFile.Deconstruct(out string! Format, out int Version, out System.DateTimeOffset ExportedAt, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterProfileEntry!>! Printers) -> void
+OctaGrid.Protocol.Printers.PrinterProfilesFile.Equals(OctaGrid.Protocol.Printers.PrinterProfilesFile? other) -> bool
+OctaGrid.Protocol.Printers.PrinterProfilesFile.ExportedAt.get -> System.DateTimeOffset
+OctaGrid.Protocol.Printers.PrinterProfilesFile.ExportedAt.init -> void
+OctaGrid.Protocol.Printers.PrinterProfilesFile.Format.get -> string!
+OctaGrid.Protocol.Printers.PrinterProfilesFile.Format.init -> void
+OctaGrid.Protocol.Printers.PrinterProfilesFile.PrinterProfilesFile(string! Format, int Version, System.DateTimeOffset ExportedAt, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterProfileEntry!>! Printers) -> void
+OctaGrid.Protocol.Printers.PrinterProfilesFile.Printers.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterProfileEntry!>!
+OctaGrid.Protocol.Printers.PrinterProfilesFile.Printers.init -> void
+OctaGrid.Protocol.Printers.PrinterProfilesFile.Version.get -> int
+OctaGrid.Protocol.Printers.PrinterProfilesFile.Version.init -> void
+const OctaGrid.Protocol.Printers.PrinterProfilesFile.CurrentVersion = 1 -> int
+const OctaGrid.Protocol.Printers.PrinterProfilesFile.FormatName = "octagrid.printer-profiles" -> string!
+override OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.ToString() -> string!
+override OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.ToString() -> string!
+override OctaGrid.Protocol.Printers.PrinterProfileEntry.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.PrinterProfileEntry.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.PrinterProfileEntry.ToString() -> string!
+override OctaGrid.Protocol.Printers.PrinterProfilesFile.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.PrinterProfilesFile.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.PrinterProfilesFile.ToString() -> string!
+static OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.operator !=(OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? left, OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? right) -> bool
+static OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.operator ==(OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? left, OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? right) -> bool
+static OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.operator !=(OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest? left, OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest? right) -> bool
+static OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.operator ==(OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest? left, OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest? right) -> bool
+static OctaGrid.Protocol.Printers.PrinterProfileEntry.operator !=(OctaGrid.Protocol.Printers.PrinterProfileEntry? left, OctaGrid.Protocol.Printers.PrinterProfileEntry? right) -> bool
+static OctaGrid.Protocol.Printers.PrinterProfileEntry.operator ==(OctaGrid.Protocol.Printers.PrinterProfileEntry? left, OctaGrid.Protocol.Printers.PrinterProfileEntry? right) -> bool
+static OctaGrid.Protocol.Printers.PrinterProfilesFile.operator !=(OctaGrid.Protocol.Printers.PrinterProfilesFile? left, OctaGrid.Protocol.Printers.PrinterProfilesFile? right) -> bool
+static OctaGrid.Protocol.Printers.PrinterProfilesFile.operator ==(OctaGrid.Protocol.Printers.PrinterProfilesFile? left, OctaGrid.Protocol.Printers.PrinterProfilesFile? right) -> bool

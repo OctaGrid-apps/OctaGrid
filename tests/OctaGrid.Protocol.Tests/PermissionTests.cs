@@ -15,7 +15,7 @@ public sealed class PermissionTests
         [
             "View", "ControlPrint", "ManageFiles", "SendCommands", "ManagePrinters",
             "ManageDashboards", "ManageAgents", "ManageExtensions", "ManageWorkspace", "ManageMembers",
-            "ManagePrintHistory",
+            "ManagePrintHistory", "ExportPrinterSecrets",
         ];
 
         Assert.Equal(expected, Enum.GetNames<Permission>());
