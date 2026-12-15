@@ -2,13 +2,14 @@
     x:Class="OctaGrid.Client.Controls.PrinterConsolePanel"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:models="using:OctaGrid.Extensions.Models"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     x:DataType="vm:PrinterConsoleViewModel">
     <StackPanel Spacing="{DynamicResource Gap.CardContent}">
         <Grid ColumnDefinitions="*,Auto">
             <StackPanel VerticalAlignment="Center" Classes="inline">
-                <PathIcon Data="{StaticResource window-console-regular}" />
+                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.WindowConsole20Regular}" />
                 <TextBlock
                     VerticalAlignment="Center"
                     Classes="overline"
@@ -19,11 +20,11 @@
                     Only where commands would be possible if Expert mode were on, and only as a quiet icon: the
                     explanation is there for whoever hovers over it and costs everyone else no space.
                 -->
-                <PathIcon
+                <iconify:IconifyPathIcon
                     x:Name="ExpertModeHint"
                     AutomationProperties.Name="Sending commands needs Expert mode (Settings, Advanced)"
-                    Data="{StaticResource error-circle-hint-regular}"
                     Foreground="{DynamicResource Brush.TextSecondary}"
+                    Icon="{x:Static iconify:Fluent.ErrorCircleHint20Regular}"
                     IsVisible="{Binding ShowExpertModeHint}"
                     ToolTip.Tip="Sending commands needs Expert mode (Settings &gt; Advanced)" />
                 <Button
@@ -31,14 +32,14 @@
                     Classes="icon"
                     Click="CopyButton_Click"
                     ToolTip.Tip="Copy all lines, oldest first">
-                    <PathIcon Data="{StaticResource copy-regular}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Copy20Regular}" />
                 </Button>
                 <Button
                     AutomationProperties.Name="Clear console"
                     Classes="icon"
                     Command="{Binding ClearCommand}"
                     ToolTip.Tip="Clear the list">
-                    <PathIcon Data="{StaticResource delete-regular}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                 </Button>
             </StackPanel>
         </Grid>

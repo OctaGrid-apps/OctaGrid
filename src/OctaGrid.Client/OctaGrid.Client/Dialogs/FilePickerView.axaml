@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:converters="using:Avalonia.Data.Converters"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     Width="600"
@@ -17,7 +18,7 @@
                 MinWidth="{DynamicResource Space10}"
                 Classes="icon"
                 Command="{Binding CancelCommand}">
-                <PathIcon Data="{DynamicResource arrow-left-regular}" />
+                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowLeft20Regular}" />
             </Button>
             <TextBlock
                 Grid.Column="1"
@@ -40,7 +41,7 @@
                     Command="{Binding ConfirmCommand}"
                     IsEnabled="{Binding SelectedItem, Converter={x:Static converters:ObjectConverters.IsNotNull}}"
                     IsVisible="{Binding Permissions.CanControlPrint}">
-                    <PathIcon Data="{DynamicResource print-regular}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Print20Regular}" />
                 </Button>
                 <Button
                     MinWidth="{DynamicResource Space10}"
@@ -48,7 +49,7 @@
                     Command="{Binding DeleteFileCommand}"
                     IsEnabled="{Binding SelectedItem, Converter={x:Static converters:ObjectConverters.IsNotNull}}"
                     IsVisible="{Binding Permissions.CanManageFiles}">
-                    <PathIcon Data="{DynamicResource delete-regular}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                 </Button>
                 <Button
                     MinWidth="{DynamicResource Space10}"
@@ -58,7 +59,7 @@
                     IsEnabled="{Binding !IsUploading}"
                     IsVisible="{Binding Permissions.CanManageFiles}"
                     ToolTip.Tip="Upload a file">
-                    <PathIcon Data="{DynamicResource upload-regular}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
                 </Button>
             </StackPanel>
         </Grid>

@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
@@ -14,11 +15,9 @@
     mc:Ignorable="d">
 
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{DynamicResource Gap.Form}">
-        <Button
-            HorizontalAlignment="Right"
-            Command="{Binding AddCommand}">
+        <Button HorizontalAlignment="Right" Command="{Binding AddCommand}">
             <StackPanel Classes="inline">
-                <PathIcon Width="12" Data="{StaticResource add-regular}" />
+                <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
                 <TextBlock VerticalAlignment="Center" Text="New dashboard" />
             </StackPanel>
         </Button>
@@ -60,20 +59,20 @@
                                             Command="{Binding MakeDefaultCommand}"
                                             IsVisible="{Binding CanMakeDefault}"
                                             ToolTip.Tip="Make default">
-                                            <PathIcon Margin="8,0" Data="{StaticResource star-regular}" />
+                                            <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.Star20Regular}" />
                                         </Button>
                                         <Button
                                             Classes="icon"
                                             Command="{Binding RenameCommand}"
                                             ToolTip.Tip="Rename">
-                                            <PathIcon Margin="8,0" Data="{StaticResource edit-regular}" />
+                                            <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.Edit20Regular}" />
                                         </Button>
                                         <Button
                                             Classes="icon"
                                             Command="{Binding DeleteCommand}"
                                             ToolTip.ShowOnDisabled="True"
                                             ToolTip.Tip="{Binding DeleteTip}">
-                                            <PathIcon Margin="8,0" Data="{StaticResource delete-regular}" />
+                                            <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                                         </Button>
                                     </StackPanel>
                                 </Grid>

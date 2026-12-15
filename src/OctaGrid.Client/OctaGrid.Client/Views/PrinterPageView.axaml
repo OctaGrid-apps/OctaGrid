@@ -6,6 +6,7 @@
     xmlns:conv="using:OctaGrid.Client.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
@@ -20,13 +21,13 @@
 
     <UserControl.Styles>
         <Style Selector="PathIcon.startPause">
-            <Setter Property="Data" Value="{StaticResource play-regular}" />
+            <Setter Property="Data" Value="{iconify:IconifyGeometry {x:Static iconify:Fluent.Play20Regular}}" />
         </Style>
         <Style Selector="PathIcon.startPause.printing">
-            <Setter Property="Data" Value="{StaticResource pause-regular}" />
+            <Setter Property="Data" Value="{iconify:IconifyGeometry {x:Static iconify:Fluent.Pause20Regular}}" />
         </Style>
         <Style Selector="PathIcon.startPause.paused">
-            <Setter Property="Data" Value="{StaticResource pause-filled}" />
+            <Setter Property="Data" Value="{iconify:IconifyGeometry {x:Static iconify:Fluent.Pause20Filled}}" />
         </Style>
 
         <!--
@@ -99,7 +100,7 @@
                         Classes="icon"
                         Command="{Binding GoBackCommand}"
                         ToolTip.Tip="Back">
-                        <PathIcon Data="{StaticResource arrow-left-regular}" />
+                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowLeft20Regular}" />
                     </Button>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <!--  The badge goes below a long name instead of being pushed out of the page  -->
@@ -125,7 +126,7 @@
                             IsEnabled="{Binding Item.CanStop}"
                             IsVisible="{Binding Card.Permissions.CanControlPrint}"
                             ToolTip.Tip="Stop print">
-                            <PathIcon Data="{StaticResource stop-regular}" />
+                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Stop20Regular}" />
                         </Button>
                         <Button
                             AutomationProperties.Name="{Binding Item.StartPauseLabel}"
@@ -211,7 +212,7 @@
                                                     Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left'}" />
                                             </StackPanel>
                                             <StackPanel VerticalAlignment="Center" Classes="inline">
-                                                <PathIcon Data="{StaticResource layer-regular}" />
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Layer20Regular}" />
                                                 <TextBlock VerticalAlignment="Center" Classes="caption secondary">
                                                     <Run Text="{Binding Item.CurrentLayer, TargetNullValue='---'}" />
                                                     <Run Text="/" />
@@ -341,14 +342,14 @@
                                         IsEnabled="{Binding !Files.IsUploading}"
                                         IsVisible="{Binding Card.Permissions.CanManageFiles}"
                                         ToolTip.Tip="Upload a file">
-                                        <PathIcon Data="{StaticResource upload-regular}" />
+                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
                                     </Button>
                                     <Button
                                         AutomationProperties.Name="Refresh files"
                                         Classes="icon"
                                         Command="{Binding Files.LoadDataCommand}"
                                         ToolTip.Tip="Refresh files">
-                                        <PathIcon Data="{StaticResource arrow-clockwise-regular}" />
+                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowClockwise20Regular}" />
                                     </Button>
                                 </StackPanel>
                             </Grid>

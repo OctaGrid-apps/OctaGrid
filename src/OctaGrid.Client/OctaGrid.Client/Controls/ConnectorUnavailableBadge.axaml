@@ -2,7 +2,8 @@
     x:Class="OctaGrid.Client.Controls.ConnectorUnavailableBadge"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:OctaGrid.Client.Controls">
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify">
 
     <!--  Shown on a printer whose connector extension is switched off or removed  -->
     <controls:Badge
@@ -11,11 +12,11 @@
         Foreground="{DynamicResource State.Paused.Foreground}"
         ToolTip.Tip="The connector extension is turned off or removed. Turn it on in Settings to connect or edit this printer.">
         <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon
+            <iconify:IconifyPathIcon
                 Width="12"
                 Height="12"
                 VerticalAlignment="Center"
-                Data="{StaticResource warning-regular}" />
+                Icon="{x:Static iconify:Fluent.Warning20Regular}" />
             <TextBlock Text="Connector unavailable" />
         </StackPanel>
     </controls:Badge>

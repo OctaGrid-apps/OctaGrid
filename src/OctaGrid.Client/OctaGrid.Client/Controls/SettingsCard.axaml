@@ -2,7 +2,8 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls"
-    xmlns:converters="using:Avalonia.Data.Converters">
+    xmlns:converters="using:Avalonia.Data.Converters"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify">
 
     <ControlTheme x:Key="{x:Type controls:SettingsCard}" TargetType="controls:SettingsCard">
         <Setter Property="Background" Value="{DynamicResource CardBackground}" />
@@ -16,13 +17,16 @@
                 <Border
                     Padding="{TemplateBinding Padding}"
                     Background="{TemplateBinding Background}"
-                    Container.Name="settings-card"
-                    Container.Sizing="Width"
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
+                    Container.Name="settings-card"
+                    Container.Sizing="Width"
                     CornerRadius="{TemplateBinding CornerRadius}">
                     <Grid RowDefinitions="Auto,Auto,Auto">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.Form}" RowDefinitions="Auto,Auto">
+                        <Grid
+                            ColumnDefinitions="Auto,*,Auto"
+                            ColumnSpacing="{DynamicResource Gap.Form}"
+                            RowDefinitions="Auto,Auto">
                             <PathIcon
                                 x:Name="PART_Icon"
                                 Grid.Column="0"
@@ -72,12 +76,12 @@
                             Classes="divided"
                             IsVisible="{TemplateBinding IsRestartRequired}">
                             <StackPanel Classes="inline">
-                                <PathIcon
+                                <iconify:IconifyPathIcon
                                     Width="8"
                                     Height="8"
                                     VerticalAlignment="Center"
-                                    Data="{StaticResource circle-filled}"
-                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                    Icon="{x:Static iconify:Fluent.Circle20Filled}" />
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     Classes="caption secondary"
@@ -87,11 +91,11 @@
                                     VerticalAlignment="Center"
                                     Command="{TemplateBinding RestartCommand}">
                                     <StackPanel Classes="inline" Spacing="{DynamicResource Space1}">
-                                        <PathIcon
+                                        <iconify:IconifyPathIcon
                                             Width="12"
                                             Height="12"
                                             VerticalAlignment="Center"
-                                            Data="{StaticResource arrow-clockwise-regular}" />
+                                            Icon="{x:Static iconify:Fluent.ArrowClockwise20Regular}" />
                                         <TextBlock
                                             VerticalAlignment="Center"
                                             Classes="caption"

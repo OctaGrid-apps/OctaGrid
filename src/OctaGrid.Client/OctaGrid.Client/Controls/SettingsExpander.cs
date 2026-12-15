@@ -68,7 +68,7 @@ public partial class SettingsExpander : ItemsControl
     /// Gets or sets the optional leading icon geometry of the expander header card.
     /// </summary>
     [GeneratedStyledProperty]
-    public partial StreamGeometry? Icon { get; set; }
+    public partial Geometry? Icon { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the child settings cards are expanded and visible.

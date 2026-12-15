@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     d:DesignHeight="450"
@@ -21,7 +22,7 @@
 
         <controls:EmptyState
             Title="OctaGrid could not start"
-            Icon="{StaticResource warning-regular}"
+            Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
             IsVisible="{Binding HasError}"
             Message="{Binding Error}">
             <Button

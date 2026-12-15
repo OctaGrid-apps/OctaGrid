@@ -6,6 +6,7 @@
     xmlns:conv="using:OctaGrid.Client.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
@@ -63,7 +64,7 @@
                 SelectedItem="{Binding SearchedPrinter, Mode=TwoWay}"
                 ToolTip.Tip="Type to find a printer; clear it to show all printers">
                 <AutoCompleteBox.InnerRightContent>
-                    <PathIcon Data="{StaticResource chevron-down-regular}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ChevronDown20Regular}" />
                 </AutoCompleteBox.InnerRightContent>
             </AutoCompleteBox>
             <ComboBox
@@ -81,7 +82,7 @@
                 SelectedItem="{Binding SearchedMaterial, Mode=TwoWay}"
                 ToolTip.Tip="Type to find a material; clear it to show all materials">
                 <AutoCompleteBox.InnerRightContent>
-                    <PathIcon Data="{StaticResource chevron-down-regular}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ChevronDown20Regular}" />
                 </AutoCompleteBox.InnerRightContent>
             </AutoCompleteBox>
         </WrapPanel>
@@ -95,7 +96,7 @@
 
             <controls:EmptyState
                 Title="The statistics could not be loaded"
-                Icon="{StaticResource warning-regular}"
+                Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
                 IsVisible="{Binding HasStatisticsError}"
                 Message="{Binding StatisticsError}">
                 <Button
@@ -384,7 +385,7 @@
                                 <Binding Path="CanSelectAll" />
                             </MultiBinding>
                         </Button.IsVisible>
-                        <PathIcon Data="{StaticResource select-all-on-regular}" />
+                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.SelectAllOn20Regular}" />
                     </Button>
                     <Button
                         AutomationProperties.Name="Clear selection"
@@ -392,7 +393,7 @@
                         Command="{Binding ClearSelectionCommand}"
                         IsVisible="{Binding HasSelection}"
                         ToolTip.Tip="Clear selection">
-                        <PathIcon Data="{StaticResource select-all-off-regular}" />
+                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.SelectAllOff20Regular}" />
                     </Button>
                     <Button
                         AutomationProperties.Name="Delete selected"
@@ -400,7 +401,7 @@
                         Command="{Binding DeleteSelectedCommand}"
                         IsVisible="{Binding HasSelection}"
                         ToolTip.Tip="Delete the selected prints from the history">
-                        <PathIcon Data="{StaticResource delete-regular}" />
+                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                     </Button>
                     <Button
                         Classes="small"
@@ -413,7 +414,7 @@
                             </MultiBinding>
                         </Button.IsVisible>
                         <StackPanel Classes="inline">
-                            <PathIcon Width="12" Data="{StaticResource delete-regular}" />
+                            <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                             <TextBlock VerticalAlignment="Center" Text="Clear history" />
                         </StackPanel>
                     </Button>
@@ -432,7 +433,7 @@
 
             <controls:EmptyState
                 Title="The print history could not be loaded"
-                Icon="{StaticResource warning-regular}"
+                Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
                 IsVisible="{Binding HasError}"
                 Message="{Binding ErrorMessage}">
                 <Button
@@ -443,7 +444,7 @@
 
             <controls:EmptyState
                 Title="{Binding EmptyTitle}"
-                Icon="{StaticResource history-regular}"
+                Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.History20Regular}}"
                 IsVisible="{Binding IsEmpty}"
                 Message="{Binding EmptyMessage}" />
 
@@ -472,8 +473,14 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Width.FigureColumn}" SharedSizeGroup="RowTime" />
-                                    <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Width.FigureColumn}" SharedSizeGroup="RowFilament" />
+                                    <ColumnDefinition
+                                        Width="Auto"
+                                        MinWidth="{DynamicResource Width.FigureColumn}"
+                                        SharedSizeGroup="RowTime" />
+                                    <ColumnDefinition
+                                        Width="Auto"
+                                        MinWidth="{DynamicResource Width.FigureColumn}"
+                                        SharedSizeGroup="RowFilament" />
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="RowActions" />
                                 </Grid.ColumnDefinitions>
 
@@ -587,7 +594,7 @@
                                     Classes="icon"
                                     IsVisible="{Binding HasActions}"
                                     ToolTip.Tip="More actions">
-                                    <PathIcon Data="{StaticResource more-vertical-regular}" />
+                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.MoreVertical20Regular}" />
                                     <Button.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                                             <MenuItem
@@ -596,7 +603,7 @@
                                                 Header="Repeat"
                                                 IsVisible="{Binding ShowsRepeat}">
                                                 <MenuItem.Icon>
-                                                    <PathIcon Data="{StaticResource arrow-repeat-all-regular}" />
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowRepeatAll20Regular}" />
                                                 </MenuItem.Icon>
                                             </MenuItem>
                                             <MenuItem
@@ -604,7 +611,7 @@
                                                 Header="Select"
                                                 IsVisible="{Binding ShowsSelect}">
                                                 <MenuItem.Icon>
-                                                    <PathIcon Data="{StaticResource select-all-on-regular}" />
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.SelectAllOn20Regular}" />
                                                 </MenuItem.Icon>
                                             </MenuItem>
                                             <MenuItem
@@ -613,7 +620,7 @@
                                                 Header="Delete"
                                                 IsVisible="{Binding ShowsDelete}">
                                                 <MenuItem.Icon>
-                                                    <PathIcon Data="{StaticResource delete-regular}" />
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                                                 </MenuItem.Icon>
                                             </MenuItem>
                                         </MenuFlyout>

@@ -10,6 +10,8 @@
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
     <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
+    <PackageVersion Include="BeardVis.Iconify.Avalonia" Version="0.1.0-dev.2" />
+    <PackageVersion Include="BeardVis.Iconify.Sets.Fluent" Version="1.2.63-dev.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="FluentFTP" Version="55.1.0" />
     <PackageVersion Include="FluentFTP.BouncyCastle" Version="1.0.0" />

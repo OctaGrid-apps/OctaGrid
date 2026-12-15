@@ -13,7 +13,7 @@ public partial class EmptyState : ContentControl
 {
     /// <summary>Gets or sets the optional icon shown above the title.</summary>
     [GeneratedStyledProperty]
-    public partial StreamGeometry? Icon { get; set; }
+    public partial Geometry? Icon { get; set; }
 
     /// <summary>Gets or sets the text under the title that says what to do next.</summary>
     [GeneratedStyledProperty]

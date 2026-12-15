@@ -5,6 +5,7 @@
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:conv="using:OctaGrid.Client.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
@@ -22,13 +23,13 @@
     -->
     <UserControl.Styles>
         <Style Selector="PathIcon.startPause">
-            <Setter Property="Data" Value="{StaticResource play-regular}" />
+            <Setter Property="Data" Value="{iconify:IconifyGeometry {x:Static iconify:Fluent.Play20Regular}}" />
         </Style>
         <Style Selector="PathIcon.startPause.printing">
-            <Setter Property="Data" Value="{StaticResource pause-regular}" />
+            <Setter Property="Data" Value="{iconify:IconifyGeometry {x:Static iconify:Fluent.Pause20Regular}}" />
         </Style>
         <Style Selector="PathIcon.startPause.paused">
-            <Setter Property="Data" Value="{StaticResource pause-filled}" />
+            <Setter Property="Data" Value="{iconify:IconifyGeometry {x:Static iconify:Fluent.Pause20Filled}}" />
         </Style>
         <Style Selector="controls|FileThumbnail TextBlock.placeholder">
             <Setter Property="FontSize" Value="9" />
@@ -53,7 +54,7 @@
                     BorderBrush="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}"
                     BorderThickness="1"
                     CornerRadius="{DynamicResource RadiusSm}">
-                    <PathIcon Data="{StaticResource print-regular}" Foreground="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}" />
+                    <iconify:IconifyPathIcon Foreground="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}" Icon="{x:Static iconify:Fluent.Print20Regular}" />
                 </Border>
                 <StackPanel Grid.Column="1">
                     <TextBlock Classes="subtitle" Text="{Binding Item.Name}" />
@@ -74,7 +75,7 @@
                     Classes="icon"
                     Command="{Binding OpenPageCommand}"
                     ToolTip.Tip="Open printer page">
-                    <PathIcon Data="{StaticResource arrow-maximize-regular}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowMaximize20Regular}" />
                 </Button>
             </Grid>
 
@@ -113,11 +114,11 @@
                             Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left'}" />
                     </StackPanel>
                 </StackPanel>
-                <PathIcon
+                <iconify:IconifyPathIcon
                     Grid.Row="1"
                     Grid.Column="2"
                     Margin="0,0,8,0"
-                    Data="{StaticResource layer-regular}" />
+                    Icon="{x:Static iconify:Fluent.Layer20Regular}" />
                 <TextBlock
                     Grid.Row="1"
                     Grid.Column="3"
@@ -185,7 +186,7 @@
                         Classes="icon"
                         Command="{Binding ShowEventsCommand}"
                         ToolTip.Tip="Show events">
-                        <PathIcon Data="{StaticResource text-bullet-list-square-clock-regular}" />
+                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.TextBulletListSquareClock20Regular}" />
                     </Button>
 
                     <Button
@@ -197,7 +198,7 @@
                         IsEnabled="{Binding Item.CanStop}"
                         IsVisible="{Binding Permissions.CanControlPrint}"
                         ToolTip.Tip="Stop print">
-                        <PathIcon Data="{StaticResource stop-regular}" />
+                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Stop20Regular}" />
                     </Button>
 
                     <Button

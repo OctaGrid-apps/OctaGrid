@@ -5,10 +5,11 @@
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
-    controls:NavigationRail.Icon="{StaticResource folder-regular}"
+    controls:NavigationRail.Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Folder20Regular}}"
     d:DesignHeight="600"
     d:DesignWidth="900"
     services:DialogManager.Register="{Binding}"
@@ -83,13 +84,13 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:LibraryCrumb">
                                         <StackPanel Classes="inline">
-                                            <PathIcon
+                                            <iconify:IconifyPathIcon
                                                 Width="12"
                                                 Height="12"
                                                 VerticalAlignment="Center"
                                                 Classes="library-separator"
-                                                Data="{StaticResource chevron-down-regular}"
                                                 Foreground="{DynamicResource Brush.TextSecondary}"
+                                                Icon="{x:Static iconify:Fluent.ChevronDown20Regular}"
                                                 RenderTransform="rotate(-90deg)" />
                                             <Button
                                                 Classes="library-crumb"
@@ -120,7 +121,7 @@
                                 Text="{Binding SearchText, Delay=300}" />
                             <Button Command="{Binding NewFolderCommand}">
                                 <StackPanel Classes="inline">
-                                    <PathIcon Width="12" Data="{StaticResource folder-regular}" />
+                                    <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Folder20Regular}" />
                                     <TextBlock VerticalAlignment="Center" Text="New folder" />
                                 </StackPanel>
                             </Button>
@@ -129,7 +130,7 @@
                                 Click="AddFilesButton_Click"
                                 IsEnabled="{Binding !IsAdding}">
                                 <StackPanel Classes="inline">
-                                    <PathIcon Width="12" Data="{StaticResource add-regular}" />
+                                    <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
                                     <TextBlock VerticalAlignment="Center" Text="Add files" />
                                 </StackPanel>
                             </Button>
@@ -205,7 +206,7 @@
 
                     <controls:EmptyState
                         Title="The library could not be loaded"
-                        Icon="{StaticResource warning-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
                         IsVisible="{Binding HasError}"
                         Message="{Binding ErrorMessage}">
                         <Button
@@ -216,7 +217,7 @@
 
                     <controls:EmptyState
                         Title="{Binding EmptyTitle}"
-                        Icon="{StaticResource folder-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Folder20Regular}}"
                         IsVisible="{Binding IsEmpty}"
                         Message="{Binding EmptyMessage}" />
 
@@ -242,7 +243,7 @@
                                             Command="{Binding Owner.OpenFolderCommand}"
                                             CommandParameter="{Binding}">
                                             <StackPanel Classes="icon-label">
-                                                <PathIcon Data="{StaticResource folder-regular}" />
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Folder20Regular}" />
                                                 <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
                                                 <TextBlock
                                                     VerticalAlignment="Center"
@@ -258,7 +259,7 @@
                                             AutomationProperties.Name="{Binding Name, StringFormat='More actions for folder {0}'}"
                                             Classes="icon"
                                             ToolTip.Tip="More actions">
-                                            <PathIcon Data="{StaticResource more-vertical-regular}" />
+                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.MoreVertical20Regular}" />
                                             <Button.Flyout>
                                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
                                                     <MenuItem
@@ -266,7 +267,7 @@
                                                         CommandParameter="{Binding}"
                                                         Header="Rename">
                                                         <MenuItem.Icon>
-                                                            <PathIcon Data="{StaticResource rename-regular}" />
+                                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Rename20Regular}" />
                                                         </MenuItem.Icon>
                                                     </MenuItem>
                                                     <MenuItem
@@ -274,7 +275,7 @@
                                                         CommandParameter="{Binding}"
                                                         Header="Move to...">
                                                         <MenuItem.Icon>
-                                                            <PathIcon Data="{StaticResource document-arrow-right-regular}" />
+                                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.DocumentArrowRight20Regular}" />
                                                         </MenuItem.Icon>
                                                     </MenuItem>
                                                     <MenuItem
@@ -282,7 +283,7 @@
                                                         CommandParameter="{Binding}"
                                                         Header="Delete">
                                                         <MenuItem.Icon>
-                                                            <PathIcon Data="{StaticResource delete-regular}" />
+                                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                                                         </MenuItem.Icon>
                                                     </MenuItem>
                                                 </MenuFlyout>
@@ -313,8 +314,14 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Width.FigureColumn}" SharedSizeGroup="LibraryAdded" />
-                                                <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Width.FigureColumn}" SharedSizeGroup="LibrarySize" />
+                                                <ColumnDefinition
+                                                    Width="Auto"
+                                                    MinWidth="{DynamicResource Width.FigureColumn}"
+                                                    SharedSizeGroup="LibraryAdded" />
+                                                <ColumnDefinition
+                                                    Width="Auto"
+                                                    MinWidth="{DynamicResource Width.FigureColumn}"
+                                                    SharedSizeGroup="LibrarySize" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
 
@@ -356,12 +363,12 @@
                                                 AutomationProperties.Name="{Binding Name, StringFormat='More actions for {0}'}"
                                                 Classes="icon"
                                                 ToolTip.Tip="More actions">
-                                                <PathIcon Data="{StaticResource more-vertical-regular}" />
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.MoreVertical20Regular}" />
                                                 <Button.Flyout>
                                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                                                         <MenuItem Click="Download_Click" Header="Download">
                                                             <MenuItem.Icon>
-                                                                <PathIcon Data="{StaticResource arrow-download-regular}" />
+                                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowDownload20Regular}" />
                                                             </MenuItem.Icon>
                                                         </MenuItem>
                                                         <MenuItem
@@ -369,7 +376,7 @@
                                                             CommandParameter="{Binding}"
                                                             Header="Send to printer...">
                                                             <MenuItem.Icon>
-                                                                <PathIcon Data="{StaticResource print-regular}" />
+                                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Print20Regular}" />
                                                             </MenuItem.Icon>
                                                         </MenuItem>
                                                         <MenuItem
@@ -377,7 +384,7 @@
                                                             CommandParameter="{Binding}"
                                                             Header="Rename">
                                                             <MenuItem.Icon>
-                                                                <PathIcon Data="{StaticResource rename-regular}" />
+                                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Rename20Regular}" />
                                                             </MenuItem.Icon>
                                                         </MenuItem>
                                                         <MenuItem
@@ -385,7 +392,7 @@
                                                             CommandParameter="{Binding}"
                                                             Header="Move to...">
                                                             <MenuItem.Icon>
-                                                                <PathIcon Data="{StaticResource document-arrow-right-regular}" />
+                                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.DocumentArrowRight20Regular}" />
                                                             </MenuItem.Icon>
                                                         </MenuItem>
                                                         <MenuItem
@@ -393,7 +400,7 @@
                                                             CommandParameter="{Binding}"
                                                             Header="Delete">
                                                             <MenuItem.Icon>
-                                                                <PathIcon Data="{StaticResource delete-regular}" />
+                                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                                                             </MenuItem.Icon>
                                                         </MenuItem>
                                                     </MenuFlyout>

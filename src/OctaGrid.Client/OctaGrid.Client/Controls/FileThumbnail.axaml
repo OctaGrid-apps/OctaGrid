@@ -3,6 +3,7 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     x:Name="Root"
     x:DataType="controls:FileThumbnail">
     <!--  The picture of a print file in a tile, or a cube while there is none. The size is up to whoever places it.  -->
@@ -19,11 +20,11 @@
                 VerticalAlignment="Center"
                 IsVisible="{Binding !HasImage, ElementName=Root}"
                 Spacing="{DynamicResource Gap.CardContent}">
-                <PathIcon
+                <iconify:IconifyPathIcon
                     Width="24"
                     Height="24"
                     Classes="placeholder"
-                    Data="{StaticResource cube-regular}" />
+                    Icon="{x:Static iconify:Fluent.Cube20Regular}" />
                 <TextBlock
                     Classes="overline placeholder"
                     IsVisible="{Binding PlaceholderText, ElementName=Root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
