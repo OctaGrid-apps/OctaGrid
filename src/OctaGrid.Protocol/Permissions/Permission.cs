@@ -44,4 +44,10 @@ public enum Permission
 
     /// <summary>Delete print jobs from the workspace's print history.</summary>
     ManagePrintHistory,
+
+    /// <summary>
+    /// Export printers with their saved secrets (access codes, API keys) in plain text. Exporting without them needs only
+    /// <see cref="ManagePrinters"/>.
+    /// </summary>
+    ExportPrinterSecrets,
 }

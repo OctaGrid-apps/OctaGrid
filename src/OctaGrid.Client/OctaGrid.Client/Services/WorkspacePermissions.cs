@@ -39,6 +39,8 @@ public sealed class WorkspacePermissions : ObservableObject
 
     public bool CanManagePrintHistory => Has(Permission.ManagePrintHistory);
 
+    public bool CanExportPrinterSecrets => Has(Permission.ExportPrinterSecrets);
+
     public bool CanSendCommands => Has(Permission.SendCommands);
 
     /// <summary>Raised when another workspace is selected or the selected one is loaded again.</summary>

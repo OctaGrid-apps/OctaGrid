@@ -70,6 +70,14 @@ internal static class ClientDtoSamples
             new Dictionary<string, string> { ["accessCode"] = "12345678" }, Enabled: false, AgentId: Id),
         new UpdatePrinterRequest("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.6" }, null, Enabled: false),
         new UpdatePrinterIdentityRequest("X1C Carbon"),
+        new PrinterProfilesFile(
+            PrinterProfilesFile.FormatName,
+            PrinterProfilesFile.CurrentVersion,
+            At,
+            [new PrinterProfileEntry("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" }, new Dictionary<string, string> { ["accessCode"] = "12345678" }, Enabled: false)]),
+        new PrinterProfileEntry("Voron", "octagrid.moonraker", new Dictionary<string, string> { ["url"] = "http://10.0.0.7" }),
+        new ExportPrinterProfilesRequest([Id, OtherId], IncludeSecrets: true),
+        new ImportPrinterProfilesRequest([new PrinterProfileEntry("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" })], AgentId: Id),
         new GetPrintersQuery(Enabled: true),
         new GetPrintHistoryQuery
         {

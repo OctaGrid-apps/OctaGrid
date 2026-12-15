@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Application.PrintHistory;
@@ -7,6 +8,7 @@ using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Library;
@@ -29,6 +31,10 @@ public sealed class RoleEnforcementTests : IDisposable
     private static readonly IReadOnlyDictionary<string, string> Url = new Dictionary<string, string> { ["url"] = "192.168.1.9" };
     private static readonly IReadOnlyDictionary<string, string> NoSecrets = new Dictionary<string, string>();
 
+    private static readonly byte[] ProfileFile = JsonSerializer.SerializeToUtf8Bytes(
+        new PrinterProfilesFile(PrinterProfilesFile.FormatName, PrinterProfilesFile.CurrentVersion, DateTimeOffset.UnixEpoch, [new PrinterProfileEntry("Imported", Connector, Url)]),
+        ProtocolJson.Options);
+
     private static readonly Dictionary<string, (Permission Needs, Func<Scene, Guid, Task> Run)> Actions = new()
     {
         ["printers.get"] = (Permission.View, (s, u) => s.Printers.GetPrinter(u, s.WorkspaceId, s.PrinterId, None)),
@@ -38,6 +44,10 @@ public sealed class RoleEnforcementTests : IDisposable
         ["printers.rename"] = (Permission.ManagePrinters, (s, u) => s.Printers.UpdateIdentity(u, s.PrinterId, new UpdatePrinterIdentityRequest("Renamed"), None)),
         ["printers.enable"] = (Permission.ManagePrinters, (s, u) => s.Printers.SetEnabled(u, s.PrinterId, false, None)),
         ["printers.delete"] = (Permission.ManagePrinters, (s, u) => s.Printers.Delete(u, s.PrinterId, None)),
+        ["printers.export"] = (Permission.ManagePrinters, (s, u) => s.ProfileFiles.Export(u, s.WorkspaceId, new ExportPrinterProfilesRequest([s.PrinterId]), Stream.Null, None)),
+        ["printers.export-secrets"] = (Permission.ExportPrinterSecrets, (s, u) => s.ProfileFiles.Export(u, s.WorkspaceId, new ExportPrinterProfilesRequest([s.PrinterId], IncludeSecrets: true), Stream.Null, None)),
+        ["printers.import-read"] = (Permission.ManagePrinters, (s, u) => s.ProfileFiles.ReadFile(u, s.WorkspaceId, new MemoryStream(ProfileFile), None)),
+        ["printers.import"] = (Permission.ManagePrinters, (s, u) => s.ProfileFiles.Import(u, s.WorkspaceId, new ImportPrinterProfilesRequest([new PrinterProfileEntry("Imported", Connector, NoSecrets)]), None)),
 
         ["print.start"] = (Permission.ControlPrint, (s, u) => s.Commands.StartPrint(u, s.PrinterId, "a.gcode", null, None)),
         ["print.plan"] = (Permission.ControlPrint, (s, u) => s.Commands.GetPrintStartPlan(u, s.PrinterId, "a.gcode", None)),
@@ -226,6 +236,7 @@ public sealed class RoleEnforcementTests : IDisposable
             PrinterId = printerId;
             DashboardId = dashboardId;
             Printers = fixture.Printers(context);
+            ProfileFiles = fixture.ProfileFiles(context);
             var routing = new PrinterRouting(context, access);
             Commands = new PrinterCommandsService(access, routing, fixture.Secrets(context), fixture.Link, new PrintStartRecords(context));
             Watch = new PrinterWatchService(routing, fixture.Link, new PrinterWatchRegistry());
@@ -263,6 +274,8 @@ public sealed class RoleEnforcementTests : IDisposable
         public Guid PrinterId { get; }
 
         public PrintersService Printers { get; }
+
+        public PrinterProfileFilesService ProfileFiles { get; }
 
         public PrinterWatchService Watch { get; }
 

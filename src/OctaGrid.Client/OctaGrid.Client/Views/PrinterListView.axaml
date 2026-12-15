@@ -40,6 +40,37 @@
                                 <TextBlock VerticalAlignment="Center" Text="New Printer" />
                             </StackPanel>
                         </Button>
+                        <Button
+                            VerticalAlignment="Stretch"
+                            AutomationProperties.Name="More printer actions"
+                            Classes="icon"
+                            IsVisible="{Binding Permissions.CanManagePrinters}"
+                            ToolTip.Tip="More actions">
+                            <PathIcon
+                                Width="12"
+                                Height="12"
+                                Data="{StaticResource more-vertical-regular}" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem
+                                        Click="Import_Click"
+                                        Header="Import printers…"
+                                        IsEnabled="{Binding !ImportPrintersCommand.IsRunning}">
+                                        <MenuItem.Icon>
+                                            <PathIcon Data="{StaticResource upload-regular}" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem
+                                        Click="Export_Click"
+                                        Header="Export printers…"
+                                        IsEnabled="{Binding !ExportPrintersCommand.IsRunning}">
+                                        <MenuItem.Icon>
+                                            <PathIcon Data="{StaticResource arrow-download-regular}" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
                     </StackPanel>
                 </Grid>
 

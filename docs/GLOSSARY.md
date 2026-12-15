@@ -32,6 +32,7 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Filament used (grams) | Worked out when a print job ends. *Measured* when the printer measured the length used (Moonraker), weighed with the file's own grams per millimetre; *estimated* when it is the planned weight times how far the print got (Bambu). Statistics add the two up apart. | `PrintJob.FilamentUsedGrams` |
 | Outcome | How a print job ended: `Completed`, `Failed`, `Cancelled`, or `Unknown` when how it ended was not seen (a print that ended while nothing watched keeps the outcome the printer still shows). | `PrintJobOutcome` |
 | Secrets | A printer's write-only settings (API keys, access codes), stored encrypted. | `PrinterSecrets`, `Printer.ProtectedSecrets` |
+| Printer profile file | A versioned JSON file of exported printers (name, connector, settings, and secrets only when the user chose to include them), imported again to create them. It holds no ids and no agent. | `PrinterProfilesFile`, `PrinterProfileFilesService` |
 
 ## File library
 

@@ -39,6 +39,9 @@ internal sealed class OctaGridClientLocal : IUsersClient, IWorkspacesClient, IPr
     public Task DeletePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
         Run<PrintersService>((printers, userId) => printers.Delete(userId, printerId, cancellationToken), cancellationToken);
 
+    public Task ExportPrinterProfilesAsync(Guid workspaceId, ExportPrinterProfilesRequest request, Stream destination, CancellationToken cancellationToken) =>
+        Run<PrinterProfileFilesService>((files, userId) => files.Export(userId, workspaceId, request, destination, cancellationToken), cancellationToken);
+
     public Task<IReadOnlyList<AgentResponse>> GetAgentListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
         Run<AgentsService, IReadOnlyList<AgentResponse>>((agents, userId) => agents.GetList(userId, workspaceId, cancellationToken), cancellationToken);
 
@@ -50,6 +53,12 @@ internal sealed class OctaGridClientLocal : IUsersClient, IWorkspacesClient, IPr
 
     public Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken) =>
         Run<PrintersService, IReadOnlyList<PrinterResponse>>((printers, userId) => printers.GetPrintersList(userId, workspaceId, query, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<PrinterResponse>> ImportPrinterProfilesAsync(Guid workspaceId, ImportPrinterProfilesRequest request, CancellationToken cancellationToken) =>
+        Run<PrinterProfileFilesService, IReadOnlyList<PrinterResponse>>((files, userId) => files.Import(userId, workspaceId, request, cancellationToken), cancellationToken);
+
+    public Task<PrinterProfilesFile> ReadPrinterProfilesAsync(Guid workspaceId, Stream content, CancellationToken cancellationToken) =>
+        Run<PrinterProfileFilesService, PrinterProfilesFile>((files, userId) => files.ReadFile(userId, workspaceId, content, cancellationToken), cancellationToken);
 
     public Task<IReadOnlyList<WorkspaceResponse>> GetWorkspaceListAsync(CancellationToken cancellationToken) =>
         Run<WorkspacesService, IReadOnlyList<WorkspaceResponse>>((workspaces, userId) => workspaces.GetList(userId, cancellationToken), cancellationToken);
