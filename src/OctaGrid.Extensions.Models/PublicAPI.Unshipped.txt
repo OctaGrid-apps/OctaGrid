@@ -35,6 +35,7 @@ OctaGrid.Extensions.Models.PrinterActionDescriptor.Parameters.init -> void
 OctaGrid.Extensions.Models.PrinterActionDescriptor.PrinterActionDescriptor(string! Id, string! Name, OctaGrid.Extensions.Models.PrinterActionKind Kind, OctaGrid.Extensions.Models.PrinterActionDanger Danger, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.UniversalPrinterState>! AvailableStates) -> void
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Source.get -> OctaGrid.Extensions.Models.PrinterActionSource
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Source.init -> void
+OctaGrid.Extensions.Models.PrinterActionIcons
 OctaGrid.Extensions.Models.PrinterActionKind
 OctaGrid.Extensions.Models.PrinterActionKind.Button = 0 -> OctaGrid.Extensions.Models.PrinterActionKind
 OctaGrid.Extensions.Models.PrinterActionKind.Toggle = 1 -> OctaGrid.Extensions.Models.PrinterActionKind
@@ -59,6 +60,18 @@ OctaGrid.Extensions.Models.SettingField.Maximum.init -> void
 OctaGrid.Extensions.Models.SettingField.Minimum.get -> double?
 OctaGrid.Extensions.Models.SettingField.Minimum.init -> void
 const OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException.Uri = "/errors/action-unavailable" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Alert = "alert" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Calibrate = "calibrate" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Camera = "camera" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Clean = "clean" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Cool = "cool" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Cut = "cut" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Filament = "filament" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Home = "home" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Light = "light" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Macro = "macro" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Power = "power" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Temperature = "temperature" -> string!
 const OctaGrid.Extensions.Models.PrinterActionRules.MaxIdLength = 128 -> int
 const OctaGrid.Extensions.Models.PrinterActionRules.MaxValueLength = 256 -> int
 override OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException.Title.get -> string!

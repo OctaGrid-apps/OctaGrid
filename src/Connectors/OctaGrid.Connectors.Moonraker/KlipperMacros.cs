@@ -66,6 +66,7 @@ internal static partial class KlipperMacros
                 [UniversalPrinterState.Idle])
             {
                 Description = string.IsNullOrWhiteSpace(description) || description == NoDescription ? null : description,
+                Icon = PrinterActionIcons.Macro,
                 Source = PrinterActionSource.Discovered,
             });
         }

@@ -16,9 +16,25 @@ public class PrinterPageTabsTests
     /// <summary>Answers instantly and records what was asked, so a test can act without waiting.</summary>
     internal sealed class FakeCommands : IPrinterCommandsClient
     {
-        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public List<PrinterActionDescriptor> ActionList { get; } = [];
 
-        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public int ActionRequests { get; private set; }
+
+        public List<PrinterActionRun> Runs { get; } = [];
+
+        public Exception? RunFailure { get; set; }
+
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
+        {
+            ActionRequests++;
+            return Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>(ActionList.ToList());
+        }
+
+        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
+        {
+            Runs.Add(run);
+            return RunFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+        }
 
         public List<PrintMetadata> Files { get; } = [];
 

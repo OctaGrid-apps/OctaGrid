@@ -288,6 +288,11 @@ printer's state changes meanwhile is up to the printer. A value you pass on to t
 example) still has to be written so that it cannot add anything to the command. Declare actions you know little about,
 such as discovered macros, as `PrinterActionSource.Discovered` and available only while the printer is `Idle`.
 
+The printer's page lists the actions the user may run on its Overview tab. An action outside its states stays there,
+disabled, and says when it can run. `Medium` and `High` actions are confirmed first; show what the action does in
+`Description`, because the confirmation repeats it. Take the icon key from `PrinterActionIcons`: the app draws each with
+its own icon set, and a key it does not know with a generic icon.
+
 ## Not available yet
 
 - Installing from a catalog, and updates.

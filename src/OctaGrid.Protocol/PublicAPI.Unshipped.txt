@@ -24,6 +24,7 @@ OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest.RunPrinterActionReq
 OctaGrid.Protocol.Messaging.PrinterEvent.State.get -> OctaGrid.Extensions.Models.UniversalPrinterState?
 OctaGrid.Protocol.Messaging.PrinterEvent.State.init -> void
 OctaGrid.Protocol.Permissions.Permission.ExportPrinterSecrets = 11 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.Permissions.PrinterActionPermissions
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.<Clone>$() -> OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest!
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.Deconstruct(out System.Collections.Generic.IReadOnlyList<System.Guid>! PrinterIds, out bool IncludeSecrets) -> void
@@ -105,6 +106,7 @@ static OctaGrid.Protocol.AgentLink.Requests.GetPrinterActionsRequest.operator !=
 static OctaGrid.Protocol.AgentLink.Requests.GetPrinterActionsRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.GetPrinterActionsRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrinterActionsRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest? left, OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest? left, OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest? right) -> bool
+static OctaGrid.Protocol.Permissions.PrinterActionPermissions.For(OctaGrid.Extensions.Models.PrinterActionDanger danger) -> OctaGrid.Protocol.Permissions.Permission
 static OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.operator !=(OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? left, OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? right) -> bool
 static OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.operator ==(OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? left, OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? right) -> bool
 static OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest.operator !=(OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest? left, OctaGrid.Protocol.Printers.ImportPrinterProfilesRequest? right) -> bool

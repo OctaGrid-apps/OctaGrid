@@ -62,11 +62,13 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
         [
             new("light", "Chamber light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
             {
-                Icon = "lightbulb",
+                Icon = PrinterActionIcons.Light,
                 IsOn = true,
             },
             new("PURGE_LINE", "Purge line", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
             {
+                Description = "Draws a purge line at the front of the bed.",
+                Icon = PrinterActionIcons.Macro,
                 Source = PrinterActionSource.Discovered,
             },
         ]);

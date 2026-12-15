@@ -53,6 +53,8 @@ public partial class PrinterPageViewModel : ViewModelBase
         Files = card.CreateFilesViewModel();
         PrinterEvents = card.CreateEventsViewModel();
         PrinterConsole = card.CreateConsoleViewModel();
+        PrinterActions = card.CreateActionsViewModel();
+        HasActions = card.SupportsActions;
         TemperatureChart = new TemperatureChartViewModel(card.TemperatureHistory, appSettings, card.Sensors);
         HasConsole = card.SupportsConsole;
         PrinterConsole.IsExpertMode = appSettings.ClientSettings.IsExpertMode;
@@ -62,6 +64,12 @@ public partial class PrinterPageViewModel : ViewModelBase
         Card.PropertyChanged += OnCardPropertyChanged;
         Files.PropertyChanged += OnFilesPropertyChanged;
         appSettings.SettingsChanged += OnSettingsChanged;
+
+        // The Overview tab, where the actions are, is the one the page opens on.
+        if (HasActions && !IsPrinterOffline)
+        {
+            LoadActions();
+        }
     }
 
     /// <summary>The card that owns the printer's telemetry and commands.</summary>
@@ -77,6 +85,14 @@ public partial class PrinterPageViewModel : ViewModelBase
     /// Whether the Console tab is shown: the printer's connector has to report a console. Decided when the page opens.
     /// </summary>
     public bool HasConsole { get; }
+
+    /// <summary>
+    /// Whether the Actions card is shown: the printer's connector has to offer actions. Decided when the page opens.
+    /// </summary>
+    public bool HasActions { get; }
+
+    /// <summary>What the printer can do on request (a light, macros), on the Overview tab.</summary>
+    public PrinterActionsViewModel PrinterActions { get; }
 
     /// <summary>What the printer wrote to its console, newest last. Only read; nothing can be sent from here.</summary>
     public PrinterConsoleViewModel PrinterConsole { get; }
@@ -231,6 +247,9 @@ public partial class PrinterPageViewModel : ViewModelBase
         }
     }
 
+    private void LoadActions() =>
+        _ = PrinterActions.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
     // Expert mode can be turned off while the page is open (in Settings, or in another window); the command box follows.
     private void OnSettingsChanged(object? sender, ClientSettings settings) =>
         PrinterConsole.IsExpertMode = settings.IsExpertMode;
@@ -254,10 +273,21 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(PrinterStatusWidget.State))
+        {
+            PrinterActions.State = Item.State;
+        }
+
         if (e.PropertyName is nameof(PrinterStatusWidget.State) or nameof(PrinterStatusWidget.IsConnectorAvailable))
         {
             var wasOffline = Files.IsOffline;
             Files.IsOffline = IsPrinterOffline;
+
+            // A connector may learn its actions only once connected (Klipper's macros), so ask again when the printer is back.
+            if (wasOffline && !Files.IsOffline && HasActions && !_stopped)
+            {
+                LoadActions();
+            }
 
             // The printer came back while its files are on screen: show them without making the user ask.
             if (wasOffline && !Files.IsOffline && SelectedTabIndex == (int)PrinterPageTab.Files)

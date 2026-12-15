@@ -247,13 +247,12 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
             // A light does no harm, so it can be switched whatever the printer is doing.
             new(LightAction, "Light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
             {
-                Icon = "lightbulb",
+                Icon = PrinterActionIcons.Light,
                 IsOn = lightOn,
             },
             new(HelloAction, "Say hello", PrinterActionKind.Button, PrinterActionDanger.Low, [UniversalPrinterState.Idle])
             {
                 Description = "Writes a greeting to the console, to show that actions work.",
-                Icon = "hand-wave",
             },
         ];
         return Task.FromResult(actions);

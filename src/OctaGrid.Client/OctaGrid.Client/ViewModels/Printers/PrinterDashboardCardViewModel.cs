@@ -95,6 +95,13 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     /// <summary>True when the printer's connector can take commands typed in its console (the console must report as well).</summary>
     internal bool SupportsConsoleCommands => Supports(ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands);
 
+    /// <summary>True when the printer's connector offers actions (a light, macros). Printers without them show no Actions card.</summary>
+    internal bool SupportsActions => Supports(ConnectorCapabilities.Actions);
+
+    /// <summary>The actions of this printer, for the printer page. Loads nothing until asked.</summary>
+    internal PrinterActionsViewModel CreateActionsViewModel() =>
+        new(Item.Id, _printerCommands, Permissions, _loggerFactory.CreateLogger<PrinterActionsViewModel>(), _notifications) { State = Item.State };
+
     /// <summary>The console of this printer, for the printer page. Loads nothing until asked.</summary>
     internal PrinterConsoleViewModel CreateConsoleViewModel() =>
         new(Item.Id, _printerCommands, _loggerFactory.CreateLogger<PrinterConsoleViewModel>(), SupportsConsoleCommands, Permissions);

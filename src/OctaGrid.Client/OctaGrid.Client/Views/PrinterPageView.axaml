@@ -260,6 +260,73 @@
                                 </Border>
                             </Grid>
 
+                            <!--  Actions: what the printer can do on request. An action that cannot run now stays in place, disabled, and says when it can  -->
+                            <Border
+                                Background="{DynamicResource CardBackground}"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
+                                BorderThickness="1"
+                                Classes="card"
+                                IsVisible="{Binding HasActions}">
+                                <StackPanel Classes="card-content">
+                                    <TextBlock Classes="overline" Text="ACTIONS" />
+                                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding PrinterActions.IsLoading}" />
+                                    <TextBlock
+                                        Classes="body secondary"
+                                        IsVisible="{Binding PrinterActions.IsEmpty}"
+                                        Text="The printer offers no actions you can run."
+                                        TextWrapping="Wrap" />
+                                    <StackPanel Classes="inline" IsVisible="{Binding PrinterActions.HasLoadError}">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Classes="body"
+                                            Text="{Binding PrinterActions.LoadError}"
+                                            TextWrapping="Wrap" />
+                                        <Button
+                                            Classes="small"
+                                            Command="{Binding PrinterActions.LoadCommand}"
+                                            Content="Try again" />
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{Binding PrinterActions.Actions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PrinterActionItemViewModel">
+                                                <Panel>
+                                                    <Button
+                                                        AutomationProperties.HelpText="{Binding ToolTip}"
+                                                        AutomationProperties.Name="{Binding Name}"
+                                                        Command="{Binding RunCommand}"
+                                                        IsVisible="{Binding IsButton}"
+                                                        ToolTip.ShowOnDisabled="True"
+                                                        ToolTip.Tip="{Binding ToolTip}">
+                                                        <StackPanel Classes="icon-label">
+                                                            <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <ToggleButton
+                                                        AutomationProperties.HelpText="{Binding ToolTip}"
+                                                        AutomationProperties.Name="{Binding Name}"
+                                                        Command="{Binding ToggleCommand}"
+                                                        IsChecked="{Binding IsOn, Mode=OneWay}"
+                                                        IsVisible="{Binding IsToggle}"
+                                                        ToolTip.ShowOnDisabled="True"
+                                                        ToolTip.Tip="{Binding ToolTip}">
+                                                        <StackPanel Classes="icon-label">
+                                                            <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
+                                                        </StackPanel>
+                                                    </ToggleButton>
+                                                </Panel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
                             <!--  Temperature history  -->
                             <Border
                                 Background="{DynamicResource CardBackground}"

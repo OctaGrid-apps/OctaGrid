@@ -103,7 +103,7 @@ internal static class AgentMessageSamples
         [
             new PrinterActionDescriptor("light", "Chamber light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
             {
-                Icon = "lightbulb",
+                Icon = PrinterActionIcons.Light,
                 IsOn = true,
             },
             new PrinterActionDescriptor("PURGE", "Purge", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
