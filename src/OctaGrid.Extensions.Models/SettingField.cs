@@ -20,7 +20,7 @@ public enum SettingFieldType
 }
 
 /// <summary>
-/// Describes one setting of a connector or one parameter of a custom command. The client renders the
+/// Describes one setting of a connector, one start option or one parameter of a printer action. The client renders the
 /// "add printer" form from these descriptions, so a new connector needs no client code.
 /// </summary>
 /// <param name="Key">Name under which the value is passed to the connector.</param>
@@ -39,4 +39,14 @@ public sealed record SettingField(
     bool Secret = false,
     string? DefaultValue = null,
     string? Help = null,
-    IReadOnlyList<string>? Choices = null);
+    IReadOnlyList<string>? Choices = null)
+{
+    /// <summary>
+    /// For a <see cref="SettingFieldType.Number"/>: the smallest value allowed. A number parameter of a printer action
+    /// must declare both limits, or the agent refuses to run the action.
+    /// </summary>
+    public double? Minimum { get; init; }
+
+    /// <summary>For a <see cref="SettingFieldType.Number"/>: the largest value allowed. See <see cref="Minimum"/>.</summary>
+    public double? Maximum { get; init; }
+}

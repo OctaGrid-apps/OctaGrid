@@ -57,6 +57,23 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
+    public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>(
+        [
+            new("light", "Chamber light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
+            {
+                Icon = "lightbulb",
+                IsOn = true,
+            },
+            new("PURGE_LINE", "Purge line", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+            {
+                Source = PrinterActionSource.Discovered,
+            },
+        ]);
+
+    public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         Task.FromResult<PrintStartPlan?>(DesignPlan(fileName));
 

@@ -1,6 +1,7 @@
 using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
+using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Requests;
@@ -27,6 +28,39 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         var (agentId, request) = Assert.Single(_fixture.Link.Sent);
         Assert.Equal(_fixture.AgentId, agentId);
         Assert.Equal(new StartPrintRequest(printer.Id, "benchy.gcode"), request);
+    }
+
+    [Theory]
+    [InlineData(Role.Operator, PrinterActionDanger.Medium)]
+    [InlineData(Role.Admin, PrinterActionDanger.High)]
+    [InlineData(Role.Owner, PrinterActionDanger.High)]
+    public async Task An_action_run_tells_the_agent_the_most_dangerous_action_the_user_may_run(Role role, PrinterActionDanger expected)
+    {
+        var printer = await _fixture.CreatePrinter();
+        var userId = _fixture.AddMember(role);
+        var run = new PrinterActionRun("light", new Dictionary<string, string>(), On: true);
+
+        await using var context = _fixture.NewContext();
+        await NewService(context).RunAction(userId, printer.Id, run, CancellationToken.None);
+
+        var (agentId, request) = Assert.Single(_fixture.Link.Sent);
+        Assert.Equal(_fixture.AgentId, agentId);
+        var sent = Assert.IsType<RunPrinterActionRequest>(request);
+        Assert.Equal(expected, sent.MaxDanger);
+        Assert.Equal("light", sent.Run.ActionId);
+        Assert.True(sent.Run.On);
+    }
+
+    [Fact]
+    public async Task An_action_run_with_too_many_values_never_reaches_the_agent()
+    {
+        var printer = await _fixture.CreatePrinter();
+        var values = Enumerable.Range(0, 33).ToDictionary(i => $"p{i}", _ => "1");
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<ValidationException>(
+            () => NewService(context).RunAction(_fixture.UserId, printer.Id, new PrinterActionRun("macro", values), CancellationToken.None));
+        Assert.Empty(_fixture.Link.Sent);
     }
 
     [Fact]

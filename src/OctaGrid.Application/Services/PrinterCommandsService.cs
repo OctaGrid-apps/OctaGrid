@@ -19,6 +19,7 @@ public sealed class PrinterCommandsService
 {
     private static readonly FileDetailsRequestValidator FileDetailsValidator = new();
     private static readonly PrinterFileNameValidator FileNameValidator = new();
+    private static readonly PrinterActionRunValidator ActionRunValidator = new();
     private static readonly PrintStartChoicesValidator StartChoicesValidator = new();
 
     private readonly WorkspaceAccess _access;
@@ -94,6 +95,44 @@ public sealed class PrinterCommandsService
 
     public async Task ResumePrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new ResumePrintRequest(printerId), cancellationToken);
+
+    /// <summary>The actions the printer offers now, with the state of its toggles.</summary>
+    /// <exception cref="NotFoundException">The printer is not connected.</exception>
+    public async Task<IReadOnlyList<PrinterActionDescriptor>> GetActions(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
+        (await _link.SendAsync(await AgentOf(userId, printerId, Permission.View, cancellationToken), new GetPrinterActionsRequest(printerId), cancellationToken)).Actions;
+
+    /// <summary>
+    /// Runs one of the printer's actions. It needs the permission of the action's danger
+    /// (<see cref="PrinterActionPermissions"/>), at least <see cref="Permission.ControlPrint"/>. The agent checks that
+    /// against the action as it is when the run starts, together with its values and the printer's state.
+    /// </summary>
+    /// <exception cref="ForbiddenException">The user may not run the action.</exception>
+    /// <exception cref="ValidationException">The values do not fit the action.</exception>
+    /// <exception cref="ActionUnavailableException">The printer is not in one of the action's states.</exception>
+    /// <exception cref="NotFoundException">The printer is not connected, or has no such action.</exception>
+    public async Task RunAction(Guid userId, Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, PrinterActionPermissions.For(PrinterActionDanger.Low), cancellationToken);
+        ActionRunValidator.ValidateOrThrow(run);
+
+        var maxDanger = await MaxActionDanger(userId, printerId, cancellationToken);
+        await _link.SendAsync(agentId, new RunPrinterActionRequest(printerId, run, maxDanger), cancellationToken);
+    }
+
+    // The most dangerous action the user may run on the printer; the caller has already required the least.
+    private async Task<PrinterActionDanger> MaxActionDanger(Guid userId, Guid printerId, CancellationToken cancellationToken)
+    {
+        foreach (var danger in Enum.GetValues<PrinterActionDanger>().OrderDescending())
+        {
+            var allowed = await _routing.AllowedAgentsOf(userId, [printerId], PrinterActionPermissions.For(danger), cancellationToken);
+            if (allowed.ContainsKey(printerId))
+            {
+                return danger;
+            }
+        }
+
+        return PrinterActionDanger.Low;
+    }
 
     public async Task SendConsoleCommand(Guid userId, Guid printerId, string command, CancellationToken cancellationToken) =>
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.SendCommands, cancellationToken), new SendConsoleCommandRequest(printerId, command), cancellationToken);

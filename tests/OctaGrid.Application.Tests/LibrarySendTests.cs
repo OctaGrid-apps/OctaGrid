@@ -91,7 +91,7 @@ public sealed class LibrarySendTests : IDisposable
 
     private void AcceptUploads(params string[] extensions) =>
         _fixture.Link.Connectors.Add(
-            new ConnectorDescriptor(ConnectorId, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, [], []) { UploadExtensions = extensions });
+            new ConnectorDescriptor(ConnectorId, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, []) { UploadExtensions = extensions });
 
     private LibraryService Service(OctaGridContext context)
     {

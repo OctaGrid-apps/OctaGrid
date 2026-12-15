@@ -1,1 +1,4 @@
 #nullable enable
+OctaGrid.Extensions.Abstractions.IPrinterActions
+OctaGrid.Extensions.Abstractions.IPrinterActions.GetActionsAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterActionDescriptor!>!>!
+OctaGrid.Extensions.Abstractions.IPrinterActions.RunActionAsync(OctaGrid.Extensions.Models.PrinterActionRun! run, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

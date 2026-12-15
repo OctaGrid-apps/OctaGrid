@@ -1,0 +1,95 @@
+using System.Text.Json.Serialization;
+
+namespace OctaGrid.Extensions.Models;
+
+/// <summary>How an action is shown and run.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PrinterActionKind>))]
+public enum PrinterActionKind
+{
+    /// <summary>Runs once each time the user presses it, for example "Home axes" or a Klipper macro.</summary>
+    Button,
+
+    /// <summary>
+    /// Switches something on or off, for example a light. It is run with the state the user wants
+    /// (<see cref="PrinterActionRun.On"/>), never as "switch over", so running it twice does no harm.
+    /// </summary>
+    Toggle,
+}
+
+/// <summary>How careful the user must be before running an action. Decides who may run it and how it is confirmed.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PrinterActionDanger>))]
+public enum PrinterActionDanger
+{
+    /// <summary>Harmless, for example a light.</summary>
+    Low,
+
+    /// <summary>Changes what the printer does, for example homing the axes or heating the bed.</summary>
+    Medium,
+
+    /// <summary>Can damage the printer or a print, or hurt someone, for example raw G-code or power off. Always confirmed.</summary>
+    High,
+}
+
+/// <summary>Where an action comes from.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PrinterActionSource>))]
+public enum PrinterActionSource
+{
+    /// <summary>Declared by the connector, which knows what it does (a light, power).</summary>
+    BuiltIn,
+
+    /// <summary>
+    /// Found on the printer, for example a Klipper macro. The connector does not know what it does, so it declares it
+    /// available only while the printer is <see cref="UniversalPrinterState.Idle"/> unless the user allows more.
+    /// </summary>
+    Discovered,
+
+    /// <summary>Written by the user (Expert mode).</summary>
+    UserDefined,
+}
+
+/// <summary>
+/// Something a printer can do on request, such as switching its light or running a macro. A connector lists the actions
+/// of each printer (<c>IPrinterActions</c>), the app shows them, and the agent runs only actions on that list.
+/// </summary>
+/// <param name="Id">Identifies the action among the printer's actions. Stable, so the app can keep the user's choices for it.</param>
+/// <param name="Name">Shown on the button.</param>
+/// <param name="Kind">A button or a toggle.</param>
+/// <param name="Danger">Decides who may run it and how strongly the app asks for confirmation.</param>
+/// <param name="AvailableStates">
+/// The printer states the action may run in. The agent refuses it in any other state, checked when it starts. Empty
+/// means never.
+/// </param>
+public sealed record PrinterActionDescriptor(
+    string Id,
+    string Name,
+    PrinterActionKind Kind,
+    PrinterActionDanger Danger,
+    IReadOnlyList<UniversalPrinterState> AvailableStates)
+{
+    /// <summary>What the action does, in a sentence for the user.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>
+    /// The icon, by key from the app's fixed icon set, such as <c>lightbulb</c>. The app shows a generic icon for a key it
+    /// does not know, or none.
+    /// </summary>
+    public string? Icon { get; init; }
+
+    /// <summary>An accent colour as six hex digits (RRGGBB), or null for the theme's colour.</summary>
+    public string? Color { get; init; }
+
+    /// <summary>Inputs the user fills in before the action runs. A toggle has none.</summary>
+    public IReadOnlyList<SettingField> Parameters { get; init; } = [];
+
+    /// <summary>For a toggle: whether it is on now; null when it is not known, and for a button.</summary>
+    public bool? IsOn { get; init; }
+
+    /// <summary>Where the action comes from.</summary>
+    public PrinterActionSource Source { get; init; } = PrinterActionSource.BuiltIn;
+}
+
+/// <summary>A request to run one of a printer's actions.</summary>
+/// <param name="ActionId">The action, by <see cref="PrinterActionDescriptor.Id"/>.</param>
+/// <param name="Arguments">Values for the action's parameters by <see cref="SettingField.Key"/>; empty when it has none.</param>
+/// <param name="On">For a toggle: the state it should be in afterwards. Null for a button.</param>
+public sealed record PrinterActionRun(string ActionId, IReadOnlyDictionary<string, string> Arguments, bool? On = null);

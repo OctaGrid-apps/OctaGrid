@@ -75,7 +75,7 @@ public sealed class SampleExtensionTests : IDisposable
         Assert.Equal(ExtensionState.Loaded, running.State);
         Assert.Equal(ExtensionSource.UserFolder, running.Source);
         Assert.Equal(
-            ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.CustomCommands
+            ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.Actions
                 | ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands,
             running.Capabilities);
     }
@@ -133,7 +133,7 @@ public sealed class SampleExtensionTests : IDisposable
     }
 
     [Fact]
-    public async Task The_sample_lists_files_and_answers_its_custom_command()
+    public async Task The_sample_lists_files_and_its_actions()
     {
         var manager = NewManager();
         manager.Install(Path.Combine(SampleOutput(), "package", PackageFolderName));
@@ -144,11 +144,10 @@ public sealed class SampleExtensionTests : IDisposable
             new ConnectorContext(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Path.Combine(_work, "data")));
 
         var files = await ((IFileStorage)session).ListFilesAsync(CancellationToken.None);
-        var hello = await ((ICustomCommands)session).ExecuteAsync("hello", new Dictionary<string, string>(), CancellationToken.None);
+        var actions = await ((IPrinterActions)session).GetActionsAsync(CancellationToken.None);
 
         Assert.Contains(files, f => f.FileName == "benchy.gcode");
-        Assert.True(hello.Success);
-        Assert.Contains("sample extension", hello.Message);
+        Assert.Equal(["light", "hello"], actions.Select(a => a.Id));
     }
 
     [Fact]

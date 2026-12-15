@@ -263,6 +263,31 @@ Sending a command can change or stop what the printer is doing, so OctaGrid is c
 - The command is shown in the console as `> command` before it is sent. Only its name (the first word) is written to the
   application log, because the arguments can hold a secret such as a Wi-Fi password.
 
+### Printer actions
+
+A connector that can do things on request, such as switching the printer's light or running a Klipper macro,
+implements `IPrinterActions` and declares `ConnectorCapabilities.Actions`. Each printer has its own list, so the actions
+are asked of the session, not declared in the `ConnectorDescriptor`: `GetActionsAsync` returns them as
+`PrinterActionDescriptor`s, each with an id, a name, an icon key, its kind (a button, or a toggle with its current state
+in `IsOn`), its parameters, its danger and the printer states it may run in.
+
+The client sends only the action's id and values, never G-code. Before `RunActionAsync` is called, the agent checks the
+run against the list `GetActionsAsync` returns at that moment:
+
+- the action is on the list (otherwise `NotFoundException`);
+- the user may run an action that dangerous: `High` needs the permission to send commands, the others the permission
+  to control prints (otherwise `ForbiddenException`);
+- the values pass `PrinterActionRules`: only declared parameters, required ones present, one line of at most 256
+  characters, booleans and choices from what is declared, and numbers within the parameter's `Minimum` and `Maximum`. A
+  number parameter without both limits refuses every value;
+- a toggle says the state to switch to (`PrinterActionRun.On`), so running it twice does no harm, and a button does not;
+- the printer's last reported state is one of the action's `AvailableStates` (otherwise `ActionUnavailableException`).
+
+The state is checked once, when the action starts. Like G-code, the action then runs to its end, and what happens if the
+printer's state changes meanwhile is up to the printer. A value you pass on to the printer (into a macro call, for
+example) still has to be written so that it cannot add anything to the command. Declare actions you know little about,
+such as discovered macros, as `PrinterActionSource.Discovered` and available only while the printer is `Idle`.
+
 ## Not available yet
 
 - Installing from a catalog, and updates.
@@ -273,7 +298,7 @@ Sending a command can change or stop what the printer is doing, so OctaGrid is c
 
 `samples/OctaGrid.Extensions.Sample` is a connector for a simulated printer. It needs no hardware, so it is the quickest
 way to try installing, trusting and removing an extension. It also shows what a small connector looks like (settings,
-print control, files, a custom command and a console that takes commands).
+print control, files, two actions and a console that takes commands).
 
 1. Build it:
    ```bash
@@ -285,8 +310,7 @@ print control, files, a custom command and a console that takes commands).
    folder…** (the `octagrid-samples.demo-printer` folder). The extension appears as *Needs approval*.
 3. Choose **Review…**, read the prompt and **Trust and turn on**. *Demo printer (simulated)* is now active.
 4. Add a printer (Printers > add) and pick *Demo printer (simulated)* as its connector. Set *Simulation speed* to **Fast**
-   to see a whole print in seconds. Start a file such as `benchy.gcode`, then pause, resume or stop it. The *Say hello*
-   custom command answers with a message. Open the printer's page (the open icon on its card) and choose the **Console**
+   to see a whole print in seconds. Start a file such as `benchy.gcode`, then pause, resume or stop it. Open the printer's page (the open icon on its card) and choose the **Console**
    tab to see the lines the simulated printer writes. To send it commands, turn on **Expert mode** in Settings
    (Settings > Advanced) and try `M105`, `M115` or `G28`; anything else is rejected, which shows how a refused command
    looks.

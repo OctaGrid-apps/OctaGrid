@@ -154,6 +154,11 @@ public sealed class AgentRequestDispatcher : IDisposable
             case SendConsoleCommandRequest r:
                 await _worker.SendConsoleCommandAsync(r.PrinterId, r.Command, ct);
                 return Ack;
+            case GetPrinterActionsRequest r:
+                return new PrinterActionsReply(await _worker.GetPrinterActionsAsync(r.PrinterId, ct));
+            case RunPrinterActionRequest r:
+                await _worker.RunPrinterActionAsync(r.PrinterId, r.Run, r.MaxDanger, ct);
+                return Ack;
             case GetPrinterEventsRequest r:
                 return new PrinterEventsReply(_worker.GetPrinterEvents(r.PrinterId, r.AfterSequence, r.Limit));
             case GetPrinterBackfillRequest r:

@@ -60,7 +60,7 @@ public class ConnectorsByAgentTests
     }
 
     private static ConnectorDescriptor Descriptor(string name, ConnectorCapabilities capabilities) =>
-        new(Acme, name, "1.0.0", "Acme", capabilities, [], []);
+        new(Acme, name, "1.0.0", "Acme", capabilities, []);
 
     private static PrinterResponse Printer(string name, Guid? agentId) =>
         new(Guid.NewGuid(), name, Acme, new Dictionary<string, string>(), [], true, 1, agentId);

@@ -6,7 +6,7 @@ namespace OctaGrid.Extensions.Abstractions.Tests;
 public class CapabilityInspectorTests
 {
     private static ConnectorDescriptor Descriptor(ConnectorCapabilities capabilities) => new(
-        "acme.test", "Test", "1.0.0", "Acme", capabilities, [], []);
+        "acme.test", "Test", "1.0.0", "Acme", capabilities, []);
 
     [Fact]
     public void A_bare_session_has_no_capabilities() =>
@@ -18,7 +18,7 @@ public class CapabilityInspectorTests
         Assert.Equal(ConnectorCapabilities.PrintControl, CapabilityInspector.Detect(new ControlSession()));
         Assert.Equal(ConnectorCapabilities.Files, CapabilityInspector.Detect(new FilesSession()));
         Assert.Equal(ConnectorCapabilities.Thumbnails, CapabilityInspector.Detect(new ThumbnailSession()));
-        Assert.Equal(ConnectorCapabilities.CustomCommands, CapabilityInspector.Detect(new CommandSession()));
+        Assert.Equal(ConnectorCapabilities.Actions, CapabilityInspector.Detect(new ActionsSession()));
         Assert.Equal(ConnectorCapabilities.Console, CapabilityInspector.Detect(new ConsoleSession()));
         Assert.Equal(ConnectorCapabilities.ConsoleCommands, CapabilityInspector.Detect(new ConsoleInputSession()));
         Assert.Equal(ConnectorCapabilities.FileDownload, CapabilityInspector.Detect(new DownloadSession()));
@@ -31,7 +31,7 @@ public class CapabilityInspectorTests
     public void Combines_all_interfaces_a_session_implements()
     {
         var expected = ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files
-            | ConnectorCapabilities.Thumbnails | ConnectorCapabilities.CustomCommands;
+            | ConnectorCapabilities.Thumbnails | ConnectorCapabilities.Actions;
 
         Assert.Equal(expected, CapabilityInspector.Detect(new FullSession()));
     }
@@ -148,11 +148,12 @@ public class CapabilityInspectorTests
         }
     }
 
-    private sealed class CommandSession : BareSession, ICustomCommands
+    private sealed class ActionsSession : BareSession, IPrinterActions
     {
-        public Task<CommandResult> ExecuteAsync(
-            string commandId, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken) =>
-            Task.FromResult(CommandResult.Ok());
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>([]);
+
+        public Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class ControlAndFilesSession : FilesSession, IPrintControl
@@ -166,7 +167,7 @@ public class CapabilityInspectorTests
         public Task StopPrintAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class FullSession : FilesSession, IPrintControl, IThumbnails, ICustomCommands
+    private sealed class FullSession : FilesSession, IPrintControl, IThumbnails, IPrinterActions
     {
         public Task StartPrintAsync(string fileName, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -179,9 +180,10 @@ public class CapabilityInspectorTests
         public Task<PrintThumbnail?> GetThumbnailAsync(string fileName, CancellationToken cancellationToken) =>
             Task.FromResult<PrintThumbnail?>(null);
 
-        public Task<CommandResult> ExecuteAsync(
-            string commandId, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken) =>
-            Task.FromResult(CommandResult.Ok());
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>([]);
+
+        public Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private class TestConnector(ConnectorDescriptor descriptor) : IConnector

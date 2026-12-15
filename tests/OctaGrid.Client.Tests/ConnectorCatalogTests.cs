@@ -15,7 +15,7 @@ public sealed class ConnectorCatalogTests
     private static readonly ConnectorDescriptor Moonraker = Connector("octagrid.moonraker", "Moonraker");
 
     private static ConnectorDescriptor Connector(string id, string name) =>
-        new(id, name, "1.0.0", "OctaGrid", ConnectorCapabilities.None, [], []);
+        new(id, name, "1.0.0", "OctaGrid", ConnectorCapabilities.None, []);
 
     private static ConnectorCatalog NewCatalog(IPrinterCommandsClient? commands = null, TimeProvider? time = null)
     {
@@ -153,6 +153,10 @@ public sealed class ConnectorCatalogTests
         public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
 

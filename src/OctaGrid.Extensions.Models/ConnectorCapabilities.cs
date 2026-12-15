@@ -20,8 +20,10 @@ public enum ConnectorCapabilities
     /// <summary>Fetch a thumbnail for a file or the current print job.</summary>
     Thumbnails = 4,
 
-    /// <summary>Expose custom commands (Expert mode).</summary>
-    CustomCommands = 8,
+    /// <summary>
+    /// List and run the printer's actions, such as switching a light or running a macro. Each printer has its own list.
+    /// </summary>
+    Actions = 8,
 
     /// <summary>Find printers on the network.</summary>
     Discovery = 16,

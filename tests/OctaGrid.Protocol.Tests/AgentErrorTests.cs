@@ -29,24 +29,22 @@ public sealed class AgentErrorTests
         Assert.Equal(original.Errors, back.Errors);
     }
 
-    [Fact]
-    public void A_not_found_error_keeps_its_message()
+    public static TheoryData<AppException> KnownErrors =>
+    [
+        new NotFoundException("Printer", Guid.Empty),
+        new AuthenticationException("No user is signed in."),
+        new ForbiddenException("This action needs permission to send commands to the printer."),
+        new ActionUnavailableException("Light cannot run while the printer is Printing."),
+    ];
+
+    [Theory]
+    [MemberData(nameof(KnownErrors))]
+    public void A_known_kind_of_error_comes_back_as_its_own_type_with_its_message(AppException original)
     {
-        var original = new NotFoundException("Printer", Guid.Empty);
+        var back = AgentError.From(original).ToException();
 
-        var back = Assert.IsType<NotFoundException>(AgentError.From(original).ToException());
-
+        Assert.IsType(original.GetType(), back);
         Assert.Equal(original.Message, back.Message);
-    }
-
-    [Fact]
-    public void An_authentication_error_keeps_its_message()
-    {
-        var original = new AuthenticationException("No user is signed in.");
-
-        var back = Assert.IsType<AuthenticationException>(AgentError.From(original).ToException());
-
-        Assert.Equal("No user is signed in.", back.Message);
     }
 
     [Fact]

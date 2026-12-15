@@ -24,8 +24,7 @@ public sealed class MoonrakerConnector(ILoggerFactory? loggerFactory = null) : I
                 Help: "Host name or IP address and port of the Moonraker API, for example 192.168.1.20:7125. Start with https:// when Moonraker is served over TLS."),
             new SettingField("apiKey", "API key", Required: false, Secret: true,
                 Help: "Only needed when Moonraker requires authorization."),
-        ],
-        [])
+        ])
     {
         UploadExtensions = [".gcode"],
     };

@@ -181,7 +181,7 @@ public sealed class AgentLinkTests : IDisposable
     [Fact]
     public async Task The_connectors_are_those_of_the_agent_asked_for()
     {
-        var connector = new ConnectorDescriptor("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, [], []);
+        var connector = new ConnectorDescriptor("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, []);
         _fixture.Link.Connectors.Add(connector);
 
         await using var context = _fixture.NewContext();

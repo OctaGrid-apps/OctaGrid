@@ -12,6 +12,10 @@ public class PrinterEventsViewModelTests
     /// <summary>Answers event requests the way the agent does and counts them; everything else is unused here.</summary>
     private sealed class FakeCommands : IPrinterCommandsClient
     {
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public List<PrinterEvent> Stored { get; } = [];
 
         public List<long?> Requests { get; } = [];

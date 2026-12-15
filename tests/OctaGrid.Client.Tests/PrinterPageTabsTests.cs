@@ -16,6 +16,10 @@ public class PrinterPageTabsTests
     /// <summary>Answers instantly and records what was asked, so a test can act without waiting.</summary>
     internal sealed class FakeCommands : IPrinterCommandsClient
     {
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public List<PrintMetadata> Files { get; } = [];
 
         public int FileRequests { get; private set; }
@@ -197,7 +201,7 @@ public class PrinterPageTabsTests
         PrintHistoryViewModel? history = null)
     {
         var commands = new FakeCommands();
-        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, [], []));
+        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = UniversalPrinterState.Idle, ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog(), notifications: notifications)
         {
@@ -419,7 +423,7 @@ public class PrinterPageTabsTests
         var store = new InMemorySettingsStore(new ClientSettings { IsExpertMode = true });
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(
-            ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands, [], []));
+            ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands, []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var page = new PrinterPageViewModel(new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog()), () => { }, store);
 
@@ -440,7 +444,7 @@ public class PrinterPageTabsTests
     {
         var store = new InMemorySettingsStore(new ClientSettings { IsExpertMode = true });
         var commands = new FakeCommands();
-        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console, [], []));
+        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console, []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var page = new PrinterPageViewModel(new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog()), () => { }, store);
 

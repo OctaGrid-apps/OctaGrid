@@ -30,6 +30,7 @@ public sealed class RoleEnforcementTests : IDisposable
 
     private static readonly IReadOnlyDictionary<string, string> Url = new Dictionary<string, string> { ["url"] = "192.168.1.9" };
     private static readonly IReadOnlyDictionary<string, string> NoSecrets = new Dictionary<string, string>();
+    private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
 
     private static readonly byte[] ProfileFile = JsonSerializer.SerializeToUtf8Bytes(
         new PrinterProfilesFile(PrinterProfilesFile.FormatName, PrinterProfilesFile.CurrentVersion, DateTimeOffset.UnixEpoch, [new PrinterProfileEntry("Imported", Connector, Url)]),
@@ -59,6 +60,8 @@ public sealed class RoleEnforcementTests : IDisposable
         ["files.upload"] = (Permission.ManageFiles, (s, u) => s.Commands.UploadFile(u, s.PrinterId, new MemoryStream([1, 2, 3]), "a.gcode", None)),
         ["files.delete"] = (Permission.ManageFiles, (s, u) => s.Commands.DeleteFile(u, s.PrinterId, "a.gcode", None)),
         ["files.download"] = (Permission.ManageFiles, async (s, u) => await (await s.Commands.OpenFile(u, s.PrinterId, "a.gcode", None)).DisposeAsync()),
+        ["actions.list"] = (Permission.View, (s, u) => s.Commands.GetActions(u, s.PrinterId, None)),
+        ["actions.run"] = (Permission.ControlPrint, (s, u) => s.Commands.RunAction(u, s.PrinterId, new PrinterActionRun("light", Empty, On: true), None)),
         ["console.send"] = (Permission.SendCommands, (s, u) => s.Commands.SendConsoleCommand(u, s.PrinterId, "M105", None)),
         ["telemetry.watch"] = (Permission.View, (s, u) => s.Watch.Watch(u, Guid.NewGuid(), [s.PrinterId], null, None)),
         ["connection.test-saved"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, s.PrinterId, null, None)),
@@ -158,7 +161,7 @@ public sealed class RoleEnforcementTests : IDisposable
         var userId = _fixture.AddMember(role);
 
         // The printer's connector takes G-code, so that sending the library's file is allowed to succeed.
-        _fixture.Link.Connectors.Add(new ConnectorDescriptor(Connector, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, [], []) { UploadExtensions = [".gcode"] });
+        _fixture.Link.Connectors.Add(new ConnectorDescriptor(Connector, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, []) { UploadExtensions = [".gcode"] });
         _fixture.Link.Downloadable["a.gcode"] = [1, 2, 3];
 
         await using var context = _fixture.NewContext();

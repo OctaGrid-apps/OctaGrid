@@ -330,6 +330,14 @@ public class AgentWorker : IAsyncDisposable
         ConnectorsChanged?.Invoke();
     }
 
+    /// <summary>The actions a printer offers now. See <see cref="PrinterOrchestrator.GetActionsAsync"/>.</summary>
+    public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+            _orchestrator.GetActionsAsync(printerId, cancellationToken);
+
+    /// <summary>Runs a printer's action. See <see cref="PrinterOrchestrator.RunActionAsync"/> for the checks and errors.</summary>
+    public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, CancellationToken cancellationToken) =>
+            _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken);
+
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
             _orchestrator.GetPrintStartPlanAsync(printerId, fileName, cancellationToken);
 

@@ -13,8 +13,7 @@ public class PrinterImportTests
             new SettingField("url", "Printer address", SettingFieldType.Url),
             new SettingField("apiKey", "Access code", Secret: true),
             new SettingField("token", "Cloud token", Required: false, Secret: true),
-        ],
-        []);
+        ]);
 
     // A later version: it added a required setting with a default and dropped none.
     private static readonly ConnectorDescriptor BambuWithMode = Bambu with

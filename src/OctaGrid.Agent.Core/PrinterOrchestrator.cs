@@ -21,8 +21,38 @@ public class PrinterOrchestrator : IAsyncDisposable
         PrinterProfile Profile,
         IPrinterSession Session,
         CancellationTokenSource Cts,
-        Task ExecutionTask
+        Task ExecutionTask,
+        LastState State
     );
+
+    /// <summary>The state a session last reported, which decides whether an action may run.</summary>
+    private sealed class LastState
+    {
+        private volatile int _state = (int)UniversalPrinterState.Connecting;
+
+        public UniversalPrinterState Current => (UniversalPrinterState)_state;
+
+        public void Set(UniversalPrinterState state) => _state = (int)state;
+    }
+
+    /// <summary>Passes a session's telemetry on, keeping the state it reports.</summary>
+    private sealed class StateKeepingSink : ITelemetrySink
+    {
+        private readonly ITelemetrySink _inner;
+        private readonly LastState _state;
+
+        public StateKeepingSink(ITelemetrySink inner, LastState state)
+        {
+            _inner = inner;
+            _state = state;
+        }
+
+        public void Send(PrinterTelemetry telemetry)
+        {
+            _state.Set(telemetry.State);
+            _inner.Send(telemetry);
+        }
+    }
 
     private readonly PrinterConsoleLog? _console;
     private readonly string _dataRoot;
@@ -326,6 +356,69 @@ public class PrinterOrchestrator : IAsyncDisposable
         await input.SendCommandAsync(normalized, cancellationToken);
     }
 
+    /// <summary>The actions the printer offers now; empty when its connector has none.</summary>
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    public async Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(Guid printerId, CancellationToken cancellationToken)
+    {
+        if (!_sessions.TryGetValue(printerId, out var printer))
+        {
+            throw new NotFoundException("The printer is not connected.");
+        }
+
+        return printer.Session is IPrinterActions actions ? await actions.GetActionsAsync(cancellationToken) : [];
+    }
+
+    /// <summary>
+    /// Runs one of the printer's actions, after checking it against the action as the connector lists it now: the user
+    /// may run one that dangerous, the values are the declared ones within their limits, and the printer is in one of
+    /// the action's states. The state is checked once, here; what happens after the action started is up to the printer.
+    /// </summary>
+    /// <param name="printerId">The printer.</param>
+    /// <param name="run">The action and its values.</param>
+    /// <param name="maxDanger">The most dangerous action the user may run.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <exception cref="NotFoundException">The printer has no running session, or no such action.</exception>
+    /// <exception cref="ForbiddenException">The action is more dangerous than <paramref name="maxDanger"/>.</exception>
+    /// <exception cref="ValidationException">The printer's connector has no actions, or the values do not fit the action.</exception>
+    /// <exception cref="ActionUnavailableException">The printer is not in one of the action's states.</exception>
+    public async Task RunActionAsync(Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, CancellationToken cancellationToken)
+    {
+        if (!_sessions.TryGetValue(printerId, out var printer))
+        {
+            throw new NotFoundException("The printer is not connected.");
+        }
+
+        if (printer.Session is not IPrinterActions actions)
+        {
+            throw new ValidationException("actionId", "This printer's connector has no actions.");
+        }
+
+        var action = (await actions.GetActionsAsync(cancellationToken))
+            .FirstOrDefault(a => string.Equals(a.Id, run.ActionId, StringComparison.Ordinal))
+            ?? throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
+
+        if (action.Danger > maxDanger)
+        {
+            throw new ForbiddenException($"You may not run {action.Name}: it needs permission to send commands to the printer.");
+        }
+
+        var errors = PrinterActionRules.Validate(action, run);
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
+        }
+
+        var state = printer.State.Current;
+        if (!action.AvailableStates.Contains(state))
+        {
+            throw new ActionUnavailableException($"{action.Name} cannot run now: the printer is {state}.");
+        }
+
+        // The values are not logged: a parameter can hold anything the user typed.
+        _logger.LogInformation("Running action {ActionId} on printer {PrinterId}", action.Id, printerId);
+        await actions.RunActionAsync(run, cancellationToken);
+    }
+
     /// <summary>
     /// What starting a file involves, from a connector that offers start choices (<see cref="IPrintStartOptions"/>);
     /// null when it offers none.
@@ -517,6 +610,8 @@ public class PrinterOrchestrator : IAsyncDisposable
         }
 
         var cts = new CancellationTokenSource();
+        var state = new LastState();
+        var sink = new StateKeepingSink(_telemetry, state);
 
         // Until the connector reports, clients would otherwise keep the previous session's state (or none).
         // The connector replaces this with Offline if its attempt fails.
@@ -526,7 +621,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         {
             try
             {
-                await session.RunAsync(_telemetry, cts.Token);
+                await session.RunAsync(sink, cts.Token);
             }
             catch (OperationCanceledException)
             {
@@ -539,7 +634,7 @@ public class PrinterOrchestrator : IAsyncDisposable
             }
         });
 
-        _sessions[profile.PrinterId] = new RunningPrinter(profile, session, cts, task);
+        _sessions[profile.PrinterId] = new RunningPrinter(profile, session, cts, task, state);
     }
 
     private async Task StopSessionAsync(Guid printerId)

@@ -51,6 +51,12 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
     public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService>((printers, userId) => printers.SendConsoleCommand(userId, printerId, command, cancellationToken), cancellationToken);
 
+    public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService, IReadOnlyList<PrinterActionDescriptor>>((printers, userId) => printers.GetActions(userId, printerId, cancellationToken), cancellationToken);
+
+    public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService>((printers, userId) => printers.RunAction(userId, printerId, run, cancellationToken), cancellationToken);
+
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, PrintStartPlan?>((printers, userId) => printers.GetPrintStartPlan(userId, printerId, fileName, cancellationToken), cancellationToken);
 

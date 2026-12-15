@@ -180,7 +180,7 @@ public sealed class PrintStartTests : IDisposable
     private async Task<Guid> Printer()
     {
         _fixture.Link.Connectors.Add(
-            new ConnectorDescriptor(ConnectorId, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, [], []) { UploadExtensions = [".gcode", ".3mf"] });
+            new ConnectorDescriptor(ConnectorId, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, []) { UploadExtensions = [".gcode", ".3mf"] });
         return (await _fixture.CreatePrinter(agentId: _fixture.AgentId)).Id;
     }
 

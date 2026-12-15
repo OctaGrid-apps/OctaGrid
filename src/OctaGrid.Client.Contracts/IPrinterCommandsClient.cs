@@ -58,6 +58,24 @@ public interface IPrinterCommandsClient
     Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The actions a printer offers now, such as switching its light or running a macro, with the state of each toggle.
+    /// Empty when its connector does not declare <see cref="ConnectorCapabilities.Actions"/>.
+    /// </summary>
+    Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs one of a printer's actions: by its id, with values for its parameters and, for a toggle, the state to switch
+    /// to; never as G-code. A <see cref="PrinterActionDanger.High"/> action needs the permission to send commands, the
+    /// others the permission to control prints, and every action asks for confirmation as its danger requires before
+    /// clients call this.
+    /// </summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not run the action.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The values do not fit the action.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException">The printer is not in one of the action's states.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is not connected, or has no such action.</exception>
+    Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken);
+
+    /// <summary>
     /// What starting a file involves: the plates to choose from and the connector's start options. Null when the
     /// printer's connector offers no choices; the file then starts with <see cref="StartPrintJobAsync"/> as it is.
     /// </summary>

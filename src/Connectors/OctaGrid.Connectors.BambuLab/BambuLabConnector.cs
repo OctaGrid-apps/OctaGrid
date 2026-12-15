@@ -25,8 +25,7 @@ public sealed class BambuLabConnector(ILoggerFactory? loggerFactory = null) : IC
                 Help: "The LAN access code shown on the printer."),
             new SettingField("serialNumber", "Serial number", Required: false,
                 Help: "Optional. Detected automatically when left empty."),
-        ],
-        [])
+        ])
     {
         UploadExtensions = [".gcode.3mf", ".3mf"],
     };

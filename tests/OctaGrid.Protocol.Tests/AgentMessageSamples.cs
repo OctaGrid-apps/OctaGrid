@@ -26,8 +26,7 @@ internal static class AgentMessageSamples
         "1.2.0",
         "Acme",
         ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files,
-        [new SettingField("url", "Address", SettingFieldType.Url), new SettingField("apiKey", "API key", Required: false, Secret: true)],
-        [new CustomCommandDescriptor("home", "Home", "Homes all axes", CustomCommandRisk.Medium, [])]);
+        [new SettingField("url", "Address", SettingFieldType.Url), new SettingField("apiKey", "API key", Required: false, Secret: true)]);
 
     public static IReadOnlyList<AgentRequest> Requests { get; } =
     [
@@ -72,6 +71,11 @@ internal static class AgentMessageSamples
         new AbortDownloadRequest(DownloadId),
         new GetPrinterBackfillRequest([new PrinterBackfillQuery(PrinterId, At), new PrinterBackfillQuery(Guid.Empty, null)]),
         new SetWatchedPrintersRequest([PrinterId]),
+        new GetPrinterActionsRequest(PrinterId),
+        new RunPrinterActionRequest(
+            PrinterId,
+            new PrinterActionRun("bed", new Dictionary<string, string> { ["temperature"] = "60" }),
+            PrinterActionDanger.Medium),
     ];
 
     public static IReadOnlyList<AgentReply> Replies { get; } =
@@ -95,6 +99,21 @@ internal static class AgentMessageSamples
         new UploadStartedReply(UploadId, 65536),
         new DownloadStartedReply(DownloadId, 1_048_576),
         new DownloadChunkReply([1, 2, 3]),
+        new PrinterActionsReply(
+        [
+            new PrinterActionDescriptor("light", "Chamber light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
+            {
+                Icon = "lightbulb",
+                IsOn = true,
+            },
+            new PrinterActionDescriptor("PURGE", "Purge", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+            {
+                Description = "Purges the nozzle.",
+                Color = "FF8800",
+                Parameters = [new SettingField("length", "Length (mm)", SettingFieldType.Number, DefaultValue: "30") { Minimum = 1, Maximum = 100 }],
+                Source = PrinterActionSource.Discovered,
+            },
+        ]),
         new PrinterBackfillReply(
         [
             new PrinterBackfill(

@@ -12,6 +12,10 @@ public class PrinterConsoleViewModelTests
     /// <summary>Answers console requests the way the agent does and counts them; everything else is unused here.</summary>
     internal sealed class FakeCommands : IPrinterCommandsClient
     {
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public List<ConsoleLine> Stored { get; } = [];
 
         public List<long?> Requests { get; } = [];

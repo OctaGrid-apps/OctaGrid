@@ -119,7 +119,7 @@ internal sealed class FakeConnector(string id, Func<PrinterProfile, IPrinterSess
     public List<IConnectorContext> Contexts { get; } = [];
 
     public ConnectorDescriptor Descriptor { get; } = new(
-        id, "Fake", "1.0.0", "Tests", ConnectorCapabilities.None, [], []);
+        id, "Fake", "1.0.0", "Tests", ConnectorCapabilities.None, []);
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context)
     {
