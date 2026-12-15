@@ -1,30 +1,25 @@
+using OctaGrid.Client.Icons;
 using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.ViewModels;
 
-/// <summary>The Fluent icon each <see cref="PrinterActionIcons" /> key is drawn with.</summary>
+/// <summary>The Fluent icon a <see cref="PrinterActionDescriptor.Icon" /> name is drawn with.</summary>
 public static class PrinterActionIconKeys
 {
-    /// <summary>Shown for an action without an icon, or with a key this app does not know.</summary>
+    /// <summary>Shown for an action without an icon, or with a name this app has no icon for.</summary>
     public const string Generic = "fluent:flash-20-regular";
 
-    private static readonly Dictionary<string, string> ByKey = new(StringComparer.Ordinal)
+    /// <summary>The icon for an action's icon name.</summary>
+    public static string For(string? name)
     {
-        [PrinterActionIcons.Light] = "fluent:lightbulb-20-regular",
-        [PrinterActionIcons.Power] = "fluent:power-20-regular",
-        [PrinterActionIcons.Temperature] = "fluent:temperature-20-regular",
-        [PrinterActionIcons.Cool] = "fluent:weather-snowflake-20-regular",
-        [PrinterActionIcons.Home] = "fluent:home-20-regular",
-        [PrinterActionIcons.Filament] = "fluent:drop-20-regular",
-        [PrinterActionIcons.Clean] = "fluent:broom-20-regular",
-        [PrinterActionIcons.Cut] = "fluent:cut-20-regular",
-        [PrinterActionIcons.Calibrate] = "fluent:gauge-20-regular",
-        [PrinterActionIcons.Camera] = "fluent:camera-20-regular",
-        [PrinterActionIcons.Macro] = "fluent:code-20-regular",
-        [PrinterActionIcons.Alert] = "fluent:alert-20-regular",
-    };
+        // The name comes from a connector, so it is checked before it becomes part of a key: only a well-formed name can
+        // reach the lookup, and the fixed set and suffix keep it inside the 20px regular Fluent icons.
+        if (!PrinterActionRules.IsIconName(name))
+        {
+            return Generic;
+        }
 
-    /// <summary>The icon for an action's key.</summary>
-    public static string For(string? key) =>
-        key is not null && ByKey.TryGetValue(key, out var icon) ? icon : Generic;
+        var key = $"fluent:{name}-20-regular";
+        return IconifyKeys.Contains(key) ? key : Generic;
+    }
 }

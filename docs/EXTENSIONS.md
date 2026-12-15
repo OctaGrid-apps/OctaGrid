@@ -288,10 +288,52 @@ printer's state changes meanwhile is up to the printer. A value you pass on to t
 example) still has to be written so that it cannot add anything to the command. Declare actions you know little about,
 such as discovered macros, as `PrinterActionSource.Discovered` and available only while the printer is `Idle`.
 
-The printer's page lists the actions the user may run on its Overview tab. An action outside its states stays there,
-disabled, and says when it can run. `Medium` and `High` actions are confirmed first; show what the action does in
-`Description`, because the confirmation repeats it. Take the icon key from `PrinterActionIcons`: the app draws each with
-its own icon set, and a key it does not know with a generic icon.
+The printer's page lists the actions the user may run on its Overview tab, grouped by where they come from: the
+connector's own (**Printer**), found on the printer (**Macros**, `Discovered`) and written by users (**Custom**). An
+action outside its states stays there, disabled, and says when it can run. A user who may manage the printer hides an
+action for everyone from its right-click menu, and shows it again under **Show hidden**. Hiding is saved with the
+printer by the action's id, so keep ids stable; it only changes what the page lists, and the agent still runs a hidden
+action. `Medium` and `High` actions are confirmed first; show what the action does in
+`Description`, because the confirmation repeats it.
+
+`Icon` names any [Fluent UI System icon](https://icon-sets.iconify.design/fluent/) without its size and style: for
+`fluent:arrow-sync-20-regular`, write `arrow-sync`. The app draws it in its own size and style. A name has at most 64
+characters, all `a`-`z`, `0`-`9` or `-` (`PrinterActionRules.IsIconName`). The app shows a generic icon for a name it does
+not have (an older app may lack a newer icon) or that breaks that rule. `PrinterActionIcons` suggests names for common actions.
+
+An action with parameters asks for their values when it is clicked, in a dialog that also confirms a `Medium` or `High`
+action; the agent checks the values again.
+
+#### The printer's own actions
+
+Besides a connector's actions, users can write actions of their own for a printer whose connector takes console
+commands (`IConsoleInput`). With Expert mode on, a user who may send commands adds them on the printer's page under
+**Actions > New action**. Such an action is lines of G-code, with `{key}` where a parameter's value goes:
+
+```gcode
+M140 S{bed}
+M104 S{nozzle}
+```
+
+It is saved with the printer and pushed to its agent with the printer's profile (`ApplyPrinterProfilesRequest.UserActions`),
+and the agent lists it as `PrinterActionSource.UserDefined`. The agent fills it in and sends it line by line through
+`IConsoleInput`, so the connector needs nothing more. `UserPrinterActionRules` decides what such an action may hold, and
+both the backend and the agent check it:
+
+- at most 50 commands, each one line of at most 256 characters once filled in;
+- at most 8 parameters: numbers with a smallest and a largest value, choices, or text; braces only around a parameter key;
+- text and choice values only of letters, digits, `.`, `-` and `_` (at most 64), so a value cannot add a command;
+- `Medium` danger (users who may control prints can run it) or `High` (only users who may send commands).
+
+A choice can stand for numbers instead of being sent as written (`UserPrinterAction.ChoiceValues`). A Preheat action
+offers `PLA` and `PETG` as its `material`, each with its own temperatures, and the G-code reads them as
+`{material.nozzle}` and `{material.bed}`; the editor takes one choice per line, such as `PLA: nozzle=200, bed=60`. Every
+choice of the parameter holds the same numbers (at most 8, no larger than 1,000,000), and the G-code may use only those,
+never the choice's own name, so a name may hold any text without braces, `:` or `,` (at most 32 characters).
+
+Edit, delete and hide are in the action's right-click menu.
+
+Each run is recorded with the printer's events, with the name of the user who ran it.
 
 ## Not available yet
 
@@ -303,7 +345,7 @@ its own icon set, and a key it does not know with a generic icon.
 
 `samples/OctaGrid.Extensions.Sample` is a connector for a simulated printer. It needs no hardware, so it is the quickest
 way to try installing, trusting and removing an extension. It also shows what a small connector looks like (settings,
-print control, files, two actions and a console that takes commands).
+print control, files, three actions and a console that takes commands).
 
 1. Build it:
    ```bash

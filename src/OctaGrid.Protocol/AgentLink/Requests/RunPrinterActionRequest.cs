@@ -17,4 +17,10 @@ namespace OctaGrid.Protocol.AgentLink.Requests;
 /// checks it against the action as it is when the run starts, so a list that changed since the user saw it cannot let a
 /// more dangerous action through.
 /// </param>
-public sealed record RunPrinterActionRequest(Guid PrinterId, PrinterActionRun Run, PrinterActionDanger MaxDanger) : AgentRequest<AgentAck>;
+public sealed record RunPrinterActionRequest(Guid PrinterId, PrinterActionRun Run, PrinterActionDanger MaxDanger) : AgentRequest<AgentAck>
+{
+    /// <summary>
+    /// The name of the user who asked, recorded with the printer's events when the action runs; null when not known.
+    /// </summary>
+    public string? RequestedBy { get; init; }
+}

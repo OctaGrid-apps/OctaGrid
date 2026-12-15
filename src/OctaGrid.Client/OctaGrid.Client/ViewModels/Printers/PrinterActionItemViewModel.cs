@@ -22,6 +22,9 @@ public partial class PrinterActionItemViewModel : ViewModelBase
 
     public PrinterActionDescriptor Action { get; }
 
+    /// <summary>The card the action is listed on, whose commands its context menu calls.</summary>
+    public PrinterActionsViewModel? Owner { get; init; }
+
     public string Name => Action.Name;
 
     public string? Description => Action.Description;
@@ -32,6 +35,31 @@ public partial class PrinterActionItemViewModel : ViewModelBase
     public bool IsToggle => Action.Kind == PrinterActionKind.Toggle;
 
     public bool IsButton => !IsToggle;
+
+    /// <summary>The printer's own action, which a user wrote.</summary>
+    public bool IsUserDefined => Action.Source == PrinterActionSource.UserDefined;
+
+    /// <summary>Whether this user may change or delete it here (Expert mode, and the permission to send commands).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMenu))]
+    public partial bool CanEdit { get; set; }
+
+    /// <summary>Whether this user may hide it from everyone, or show it again (the permission to manage the printer).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMenu), nameof(CanHide), nameof(CanUnhide))]
+    public partial bool CanChangeVisibility { get; set; }
+
+    /// <summary>Hidden on this printer for everyone; listed only while hidden actions are shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanHide), nameof(CanUnhide))]
+    public partial bool IsHidden { get; set; }
+
+    public bool CanHide => CanChangeVisibility && !IsHidden;
+
+    public bool CanUnhide => CanChangeVisibility && IsHidden;
+
+    /// <summary>Whether its context menu has anything for this user.</summary>
+    public bool HasMenu => CanEdit || CanChangeVisibility;
 
     /// <summary>For a toggle: whether it is on, as the printer last reported; null when not known.</summary>
     [ObservableProperty]

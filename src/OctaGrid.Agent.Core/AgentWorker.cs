@@ -11,6 +11,8 @@ using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Agent.Core;
 
 public class AgentWorker : IAsyncDisposable
@@ -114,11 +116,20 @@ public class AgentWorker : IAsyncDisposable
     /// The agent's disabled printers: not run, but their cached data is kept.
     /// </param>
     /// <param name="cancellationToken">Cancels waiting for an earlier change and the cache cleanup.</param>
+    /// <param name="userActions">The actions users wrote, by printer; null leaves the ones the agent has.</param>
     public Task ApplyProfilesAsync(
-        IReadOnlyList<PrinterProfile> profiles, IReadOnlyList<Guid> disabledPrinterIds, CancellationToken cancellationToken)
+        IReadOnlyList<PrinterProfile> profiles,
+        IReadOnlyList<Guid> disabledPrinterIds,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, IReadOnlyList<UserPrinterAction>>? userActions = null)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(disabledPrinterIds);
+        if (userActions is not null)
+        {
+            _orchestrator.SetUserActions(userActions);
+        }
+
         return ApplyAsync((profiles.ToList(), disabledPrinterIds.ToList()), cancellationToken);
     }
 
@@ -335,8 +346,21 @@ public class AgentWorker : IAsyncDisposable
             _orchestrator.GetActionsAsync(printerId, cancellationToken);
 
     /// <summary>Runs a printer's action. See <see cref="PrinterOrchestrator.RunActionAsync"/> for the checks and errors.</summary>
-    public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, CancellationToken cancellationToken) =>
-            _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken);
+    /// <param name="printerId">The printer.</param>
+    /// <param name="run">The action and its values.</param>
+    /// <param name="maxDanger">The most dangerous action the user may run.</param>
+    /// <param name="requestedBy">The name of the user who asked, recorded with the printer's events; null when not known.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    public async Task RunPrinterActionAsync(
+        Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, string? requestedBy, CancellationToken cancellationToken)
+    {
+        var action = await _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken);
+        _events.Record(
+            printerId,
+            PrinterSeverity.Info,
+            "action.run",
+            string.IsNullOrWhiteSpace(requestedBy) ? $"Ran {action.Name}." : $"{requestedBy} ran {action.Name}.");
+    }
 
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
             _orchestrator.GetPrintStartPlanAsync(printerId, fileName, cancellationToken);

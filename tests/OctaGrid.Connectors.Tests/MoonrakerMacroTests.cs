@@ -107,7 +107,7 @@ public class MoonrakerMacroTests
         Assert.Equal(PrinterActionDanger.Medium, load.Danger);
         Assert.Equal([UniversalPrinterState.Idle], load.AvailableStates);
         Assert.Equal(PrinterActionSource.Discovered, load.Source);
-        Assert.Equal(PrinterActionIcons.Macro, load.Icon);
+        Assert.Equal("code", load.Icon);
         Assert.Empty(load.Parameters);
     }
 

@@ -81,4 +81,27 @@ public class PrinterActionRulesTests
 
         Assert.Equal(["temperature"], PrinterActionRules.Validate(unbounded, new PrinterActionRun("macro", Values(("temperature", "60")))).Keys);
     }
+
+    [Theory]
+    [InlineData("lightbulb", true)]
+    [InlineData("arrow-sync", true)]
+    [InlineData("text-bullet-list-square-clock", true)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("Lightbulb", false)]
+    [InlineData("light bulb", false)]
+    [InlineData("fluent:lightbulb", false)]
+    [InlineData("../lightbulb", false)]
+    [InlineData("lightbulb_20", false)]
+    public void An_icon_name_is_lowercase_letters_digits_and_hyphens(string? icon, bool valid)
+    {
+        Assert.Equal(valid, PrinterActionRules.IsIconName(icon));
+    }
+
+    [Fact]
+    public void An_icon_name_has_at_most_64_characters()
+    {
+        Assert.True(PrinterActionRules.IsIconName(new string('a', PrinterActionRules.MaxIconLength)));
+        Assert.False(PrinterActionRules.IsIconName(new string('a', PrinterActionRules.MaxIconLength + 1)));
+    }
 }

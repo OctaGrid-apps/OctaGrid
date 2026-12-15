@@ -147,7 +147,7 @@ public sealed class SampleExtensionTests : IDisposable
         var actions = await ((IPrinterActions)session).GetActionsAsync(CancellationToken.None);
 
         Assert.Contains(files, f => f.FileName == "benchy.gcode");
-        Assert.Equal(["light", "hello"], actions.Select(a => a.Id));
+        Assert.Equal(["light", "hello", "fan"], actions.Select(a => a.Id));
     }
 
     [Fact]

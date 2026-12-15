@@ -116,7 +116,8 @@ public sealed class PrinterCommandsService
         ActionRunValidator.ValidateOrThrow(run);
 
         var maxDanger = await MaxActionDanger(userId, printerId, cancellationToken);
-        await _link.SendAsync(agentId, new RunPrinterActionRequest(printerId, run, maxDanger), cancellationToken);
+        var userName = await _routing.UserNameOf(userId, cancellationToken);
+        await _link.SendAsync(agentId, new RunPrinterActionRequest(printerId, run, maxDanger) { RequestedBy = userName }, cancellationToken);
     }
 
     // The most dangerous action the user may run on the printer; the caller has already required the least.

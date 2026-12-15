@@ -6,6 +6,8 @@ using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Protocol.Tests;
 
 /// <summary>
@@ -27,6 +29,24 @@ internal static class AgentMessageSamples
         "Acme",
         ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files,
         [new SettingField("url", "Address", SettingFieldType.Url), new SettingField("apiKey", "API key", Required: false, Secret: true)]);
+
+    private static UserPrinterAction PreheatAction { get; } =
+        new(Guid.Parse("0193c0de-0000-7000-8000-000000000001"), "Preheat", "M140 S{bed}\nM104 S{nozzle}\nM106 S{material.fan}", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+        {
+            Description = "Heats the bed and the nozzle.",
+            Icon = "fire",
+            Parameters =
+            [
+                new SettingField("bed", "Bed", SettingFieldType.Number, DefaultValue: "60") { Minimum = 0, Maximum = 110 },
+                new SettingField("nozzle", "Nozzle", SettingFieldType.Choice, DefaultValue: "200", Choices: ["200", "240"]),
+                new SettingField("material", "Material", SettingFieldType.Choice, DefaultValue: "PLA", Choices: ["PLA", "PETG"]),
+            ],
+            ChoiceValues =
+            [
+                new UserPrinterActionChoice("material", "PLA", new Dictionary<string, double> { ["fan"] = 255 }),
+                new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["fan"] = 128 }),
+            ],
+        };
 
     public static IReadOnlyList<AgentRequest> Requests { get; } =
     [
@@ -52,6 +72,7 @@ internal static class AgentMessageSamples
             [new PrinterProfile(PrinterId, "acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5", ["apiKey"] = "k" })])
         {
             DisabledPrinterIds = [Guid.Parse("7d1c4f5e-2b8a-4c3d-9e6f-0a1b2c3d4e5f")],
+            UserActions = new Dictionary<Guid, IReadOnlyList<UserPrinterAction>> { [PrinterId] = [PreheatAction] },
         },
         new TestConnectionRequest("acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5" }),
         new GetConnectorsRequest(),
@@ -75,7 +96,10 @@ internal static class AgentMessageSamples
         new RunPrinterActionRequest(
             PrinterId,
             new PrinterActionRun("bed", new Dictionary<string, string> { ["temperature"] = "60" }),
-            PrinterActionDanger.Medium),
+            PrinterActionDanger.Medium)
+        {
+            RequestedBy = "Local user",
+        },
     ];
 
     public static IReadOnlyList<AgentReply> Replies { get; } =

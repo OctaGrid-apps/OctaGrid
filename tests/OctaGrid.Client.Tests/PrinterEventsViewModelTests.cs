@@ -5,6 +5,8 @@ using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Client.Tests;
 
 public class PrinterEventsViewModelTests
@@ -15,6 +17,16 @@ public class PrinterEventsViewModelTests
         public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<UserPrinterAction>> GetUserPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<UserPrinterAction> SaveUserPrinterActionAsync(Guid printerId, UserPrinterAction action, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public List<PrinterEvent> Stored { get; } = [];
 

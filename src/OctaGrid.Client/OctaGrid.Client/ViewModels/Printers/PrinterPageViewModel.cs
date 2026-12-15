@@ -54,10 +54,11 @@ public partial class PrinterPageViewModel : ViewModelBase
         PrinterEvents = card.CreateEventsViewModel();
         PrinterConsole = card.CreateConsoleViewModel();
         PrinterActions = card.CreateActionsViewModel();
-        HasActions = card.SupportsActions;
+        HasActions = card.SupportsActions || card.SupportsConsoleCommands;
         TemperatureChart = new TemperatureChartViewModel(card.TemperatureHistory, appSettings, card.Sensors);
         HasConsole = card.SupportsConsole;
         PrinterConsole.IsExpertMode = appSettings.ClientSettings.IsExpertMode;
+        PrinterActions.IsExpertMode = appSettings.ClientSettings.IsExpertMode;
         Files.IsOffline = IsPrinterOffline;
 
         Item.PropertyChanged += OnItemPropertyChanged;
@@ -87,7 +88,8 @@ public partial class PrinterPageViewModel : ViewModelBase
     public bool HasConsole { get; }
 
     /// <summary>
-    /// Whether the Actions card is shown: the printer's connector has to offer actions. Decided when the page opens.
+    /// Whether the Actions card is shown: the printer's connector offers actions, or takes console commands, which the
+    /// printer's own actions are sent as. Decided when the page opens.
     /// </summary>
     public bool HasActions { get; }
 
@@ -250,9 +252,12 @@ public partial class PrinterPageViewModel : ViewModelBase
     private void LoadActions() =>
         _ = PrinterActions.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-    // Expert mode can be turned off while the page is open (in Settings, or in another window); the command box follows.
-    private void OnSettingsChanged(object? sender, ClientSettings settings) =>
+    // Expert mode can be turned off while the page is open (in Settings, or in another window); the command box and the editing of actions follow.
+    private void OnSettingsChanged(object? sender, ClientSettings settings)
+    {
         PrinterConsole.IsExpertMode = settings.IsExpertMode;
+        PrinterActions.IsExpertMode = settings.IsExpertMode;
+    }
 
     // The rows follow the file list, which is replaced as a whole each time it is loaded.
     private void OnFilesPropertyChanged(object? sender, PropertyChangedEventArgs e)

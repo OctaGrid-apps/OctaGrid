@@ -199,6 +199,11 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         <!--<Setter Property="BoxShadow" Value="3 3 20 0 #13FFFFFF" />-->
     </Style>
 
+    <!--  A printer action hidden for everyone, listed while hidden actions are shown  -->
+    <Style Selector="Panel.hidden-action">
+        <Setter Property="Opacity" Value="0.6" />
+    </Style>
+
     <!--  A printer whose connector is switched off or removed  -->
     <Style Selector="Border.card.unavailable">
         <Setter Property="Opacity" Value="0.6" />
@@ -258,7 +263,7 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
     </Style>
 
-    <Style Selector="Button.icon">
+    <Style Selector="Button.icon, ToggleButton.icon">
         <Setter Property="Padding" Value="{DynamicResource Padding.IconButton}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
@@ -324,7 +329,7 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
             <DataTemplate x:DataType="services:ToastContent">
                 <StackPanel Classes="gap-2">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
-                        <StackPanel Classes="gap-0_5" VerticalAlignment="Center">
+                        <StackPanel VerticalAlignment="Center" Classes="gap-0_5">
                             <TextBlock Classes="lead" Text="{Binding Title}" />
                             <TextBlock
                                 Classes="small secondary"

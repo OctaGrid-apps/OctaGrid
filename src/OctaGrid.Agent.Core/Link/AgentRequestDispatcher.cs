@@ -157,7 +157,7 @@ public sealed class AgentRequestDispatcher : IDisposable
             case GetPrinterActionsRequest r:
                 return new PrinterActionsReply(await _worker.GetPrinterActionsAsync(r.PrinterId, ct));
             case RunPrinterActionRequest r:
-                await _worker.RunPrinterActionAsync(r.PrinterId, r.Run, r.MaxDanger, ct);
+                await _worker.RunPrinterActionAsync(r.PrinterId, r.Run, r.MaxDanger, r.RequestedBy, ct);
                 return Ack;
             case GetPrinterEventsRequest r:
                 return new PrinterEventsReply(_worker.GetPrinterEvents(r.PrinterId, r.AfterSequence, r.Limit));
@@ -168,7 +168,7 @@ public sealed class AgentRequestDispatcher : IDisposable
                 return Ack;
 
             case ApplyPrinterProfilesRequest r:
-                await _worker.ApplyProfilesAsync(r.Profiles, r.DisabledPrinterIds, ct);
+                await _worker.ApplyProfilesAsync(r.Profiles, r.DisabledPrinterIds, ct, r.UserActions);
                 _states.Retain(r.Profiles.Select(p => p.PrinterId).ToList());
                 return Ack;
             case TestConnectionRequest r:

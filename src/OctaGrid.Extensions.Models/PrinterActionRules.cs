@@ -14,6 +14,19 @@ public static class PrinterActionRules
     /// <summary>The most characters a parameter value may have.</summary>
     public const int MaxValueLength = 256;
 
+    /// <summary>The most characters an icon name (<see cref="PrinterActionDescriptor.Icon"/>) may have.</summary>
+    public const int MaxIconLength = 64;
+
+    /// <summary>
+    /// Whether <paramref name="icon"/> has the form of an icon name: 1 to <see cref="MaxIconLength"/> characters, each
+    /// <c>a</c>-<c>z</c>, <c>0</c>-<c>9</c> or <c>-</c>. It says nothing about whether the app has an icon by that name.
+    /// </summary>
+    /// <param name="icon">The name, as an action's <see cref="PrinterActionDescriptor.Icon"/> gives it.</param>
+    public static bool IsIconName(string? icon) =>
+        !string.IsNullOrEmpty(icon)
+        && icon.Length <= MaxIconLength
+        && icon.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+
     /// <summary>
     /// Checks a run against the action it names. Returns the problems by field (<c>on</c>, or the parameter's key), in
     /// words for the user; empty when the run is acceptable.

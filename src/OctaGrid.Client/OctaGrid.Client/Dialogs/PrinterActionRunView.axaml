@@ -1,0 +1,77 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Dialogs.PrinterActionRunView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    Width="420"
+    d:DesignWidth="420"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:PrinterActionRunViewModel"
+    mc:Ignorable="d">
+
+    <StackPanel Spacing="{DynamicResource Gap.Form}">
+        <TextBlock
+            Classes="body"
+            IsVisible="{Binding HasDescription}"
+            Text="{Binding Description}"
+            TextWrapping="Wrap" />
+        <TextBlock
+            Classes="body secondary"
+            IsVisible="{Binding HasWarning}"
+            Text="{Binding Warning}"
+            TextWrapping="Wrap" />
+
+        <ItemsControl ItemsSource="{Binding Fields}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="{DynamicResource Gap.Inline}" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SettingFieldViewModel">
+                    <StackPanel Classes="field">
+                        <TextBlock Classes="body" Text="{Binding Label}" />
+                        <TextBlock
+                            Classes="caption secondary"
+                            IsVisible="{Binding HasHelp}"
+                            Text="{Binding Help}"
+                            TextWrapping="Wrap" />
+                        <ComboBox
+                            AutomationProperties.Name="{Binding Field.Label}"
+                            IsVisible="{Binding IsChoice}"
+                            ItemsSource="{Binding Choices}"
+                            SelectedItem="{Binding Value}" />
+                        <TextBox
+                            AutomationProperties.Name="{Binding Field.Label}"
+                            IsVisible="{Binding IsTextInput}"
+                            Text="{Binding Value}" />
+                        <ToggleSwitch
+                            AutomationProperties.Name="{Binding Field.Label}"
+                            IsChecked="{Binding BoolValue}"
+                            IsVisible="{Binding IsToggle}"
+                            OffContent=""
+                            OnContent="" />
+                        <TextBlock
+                            Classes="caption"
+                            Foreground="{DynamicResource SystemErrorTextColor}"
+                            IsVisible="{Binding HasError}"
+                            Text="{Binding Error}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel HorizontalAlignment="Right" Classes="inline">
+            <Button Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button
+                Classes="primary"
+                Command="{Binding RunCommand}"
+                Content="Run"
+                IsDefault="True" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

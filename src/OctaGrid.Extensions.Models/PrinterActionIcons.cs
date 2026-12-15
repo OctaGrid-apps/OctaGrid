@@ -1,14 +1,14 @@
 namespace OctaGrid.Extensions.Models;
 
 /// <summary>
-/// The icon keys a <see cref="PrinterActionDescriptor.Icon"/> can name. The app draws each from its own icon set; it
-/// shows a generic icon for a key that is not on this list, so a connector can use a newer key without breaking an older
-/// app.
+/// Suggested icon names for common actions. <see cref="PrinterActionDescriptor.Icon"/> takes the name of any Fluent UI
+/// System icon in 20px regular (<see href="https://icon-sets.iconify.design/fluent/"/>), without its size and style;
+/// these are only a starting point.
 /// </summary>
 public static class PrinterActionIcons
 {
     /// <summary>A light.</summary>
-    public const string Light = "light";
+    public const string Light = "lightbulb";
 
     /// <summary>Power on or off.</summary>
     public const string Power = "power";
@@ -17,28 +17,28 @@ public static class PrinterActionIcons
     public const string Temperature = "temperature";
 
     /// <summary>Cooling, such as a fan.</summary>
-    public const string Cool = "cool";
+    public const string Cool = "weather-snowflake";
 
     /// <summary>Homing the axes.</summary>
     public const string Home = "home";
 
     /// <summary>Loading or unloading filament.</summary>
-    public const string Filament = "filament";
+    public const string Filament = "drop";
 
     /// <summary>Cleaning or wiping the nozzle.</summary>
-    public const string Clean = "clean";
+    public const string Clean = "broom";
 
     /// <summary>Cutting the filament.</summary>
     public const string Cut = "cut";
 
     /// <summary>Calibrating or levelling.</summary>
-    public const string Calibrate = "calibrate";
+    public const string Calibrate = "gauge";
 
     /// <summary>A camera.</summary>
     public const string Camera = "camera";
 
     /// <summary>A macro or script whose purpose the connector does not know.</summary>
-    public const string Macro = "macro";
+    public const string Macro = "code";
 
     /// <summary>A sound or an alert.</summary>
     public const string Alert = "alert";

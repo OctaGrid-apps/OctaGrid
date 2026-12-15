@@ -61,17 +61,18 @@ OctaGrid.Extensions.Models.SettingField.Minimum.get -> double?
 OctaGrid.Extensions.Models.SettingField.Minimum.init -> void
 const OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException.Uri = "/errors/action-unavailable" -> string!
 const OctaGrid.Extensions.Models.PrinterActionIcons.Alert = "alert" -> string!
-const OctaGrid.Extensions.Models.PrinterActionIcons.Calibrate = "calibrate" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Calibrate = "gauge" -> string!
 const OctaGrid.Extensions.Models.PrinterActionIcons.Camera = "camera" -> string!
-const OctaGrid.Extensions.Models.PrinterActionIcons.Clean = "clean" -> string!
-const OctaGrid.Extensions.Models.PrinterActionIcons.Cool = "cool" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Clean = "broom" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Cool = "weather-snowflake" -> string!
 const OctaGrid.Extensions.Models.PrinterActionIcons.Cut = "cut" -> string!
-const OctaGrid.Extensions.Models.PrinterActionIcons.Filament = "filament" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Filament = "drop" -> string!
 const OctaGrid.Extensions.Models.PrinterActionIcons.Home = "home" -> string!
-const OctaGrid.Extensions.Models.PrinterActionIcons.Light = "light" -> string!
-const OctaGrid.Extensions.Models.PrinterActionIcons.Macro = "macro" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Light = "lightbulb" -> string!
+const OctaGrid.Extensions.Models.PrinterActionIcons.Macro = "code" -> string!
 const OctaGrid.Extensions.Models.PrinterActionIcons.Power = "power" -> string!
 const OctaGrid.Extensions.Models.PrinterActionIcons.Temperature = "temperature" -> string!
+const OctaGrid.Extensions.Models.PrinterActionRules.MaxIconLength = 64 -> int
 const OctaGrid.Extensions.Models.PrinterActionRules.MaxIdLength = 128 -> int
 const OctaGrid.Extensions.Models.PrinterActionRules.MaxValueLength = 256 -> int
 override OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException.Title.get -> string!
@@ -84,6 +85,7 @@ override OctaGrid.Extensions.Models.PrinterActionRun.GetHashCode() -> int
 override OctaGrid.Extensions.Models.PrinterActionRun.ToString() -> string!
 static OctaGrid.Extensions.Models.PrinterActionDescriptor.operator !=(OctaGrid.Extensions.Models.PrinterActionDescriptor? left, OctaGrid.Extensions.Models.PrinterActionDescriptor? right) -> bool
 static OctaGrid.Extensions.Models.PrinterActionDescriptor.operator ==(OctaGrid.Extensions.Models.PrinterActionDescriptor? left, OctaGrid.Extensions.Models.PrinterActionDescriptor? right) -> bool
+static OctaGrid.Extensions.Models.PrinterActionRules.IsIconName(string? icon) -> bool
 static OctaGrid.Extensions.Models.PrinterActionRules.Validate(OctaGrid.Extensions.Models.PrinterActionDescriptor! action, OctaGrid.Extensions.Models.PrinterActionRun! run) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static OctaGrid.Extensions.Models.PrinterActionRun.operator !=(OctaGrid.Extensions.Models.PrinterActionRun? left, OctaGrid.Extensions.Models.PrinterActionRun? right) -> bool
 static OctaGrid.Extensions.Models.PrinterActionRun.operator ==(OctaGrid.Extensions.Models.PrinterActionRun? left, OctaGrid.Extensions.Models.PrinterActionRun? right) -> bool

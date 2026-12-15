@@ -1,6 +1,8 @@
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Client.Contracts;
 
 public interface IPrinterCommandsClient
@@ -74,6 +76,41 @@ public interface IPrinterCommandsClient
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException">The printer is not in one of the action's states.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is not connected, or has no such action.</exception>
     Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken);
+
+    /// <summary>The actions users wrote for a printer, with their G-code, in their order.</summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not send commands to the printer.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
+    Task<IReadOnlyList<UserPrinterAction>> GetUserPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Adds an action (its id is <see cref="Guid.Empty"/>) or replaces the printer's action with that id. The printer's
+    /// agent offers it once it has the change.
+    /// </summary>
+    /// <returns>The saved action, with its id.</returns>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The action breaks a rule of <see cref="UserPrinterActionRules"/>.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not send commands to the printer.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer or action.</exception>
+    Task<UserPrinterAction> SaveUserPrinterActionAsync(Guid printerId, UserPrinterAction action, CancellationToken cancellationToken);
+
+    /// <summary>Removes one of the actions users wrote for a printer.</summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not send commands to the printer.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer or action.</exception>
+    Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken);
+
+    /// <summary>The ids of a printer's actions that are hidden from everyone, its own and its connector's.</summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not see the printer.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
+    Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
+
+    /// <summary>Hides one of a printer's actions from everyone, or shows it again.</summary>
+    /// <param name="printerId">The printer.</param>
+    /// <param name="actionId">The id under which the printer offers the action.</param>
+    /// <param name="hidden">True to hide it.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The printer hides as many actions as it may.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not manage the printer.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
+    Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken);
 
     /// <summary>
     /// What starting a file involves: the plates to choose from and the connector's start options. Null when the

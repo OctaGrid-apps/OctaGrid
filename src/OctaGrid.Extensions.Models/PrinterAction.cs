@@ -70,8 +70,11 @@ public sealed record PrinterActionDescriptor(
     public string? Description { get; init; }
 
     /// <summary>
-    /// The icon, by key from the app's fixed icon set, such as <c>lightbulb</c>. The app shows a generic icon for a key it
-    /// does not know, or none.
+    /// The icon: the name of a Fluent UI System icon without its size and style, such as <c>lightbulb</c>, <c>fire</c> or
+    /// <c>arrow-sync</c>; the app picks the size and style. Names are listed at
+    /// <see href="https://icon-sets.iconify.design/fluent/"/>. A name follows <see cref="PrinterActionRules.IsIconName"/>.
+    /// The app shows a generic icon for a name it does not have or that breaks that rule, and when there is none.
+    /// See <see cref="PrinterActionIcons"/> for suggestions.
     /// </summary>
     public string? Icon { get; init; }
 

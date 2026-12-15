@@ -9,6 +9,8 @@ using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Replies;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Agent.Core;
 
 /// <summary>
@@ -64,6 +66,10 @@ public class PrinterOrchestrator : IAsyncDisposable
     private readonly ConcurrentDictionary<Guid, PrintStartPlan> _plans = new();
     private readonly ConnectorRegistry _registry;
     private readonly ConcurrentDictionary<Guid, RunningPrinter> _sessions = new();
+
+    // The actions users wrote, by printer, as the backend last pushed them.
+    private volatile IReadOnlyDictionary<Guid, IReadOnlyList<UserPrinterAction>> _userActions =
+        new Dictionary<Guid, IReadOnlyList<UserPrinterAction>>();
     private readonly TimeSpan _stopTimeout;
     private readonly ITelemetrySink _telemetry;
 
@@ -356,7 +362,17 @@ public class PrinterOrchestrator : IAsyncDisposable
         await input.SendCommandAsync(normalized, cancellationToken);
     }
 
-    /// <summary>The actions the printer offers now; empty when its connector has none.</summary>
+    /// <summary>
+    /// Replaces the actions users wrote, by printer. A printer that is not listed has none. They are offered only by
+    /// printers whose connector takes console commands, and only those <see cref="UserPrinterActionRules"/> accepts.
+    /// </summary>
+    public void SetUserActions(IReadOnlyDictionary<Guid, IReadOnlyList<UserPrinterAction>> userActions)
+    {
+        ArgumentNullException.ThrowIfNull(userActions);
+        _userActions = new Dictionary<Guid, IReadOnlyList<UserPrinterAction>>(userActions);
+    }
+
+    /// <summary>The actions the printer offers now: its connector's, then the ones users wrote. Empty when it has none.</summary>
     /// <exception cref="NotFoundException">The printer has no running session.</exception>
     public async Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(Guid printerId, CancellationToken cancellationToken)
     {
@@ -365,37 +381,55 @@ public class PrinterOrchestrator : IAsyncDisposable
             throw new NotFoundException("The printer is not connected.");
         }
 
-        return printer.Session is IPrinterActions actions ? await actions.GetActionsAsync(cancellationToken) : [];
+        var connectorActions = printer.Session is IPrinterActions actions ? await actions.GetActionsAsync(cancellationToken) : [];
+        var userActions = UserActionsOf(printerId, printer).Select(UserPrinterActionRules.ToDescriptor);
+        return [.. connectorActions, .. userActions];
     }
 
     /// <summary>
-    /// Runs one of the printer's actions, after checking it against the action as the connector lists it now: the user
-    /// may run one that dangerous, the values are the declared ones within their limits, and the printer is in one of
-    /// the action's states. The state is checked once, here; what happens after the action started is up to the printer.
+    /// Runs one of the printer's actions, after checking it against the action as it is listed now: the user may run
+    /// one that dangerous, the values are the declared ones within their limits, and the printer is in one of the
+    /// action's states. The state is checked once, here; what happens after the action started is up to the printer.
+    /// An action a user wrote is filled in by <see cref="UserPrinterActionRules.Render"/> and sent line by line through
+    /// the printer's console.
     /// </summary>
     /// <param name="printerId">The printer.</param>
     /// <param name="run">The action and its values.</param>
     /// <param name="maxDanger">The most dangerous action the user may run.</param>
-    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <param name="cancellationToken">Cancels the run, also between two lines of a user's action.</param>
+    /// <returns>The action that ran.</returns>
     /// <exception cref="NotFoundException">The printer has no running session, or no such action.</exception>
     /// <exception cref="ForbiddenException">The action is more dangerous than <paramref name="maxDanger"/>.</exception>
-    /// <exception cref="ValidationException">The printer's connector has no actions, or the values do not fit the action.</exception>
+    /// <exception cref="ValidationException">The printer's connector has neither actions nor a console that takes commands, or the values do not fit the action.</exception>
     /// <exception cref="ActionUnavailableException">The printer is not in one of the action's states.</exception>
-    public async Task RunActionAsync(Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, CancellationToken cancellationToken)
+    public async Task<PrinterActionDescriptor> RunActionAsync(Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, CancellationToken cancellationToken)
     {
         if (!_sessions.TryGetValue(printerId, out var printer))
         {
             throw new NotFoundException("The printer is not connected.");
         }
 
-        if (printer.Session is not IPrinterActions actions)
+        var userAction = UserActionsOf(printerId, printer)
+            .FirstOrDefault(a => string.Equals(UserPrinterActionRules.ActionIdOf(a.Id), run.ActionId, StringComparison.Ordinal));
+        PrinterActionDescriptor action;
+        if (userAction is not null)
+        {
+            action = UserPrinterActionRules.ToDescriptor(userAction);
+        }
+        else if (printer.Session is IPrinterActions actions)
+        {
+            action = (await actions.GetActionsAsync(cancellationToken))
+                .FirstOrDefault(a => string.Equals(a.Id, run.ActionId, StringComparison.Ordinal))
+                ?? throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
+        }
+        else if (printer.Session is IConsoleInput)
+        {
+            throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
+        }
+        else
         {
             throw new ValidationException("actionId", "This printer's connector has no actions.");
         }
-
-        var action = (await actions.GetActionsAsync(cancellationToken))
-            .FirstOrDefault(a => string.Equals(a.Id, run.ActionId, StringComparison.Ordinal))
-            ?? throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
 
         if (action.Danger > maxDanger)
         {
@@ -416,7 +450,42 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         // The values are not logged: a parameter can hold anything the user typed.
         _logger.LogInformation("Running action {ActionId} on printer {PrinterId}", action.Id, printerId);
-        await actions.RunActionAsync(run, cancellationToken);
+        if (userAction is not null)
+        {
+            var input = (IConsoleInput)printer.Session;
+            foreach (var command in UserPrinterActionRules.Render(userAction, run.Arguments))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                _console?.Echo(printerId, $"> {command}");
+                await input.SendCommandAsync(command, cancellationToken);
+            }
+        }
+        else
+        {
+            await ((IPrinterActions)printer.Session).RunActionAsync(run, cancellationToken);
+        }
+
+        return action;
+    }
+
+    // What the backend pushed for the printer, if its connector can send them and they pass the rules.
+    private IEnumerable<UserPrinterAction> UserActionsOf(Guid printerId, RunningPrinter printer)
+    {
+        if (printer.Session is not IConsoleInput || !_userActions.TryGetValue(printerId, out var userActions))
+        {
+            return [];
+        }
+
+        return userActions.Where(a =>
+        {
+            if (UserPrinterActionRules.Validate(a).Count == 0)
+            {
+                return true;
+            }
+
+            _logger.LogWarning("Skipping action {ActionId} of printer {PrinterId}: it breaks the rules for a user's action", a.Id, printerId);
+            return false;
+        });
     }
 
     /// <summary>

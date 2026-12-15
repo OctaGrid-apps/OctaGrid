@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OctaGrid.Data.Models;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Data.Configurations;
 
@@ -39,6 +40,37 @@ internal sealed class PrinterConfiguration : EntityConfiguration<Printer>
                 .HasConversion<string>()
                 .HasMaxLength(50);
         });
+
+        // Part of the printer, changed only through it; listed in their own order.
+        builder.Navigation(p => p.UserActions).HasField("_userActions");
+        builder.OwnsMany(p => p.UserActions, action =>
+        {
+            action.ToTable("PrinterUserActions");
+            action.WithOwner().HasForeignKey("PrinterId");
+            action.HasKey(a => a.Id);
+            action.Property(a => a.Id).ValueGeneratedNever();
+            action.Property(a => a.Name).IsRequired().HasMaxLength(64);
+            action.Property(a => a.Description).HasMaxLength(256);
+            action.Property(a => a.Icon).HasMaxLength(64);
+            action.Property(a => a.Gcode).IsRequired().HasMaxLength(4096);
+            action.Property(a => a.Danger).HasConversion<string>().HasMaxLength(20);
+            action.Property(a => a.AvailableStates)
+                .IsRequired()
+                .HasConversion(ListJson<UniversalPrinterState>.Converter, ListJson<UniversalPrinterState>.Comparer);
+            action.Property(a => a.Parameters)
+                .IsRequired()
+                .HasConversion(ListJson<SettingField>.Converter, ListJson<SettingField>.Comparer);
+            action.Property(a => a.ChoiceValues)
+                .IsRequired()
+                .HasConversion(ListJson<PrinterUserActionChoice>.Converter, ListJson<PrinterUserActionChoice>.Comparer);
+        });
+
+        // Stored from its field: EF converts only the list type itself, not the read-only view the printer shows.
+        builder.Ignore(p => p.HiddenActionIds);
+        builder.Property<List<string>>("_hiddenActionIds")
+            .HasColumnName(nameof(Printer.HiddenActionIds))
+            .IsRequired()
+            .HasConversion(ListJson<string>.Converter, ListJson<string>.Comparer);
 
         // Workspace and agent by id only, as between aggregates.
         builder.HasOne<Workspace>()

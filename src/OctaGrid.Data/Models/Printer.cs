@@ -34,6 +34,25 @@ public sealed class Printer : Entity
 
     public PrinterStatus? Status { get; private set; }
 
+    /// <summary>The most actions a user can write for one printer.</summary>
+    public const int MaxUserActions = 50;
+
+    private readonly List<PrinterUserAction> _userActions = [];
+
+    /// <summary>The actions users wrote for this printer, in their order.</summary>
+    public IReadOnlyList<PrinterUserAction> UserActions => _userActions;
+
+    /// <summary>The most actions one printer can hide.</summary>
+    public const int MaxHiddenActions = 200;
+
+    private List<string> _hiddenActionIds = [];
+
+    /// <summary>
+    /// The ids of the printer's actions that are not shown, its own and its connector's. An id the printer no longer
+    /// offers is harmless and stays until it is shown again.
+    /// </summary>
+    public IReadOnlyList<string> HiddenActionIds => _hiddenActionIds;
+
     /// <summary>
     /// Creates a printer without secrets, assigned to <paramref name="agent"/> when one is given.
     /// Its id is set here, not on save, because the secrets are encrypted for it before the first save.
@@ -149,6 +168,91 @@ public sealed class Printer : Entity
     {
         Status ??= new PrinterStatus();
         return Status.Observe(state, observedAt);
+    }
+
+    /// <summary>
+    /// Adds an action (<paramref name="id"/> is <see cref="Guid.Empty"/>) or replaces the one with that id. The caller
+    /// has checked what it contains.
+    /// </summary>
+    /// <returns>The saved action.</returns>
+    /// <exception cref="NotFoundException">The printer has no action with that id.</exception>
+    /// <exception cref="ValidationException">The printer already has <see cref="MaxUserActions"/> actions.</exception>
+    public PrinterUserAction SaveUserAction(
+        Guid id,
+        string name,
+        string? description,
+        string? icon,
+        string gcode,
+        PrinterActionDanger danger,
+        IReadOnlyList<UniversalPrinterState> availableStates,
+        IReadOnlyList<SettingField> parameters,
+        IReadOnlyList<PrinterUserActionChoice> choiceValues)
+    {
+        PrinterUserAction action;
+        if (id == Guid.Empty)
+        {
+            if (_userActions.Count >= MaxUserActions)
+            {
+                throw new ValidationException("Actions", $"A printer can have at most {MaxUserActions} actions of its own.");
+            }
+
+            action = new PrinterUserAction(Guid.CreateVersion7()) { Position = _userActions.Count };
+            _userActions.Add(action);
+        }
+        else
+        {
+            action = _userActions.Find(a => a.Id == id) ?? throw new NotFoundException("The action was not found.");
+        }
+
+        action.Set(name, description, icon, gcode, danger, availableStates, parameters, choiceValues);
+        RaiseChanged();
+        return action;
+    }
+
+    /// <summary>Removes an action the printer has, and its place among the hidden ones; the others keep their order.</summary>
+    /// <param name="id">The action's id.</param>
+    /// <param name="actionId">The id under which the agent offers it, as hidden.</param>
+    /// <exception cref="NotFoundException">The printer has no action with that id.</exception>
+    public void RemoveUserAction(Guid id, string actionId)
+    {
+        var action = _userActions.Find(a => a.Id == id) ?? throw new NotFoundException("The action was not found.");
+        _userActions.Remove(action);
+        _hiddenActionIds = _hiddenActionIds.Where(h => !string.Equals(h, actionId, StringComparison.Ordinal)).ToList();
+        for (var i = 0; i < _userActions.Count; i++)
+        {
+            _userActions[i].Position = i;
+        }
+
+        RaiseChanged();
+    }
+
+    /// <summary>Hides one of the printer's actions from everyone, or shows it again. Doing what is already so changes nothing.</summary>
+    /// <param name="actionId">The id under which the printer offers the action.</param>
+    /// <param name="hidden">True to hide it.</param>
+    /// <exception cref="ValidationException">The id is empty or too long, or the printer hides as many actions as it may.</exception>
+    public void SetActionHidden(string actionId, bool hidden)
+    {
+        if (string.IsNullOrWhiteSpace(actionId) || actionId.Length > PrinterActionRules.MaxIdLength)
+        {
+            throw new ValidationException("actionId", $"An action id has 1 to {PrinterActionRules.MaxIdLength} characters.");
+        }
+
+        var isHidden = _hiddenActionIds.Contains(actionId, StringComparer.Ordinal);
+        if (isHidden == hidden)
+        {
+            return;
+        }
+
+        if (hidden && _hiddenActionIds.Count >= MaxHiddenActions)
+        {
+            throw new ValidationException("actionId", $"A printer can hide at most {MaxHiddenActions} actions.");
+        }
+
+        // A new list, so that EF sees the column change.
+        _hiddenActionIds = hidden
+            ? [.. _hiddenActionIds, actionId]
+            : _hiddenActionIds.Where(h => !string.Equals(h, actionId, StringComparison.Ordinal)).ToList();
+        RaiseChanged();
     }
 
     /// <summary>Stores the encrypted secrets, or none.</summary>

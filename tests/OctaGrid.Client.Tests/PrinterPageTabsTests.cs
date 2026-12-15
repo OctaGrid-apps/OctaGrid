@@ -8,6 +8,8 @@ using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Client.Tests;
 
 /// <summary>The Files and Events tabs of the printer page: what they ask the printer for, and when.</summary>
@@ -34,6 +36,53 @@ public class PrinterPageTabsTests
         {
             Runs.Add(run);
             return RunFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+        }
+
+        public List<UserPrinterAction> UserActions { get; } = [];
+
+        public List<UserPrinterAction> Saved { get; } = [];
+
+        public Exception? SaveFailure { get; set; }
+
+        public Task<IReadOnlyList<UserPrinterAction>> GetUserPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<UserPrinterAction>>(UserActions.ToList());
+
+        public Task<UserPrinterAction> SaveUserPrinterActionAsync(Guid printerId, UserPrinterAction action, CancellationToken cancellationToken)
+        {
+            if (SaveFailure is { } failure)
+            {
+                return Task.FromException<UserPrinterAction>(failure);
+            }
+
+            Saved.Add(action);
+            return Task.FromResult(action.Id == Guid.Empty ? action with { Id = Guid.NewGuid() } : action);
+        }
+
+        public List<Guid> Deleted { get; } = [];
+
+        public Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken)
+        {
+            Deleted.Add(actionId);
+            return Task.CompletedTask;
+        }
+
+        public HashSet<string> Hidden { get; } = [];
+
+        public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>(Hidden.ToList());
+
+        public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken)
+        {
+            if (hidden)
+            {
+                Hidden.Add(actionId);
+            }
+            else
+            {
+                Hidden.Remove(actionId);
+            }
+
+            return Task.CompletedTask;
         }
 
         public List<PrintMetadata> Files { get; } = [];

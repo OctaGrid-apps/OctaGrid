@@ -3,6 +3,8 @@ using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Agent.Core.Tests;
 
 /// <summary>
@@ -149,6 +151,20 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         await Assert.ThrowsAsync<NotFoundException>(() => orchestrator.GetActionsAsync(Guid.NewGuid(), CancellationToken.None));
         await Assert.ThrowsAsync<NotFoundException>(
             () => orchestrator.RunActionAsync(Guid.NewGuid(), new PrinterActionRun("light", NoValues, On: true), PrinterActionDanger.High, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_users_action_is_not_offered_by_a_printer_whose_connector_takes_no_commands()
+    {
+        var orchestrator = await Start(_session);
+        var action = new UserPrinterAction(Guid.NewGuid(), "Home", "G28", PrinterActionDanger.Medium, [UniversalPrinterState.Idle]);
+        orchestrator.SetUserActions(new Dictionary<Guid, IReadOnlyList<UserPrinterAction>> { [_printerId] = [action] });
+
+        var offered = await orchestrator.GetActionsAsync(_printerId, CancellationToken.None);
+
+        Assert.DoesNotContain(offered, a => a.Source == PrinterActionSource.UserDefined);
+        await Assert.ThrowsAsync<NotFoundException>(() => orchestrator.RunActionAsync(
+            _printerId, new PrinterActionRun(UserPrinterActionRules.ActionIdOf(action.Id), NoValues), PrinterActionDanger.High, CancellationToken.None));
     }
 
     private sealed class ActionSession : IPrinterSession, IPrinterActions

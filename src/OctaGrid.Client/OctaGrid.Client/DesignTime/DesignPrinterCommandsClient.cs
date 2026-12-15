@@ -2,6 +2,8 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Client.DesignTime;
 
 /// <summary>Agent commands that do nothing, for the designer and for tests.</summary>
@@ -75,6 +77,26 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
 
     public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) =>
         Task.CompletedTask;
+
+    public Task<IReadOnlyList<UserPrinterAction>> GetUserPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<UserPrinterAction>>(
+        [
+            new UserPrinterAction(Guid.NewGuid(), "Preheat PLA", "M140 S{bed}\nM104 S200", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+            {
+                Icon = "fire",
+                Parameters = [new SettingField("bed", "Bed", SettingFieldType.Number, DefaultValue: "60") { Minimum = 0, Maximum = 110 }],
+            },
+        ]);
+
+    public Task<UserPrinterAction> SaveUserPrinterActionAsync(Guid printerId, UserPrinterAction action, CancellationToken cancellationToken) =>
+        Task.FromResult(action.Id == Guid.Empty ? action with { Id = Guid.NewGuid() } : action);
+
+    public Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>([]);
+
+    public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         Task.FromResult<PrintStartPlan?>(DesignPlan(fileName));

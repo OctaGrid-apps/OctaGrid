@@ -8,7 +8,8 @@ namespace OctaGrid.Extensions.Sample;
 /// <summary>
 /// A sample connector for trying the extension system. It needs no printer: every printer you add with it is
 /// simulated. It heats up, "prints" a file, can be paused, resumed and stopped, keeps a few fake files and offers
-/// two actions: a light to switch and a greeting. It is also a small, complete example of what a connector looks like.
+/// three actions: a light to switch, a greeting and a fan speed to set. It is also a small, complete example of what a
+/// connector looks like.
 /// <para>
 /// It shows how a connector reports problems: near the end of a print it publishes a "filament is running low"
 /// condition, and leaves it out of later snapshots once the print is over. A connector never writes events itself.
@@ -46,6 +47,7 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
     public const string SpeedKey = "speed";
     public const string NormalSpeed = "Normal";
     public const string FastSpeed = "Fast";
+    public const string FanAction = "fan";
     public const string HelloAction = "hello";
     public const string LightAction = "light";
 
@@ -253,6 +255,15 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
             new(HelloAction, "Say hello", PrinterActionKind.Button, PrinterActionDanger.Low, [UniversalPrinterState.Idle])
             {
                 Description = "Writes a greeting to the console, to show that actions work.",
+                Icon = "hand-wave",
+            },
+
+            // A value sent to a printer is bounded: the host refuses a speed outside 0 to 100 before this sees it.
+            new(FanAction, "Set fan", PrinterActionKind.Button, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
+            {
+                Description = "Sets the part cooling fan's speed.",
+                Icon = "weather-snowflake",
+                Parameters = [new SettingField("speed", "Speed (%)", SettingFieldType.Number, DefaultValue: "50") { Minimum = 0, Maximum = 100 }],
             },
         ];
         return Task.FromResult(actions);
@@ -273,6 +284,10 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
                 break;
             case HelloAction:
                 _console?.WriteLine("Hello from the sample extension!");
+                break;
+            case FanAction:
+                var speed = run.Arguments.TryGetValue("speed", out var value) ? value : "50";
+                _console?.WriteLine($"// Fan at {speed}%");
                 break;
             default:
                 throw new ValidationException("actionId", $"Unknown action \"{run.ActionId}\".");

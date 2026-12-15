@@ -10,6 +10,8 @@ using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Testing;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Agent.Core.Tests;
 
 /// <summary>
@@ -130,8 +132,11 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             await destination.WriteAsync(content, cancellationToken);
         }
 
+        // G-code is taken; anything else is refused, as a printer refuses a command it does not know.
         public Task SendCommandAsync(string command, CancellationToken cancellationToken) =>
-            throw new ValidationException("command", $"Unknown command \"{command}\".");
+            command.StartsWith('G') || command.StartsWith('M')
+                ? Record($"command:{command}")
+                : throw new ValidationException("command", $"Unknown command \"{command}\".");
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -176,6 +181,58 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
                 .OfType<T>()
                 .ToList();
         }
+    }
+
+    private static readonly UserPrinterAction Preheat =
+        new(Guid.NewGuid(), "Preheat", "M140 S{bed}\nM190 S{bed}", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+        {
+            Parameters = [new SettingField("bed", "Bed", SettingFieldType.Number) { Minimum = 0, Maximum = 110 }],
+        };
+
+    private async Task<StoringSession> StartPrinterWithUserActionAsync(UniversalPrinterState state = UniversalPrinterState.Idle)
+    {
+        await Ask(new ApplyPrinterProfilesRequest([_printer])
+        {
+            UserActions = new Dictionary<Guid, IReadOnlyList<UserPrinterAction>> { [_printer.PrinterId] = [Preheat] },
+        });
+        var session = Assert.Single(_sessions);
+        await session.Started;
+        session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId) { State = state });
+        return session;
+    }
+
+    private RunPrinterActionRequest RunPreheat(string bed, PrinterActionDanger maxDanger = PrinterActionDanger.Medium) =>
+        new(_printer.PrinterId, new PrinterActionRun(UserPrinterActionRules.ActionIdOf(Preheat.Id), new Dictionary<string, string> { ["bed"] = bed }), maxDanger)
+        {
+            RequestedBy = "Ada",
+        };
+
+    [Fact]
+    public async Task A_users_action_is_offered_and_runs_as_its_filled_in_G_code_recorded_with_who_ran_it()
+    {
+        var session = await StartPrinterWithUserActionAsync();
+
+        var offered = Assert.Single((await Ask(new GetPrinterActionsRequest(_printer.PrinterId))).Actions);
+        await Ask(RunPreheat("70"));
+
+        Assert.Equal((UserPrinterActionRules.ActionIdOf(Preheat.Id), PrinterActionSource.UserDefined), (offered.Id, offered.Source));
+        Assert.Equal(["command:M140 S70", "command:M190 S70"], session.Calls);
+        var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
+        Assert.Contains(events, e => e is { Code: "action.run", Message: "Ada ran Preheat." });
+    }
+
+    [Theory]
+    [InlineData("120", PrinterActionDanger.Medium, UniversalPrinterState.Idle, ValidationException.Uri)]
+    [InlineData("70", PrinterActionDanger.Low, UniversalPrinterState.Idle, ForbiddenException.Uri)]
+    [InlineData("70", PrinterActionDanger.High, UniversalPrinterState.Printing, ActionUnavailableException.Uri)]
+    public async Task A_users_action_that_does_not_fit_sends_nothing(string bed, PrinterActionDanger maxDanger, UniversalPrinterState state, string error)
+    {
+        var session = await StartPrinterWithUserActionAsync(state);
+
+        var answer = await Send(RunPreheat(bed, maxDanger));
+
+        Assert.Equal(error, answer.Error?.TypeUri);
+        Assert.Empty(session.Calls);
     }
 
     [Fact]

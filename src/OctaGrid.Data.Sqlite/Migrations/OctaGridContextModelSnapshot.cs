@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209215520_InitialCreate";
+    public override string LastMigrationId => "20261215185130_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -732,6 +732,11 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("WorkspaceId")
                     .HasColumnType("TEXT");
 
+                b.Property<string>("_hiddenActionIds")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("HiddenActionIds");
+
                 b.HasKey("Id");
 
                 b.HasIndex("AgentId");
@@ -1017,7 +1022,65 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                             .HasForeignKey("PrinterId");
                     });
 
+                b.OwnsMany("OctaGrid.Data.Models.PrinterUserAction", "UserActions", b1 =>
+                    {
+                        b1.Property<Guid>("Id")
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("AvailableStates")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("ChoiceValues")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Danger")
+                            .IsRequired()
+                            .HasMaxLength(20)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Description")
+                            .HasMaxLength(256)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Gcode")
+                            .IsRequired()
+                            .HasMaxLength(4096)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Icon")
+                            .HasMaxLength(64)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Name")
+                            .IsRequired()
+                            .HasMaxLength(64)
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Parameters")
+                            .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<int>("Position")
+                            .HasColumnType("INTEGER");
+
+                        b1.Property<Guid>("PrinterId")
+                            .HasColumnType("TEXT");
+
+                        b1.HasKey("Id");
+
+                        b1.HasIndex("PrinterId");
+
+                        b1.ToTable("PrinterUserActions");
+
+                        b1.WithOwner()
+                            .HasForeignKey("PrinterId");
+                    });
+
                 b.Navigation("Status");
+
+                b.Navigation("UserActions");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.WorkspaceMember", b =>

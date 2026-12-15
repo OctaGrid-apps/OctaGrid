@@ -3,6 +3,8 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Client.Local;
 
 /// <summary>
@@ -56,6 +58,21 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
 
     public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService>((printers, userId) => printers.RunAction(userId, printerId, run, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<UserPrinterAction>> GetUserPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterActionSettingsService, IReadOnlyList<UserPrinterAction>>((actions, userId) => actions.List(userId, printerId, cancellationToken), cancellationToken);
+
+    public Task<UserPrinterAction> SaveUserPrinterActionAsync(Guid printerId, UserPrinterAction action, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterActionSettingsService, UserPrinterAction>((actions, userId) => actions.Save(userId, printerId, action, cancellationToken), cancellationToken);
+
+    public Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterActionSettingsService>((actions, userId) => actions.Delete(userId, printerId, actionId, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterActionSettingsService, IReadOnlyList<string>>((actions, userId) => actions.Hidden(userId, printerId, cancellationToken), cancellationToken);
+
+    public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterActionSettingsService>((actions, userId) => actions.SetHidden(userId, printerId, actionId, hidden, cancellationToken), cancellationToken);
 
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, PrintStartPlan?>((printers, userId) => printers.GetPrintStartPlan(userId, printerId, fileName, cancellationToken), cancellationToken);
