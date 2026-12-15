@@ -53,11 +53,22 @@ public class UserPrinterActionRulesTests
     }
 
     [Theory]
-    [InlineData(PrinterActionDanger.Low)]
-    [InlineData((PrinterActionDanger)7)]
-    public void A_users_action_is_of_medium_or_high_danger(PrinterActionDanger danger)
+    [InlineData(PrinterActionDanger.Low, true)]
+    [InlineData(PrinterActionDanger.High, true)]
+    [InlineData((PrinterActionDanger)7, false)]
+    public void A_users_action_may_have_any_danger_level(PrinterActionDanger danger, bool accepted)
     {
-        Assert.True(UserPrinterActionRules.Validate(Action("G28") with { Danger = danger }).ContainsKey("Danger"));
+        Assert.Equal(accepted, !UserPrinterActionRules.Validate(Action("G28") with { Danger = danger }).ContainsKey("Danger"));
+    }
+
+    [Theory]
+    [InlineData("3fb68B", true)]
+    [InlineData("#3FB68B", false)]
+    [InlineData("3FB68", false)]
+    [InlineData("GGGGGG", false)]
+    public void A_colour_is_six_hex_digits(string color, bool accepted)
+    {
+        Assert.Equal(accepted, !UserPrinterActionRules.Validate(Action("G28") with { Color = color }).ContainsKey("Color"));
     }
 
     [Fact]

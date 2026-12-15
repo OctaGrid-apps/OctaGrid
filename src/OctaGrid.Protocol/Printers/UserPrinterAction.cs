@@ -28,6 +28,9 @@ public sealed record UserPrinterAction(
     /// <summary>The icon's name; see <see cref="PrinterActionDescriptor.Icon" />.</summary>
     public string? Icon { get; init; }
 
+    /// <summary>An accent colour as six hex digits (see <see cref="PrinterActionDescriptor.Color"/>), or null for the theme's.</summary>
+    public string? Color { get; init; }
+
     /// <summary>The values the user enters before it runs: numbers, choices and short text.</summary>
     public IReadOnlyList<SettingField> Parameters { get; init; } = [];
 

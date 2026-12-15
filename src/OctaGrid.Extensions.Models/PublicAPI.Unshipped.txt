@@ -85,6 +85,7 @@ override OctaGrid.Extensions.Models.PrinterActionRun.GetHashCode() -> int
 override OctaGrid.Extensions.Models.PrinterActionRun.ToString() -> string!
 static OctaGrid.Extensions.Models.PrinterActionDescriptor.operator !=(OctaGrid.Extensions.Models.PrinterActionDescriptor? left, OctaGrid.Extensions.Models.PrinterActionDescriptor? right) -> bool
 static OctaGrid.Extensions.Models.PrinterActionDescriptor.operator ==(OctaGrid.Extensions.Models.PrinterActionDescriptor? left, OctaGrid.Extensions.Models.PrinterActionDescriptor? right) -> bool
+static OctaGrid.Extensions.Models.PrinterActionRules.IsColor(string? color) -> bool
 static OctaGrid.Extensions.Models.PrinterActionRules.IsIconName(string? icon) -> bool
 static OctaGrid.Extensions.Models.PrinterActionRules.Validate(OctaGrid.Extensions.Models.PrinterActionDescriptor! action, OctaGrid.Extensions.Models.PrinterActionRun! run) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static OctaGrid.Extensions.Models.PrinterActionRun.operator !=(OctaGrid.Extensions.Models.PrinterActionRun? left, OctaGrid.Extensions.Models.PrinterActionRun? right) -> bool

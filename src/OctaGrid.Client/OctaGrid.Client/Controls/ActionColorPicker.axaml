@@ -1,0 +1,63 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.ActionColorPicker"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:ActionColorPickerViewModel">
+    <ListBox
+        AutomationProperties.Name="Colour"
+        Background="Transparent"
+        ItemsSource="{Binding Choices}"
+        SelectedItem="{Binding Selected}">
+        <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+                <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+            </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.Styles>
+            <!--  A ring around the swatch marks the choice, so the default item template (box and side bar) is replaced.  -->
+            <Style x:DataType="vm:ActionColorChoice" Selector="ListBoxItem">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Padding" Value="2" />
+                <Setter Property="BorderThickness" Value="2" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="CornerRadius" Value="{DynamicResource RadiusFull}" />
+                <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                <Setter Property="ToolTip.Tip" Value="{Binding Label}" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border
+                            Name="PART_Ring"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+            </Style>
+            <Style Selector="ListBoxItem:pointerover">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            </Style>
+            <Style Selector="ListBoxItem:selected">
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            </Style>
+            <Style Selector="ListBoxItem:focus-visible">
+                <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ActionColorChoice">
+                <Panel Width="20" Height="20">
+                    <Ellipse Fill="{Binding Swatch}" IsVisible="{Binding !IsNone}" />
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Prohibited20Regular}" IsVisible="{Binding IsNone}" />
+                </Panel>
+            </DataTemplate>
+        </ListBox.ItemTemplate>
+    </ListBox>
+</UserControl>

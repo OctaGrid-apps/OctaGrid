@@ -24,6 +24,7 @@ public sealed class PrinterUserAction
     public string Name { get; private set; } = string.Empty;
     public string? Description { get; private set; }
     public string? Icon { get; private set; }
+    public string? Color { get; private set; }
     public string Gcode { get; private set; } = string.Empty;
     public PrinterActionDanger Danger { get; private set; }
     public List<UniversalPrinterState> AvailableStates { get; private set; } = [];
@@ -36,6 +37,7 @@ public sealed class PrinterUserAction
         string name,
         string? description,
         string? icon,
+        string? color,
         string gcode,
         PrinterActionDanger danger,
         IReadOnlyList<UniversalPrinterState> availableStates,
@@ -45,6 +47,7 @@ public sealed class PrinterUserAction
         Name = name;
         Description = description;
         Icon = icon;
+        Color = color;
         Gcode = gcode;
         Danger = danger;
         AvailableStates = [.. availableStates];

@@ -193,7 +193,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     {
         await Ask(new ApplyPrinterProfilesRequest([_printer])
         {
-            UserActions = new Dictionary<Guid, IReadOnlyList<UserPrinterAction>> { [_printer.PrinterId] = [Preheat] },
+            ActionSettings = new Dictionary<Guid, PrinterActionSettings> { [_printer.PrinterId] = new() { UserActions = [Preheat] } },
         });
         var session = Assert.Single(_sessions);
         await session.Started;

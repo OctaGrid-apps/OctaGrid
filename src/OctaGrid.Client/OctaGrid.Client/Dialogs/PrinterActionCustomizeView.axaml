@@ -1,0 +1,121 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Dialogs.PrinterActionCustomizeView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    d:DesignWidth="520"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:PrinterActionCustomizeViewModel"
+    mc:Ignorable="d">
+    <Grid
+        Width="520"
+        RowDefinitions="*,Auto,Auto"
+        RowSpacing="{DynamicResource Gap.Form}">
+        <ScrollViewer MaxHeight="560">
+            <!--  Clear of the scroll bar, which overlays the content  -->
+            <StackPanel Margin="{DynamicResource Padding.ScrollGutter}" Classes="form">
+                <TextBlock
+                    Classes="caption secondary"
+                    Text="Changes apply to everyone on this printer. Leave a field empty to keep what the printer says."
+                    TextWrapping="Wrap" />
+                <StackPanel Classes="field">
+                    <Label Content="Name" Target="actionName" />
+                    <TextBox
+                        x:Name="actionName"
+                        PlaceholderText="{Binding NamePlaceholder}"
+                        Text="{Binding Name}" />
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <Label Content="Description" Target="actionDescription" />
+                    <TextBox
+                        x:Name="actionDescription"
+                        PlaceholderText="{Binding DescriptionPlaceholder}"
+                        Text="{Binding Description}" />
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <Label Content="Icon" Target="actionIcon" />
+                    <StackPanel Classes="inline">
+                        <iconify:IconifyPathIcon
+                            VerticalAlignment="Center"
+                            Fallback="{x:Static iconify:Fluent.Flash20Regular}"
+                            Icon="{Binding IconPreview}" />
+                        <TextBox
+                            x:Name="actionIcon"
+                            MinWidth="200"
+                            PlaceholderText="{Binding IconPlaceholder}"
+                            Text="{Binding Icon}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Classes="caption secondary"
+                            Text="A Fluent icon name"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <TextBlock Classes="body" Text="Colour" />
+                    <controls:ActionColorPicker DataContext="{Binding Color}" />
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <Label Content="Danger" Target="actionDanger" />
+                    <ComboBox
+                        x:Name="actionDanger"
+                        HorizontalAlignment="Stretch"
+                        ItemsSource="{Binding DangerChoices}"
+                        SelectedItem="{Binding SelectedDanger}" />
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <TextBlock Classes="body" Text="When it may run" />
+                    <CheckBox Content="As the printer says" IsChecked="{Binding KeepStates}" />
+                    <ItemsControl IsVisible="{Binding ChoosesStates}" ItemsSource="{Binding States}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:UserActionStateChoice">
+                                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <ItemsControl
+            Grid.Row="1"
+            IsVisible="{Binding HasErrors}"
+            ItemsSource="{Binding Errors}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                    <TextBlock
+                        Classes="caption"
+                        Foreground="{DynamicResource SystemErrorTextColor}"
+                        Text="{Binding}"
+                        TextWrapping="Wrap" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
+            <Button
+                Command="{Binding ResetCommand}"
+                Content="Reset to the printer's"
+                IsVisible="{Binding CanReset}" />
+            <StackPanel
+                Grid.Column="1"
+                HorizontalAlignment="Right"
+                Classes="inline">
+                <Button Command="{Binding CancelCommand}" Content="Cancel" />
+                <Button
+                    Classes="primary"
+                    Command="{Binding SaveCommand}"
+                    Content="Save" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

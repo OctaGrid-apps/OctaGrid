@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261215185130_InitialCreate : Migration
+public partial class _20261215222555_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -235,6 +235,8 @@ public partial class _20261215185130_InitialCreate : Migration
                 ConnectorId = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 Settings = table.Column<string>(type: "TEXT", nullable: false),
                 ProtectedSecrets = table.Column<string>(type: "TEXT", nullable: true),
+                ActionCustomizations = table.Column<string>(type: "TEXT", nullable: false),
+                ActionOrder = table.Column<string>(type: "TEXT", nullable: false),
                 HiddenActionIds = table.Column<string>(type: "TEXT", nullable: false),
                 CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
@@ -350,6 +352,7 @@ public partial class _20261215185130_InitialCreate : Migration
                 Name = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
                 Description = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
                 Icon = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                Color = table.Column<string>(type: "TEXT", maxLength: 6, nullable: true),
                 Gcode = table.Column<string>(type: "TEXT", maxLength: 4096, nullable: false),
                 Danger = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
                 AvailableStates = table.Column<string>(type: "TEXT", nullable: false),

@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261215185130_InitialCreate")]
-partial class _20261215185130_InitialCreate
+[Migration("20261215222555_InitialCreate")]
+partial class _20261215222555_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -730,6 +730,16 @@ partial class _20261215185130_InitialCreate
                 b.Property<Guid>("WorkspaceId")
                     .HasColumnType("TEXT");
 
+                b.Property<string>("_actionCustomizations")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("ActionCustomizations");
+
+                b.Property<string>("_actionOrder")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("ActionOrder");
+
                 b.Property<string>("_hiddenActionIds")
                     .IsRequired()
                     .HasColumnType("TEXT")
@@ -1031,6 +1041,10 @@ partial class _20261215185130_InitialCreate
 
                         b1.Property<string>("ChoiceValues")
                             .IsRequired()
+                            .HasColumnType("TEXT");
+
+                        b1.Property<string>("Color")
+                            .HasMaxLength(6)
                             .HasColumnType("TEXT");
 
                         b1.Property<string>("Danger")

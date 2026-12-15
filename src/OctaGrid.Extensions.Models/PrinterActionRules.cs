@@ -28,6 +28,13 @@ public static class PrinterActionRules
         && icon.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 
     /// <summary>
+    /// Whether <paramref name="color"/> has the form of an action's colour (<see cref="PrinterActionDescriptor.Color"/>):
+    /// six hex digits, RRGGBB, without a leading <c>#</c>.
+    /// </summary>
+    /// <param name="color">The colour, as an action gives it.</param>
+    public static bool IsColor(string? color) => color is { Length: 6 } && color.All(char.IsAsciiHexDigit);
+
+    /// <summary>
     /// Checks a run against the action it names. Returns the problems by field (<c>on</c>, or the parameter's key), in
     /// words for the user; empty when the run is acceptable.
     /// </summary>

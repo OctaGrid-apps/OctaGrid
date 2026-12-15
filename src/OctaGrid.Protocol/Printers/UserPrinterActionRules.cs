@@ -84,9 +84,14 @@ public static partial class UserPrinterActionRules
             Add(nameof(action.Icon), $"An icon name has at most {PrinterActionRules.MaxIconLength} characters: a-z, 0-9 and '-'.");
         }
 
-        if (action.Danger is not (PrinterActionDanger.Medium or PrinterActionDanger.High))
+        if (action.Color is { } color && !PrinterActionRules.IsColor(color))
         {
-            Add(nameof(action.Danger), "A user's action is of medium or high danger.");
+            Add(nameof(action.Color), "A colour is six hex digits, such as 3FB68B.");
+        }
+
+        if (!Enum.IsDefined(action.Danger))
+        {
+            Add(nameof(action.Danger), "Choose a danger level.");
         }
 
         if (action.AvailableStates is not { Count: > 0 } || action.AvailableStates.Any(s => !Enum.IsDefined(s)))
@@ -162,6 +167,7 @@ public static partial class UserPrinterActionRules
         {
             Description = string.IsNullOrWhiteSpace(action.Description) ? null : action.Description.Trim(),
             Icon = action.Icon,
+            Color = action.Color,
             Parameters = action.Parameters,
             Source = PrinterActionSource.UserDefined,
         };
@@ -416,7 +422,7 @@ public static partial class UserPrinterActionRules
     private static IEnumerable<string> Lines(string gcode) =>
         gcode.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
 
-    private static bool HasControl(string text) => text.Any(char.IsControl);
+    internal static bool HasControl(string text) => text.Any(char.IsControl);
 
     [GeneratedRegex(@"\{([a-z][a-z0-9_]{0,31}(?:\.[a-z][a-z0-9_]{0,31})?)\}")]
     private static partial Regex Placeholder();

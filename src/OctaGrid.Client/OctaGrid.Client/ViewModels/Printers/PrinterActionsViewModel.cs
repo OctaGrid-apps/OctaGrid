@@ -21,9 +21,13 @@ namespace OctaGrid.Client.ViewModels;
 /// console takes), when its connector takes console commands.
 /// </para>
 /// <para>
-/// The actions are grouped by where they come from. A user who may manage the printer hides an action for everyone
-/// from its context menu; hidden actions are listed, marked, only while <see cref="ShowHidden" /> is on. Hiding only
-/// changes what is shown: the printer still runs a hidden action.
+/// With Expert mode on, a user who may send commands also changes how the connector offers an action (its look, danger
+/// and states) from the action's context menu. The agent applies the change, so a changed danger decides who may run it.
+/// </para>
+/// <para>
+/// The actions are grouped by where they come from. A user who may manage the printer moves an action within its group,
+/// and hides an action for everyone, from its context menu; hidden actions are listed, marked, only while
+/// <see cref="ShowHidden" /> is on. Hiding only changes what is shown: the printer still runs a hidden action.
 /// </para>
 /// </summary>
 public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
@@ -34,6 +38,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     private readonly WorkspacePermissions _permissions;
     private readonly Guid _printerId;
     private UniversalPrinterState _state = UniversalPrinterState.Offline;
+    private IReadOnlyDictionary<string, PrinterActionOverride> _overrides = new Dictionary<string, PrinterActionOverride>();
 
     public PrinterActionsViewModel(
         Guid printerId,
@@ -52,7 +57,11 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         AskToConfirm = ShowConfirmAsync;
         AskForValues = ShowRunDialogAsync;
         AskToEdit = ShowEditorAsync;
+        AskToCustomize = ShowCustomizeAsync;
     }
+
+    /// <summary>Opens the dialog that changes one of the connector's actions; the saved change, or null. Replaced in tests.</summary>
+    internal Func<string, PrinterActionCustomizeViewModel, Task<PrinterActionOverride?>> AskToCustomize { get; set; }
 
     /// <summary>Asks for an action's values and confirms it: title and dialog; null when cancelled. Replaced in tests.</summary>
     internal Func<string, PrinterActionRunViewModel, Task<IReadOnlyDictionary<string, string>?>> AskForValues { get; set; }
@@ -65,17 +74,21 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
     /// <summary>Whether the user turned Expert mode on; set by the page, which follows the setting.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditUserActions))]
+    [NotifyPropertyChangedFor(nameof(CanEditUserActions), nameof(CanCustomizeActions))]
     public partial bool IsExpertMode { get; set; }
 
     /// <summary>The user may write the printer's own actions here: Expert mode, the permission and a console that takes commands.</summary>
     public bool CanEditUserActions => SupportsCommands && IsExpertMode && _permissions.CanSendCommands;
+
+    /// <summary>The user may change the connector's actions here: Expert mode and the permission to send commands.</summary>
+    public bool CanCustomizeActions => IsExpertMode && _permissions.CanSendCommands;
 
     partial void OnIsExpertModeChanged(bool value)
     {
         foreach (var item in Actions)
         {
             item.CanEdit = CanEditUserActions && item.IsUserDefined;
+            item.CanCustomize = CanCustomizeActions && !item.IsUserDefined;
         }
     }
 
@@ -105,11 +118,22 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     private void Regroup()
     {
         Groups.Clear();
+        foreach (var item in Actions)
+        {
+            item.CanMoveLeft = item.CanMoveRight = false;
+        }
+
         foreach (var source in GroupOrder)
         {
             var items = Actions.Where(a => a.Action.Source == source && (ShowHidden || !a.IsHidden)).ToList();
             if (items.Count > 0)
             {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    items[i].CanMoveLeft = items[i].CanChangeVisibility && i > 0;
+                    items[i].CanMoveRight = items[i].CanChangeVisibility && i < items.Count - 1;
+                }
+
                 Groups.Add(new PrinterActionGroupViewModel(source, items));
             }
         }
@@ -199,6 +223,9 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         {
             var actions = await _commands.GetPrinterActionsAsync(_printerId, cancellationToken);
             var hidden = (await _commands.GetHiddenPrinterActionsAsync(_printerId, cancellationToken)).ToHashSet(StringComparer.Ordinal);
+            _overrides = (await _commands.GetPrinterActionOverridesAsync(_printerId, cancellationToken))
+                .GroupBy(o => o.ActionId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
             Actions.Clear();
             foreach (var action in actions.Where(MayRun))
             {
@@ -206,6 +233,8 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
                 {
                     Owner = this,
                     CanEdit = CanEditUserActions && action.Source == PrinterActionSource.UserDefined,
+                    CanCustomize = CanCustomizeActions && action.Source != PrinterActionSource.UserDefined,
+                    IsCustomized = _overrides.ContainsKey(action.Id),
                     CanChangeVisibility = _permissions.CanManagePrinters,
                     IsHidden = hidden.Contains(action.Id),
                 };
@@ -367,6 +396,79 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
+    [RelayCommand]
+    private async Task CustomizeAction(PrinterActionItemViewModel item)
+    {
+        if (!item.CanCustomize)
+        {
+            return;
+        }
+
+        var before = item.Action;
+        var saved = _overrides.GetValueOrDefault(before.Id);
+        var dialog = new PrinterActionCustomizeViewModel(_printerId, _commands, before, saved, _logger);
+        if (await AskToCustomize($"Customize {item.Name}", dialog) is not { } change || SameChange(change, saved))
+        {
+            return;
+        }
+
+        // The listed action is the agent's, which shows the change a moment later; one that the user may no longer run is gone.
+        await ReloadUntilAsync(() => Actions.FirstOrDefault(a => a.Action.Id == before.Id) is not { } now || !LooksTheSame(now.Action, before));
+    }
+
+    [RelayCommand]
+    private Task MoveActionLeft(PrinterActionItemViewModel item) => MoveAsync(item, -1);
+
+    [RelayCommand]
+    private Task MoveActionRight(PrinterActionItemViewModel item) => MoveAsync(item, 1);
+
+    // Swaps the action with its neighbour in its group as shown, and saves the whole order: an action the order does not
+    // list would follow the listed ones and jump.
+    private async Task MoveAsync(PrinterActionItemViewModel item, int step)
+    {
+        var shown = Groups.FirstOrDefault(g => g.Items.Contains(item))?.Items.ToList() ?? [];
+        var index = shown.IndexOf(item);
+        if (!item.CanChangeVisibility || index < 0 || index + step < 0 || index + step >= shown.Count)
+        {
+            return;
+        }
+
+        var order = Actions.ToList();
+        var a = order.IndexOf(item);
+        var b = order.IndexOf(shown[index + step]);
+        (order[a], order[b]) = (order[b], order[a]);
+        try
+        {
+            await _commands.SetPrinterActionOrderAsync(_printerId, order.Select(o => o.Action.Id).ToList(), CancellationToken.None);
+            Actions.Clear();
+            foreach (var action in order)
+            {
+                Actions.Add(action);
+            }
+
+            Regroup();
+        }
+        catch (AppException ex)
+        {
+            _notifications?.ShowError($"{item.Name} was not moved", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to order the actions of printer {PrinterId}", _printerId);
+            _notifications?.ShowError($"{item.Name} was not moved", "Something went wrong. Try again.");
+        }
+    }
+
+    private static bool SameChange(PrinterActionOverride change, PrinterActionOverride? saved) =>
+        saved is null
+            ? PrinterActionOverrideRules.IsEmpty(change)
+            : change with { AvailableStates = null } == saved with { AvailableStates = null }
+              && (change.AvailableStates ?? []).SequenceEqual(saved.AvailableStates ?? []);
+
+    private static bool LooksTheSame(PrinterActionDescriptor a, PrinterActionDescriptor b) =>
+        (a.Name, a.Description, a.Icon, a.Color, a.Danger) == (b.Name, b.Description, b.Icon, b.Color, b.Danger)
+        && a.AvailableStates.SequenceEqual(b.AvailableStates);
+
     /// <summary>Waits between reads of the list after a change; replaced in tests.</summary>
     internal Func<TimeSpan, Task> Delay { get; set; } = d => Task.Delay(d);
 
@@ -428,6 +530,9 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
     private async Task<UserPrinterAction?> ShowEditorAsync(string title, UserActionEditorViewModel editor) =>
         await this.ShowOverlayDialogAsync(title, editor);
+
+    private async Task<PrinterActionOverride?> ShowCustomizeAsync(string title, PrinterActionCustomizeViewModel dialog) =>
+        await this.ShowOverlayDialogAsync(title, dialog);
 
     private async Task<bool> ShowConfirmAsync(string title, string message, string confirmText) =>
         await this.ShowOverlayDialogAsync(title, new ConfirmViewModel(message, confirmText)) == true;

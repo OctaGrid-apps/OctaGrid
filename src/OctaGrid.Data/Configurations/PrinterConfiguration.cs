@@ -52,6 +52,7 @@ internal sealed class PrinterConfiguration : EntityConfiguration<Printer>
             action.Property(a => a.Name).IsRequired().HasMaxLength(64);
             action.Property(a => a.Description).HasMaxLength(256);
             action.Property(a => a.Icon).HasMaxLength(64);
+            action.Property(a => a.Color).HasMaxLength(6);
             action.Property(a => a.Gcode).IsRequired().HasMaxLength(4096);
             action.Property(a => a.Danger).HasConversion<string>().HasMaxLength(20);
             action.Property(a => a.AvailableStates)
@@ -69,6 +70,16 @@ internal sealed class PrinterConfiguration : EntityConfiguration<Printer>
         builder.Ignore(p => p.HiddenActionIds);
         builder.Property<List<string>>("_hiddenActionIds")
             .HasColumnName(nameof(Printer.HiddenActionIds))
+            .IsRequired()
+            .HasConversion(ListJson<string>.Converter, ListJson<string>.Comparer);
+        builder.Ignore(p => p.ActionCustomizations);
+        builder.Property<List<PrinterActionCustomization>>("_actionCustomizations")
+            .HasColumnName(nameof(Printer.ActionCustomizations))
+            .IsRequired()
+            .HasConversion(ListJson<PrinterActionCustomization>.Converter, ListJson<PrinterActionCustomization>.Comparer);
+        builder.Ignore(p => p.ActionOrder);
+        builder.Property<List<string>>("_actionOrder")
+            .HasColumnName(nameof(Printer.ActionOrder))
             .IsRequired()
             .HasConversion(ListJson<string>.Converter, ListJson<string>.Comparer);
 

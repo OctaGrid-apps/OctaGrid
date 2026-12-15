@@ -45,16 +45,27 @@ public sealed class PrinterProfiles
             .ToList();
     }
 
-    /// <summary>The actions users wrote for the agent's enabled printers, by printer; printers without any are left out.</summary>
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<UserPrinterAction>>> UserActionsForAgent(Guid agentId, CancellationToken cancellationToken)
+    /// <summary>
+    /// What users set about the actions of the agent's enabled printers (their own actions, changes and order), by
+    /// printer; printers without any are left out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, PrinterActionSettings>> ActionSettingsForAgent(Guid agentId, CancellationToken cancellationToken)
     {
+        // The changes and order are JSON columns, so printers without any are left out after reading.
         var printers = await _context.Printers
             .AsNoTracking()
-            .Where(p => p.AgentId == agentId && p.Enabled && p.UserActions.Any())
+            .Where(p => p.AgentId == agentId && p.Enabled)
             .ToListAsync(cancellationToken);
-        return printers.ToDictionary(
-            p => p.Id,
-            p => (IReadOnlyList<UserPrinterAction>)p.UserActions.OrderBy(a => a.Position).Select(PrinterActionSettingsService.ToDto).ToList());
+        return printers
+            .Where(p => p.UserActions.Count > 0 || p.ActionCustomizations.Count > 0 || p.ActionOrder.Count > 0)
+            .ToDictionary(
+                p => p.Id,
+                p => new PrinterActionSettings
+                {
+                    UserActions = p.UserActions.OrderBy(a => a.Position).Select(PrinterActionSettingsService.ToDto).ToList(),
+                    Overrides = p.ActionCustomizations.Select(PrinterActionSettingsService.ToDto).ToList(),
+                    Order = p.ActionOrder.ToList(),
+                });
     }
 
     /// <summary>The agent's disabled printers: not run by the agent, but their data is kept.</summary>

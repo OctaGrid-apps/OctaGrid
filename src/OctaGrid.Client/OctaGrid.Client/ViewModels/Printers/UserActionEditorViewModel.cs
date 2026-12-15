@@ -13,7 +13,7 @@ using OctaGrid.Protocol.Printers;
 namespace OctaGrid.Client.ViewModels;
 
 /// <summary>
-/// Writes or changes an action of a printer's own: its name, G-code, parameters, danger and states. It saves through the
+/// Writes or changes an action of a printer's own: its name, colour, G-code, parameters, danger and states. It saves through the
 /// backend, which checks it with <see cref="UserPrinterActionRules"/>, and shows what the backend refused. The result is
 /// the saved action, or null when the user cancels.
 /// </summary>
@@ -34,7 +34,8 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
         Description = action?.Description ?? string.Empty;
         Icon = action?.Icon ?? string.Empty;
         Gcode = action?.Gcode ?? string.Empty;
-        IsHighDanger = action?.Danger != PrinterActionDanger.Medium;
+        SelectedDanger = ActionDangerChoice.Levels.First(c => c.Danger == (action?.Danger ?? PrinterActionDanger.High));
+        Color = new ActionColorPickerViewModel(action?.Color, "No colour");
         var states = action?.AvailableStates ?? [UniversalPrinterState.Idle];
         States = Enum.GetValues<UniversalPrinterState>()
             .Select(s => new UserActionStateChoice(s, states.Contains(s)))
@@ -61,11 +62,13 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
     [ObservableProperty]
     public partial string Gcode { get; set; }
 
-    /// <summary>
-    /// High: only users who may send commands can run it. Medium: users who may control prints can too. Both are confirmed.
-    /// </summary>
+    public ActionColorPickerViewModel Color { get; }
+
+    public static IReadOnlyList<ActionDangerChoice> DangerChoices => ActionDangerChoice.Levels;
+
+    /// <summary>How dangerous the action is, which decides who may run it and whether it asks first; any level may be chosen.</summary>
     [ObservableProperty]
-    public partial bool IsHighDanger { get; set; }
+    public partial ActionDangerChoice SelectedDanger { get; set; }
 
     public IReadOnlyList<UserActionStateChoice> States { get; }
 
@@ -93,9 +96,9 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
 
     /// <summary>The action as written now.</summary>
     internal UserPrinterAction ToAction() =>
-        new(_id, Name, Gcode, IsHighDanger ? PrinterActionDanger.High : PrinterActionDanger.Medium,
-            States.Where(s => s.IsChecked).Select(s => s.State).ToList())
+        new(_id, Name, Gcode, SelectedDanger?.Danger ?? PrinterActionDanger.High, States.Where(s => s.IsChecked).Select(s => s.State).ToList())
         {
+            Color = Color.Hex,
             Description = string.IsNullOrWhiteSpace(Description) ? null : Description,
             Icon = string.IsNullOrWhiteSpace(Icon) ? null : Icon.Trim(),
             Parameters = Parameters.Select(p => p.ToField()).ToList(),

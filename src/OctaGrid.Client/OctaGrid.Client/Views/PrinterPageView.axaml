@@ -337,8 +337,15 @@
                                                         </ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:PrinterActionItemViewModel">
-                                                                <!--  Right-click for what the user may change: edit or delete their own action, hide or show any  -->
+                                                                <!--  Right-click for what the user may change: edit or delete their own action, customize the printer's, move, hide or show any  -->
                                                                 <Panel Classes.hidden-action="{Binding IsHidden}">
+                                                                    <Panel.Styles>
+                                                                        <!--  An action's colour: its icon, name and border; a checked toggle keeps the theme's fill  -->
+                                                                        <Style x:DataType="vm:PrinterActionItemViewModel" Selector=":is(Button).action-color:not(:checked)">
+                                                                            <Setter Property="Foreground" Value="{Binding Color}" />
+                                                                            <Setter Property="BorderBrush" Value="{Binding Color}" />
+                                                                        </Style>
+                                                                    </Panel.Styles>
                                                                     <Panel.ContextMenu>
                                                                         <ContextMenu IsVisible="{Binding HasMenu}">
                                                                             <MenuItem
@@ -359,7 +366,34 @@
                                                                                     <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                                                                                 </MenuItem.Icon>
                                                                             </MenuItem>
-                                                                            <Separator IsVisible="{Binding CanEdit}" />
+                                                                            <MenuItem
+                                                                                Command="{Binding Owner.CustomizeActionCommand, FallbackValue={x:Null}}"
+                                                                                CommandParameter="{Binding}"
+                                                                                Header="Customize…"
+                                                                                IsVisible="{Binding CanCustomize}">
+                                                                                <MenuItem.Icon>
+                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.PaintBrush20Regular}" />
+                                                                                </MenuItem.Icon>
+                                                                            </MenuItem>
+                                                                            <Separator IsVisible="{Binding HasMenuSeparator}" />
+                                                                            <MenuItem
+                                                                                Command="{Binding Owner.MoveActionLeftCommand, FallbackValue={x:Null}}"
+                                                                                CommandParameter="{Binding}"
+                                                                                Header="Move left"
+                                                                                IsVisible="{Binding CanMoveLeft}">
+                                                                                <MenuItem.Icon>
+                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowLeft20Regular}" />
+                                                                                </MenuItem.Icon>
+                                                                            </MenuItem>
+                                                                            <MenuItem
+                                                                                Command="{Binding Owner.MoveActionRightCommand, FallbackValue={x:Null}}"
+                                                                                CommandParameter="{Binding}"
+                                                                                Header="Move right"
+                                                                                IsVisible="{Binding CanMoveRight}">
+                                                                                <MenuItem.Icon>
+                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowRight20Regular}" />
+                                                                                </MenuItem.Icon>
+                                                                            </MenuItem>
                                                                             <MenuItem
                                                                                 Command="{Binding Owner.HideActionCommand, FallbackValue={x:Null}}"
                                                                                 CommandParameter="{Binding}"
@@ -383,6 +417,7 @@
                                                                     <Button
                                                                         AutomationProperties.HelpText="{Binding ToolTip}"
                                                                         AutomationProperties.Name="{Binding Name}"
+                                                                        Classes.action-color="{Binding HasColor}"
                                                                         Command="{Binding RunCommand}"
                                                                         IsVisible="{Binding IsButton}"
                                                                         ToolTip.ShowOnDisabled="True"
@@ -395,6 +430,7 @@
                                                                     <ToggleButton
                                                                         AutomationProperties.HelpText="{Binding ToolTip}"
                                                                         AutomationProperties.Name="{Binding Name}"
+                                                                        Classes.action-color="{Binding HasColor}"
                                                                         Command="{Binding ToggleCommand}"
                                                                         IsChecked="{Binding IsOn, Mode=OneWay}"
                                                                         IsVisible="{Binding IsToggle}"

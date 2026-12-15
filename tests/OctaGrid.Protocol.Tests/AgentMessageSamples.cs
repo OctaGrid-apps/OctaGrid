@@ -72,7 +72,22 @@ internal static class AgentMessageSamples
             [new PrinterProfile(PrinterId, "acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5", ["apiKey"] = "k" })])
         {
             DisabledPrinterIds = [Guid.Parse("7d1c4f5e-2b8a-4c3d-9e6f-0a1b2c3d4e5f")],
-            UserActions = new Dictionary<Guid, IReadOnlyList<UserPrinterAction>> { [PrinterId] = [PreheatAction] },
+            ActionSettings = new Dictionary<Guid, PrinterActionSettings>
+            {
+                [PrinterId] = new()
+                {
+                    UserActions = [PreheatAction],
+                    Overrides =
+                    [
+                        new PrinterActionOverride("macro:PURGE")
+                        {
+                            Name = "Purge", Icon = "drop", Color = "3FB68B", Danger = PrinterActionDanger.Low,
+                            AvailableStates = [UniversalPrinterState.Idle, UniversalPrinterState.Paused],
+                        },
+                    ],
+                    Order = ["macro:PURGE", "light"],
+                },
+            },
         },
         new TestConnectionRequest("acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5" }),
         new GetConnectorsRequest(),

@@ -268,11 +268,12 @@ Sending a command can change or stop what the printer is doing, so OctaGrid is c
 A connector that can do things on request, such as switching the printer's light or running a Klipper macro,
 implements `IPrinterActions` and declares `ConnectorCapabilities.Actions`. Each printer has its own list, so the actions
 are asked of the session, not declared in the `ConnectorDescriptor`: `GetActionsAsync` returns them as
-`PrinterActionDescriptor`s, each with an id, a name, an icon key, its kind (a button, or a toggle with its current state
-in `IsOn`), its parameters, its danger and the printer states it may run in.
+`PrinterActionDescriptor`s, each with an id, a name, an icon key, an optional colour (six hex digits, `RRGGBB`), its kind
+(a button, or a toggle with its current state in `IsOn`), its parameters, its danger and the printer states it may run in.
 
 The client sends only the action's id and values, never G-code. Before `RunActionAsync` is called, the agent checks the
-run against the list `GetActionsAsync` returns at that moment:
+run against the list `GetActionsAsync` returns at that moment, with what users changed about the action applied (see
+below):
 
 - the action is on the list (otherwise `NotFoundException`);
 - the user may run an action that dangerous: `High` needs the permission to send commands, the others the permission
@@ -291,10 +292,19 @@ such as discovered macros, as `PrinterActionSource.Discovered` and available onl
 The printer's page lists the actions the user may run on its Overview tab, grouped by where they come from: the
 connector's own (**Printer**), found on the printer (**Macros**, `Discovered`) and written by users (**Custom**). An
 action outside its states stays there, disabled, and says when it can run. A user who may manage the printer hides an
-action for everyone from its right-click menu, and shows it again under **Show hidden**. Hiding is saved with the
-printer by the action's id, so keep ids stable; it only changes what the page lists, and the agent still runs a hidden
-action. `Medium` and `High` actions are confirmed first; show what the action does in
-`Description`, because the confirmation repeats it.
+action for everyone from its right-click menu, and shows it again under **Show hidden**; they also move an action left
+or right within its group. Hiding is saved with the printer by the action's id, so keep ids stable; it only changes what
+the page lists, and the agent still runs a hidden action. `Medium` and `High` actions are confirmed first; show what the
+action does in `Description`, because the confirmation repeats it. An action with a `Color` has its icon, name and
+border drawn in it.
+
+With Expert mode on, a user who may send commands also customizes one of your actions for a printer from its
+right-click menu: its name, description, icon, colour, danger and states (`PrinterActionOverride`). Any danger may be
+set, lower too; that is the user's choice. The change and the order are saved with the printer by the action's id and
+pushed to its agent (`ApplyPrinterProfilesRequest.ActionSettings`), which applies them, checked with
+`PrinterActionOverrideRules`, before it lists the action and before it checks a run. So a lowered danger lets more users
+run it, and wider states let it run in them: your connector may get a run in a state it did not declare, and has to
+refuse one it cannot do. Values a user does not change follow what you return.
 
 `Icon` names any [Fluent UI System icon](https://icon-sets.iconify.design/fluent/) without its size and style: for
 `fluent:arrow-sync-20-regular`, write `arrow-sync`. The app draws it in its own size and style. A name has at most 64
@@ -315,7 +325,7 @@ M140 S{bed}
 M104 S{nozzle}
 ```
 
-It is saved with the printer and pushed to its agent with the printer's profile (`ApplyPrinterProfilesRequest.UserActions`),
+It is saved with the printer and pushed to its agent with the printer's profile (`ApplyPrinterProfilesRequest.ActionSettings`),
 and the agent lists it as `PrinterActionSource.UserDefined`. The agent fills it in and sends it line by line through
 `IConsoleInput`, so the connector needs nothing more. `UserPrinterActionRules` decides what such an action may hold, and
 both the backend and the agent check it:
@@ -323,7 +333,9 @@ both the backend and the agent check it:
 - at most 50 commands, each one line of at most 256 characters once filled in;
 - at most 8 parameters: numbers with a smallest and a largest value, choices, or text; braces only around a parameter key;
 - text and choice values only of letters, digits, `.`, `-` and `_` (at most 64), so a value cannot add a command;
-- `Medium` danger (users who may control prints can run it) or `High` (only users who may send commands).
+- any danger: `Low` (users who may control prints run it without being asked), `Medium` (they run it after confirming)
+  or `High` (only users who may send commands, after confirming);
+- an optional colour, six hex digits.
 
 A choice can stand for numbers instead of being sent as written (`UserPrinterAction.ChoiceValues`). A Preheat action
 offers `PLA` and `PETG` as its `material`, each with its own temperatures, and the G-code reads them as

@@ -450,4 +450,151 @@ public class PrinterActionsTests
         Assert.Contains(editor.Errors, e => e.Contains(expected, StringComparison.Ordinal));
         Assert.Empty(commands.Saved);
     }
+
+    private static readonly Permission[] Admin = [Permission.View, Permission.ControlPrint, Permission.SendCommands, Permission.ManagePrinters];
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public async Task The_connectors_actions_are_customized_only_in_Expert_mode_by_users_who_may_send_commands(bool expert, bool mayCommand, bool canCustomize)
+    {
+        var granted = mayCommand ? Admin : [Permission.View, Permission.ControlPrint, Permission.ManagePrinters];
+        var (actions, commands, _) = Create(As(granted), actions: [Home, Light, Warm]);
+        commands.Overrides["light"] = new PrinterActionOverride("light") { Color = "D64545" };
+        await actions.LoadCommand.ExecuteAsync(null);
+
+        actions.IsExpertMode = expert;
+
+        Assert.Equal([canCustomize, canCustomize, false], actions.Actions.Select(a => a.CanCustomize));
+        Assert.Equal([false, true, false], actions.Actions.Select(a => a.IsCustomized));
+    }
+
+    [Fact]
+    public async Task A_customized_action_shows_once_the_agent_has_the_change()
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Home]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        actions.IsExpertMode = true;
+        PrinterActionOverride? change = null;
+        actions.AskToCustomize = (title, dialog) =>
+        {
+            Assert.Equal("Customize HOME_LAZY", title);
+            dialog.Name = "Home";
+            dialog.Color.Selected = ActionColorPickerViewModel.Palette[2];
+            change = dialog.ToOverride();
+            commands.Overrides[change.ActionId] = change;
+            return Task.FromResult<PrinterActionOverride?>(change);
+        };
+        var waits = 0;
+
+        // The agent shows the change from the third read on, as when the outbox delivers it a moment after the save.
+        actions.Delay = _ =>
+        {
+            if (++waits == 2)
+            {
+                commands.ActionList[0] = PrinterActionOverrideRules.Apply(Home, change);
+            }
+
+            return Task.CompletedTask;
+        };
+
+        await actions.CustomizeActionCommand.ExecuteAsync(actions.Actions.Single());
+
+        var home = actions.Actions.Single();
+        Assert.Equal(("Home", "#4C9AFF", true), (home.Name, home.Color, home.IsCustomized));
+        Assert.Equal(2, waits);
+    }
+
+    [Fact]
+    public async Task The_customize_dialog_keeps_what_is_left_empty_and_sends_only_what_the_user_changed()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        var dialog = new PrinterActionCustomizeViewModel(Guid.NewGuid(), commands, Home);
+        Assert.Equal(("HOME_LAZY", "As the printer says (Medium)", false), (dialog.NamePlaceholder, dialog.SelectedDanger.Label, dialog.CanReset));
+        Assert.True(PrinterActionOverrideRules.IsEmpty(dialog.ToOverride()));
+
+        dialog.SelectedDanger = dialog.DangerChoices.Single(c => c.Danger == PrinterActionDanger.Low);
+        dialog.KeepStates = false;
+        dialog.States.Single(s => s.State == UniversalPrinterState.Paused).IsChecked = true;
+
+        // Outside a dialog it cannot close itself, so only what it sent is checked.
+        await dialog.SaveCommand.ExecuteAsync(null);
+
+        var sent = Assert.Single(commands.Overrides.Values);
+        Assert.Equal(new PrinterActionOverride(Home.Id) { Danger = PrinterActionDanger.Low, AvailableStates = sent.AvailableStates }, sent);
+        Assert.Equal([UniversalPrinterState.Idle, UniversalPrinterState.Paused], sent.AvailableStates);
+    }
+
+    [Fact]
+    public async Task A_change_the_dialog_can_see_is_wrong_is_shown_without_asking_the_backend()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        var dialog = new PrinterActionCustomizeViewModel(Guid.NewGuid(), commands, Home) { Icon = "Fire!", KeepStates = false };
+        foreach (var state in dialog.States)
+        {
+            state.IsChecked = false;
+        }
+
+        await dialog.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, dialog.Errors.Count);
+        Assert.Empty(commands.Overrides);
+    }
+
+    [Fact]
+    public async Task Moving_an_action_swaps_it_with_its_neighbour_in_its_group_and_saves_the_whole_order()
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Light, Home, Purge, Warm]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        var light = actions.Actions.First();
+        Assert.Equal((false, true), (light.CanMoveLeft, light.CanMoveRight));
+
+        await actions.MoveActionRightCommand.ExecuteAsync(light);
+
+        Assert.Equal(["purge", "macro:HOME_LAZY", "light", "user:0193c0de000070008000000000000001"], Assert.Single(commands.Orders));
+        Assert.Equal([("Printer", ["Purge", "Light"]), ("Macros", ["HOME_LAZY"]), ("Custom", ["Warm up"])], GroupsOf(actions));
+        Assert.Equal((true, false), (light.CanMoveLeft, light.CanMoveRight));
+    }
+
+    [Fact]
+    public async Task Only_users_who_may_manage_the_printer_move_actions()
+    {
+        var (actions, commands, _) = Create(As(Permission.View, Permission.ControlPrint, Permission.SendCommands), actions: [Light, Purge]);
+        await actions.LoadCommand.ExecuteAsync(null);
+
+        await actions.MoveActionRightCommand.ExecuteAsync(actions.Actions.First());
+
+        Assert.All(actions.Actions, a => Assert.False(a.CanMoveLeft || a.CanMoveRight));
+        Assert.Empty(commands.Orders);
+    }
+
+    [Theory]
+    [InlineData("3fb68b", "#3fb68b")]
+    [InlineData("#3FB68B", null)]
+    [InlineData("red", null)]
+    [InlineData(null, null)]
+    public void An_action_is_drawn_in_its_colour_only_when_it_is_six_hex_digits(string? color, string? expected)
+    {
+        var item = new PrinterActionItemViewModel(Light with { Color = color }, (_, _) => Task.CompletedTask);
+
+        Assert.Equal((expected, expected is not null), (item.Color, item.HasColor));
+    }
+
+    [Fact]
+    public async Task The_editor_saves_any_danger_level_and_a_colour_and_shows_them_again()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        var editor = new UserActionEditorViewModel(Guid.NewGuid(), commands) { Name = "Lights on", Gcode = "SET_LED LED=chamber WHITE=1" };
+        Assert.Equal(PrinterActionDanger.High, editor.SelectedDanger.Danger);
+        editor.SelectedDanger = UserActionEditorViewModel.DangerChoices[0];
+        editor.Color.Selected = ActionColorPickerViewModel.Palette[7];
+
+        await editor.SaveCommand.ExecuteAsync(null);
+
+        var saved = Assert.Single(commands.Saved);
+        Assert.Equal((PrinterActionDanger.Low, "E0B03A"), (saved.Danger, saved.Color));
+        var reopened = new UserActionEditorViewModel(Guid.NewGuid(), commands, saved);
+        Assert.Equal((PrinterActionDanger.Low, "Yellow"), (reopened.SelectedDanger.Danger, reopened.Color.Selected.Label));
+    }
 }

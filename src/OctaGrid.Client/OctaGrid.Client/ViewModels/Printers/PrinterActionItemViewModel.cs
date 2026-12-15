@@ -32,6 +32,11 @@ public partial class PrinterActionItemViewModel : ViewModelBase
     /// <summary>The icon's Iconify key.</summary>
     public string Icon => PrinterActionIconKeys.For(Action.Icon);
 
+    /// <summary>The action's colour as <c>#RRGGBB</c>, which its icon, name and border are drawn in; null for the theme's.</summary>
+    public string? Color => PrinterActionRules.IsColor(Action.Color) ? $"#{Action.Color}" : null;
+
+    public bool HasColor => Color is not null;
+
     public bool IsToggle => Action.Kind == PrinterActionKind.Toggle;
 
     public bool IsButton => !IsToggle;
@@ -41,13 +46,33 @@ public partial class PrinterActionItemViewModel : ViewModelBase
 
     /// <summary>Whether this user may change or delete it here (Expert mode, and the permission to send commands).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasMenu))]
+    [NotifyPropertyChangedFor(nameof(HasMenu), nameof(HasMenuSeparator))]
     public partial bool CanEdit { get; set; }
 
-    /// <summary>Whether this user may hide it from everyone, or show it again (the permission to manage the printer).</summary>
+    /// <summary>
+    /// Whether this user may change how the printer's connector offers it: its look, danger and states (Expert mode, and
+    /// the permission to send commands). A user's own action is changed with <see cref="CanEdit"/> instead.
+    /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasMenu), nameof(CanHide), nameof(CanUnhide))]
+    [NotifyPropertyChangedFor(nameof(HasMenu), nameof(HasMenuSeparator))]
+    public partial bool CanCustomize { get; set; }
+
+    /// <summary>Users changed how the printer's connector offers it.</summary>
+    [ObservableProperty]
+    public partial bool IsCustomized { get; set; }
+
+    /// <summary>Whether this user may hide it from everyone, show it again, or move it (the permission to manage the printer).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMenu), nameof(CanHide), nameof(CanUnhide), nameof(HasMenuSeparator))]
     public partial bool CanChangeVisibility { get; set; }
+
+    /// <summary>It is not the first of its group, so it can move left; set by the card.</summary>
+    [ObservableProperty]
+    public partial bool CanMoveLeft { get; set; }
+
+    /// <summary>It is not the last of its group, so it can move right; set by the card.</summary>
+    [ObservableProperty]
+    public partial bool CanMoveRight { get; set; }
 
     /// <summary>Hidden on this printer for everyone; listed only while hidden actions are shown.</summary>
     [ObservableProperty]
@@ -59,7 +84,10 @@ public partial class PrinterActionItemViewModel : ViewModelBase
     public bool CanUnhide => CanChangeVisibility && IsHidden;
 
     /// <summary>Whether its context menu has anything for this user.</summary>
-    public bool HasMenu => CanEdit || CanChangeVisibility;
+    public bool HasMenu => CanEdit || CanCustomize || CanChangeVisibility;
+
+    /// <summary>The menu has both what changes the action and what changes where it is shown, which a line separates.</summary>
+    public bool HasMenuSeparator => (CanEdit || CanCustomize) && CanChangeVisibility;
 
     /// <summary>For a toggle: whether it is on, as the printer last reported; null when not known.</summary>
     [ObservableProperty]

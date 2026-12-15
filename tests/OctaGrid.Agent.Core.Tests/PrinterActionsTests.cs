@@ -158,13 +158,74 @@ public sealed class PrinterActionsTests : IAsyncDisposable
     {
         var orchestrator = await Start(_session);
         var action = new UserPrinterAction(Guid.NewGuid(), "Home", "G28", PrinterActionDanger.Medium, [UniversalPrinterState.Idle]);
-        orchestrator.SetUserActions(new Dictionary<Guid, IReadOnlyList<UserPrinterAction>> { [_printerId] = [action] });
+        orchestrator.SetActionSettings(new Dictionary<Guid, PrinterActionSettings> { [_printerId] = new() { UserActions = [action] } });
 
         var offered = await orchestrator.GetActionsAsync(_printerId, CancellationToken.None);
 
         Assert.DoesNotContain(offered, a => a.Source == PrinterActionSource.UserDefined);
         await Assert.ThrowsAsync<NotFoundException>(() => orchestrator.RunActionAsync(
             _printerId, new PrinterActionRun(UserPrinterActionRules.ActionIdOf(action.Id), NoValues), PrinterActionDanger.High, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Actions_are_listed_as_users_changed_and_ordered_them()
+    {
+        var orchestrator = await Start(_session);
+        orchestrator.SetActionSettings(new Dictionary<Guid, PrinterActionSettings>
+        {
+            [_printerId] = new()
+            {
+                Overrides = [new PrinterActionOverride("purge") { Name = " Prime ", Icon = "drop", Color = "3FB68B" }],
+                Order = ["power-off", "purge"],
+            },
+        });
+
+        var listed = await orchestrator.GetActionsAsync(_printerId, CancellationToken.None);
+
+        Assert.Equal(["power-off", "purge", "light"], listed.Select(a => a.Id));
+        var purge = listed[1];
+        Assert.Equal(("Prime", "drop", "3FB68B"), (purge.Name, purge.Icon, purge.Color));
+        Assert.Equal(Purge.Parameters, purge.Parameters);
+    }
+
+    [Fact]
+    public async Task A_changed_danger_and_states_decide_who_runs_an_action_and_when()
+    {
+        var orchestrator = await Start(_session, UniversalPrinterState.Paused);
+        orchestrator.SetActionSettings(new Dictionary<Guid, PrinterActionSettings>
+        {
+            [_printerId] = new()
+            {
+                Overrides =
+                [
+                    new PrinterActionOverride("purge") { Danger = PrinterActionDanger.Low, AvailableStates = [UniversalPrinterState.Paused] },
+                    new PrinterActionOverride("light") { Danger = PrinterActionDanger.High },
+                ],
+            },
+        });
+        var purge = new PrinterActionRun("purge", new Dictionary<string, string> { ["length"] = "30" });
+
+        await orchestrator.RunActionAsync(_printerId, purge, PrinterActionDanger.Low, CancellationToken.None);
+        await Assert.ThrowsAsync<ForbiddenException>(() => orchestrator.RunActionAsync(
+            _printerId, new PrinterActionRun("light", NoValues, On: true), PrinterActionDanger.Medium, CancellationToken.None));
+
+        Assert.Equal([purge], _session.Runs);
+    }
+
+    [Fact]
+    public async Task A_change_that_breaks_the_rules_is_not_applied()
+    {
+        var orchestrator = await Start(_session);
+        orchestrator.SetActionSettings(new Dictionary<Guid, PrinterActionSettings>
+        {
+            [_printerId] = new() { Overrides = [new PrinterActionOverride("power-off") { Danger = PrinterActionDanger.Low, AvailableStates = [] }] },
+        });
+
+        var listed = await orchestrator.GetActionsAsync(_printerId, CancellationToken.None);
+
+        Assert.Equal(PowerOff, listed.Single(a => a.Id == "power-off"));
+        await Assert.ThrowsAsync<ForbiddenException>(() => orchestrator.RunActionAsync(
+            _printerId, new PrinterActionRun("power-off", NoValues), PrinterActionDanger.Low, CancellationToken.None));
     }
 
     private sealed class ActionSession : IPrinterSession, IPrinterActions

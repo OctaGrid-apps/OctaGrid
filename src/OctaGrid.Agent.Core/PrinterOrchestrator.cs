@@ -67,9 +67,9 @@ public class PrinterOrchestrator : IAsyncDisposable
     private readonly ConnectorRegistry _registry;
     private readonly ConcurrentDictionary<Guid, RunningPrinter> _sessions = new();
 
-    // The actions users wrote, by printer, as the backend last pushed them.
-    private volatile IReadOnlyDictionary<Guid, IReadOnlyList<UserPrinterAction>> _userActions =
-        new Dictionary<Guid, IReadOnlyList<UserPrinterAction>>();
+    // What users set about the printers' actions (their own actions, changes and order), as the backend last pushed it.
+    private volatile IReadOnlyDictionary<Guid, PrinterActionSettings> _actionSettings =
+        new Dictionary<Guid, PrinterActionSettings>();
     private readonly TimeSpan _stopTimeout;
     private readonly ITelemetrySink _telemetry;
 
@@ -363,16 +363,20 @@ public class PrinterOrchestrator : IAsyncDisposable
     }
 
     /// <summary>
-    /// Replaces the actions users wrote, by printer. A printer that is not listed has none. They are offered only by
-    /// printers whose connector takes console commands, and only those <see cref="UserPrinterActionRules"/> accepts.
+    /// Replaces what users set about the printers' actions, by printer. A printer that is not listed has nothing set.
+    /// The actions users wrote are offered only by printers whose connector takes console commands, and only those
+    /// <see cref="UserPrinterActionRules"/> accepts; a change <see cref="PrinterActionOverrideRules"/> refuses is skipped.
     /// </summary>
-    public void SetUserActions(IReadOnlyDictionary<Guid, IReadOnlyList<UserPrinterAction>> userActions)
+    public void SetActionSettings(IReadOnlyDictionary<Guid, PrinterActionSettings> settings)
     {
-        ArgumentNullException.ThrowIfNull(userActions);
-        _userActions = new Dictionary<Guid, IReadOnlyList<UserPrinterAction>>(userActions);
+        ArgumentNullException.ThrowIfNull(settings);
+        _actionSettings = new Dictionary<Guid, PrinterActionSettings>(settings);
     }
 
-    /// <summary>The actions the printer offers now: its connector's, then the ones users wrote. Empty when it has none.</summary>
+    /// <summary>
+    /// The actions the printer offers now: its connector's, then the ones users wrote, as users changed and ordered
+    /// them. Empty when it has none.
+    /// </summary>
     /// <exception cref="NotFoundException">The printer has no running session.</exception>
     public async Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(Guid printerId, CancellationToken cancellationToken)
     {
@@ -383,11 +387,12 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         var connectorActions = printer.Session is IPrinterActions actions ? await actions.GetActionsAsync(cancellationToken) : [];
         var userActions = UserActionsOf(printerId, printer).Select(UserPrinterActionRules.ToDescriptor);
-        return [.. connectorActions, .. userActions];
+        return PrinterActionOverrideRules.Arrange([.. connectorActions, .. userActions], OverridesOf(printerId), OrderOf(printerId));
     }
 
     /// <summary>
-    /// Runs one of the printer's actions, after checking it against the action as it is listed now: the user may run
+    /// Runs one of the printer's actions, after checking it against the action as it is listed now, with what users
+    /// changed about it: the user may run
     /// one that dangerous, the values are the declared ones within their limits, and the printer is in one of the
     /// action's states. The state is checked once, here; what happens after the action started is up to the printer.
     /// An action a user wrote is filled in by <see cref="UserPrinterActionRules.Render"/> and sent line by line through
@@ -431,6 +436,7 @@ public class PrinterOrchestrator : IAsyncDisposable
             throw new ValidationException("actionId", "This printer's connector has no actions.");
         }
 
+        action = PrinterActionOverrideRules.Apply(action, OverridesOf(printerId).FirstOrDefault(o => o.ActionId == action.Id));
         if (action.Danger > maxDanger)
         {
             throw new ForbiddenException($"You may not run {action.Name}: it needs permission to send commands to the printer.");
@@ -468,15 +474,40 @@ public class PrinterOrchestrator : IAsyncDisposable
         return action;
     }
 
-    // What the backend pushed for the printer, if its connector can send them and they pass the rules.
-    private IEnumerable<UserPrinterAction> UserActionsOf(Guid printerId, RunningPrinter printer)
+    // The changes the backend pushed for the printer that pass the rules.
+    private IReadOnlyList<PrinterActionOverride> OverridesOf(Guid printerId)
     {
-        if (printer.Session is not IConsoleInput || !_userActions.TryGetValue(printerId, out var userActions))
+        if (!_actionSettings.TryGetValue(printerId, out var settings))
         {
             return [];
         }
 
-        return userActions.Where(a =>
+        return settings.Overrides.Where(o =>
+        {
+            if (PrinterActionOverrideRules.Validate(o).Count == 0)
+            {
+                return true;
+            }
+
+            _logger.LogWarning("Skipping a change of an action of printer {PrinterId}: it breaks the rules for a change", printerId);
+            return false;
+        }).ToList();
+    }
+
+    private IReadOnlyList<string> OrderOf(Guid printerId) =>
+        _actionSettings.TryGetValue(printerId, out var settings) && PrinterActionOverrideRules.ValidateOrder(settings.Order).Count == 0
+            ? settings.Order
+            : [];
+
+    // What the backend pushed for the printer, if its connector can send them and they pass the rules.
+    private IEnumerable<UserPrinterAction> UserActionsOf(Guid printerId, RunningPrinter printer)
+    {
+        if (printer.Session is not IConsoleInput || !_actionSettings.TryGetValue(printerId, out var settings))
+        {
+            return [];
+        }
+
+        return settings.UserActions.Where(a =>
         {
             if (UserPrinterActionRules.Validate(a).Count == 0)
             {

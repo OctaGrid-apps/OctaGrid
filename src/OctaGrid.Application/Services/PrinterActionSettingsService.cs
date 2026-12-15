@@ -12,10 +12,12 @@ namespace OctaGrid.Application.Services;
 
 /// <summary>
 /// How a printer's actions are set up: the actions users write for it, G-code its agent offers next to the connector's
-/// actions, and which of its actions are hidden. Reading and changing its own actions needs
-/// <see cref="Permission.SendCommands"/>, because they are G-code; who may run one is decided by its danger, like any
-/// other action. Hiding an action changes what everyone sees, so it needs <see cref="Permission.ManagePrinters"/>. A
-/// saved change reaches the agent through the outbox, with the printer's profile.
+/// actions; what users changed about the connector's actions; their order; and which of them are hidden. Reading and
+/// changing its own actions needs <see cref="Permission.SendCommands"/>, because they are G-code; who may run one is
+/// decided by its danger, like any other action. Changing a connector's action needs it too, because a change can let
+/// more users run it or let it run in more printer states. Ordering and hiding actions changes only what everyone sees,
+/// so it needs <see cref="Permission.ManagePrinters"/>. A saved change reaches the agent through the outbox, with the
+/// printer's profile.
 /// </summary>
 public sealed class PrinterActionSettingsService
 {
@@ -63,6 +65,7 @@ public sealed class PrinterActionSettingsService
             action.Name.Trim(),
             string.IsNullOrWhiteSpace(action.Description) ? null : action.Description.Trim(),
             string.IsNullOrWhiteSpace(action.Icon) ? null : action.Icon.Trim(),
+            action.Color,
             action.Gcode,
             action.Danger,
             action.AvailableStates.Distinct().ToList(),
@@ -108,6 +111,85 @@ public sealed class PrinterActionSettingsService
         _logger.LogInformation("Action {ActionId} of printer {PrinterId} hidden: {Hidden}, by user {UserId}", actionId, printerId, hidden, userId);
     }
 
+    /// <summary>What users changed about the printer's actions, one entry per changed action.</summary>
+    /// <exception cref="NotFoundException">There is no such printer.</exception>
+    /// <exception cref="ForbiddenException">The user may not see the printer.</exception>
+    public async Task<IReadOnlyList<PrinterActionOverride>> Overrides(Guid userId, Guid printerId, CancellationToken cancellationToken)
+    {
+        var printer = await Load(userId, printerId, track: false, cancellationToken, Permission.View);
+        return printer.ActionCustomizations.Select(ToDto).ToList();
+    }
+
+    /// <summary>
+    /// Saves what the user changed about one of the printer's actions, after <see cref="PrinterActionOverrideRules"/>
+    /// accepted it, in place of an earlier change of it. A change that keeps everything resets the action.
+    /// </summary>
+    /// <exception cref="ValidationException">The change breaks a rule, or the printer has as many changed actions as it may.</exception>
+    /// <exception cref="NotFoundException">There is no such printer.</exception>
+    /// <exception cref="ForbiddenException">The user may not send commands to the printer.</exception>
+    public async Task SaveOverride(Guid userId, Guid printerId, PrinterActionOverride change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var printer = await Load(userId, printerId, track: true, cancellationToken);
+
+        var failures = PrinterActionOverrideRules.Validate(change);
+        if (failures.Count > 0)
+        {
+            throw new ValidationException(failures);
+        }
+
+        if (PrinterActionOverrideRules.IsEmpty(change))
+        {
+            printer.ResetAction(change.ActionId);
+        }
+        else
+        {
+            printer.CustomizeAction(new PrinterActionCustomization(
+                change.ActionId,
+                change.Name?.Trim(),
+                change.Description is { } description ? description.Trim() : null,
+                change.Icon,
+                change.Color,
+                change.Danger,
+                change.AvailableStates?.Distinct().ToList()));
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Changed action {ActionId} of printer {PrinterId} by user {UserId}", change.ActionId, printerId, userId);
+    }
+
+    /// <summary>Forgets what users changed about one of the printer's actions, so it is as its connector says.</summary>
+    /// <exception cref="NotFoundException">There is no such printer.</exception>
+    /// <exception cref="ForbiddenException">The user may not send commands to the printer.</exception>
+    public async Task ResetOverride(Guid userId, Guid printerId, string actionId, CancellationToken cancellationToken)
+    {
+        var printer = await Load(userId, printerId, track: true, cancellationToken);
+        printer.ResetAction(actionId);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Reset action {ActionId} of printer {PrinterId} by user {UserId}", actionId, printerId, userId);
+    }
+
+    /// <summary>Puts the printer's actions in the given order, for everyone.</summary>
+    /// <exception cref="ValidationException">The order lists an id that is not an action id, twice, or too many.</exception>
+    /// <exception cref="NotFoundException">There is no such printer.</exception>
+    /// <exception cref="ForbiddenException">The user may not manage the printer.</exception>
+    public async Task SetOrder(Guid userId, Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        var printer = await Load(userId, printerId, track: true, cancellationToken, Permission.ManagePrinters);
+
+        var failures = PrinterActionOverrideRules.ValidateOrder(actionIds);
+        if (failures.Count > 0)
+        {
+            throw new ValidationException("actionIds", failures[0]);
+        }
+
+        printer.OrderActions(actionIds);
+        await _context.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Ordered the actions of printer {PrinterId} by user {UserId}", printerId, userId);
+    }
+
     private async Task<Printer> Load(Guid userId, Guid printerId, bool track, CancellationToken cancellationToken, Permission permission = Permission.SendCommands)
     {
         var query = track ? _context.Printers : _context.Printers.AsNoTracking();
@@ -122,7 +204,19 @@ public sealed class PrinterActionSettingsService
         {
             Description = action.Description,
             Icon = action.Icon,
+            Color = action.Color,
             Parameters = action.Parameters,
             ChoiceValues = action.ChoiceValues.Select(c => new UserPrinterActionChoice(c.ParameterKey, c.Name, c.Values)).ToList(),
+        };
+
+    internal static PrinterActionOverride ToDto(PrinterActionCustomization customization) =>
+        new(customization.ActionId)
+        {
+            Name = customization.Name,
+            Description = customization.Description,
+            Icon = customization.Icon,
+            Color = customization.Color,
+            Danger = customization.Danger,
+            AvailableStates = customization.AvailableStates,
         };
 }

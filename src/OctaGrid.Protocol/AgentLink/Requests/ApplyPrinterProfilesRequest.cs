@@ -19,10 +19,12 @@ public sealed record ApplyPrinterProfilesRequest(IReadOnlyList<PrinterProfile> P
     public IReadOnlyList<Guid> DisabledPrinterIds { get; init; } = [];
 
     /// <summary>
-    /// The actions users wrote, by printer id. The agent offers them next to the connector's actions of a printer whose
-    /// connector takes console commands, and checks them with <see cref="UserPrinterActionRules"/> again before running
-    /// one. A printer that is not listed has none. Empty when sent by an older backend.
+    /// What users set about the printers' actions, by printer id: the actions they wrote, which the agent offers next to
+    /// the connector's actions of a printer whose connector takes console commands, what they changed about the
+    /// connector's actions, and their order. The agent checks each with <see cref="UserPrinterActionRules"/> or
+    /// <see cref="PrinterActionOverrideRules"/> again and skips what breaks them. A printer that is not listed has
+    /// nothing set. Empty when sent by an older backend.
     /// </summary>
-    public IReadOnlyDictionary<Guid, IReadOnlyList<UserPrinterAction>> UserActions { get; init; } =
-        new Dictionary<Guid, IReadOnlyList<UserPrinterAction>>();
+    public IReadOnlyDictionary<Guid, PrinterActionSettings> ActionSettings { get; init; } =
+        new Dictionary<Guid, PrinterActionSettings>();
 }

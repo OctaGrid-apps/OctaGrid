@@ -85,6 +85,31 @@ public class PrinterPageTabsTests
             return Task.CompletedTask;
         }
 
+        public Dictionary<string, PrinterActionOverride> Overrides { get; } = [];
+
+        public Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PrinterActionOverride>>(Overrides.Values.ToList());
+
+        public Task SavePrinterActionOverrideAsync(Guid printerId, PrinterActionOverride change, CancellationToken cancellationToken)
+        {
+            Overrides[change.ActionId] = change;
+            return Task.CompletedTask;
+        }
+
+        public Task ResetPrinterActionOverrideAsync(Guid printerId, string actionId, CancellationToken cancellationToken)
+        {
+            Overrides.Remove(actionId);
+            return Task.CompletedTask;
+        }
+
+        public List<IReadOnlyList<string>> Orders { get; } = [];
+
+        public Task SetPrinterActionOrderAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken)
+        {
+            Orders.Add(actionIds);
+            return Task.CompletedTask;
+        }
+
         public List<PrintMetadata> Files { get; } = [];
 
         public int FileRequests { get; private set; }

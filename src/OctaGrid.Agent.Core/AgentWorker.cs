@@ -116,18 +116,18 @@ public class AgentWorker : IAsyncDisposable
     /// The agent's disabled printers: not run, but their cached data is kept.
     /// </param>
     /// <param name="cancellationToken">Cancels waiting for an earlier change and the cache cleanup.</param>
-    /// <param name="userActions">The actions users wrote, by printer; null leaves the ones the agent has.</param>
+    /// <param name="actionSettings">What users set about the printers' actions, by printer; null leaves what the agent has.</param>
     public Task ApplyProfilesAsync(
         IReadOnlyList<PrinterProfile> profiles,
         IReadOnlyList<Guid> disabledPrinterIds,
         CancellationToken cancellationToken,
-        IReadOnlyDictionary<Guid, IReadOnlyList<UserPrinterAction>>? userActions = null)
+        IReadOnlyDictionary<Guid, PrinterActionSettings>? actionSettings = null)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(disabledPrinterIds);
-        if (userActions is not null)
+        if (actionSettings is not null)
         {
-            _orchestrator.SetUserActions(userActions);
+            _orchestrator.SetActionSettings(actionSettings);
         }
 
         return ApplyAsync((profiles.ToList(), disabledPrinterIds.ToList()), cancellationToken);

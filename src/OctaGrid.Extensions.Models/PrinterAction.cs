@@ -78,7 +78,10 @@ public sealed record PrinterActionDescriptor(
     /// </summary>
     public string? Icon { get; init; }
 
-    /// <summary>An accent colour as six hex digits (RRGGBB), or null for the theme's colour.</summary>
+    /// <summary>
+    /// An accent colour as six hex digits (RRGGBB, see <see cref="PrinterActionRules.IsColor"/>), or null for the
+    /// theme's colour. The app draws the action's icon, name and border in it, and ignores a value of another form.
+    /// </summary>
     public string? Color { get; init; }
 
     /// <summary>Inputs the user fills in before the action runs. A toggle has none.</summary>

@@ -7,7 +7,10 @@ using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Application.Tests;
 
-/// <summary>The printer's own actions (saved with the printer, checked first, pushed to its agent) and which actions are hidden.</summary>
+/// <summary>
+/// The printer's own actions (saved with the printer, checked first, pushed to its agent), what users changed about its
+/// other actions and their order, and which actions are hidden.
+/// </summary>
 public sealed class PrinterActionSettingsServiceTests : IDisposable
 {
     private static readonly CancellationToken None = CancellationToken.None;
@@ -46,7 +49,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         }
 
         var apply = Assert.IsType<ApplyPrinterProfilesRequest>(Assert.Single(_fixture.Link.Sent).Request);
-        Assert.Equal(id, Assert.Single(apply.UserActions[printer.Id]).Id);
+        Assert.Equal(id, Assert.Single(apply.ActionSettings[printer.Id].UserActions).Id);
     }
 
     [Fact]
@@ -157,5 +160,97 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         await using var context = _fixture.NewContext();
 
         await Assert.ThrowsAsync<ValidationException>(() => Service(context).SetHidden(_fixture.UserId, printer.Id, actionId, true, None));
+    }
+
+    [Fact]
+    public async Task A_changed_action_and_the_order_reach_the_agent_and_a_reset_forgets_the_change()
+    {
+        var printer = await _fixture.CreatePrinter();
+        var change = new PrinterActionOverride("macro:HOME_LAZY")
+        {
+            Name = " Home ", Icon = "home", Color = "4C9AFF", Danger = PrinterActionDanger.Low,
+            AvailableStates = [UniversalPrinterState.Idle, UniversalPrinterState.Idle, UniversalPrinterState.Paused],
+        };
+        await using (var context = _fixture.NewContext())
+        {
+            await Service(context).SaveOverride(_fixture.UserId, printer.Id, change, None);
+            await Service(context).SetOrder(_fixture.UserId, printer.Id, ["macro:HOME_LAZY", "light"], None);
+        }
+
+        await using (var context = _fixture.NewContext())
+        {
+            var saved = Assert.Single(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+            Assert.Equal(("Home", "home", "4C9AFF", PrinterActionDanger.Low), (saved.Name, saved.Icon, saved.Color, saved.Danger));
+            Assert.Equal([UniversalPrinterState.Idle, UniversalPrinterState.Paused], saved.AvailableStates);
+
+            await new AgentProfilesService(_fixture.Profiles(context), _fixture.Link).Push(_fixture.AgentId, None);
+            await Service(context).ResetOverride(_fixture.UserId, printer.Id, "macro:HOME_LAZY", None);
+            Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+        }
+
+        var settings = Assert.IsType<ApplyPrinterProfilesRequest>(Assert.Single(_fixture.Link.Sent).Request).ActionSettings[printer.Id];
+        Assert.Equal("Home", Assert.Single(settings.Overrides).Name);
+        Assert.Equal(["macro:HOME_LAZY", "light"], settings.Order);
+    }
+
+    [Fact]
+    public async Task A_change_that_keeps_everything_resets_the_action()
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+        await Service(context).SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride("light") { Color = "D64545" }, None);
+
+        await Service(context).SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride("light"), None);
+
+        Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+    }
+
+    public static TheoryData<PrinterActionOverride> BrokenChanges() =>
+    [
+        new PrinterActionOverride("") { Name = "Light" },
+        new PrinterActionOverride("light") { Name = " " },
+        new PrinterActionOverride("light") { Icon = "Fire!" },
+        new PrinterActionOverride("light") { Color = "#3FB68B" },
+        new PrinterActionOverride("light") { Danger = (PrinterActionDanger)7 },
+        new PrinterActionOverride("light") { AvailableStates = [] },
+    ];
+
+    [Theory]
+    [MemberData(nameof(BrokenChanges))]
+    public async Task A_change_that_breaks_a_rule_is_not_saved(PrinterActionOverride change)
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+
+        await Assert.ThrowsAsync<ValidationException>(() => Service(context).SaveOverride(_fixture.UserId, printer.Id, change, None));
+        Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+    }
+
+    [Theory]
+    [InlineData("light", "light")]
+    [InlineData("light", " ")]
+    public async Task An_order_lists_each_action_once_by_its_id(string first, string second)
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+
+        await Assert.ThrowsAsync<ValidationException>(() => Service(context).SetOrder(_fixture.UserId, printer.Id, [first, second], None));
+    }
+
+    [Fact]
+    public async Task Deleting_an_action_forgets_its_change_and_place()
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+        var saved = await Service(context).Save(_fixture.UserId, printer.Id, Preheat, None);
+        var actionId = UserPrinterActionRules.ActionIdOf(saved.Id);
+        await Service(context).SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride(actionId) { Color = "D64545" }, None);
+        await Service(context).SetOrder(_fixture.UserId, printer.Id, [actionId, "light"], None);
+
+        await Service(context).Delete(_fixture.UserId, printer.Id, saved.Id, None);
+
+        Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+        var stored = await context.Printers.AsNoTracking().SingleAsync(p => p.Id == printer.Id, None);
+        Assert.Equal(["light"], stored.ActionOrder);
     }
 }

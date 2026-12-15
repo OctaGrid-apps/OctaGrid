@@ -69,6 +69,11 @@ public sealed class RoleEnforcementTests : IDisposable
             await s.UserActions.Delete(u, s.PrinterId, (await s.UserActions.Save(u, s.PrinterId, Home, None)).Id, None)),
         ["action-visibility.list"] = (Permission.View, (s, u) => s.UserActions.Hidden(u, s.PrinterId, None)),
         ["action-visibility.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetHidden(u, s.PrinterId, "light", true, None)),
+        ["action-overrides.list"] = (Permission.View, (s, u) => s.UserActions.Overrides(u, s.PrinterId, None)),
+        ["action-overrides.save"] = (Permission.SendCommands, (s, u) =>
+            s.UserActions.SaveOverride(u, s.PrinterId, new PrinterActionOverride("light") { Danger = PrinterActionDanger.Low }, None)),
+        ["action-overrides.reset"] = (Permission.SendCommands, (s, u) => s.UserActions.ResetOverride(u, s.PrinterId, "light", None)),
+        ["action-order.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetOrder(u, s.PrinterId, ["light"], None)),
         ["console.send"] = (Permission.SendCommands, (s, u) => s.Commands.SendConsoleCommand(u, s.PrinterId, "M105", None)),
         ["telemetry.watch"] = (Permission.View, (s, u) => s.Watch.Watch(u, Guid.NewGuid(), [s.PrinterId], null, None)),
         ["connection.test-saved"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, s.PrinterId, null, None)),

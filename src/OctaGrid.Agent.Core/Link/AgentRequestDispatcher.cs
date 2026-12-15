@@ -168,7 +168,7 @@ public sealed class AgentRequestDispatcher : IDisposable
                 return Ack;
 
             case ApplyPrinterProfilesRequest r:
-                await _worker.ApplyProfilesAsync(r.Profiles, r.DisabledPrinterIds, ct, r.UserActions);
+                await _worker.ApplyProfilesAsync(r.Profiles, r.DisabledPrinterIds, ct, r.ActionSettings);
                 _states.Retain(r.Profiles.Select(p => p.PrinterId).ToList());
                 return Ack;
             case TestConnectionRequest r:
