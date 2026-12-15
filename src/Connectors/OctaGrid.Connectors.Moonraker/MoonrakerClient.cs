@@ -9,7 +9,7 @@ using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
 
-internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput
+internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IPrinterActions
 {
     // Subscribed to besides the temperatures. print_stats.message holds why a print failed (state "error");
     // webhooks.state_message only explains Klipper itself.
@@ -39,6 +39,9 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     // One subscribe at a time: Klipper can become ready while the session's first subscribe is still running.
     private readonly SemaphoreSlim _subscribing = new(1, 1);
     private IConsoleSink? _console;
+
+    // The macros found when the session last subscribed. Kept across a reconnect: an offline printer runs no action anyway.
+    private volatile IReadOnlyList<PrinterActionDescriptor> _actions = [];
     private JsonRpc? _jsonRpc;
     private MoonrakerListener? _listener;
 
@@ -308,6 +311,32 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.cancel", cancellationToken: cancellationToken);
     }
 
+    public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_actions);
+
+    public async Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken)
+    {
+        var rpc = RequireRpc();
+        var macro = _actions.Any(a => a.Id == run.ActionId) ? KlipperMacros.MacroOf(run.ActionId) : null;
+        if (macro is null)
+        {
+            throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
+        }
+
+        _logger.LogInformation("Running macro {Macro} on Moonraker printer {PrinterId}", macro, PrinterId);
+        try
+        {
+            // Without parameters: Klipper does not say which ones a macro takes or what they allow, so it runs with its
+            // own defaults.
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.gcode.script", new { script = macro }, cancellationToken: cancellationToken);
+        }
+        catch (RemoteInvocationException ex)
+        {
+            // Klipper refused or aborted the macro; its reason is for the user.
+            throw new ValidationException("actionId", ex.Message);
+        }
+    }
+
     // Deliberately independent of RunAsync/_jsonRpc/_listener: this runs before the printer is
     // saved, so there is no session (and may never be one, if the test fails). It opens its own
     // socket and RPC channel, confirms the peer actually answers JSON-RPC (not just that the port
@@ -450,6 +479,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         {
             var sensors = await DiscoverSensorsAsync(rpc, ct).ConfigureAwait(false);
             listener.UseSensors(sensors);
+            await DiscoverMacrosAsync(rpc, ct).ConfigureAwait(false);
 
             // Bounded: a peer that accepts the socket but never answers must not hang the session.
             var subscribeCall = rpc.InvokeWithParameterObjectAsync<JsonElement>(
@@ -463,6 +493,27 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         finally
         {
             _subscribing.Release();
+        }
+    }
+
+    // A printer whose macros cannot be read keeps the ones found before: they are only offered, never run unchecked.
+    private async Task DiscoverMacrosAsync(JsonRpc rpc, CancellationToken ct)
+    {
+        try
+        {
+            var queryCall = rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.objects.query", KlipperMacros.Query, CancellationToken.None);
+            _actions = KlipperMacros.Discover(await queryCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false));
+            _logger.LogDebug("Found {MacroCount} macros on Moonraker printer {PrinterId}", _actions.Count, PrinterId);
+        }
+        catch (RemoteInvocationException ex)
+        {
+            // Klipper is not ready yet. Its ready notification starts another subscribe, which finds them then.
+            _logger.LogDebug(ex, "Moonraker printer {PrinterId} could not list its macros yet", PrinterId);
+        }
+        catch (TimeoutException ex)
+        {
+            // Macros are an extra: a slow answer must not cost the session its telemetry.
+            _logger.LogWarning(ex, "Moonraker printer {PrinterId} did not list its macros in time", PrinterId);
         }
     }
 
