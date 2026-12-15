@@ -5,10 +5,11 @@
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
-    controls:NavigationRail.Icon="{StaticResource settings-regular}"
+    controls:NavigationRail.Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Settings20Regular}}"
     d:DesignHeight="800"
     d:DesignWidth="1600"
     services:DialogManager.Register="{Binding}"
@@ -41,7 +42,7 @@
                     <controls:SettingsExpander
                         Description="Define how application will work - locally or with a server"
                         Header="Application mode"
-                        Icon="{StaticResource virtual-network-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.VirtualNetwork20Regular}}"
                         IsExpanded="True"
                         IsRestartRequired="{Binding IsClientModeApplied}"
                         RestartCommand="{Binding RestartAppCommand}">
@@ -55,12 +56,12 @@
                         <controls:SettingsCard
                             Description="Remote server address"
                             Header="Server host"
-                            Icon="{StaticResource server-link-regular}"
+                            Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.ServerLink20Regular}}"
                             IsVisible="{Binding IsRemoteMode}">
                             <TextBox MinWidth="240" PlaceholderText="https://server_address.com" />
                         </controls:SettingsCard>
 
-                        <controls:SettingsCard Header="Ask on app startup" Icon="{StaticResource task-list-square-regular}">
+                        <controls:SettingsCard Header="Ask on app startup" Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.TaskListSquareLtr20Regular}}">
                             <ToggleSwitch
                                 IsChecked="{Binding AskClientModeOnAppStart}"
                                 OffContent="Disabled"
@@ -74,7 +75,7 @@
                     <controls:SettingsCard
                         Description="Application appearance"
                         Header="Theme"
-                        Icon="{StaticResource paint-brush-regular}">
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.PaintBrush20Regular}}">
                         <ComboBox
                             DisplayMemberBinding="{Binding DisplayText}"
                             ItemsSource="{Binding AppElementThemes}"
@@ -84,7 +85,7 @@
                     <controls:SettingsCard
                         Description="Window and surfaces show the system backdrop through them"
                         Header="Transparency effects"
-                        Icon="{StaticResource square-hint-sparkles-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.SquareHintSparkles20Regular}}"
                         IsVisible="{Binding IsTransparencySupported}">
                         <ToggleSwitch
                             IsChecked="{Binding TransparencyEffects}"
@@ -98,7 +99,7 @@
                     <controls:SettingsCard
                         Description="{Binding LaunchAtStartupNote, TargetNullValue='Starts OctaGrid in the notification area when you sign in to Windows, so your printers are monitored from the start.'}"
                         Header="Launch at startup"
-                        Icon="{StaticResource share-screen-start-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.ShareScreenStart20Regular}}"
                         IsVisible="{Binding IsLaunchAtStartupSupported}">
                         <ToggleSwitch
                             IsChecked="{Binding LaunchAtStartup}"
@@ -109,7 +110,7 @@
                     <controls:SettingsCard
                         Description="Closing the window keeps OctaGrid in the notification area, so it goes on monitoring your printers. Use Exit in the tray icon's menu to quit."
                         Header="Close to the system tray"
-                        Icon="{StaticResource share-close-tray-regular}">
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.ShareCloseTray20Regular}}">
                         <ToggleSwitch
                             IsChecked="{Binding CloseToTray}"
                             OffContent="Off"
@@ -122,7 +123,7 @@
                     <controls:SettingsCard
                         Description="Shows controls that can interrupt a print or change how the printer behaves, such as sending G-code commands"
                         Header="Expert mode"
-                        Icon="{StaticResource warning-regular}">
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}">
                         <ToggleSwitch
                             IsChecked="{Binding IsExpertMode}"
                             OffContent="Off"
@@ -132,7 +133,7 @@
                     <controls:SettingsCard
                         Description="Tools for extension authors and troubleshooting: loading extensions from a developer folder (Manage extensions) and Debug logging"
                         Header="Developer mode"
-                        Icon="{StaticResource extension-regular}">
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.PuzzlePiece20Regular}}">
                         <ToggleSwitch
                             IsChecked="{Binding IsDeveloperMode}"
                             IsEnabled="{Binding !UnloadDeveloperExtensionsCommand.IsRunning}"
@@ -143,7 +144,7 @@
                     <controls:SettingsCard
                         Description="Writes detailed messages to the application log, for troubleshooting. Applies at once."
                         Header="Debug logging"
-                        Icon="{StaticResource folder-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Folder20Regular}}"
                         IsVisible="{Binding ShowDebugLogging}">
                         <ToggleSwitch
                             IsChecked="{Binding IsDebugLogging}"
@@ -154,7 +155,7 @@
 
                 <!--  Language Section  -->
                 <controls:SettingsGroup Header="Language" IsVisible="False">
-                    <controls:SettingsCard Header="App language" Icon="{StaticResource local-language-globe-regular}">
+                    <controls:SettingsCard Header="App language" Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.LocalLanguageGlobe20Regular}}">
                         <ComboBox SelectedIndex="0">
                             <ComboBox.Items>
                                 <ComboBoxItem Content="English" />
@@ -168,7 +169,7 @@
                     <controls:SettingsCard
                         Description="{Binding ExtensionsSummary}"
                         Header="Installed extensions"
-                        Icon="{StaticResource extension-regular}">
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.PuzzlePiece20Regular}}">
                         <Button Command="{Binding ManageExtensionsCommand}" Content="Manage extensions" />
                     </controls:SettingsCard>
                 </controls:SettingsGroup>
@@ -183,7 +184,7 @@
                         Classes.highlight="{Binding HasAvailableUpdate}"
                         Description="{Binding UpdateStatusText}"
                         Header="Application updates"
-                        Icon="{StaticResource sync-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.ArrowSync20Regular}}"
                         IsExpanded="{Binding IsUpdatePanelExpanded, Mode=TwoWay}">
                         <controls:SettingsExpander.Content>
                             <Panel>
@@ -255,7 +256,7 @@
                     <controls:SettingsExpander
                         Description="{Binding AppVersion}"
                         Header="OctaGrid"
-                        Icon="{StaticResource virtual-network-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.VirtualNetwork20Regular}}"
                         IsExpanded="False">
                         <controls:SettingsExpander.Content>
                             <TextBlock Text="More" />
@@ -288,7 +289,7 @@
                     <controls:SettingsExpander
                         Description="Important safety warnings regarding high temperatures, moving mechanical parts, and remote 3D printer operation"
                         Header="Safety &amp; Disclaimer"
-                        Icon="{StaticResource warning-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
                         IsExpanded="False">
                         <controls:SettingsExpander.Content>
                             <Button Command="{Binding ShowSafetyDisclaimerCommand}" Content="View disclaimer" />
@@ -310,7 +311,7 @@
                     <controls:SettingsCard
                         Description="Application logs"
                         Header="Logs"
-                        Icon="{StaticResource folder-regular}"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Folder20Regular}}"
                         IsVisible="{Binding CanOpenLogsFolder}">
                         <Button Command="{Binding OpenLogsFolderCommand}" Content="Open logs folder" />
                     </controls:SettingsCard>

@@ -35,7 +35,7 @@ public partial class SettingsCard : HeaderedContentControl
     /// Gets or sets the optional leading icon geometry.
     /// </summary>
     [GeneratedStyledProperty]
-    public partial StreamGeometry? Icon { get; set; }
+    public partial Geometry? Icon { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the custom <see cref="Footer"/> section is visible.

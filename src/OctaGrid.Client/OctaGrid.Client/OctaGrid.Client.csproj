@@ -2,6 +2,57 @@
   <PropertyGroup>
     <RootNamespace>OctaGrid.Client</RootNamespace>
     <AvaloniaHotReloadEnableFileWatcher>true</AvaloniaHotReloadEnableFileWatcher>
+    <!-- Fluent UI System Icons compiled into the assembly, one pattern per line. -->
+    <IconifyIcons>
+      fluent:add-20-regular;
+      fluent:agents-20-regular;
+      fluent:arrow-clockwise-20-regular;
+      fluent:arrow-download-20-regular;
+      fluent:arrow-left-20-regular;
+      fluent:arrow-maximize-20-regular;
+      fluent:arrow-repeat-all-20-regular;
+      fluent:arrow-sync-20-regular;
+      fluent:arrow-upload-20-regular;
+      fluent:chevron-down-20-regular;
+      fluent:circle-20-filled;
+      fluent:content-settings-20-regular;
+      fluent:copy-20-regular;
+      fluent:cube-20-regular;
+      fluent:dashboard-20-regular;
+      fluent:delete-20-regular;
+      fluent:document-arrow-right-20-regular;
+      fluent:edit-20-regular;
+      fluent:error-circle-hint-20-regular;
+      fluent:folder-20-regular;
+      fluent:grid-dots-20-regular;
+      fluent:history-20-regular;
+      fluent:layer-20-regular;
+      fluent:local-language-globe-20-regular;
+      fluent:more-vertical-20-regular;
+      fluent:paint-brush-20-regular;
+      fluent:pause-20-filled;
+      fluent:pause-20-regular;
+      fluent:people-20-regular;
+      fluent:person-20-regular;
+      fluent:play-20-regular;
+      fluent:print-20-regular;
+      fluent:puzzle-piece-20-regular;
+      fluent:rename-20-regular;
+      fluent:select-all-off-20-regular;
+      fluent:select-all-on-20-regular;
+      fluent:server-link-20-regular;
+      fluent:settings-20-regular;
+      fluent:share-close-tray-20-regular;
+      fluent:share-screen-start-20-regular;
+      fluent:square-hint-sparkles-20-regular;
+      fluent:star-20-regular;
+      fluent:stop-20-regular;
+      fluent:task-list-square-ltr-20-regular;
+      fluent:text-bullet-list-square-clock-20-regular;
+      fluent:virtual-network-20-regular;
+      fluent:warning-20-regular;
+      fluent:window-console-20-regular;
+    </IconifyIcons>
   </PropertyGroup>
   
   <ItemGroup>
@@ -26,6 +77,8 @@
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="BeardVis.Iconify.Avalonia" />
+    <PackageReference Include="BeardVis.Iconify.Sets.Fluent" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />

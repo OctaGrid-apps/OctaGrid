@@ -2,7 +2,8 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls"
-    xmlns:converters="using:Avalonia.Data.Converters">
+    xmlns:converters="using:Avalonia.Data.Converters"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify">
 
     <ControlTheme x:Key="{x:Type controls:SettingsExpander}" TargetType="controls:SettingsExpander">
         <Setter Property="Background" Value="{DynamicResource CardBackground}" />
@@ -21,15 +22,18 @@
                 <StackPanel Spacing="{DynamicResource Space0}">
                     <Border
                         x:Name="PART_HeaderBorder"
-                        Container.Name="settings-header"
-                        Container.Sizing="Width"
                         Padding="{TemplateBinding Padding}"
                         Background="{TemplateBinding Background}"
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
+                        Container.Name="settings-header"
+                        Container.Sizing="Width"
                         CornerRadius="{TemplateBinding CornerRadius}">
                         <Grid RowDefinitions="Auto,Auto,Auto">
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Form}" RowDefinitions="Auto,Auto">
+                            <Grid
+                                ColumnDefinitions="Auto,*,Auto,Auto"
+                                ColumnSpacing="{DynamicResource Gap.Form}"
+                                RowDefinitions="Auto,Auto">
                                 <PathIcon
                                     Grid.Column="0"
                                     Width="20"
@@ -67,20 +71,20 @@
                                     IsVisible="{TemplateBinding Content,
                                                                 Converter={x:Static converters:ObjectConverters.IsNotNull}}" />
 
-                                <PathIcon
+                                <iconify:IconifyPathIcon
                                     x:Name="PART_ChevronIcon"
                                     Grid.Column="3"
                                     Width="16"
                                     Height="16"
                                     VerticalAlignment="Center"
-                                    Data="{StaticResource chevron-down-regular}"
+                                    Icon="{x:Static iconify:Fluent.ChevronDown20Regular}"
                                     RenderTransformOrigin="50%,50%">
-                                    <PathIcon.Transitions>
+                                    <iconify:IconifyPathIcon.Transitions>
                                         <Transitions>
                                             <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" />
                                         </Transitions>
-                                    </PathIcon.Transitions>
-                                </PathIcon>
+                                    </iconify:IconifyPathIcon.Transitions>
+                                </iconify:IconifyPathIcon>
                             </Grid>
 
                             <!--  Built-in Restart Required Banner  -->
@@ -92,12 +96,12 @@
                                 Classes="divided"
                                 IsVisible="{TemplateBinding IsRestartRequired}">
                                 <StackPanel Classes="inline">
-                                    <PathIcon
+                                    <iconify:IconifyPathIcon
                                         Width="8"
                                         Height="8"
                                         VerticalAlignment="Center"
-                                        Data="{StaticResource circle-filled}"
-                                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                        Icon="{x:Static iconify:Fluent.Circle20Filled}" />
                                     <TextBlock
                                         VerticalAlignment="Center"
                                         Classes="caption secondary"
@@ -107,11 +111,11 @@
                                         VerticalAlignment="Center"
                                         Command="{TemplateBinding RestartCommand}">
                                         <StackPanel Classes="inline" Spacing="{DynamicResource Space1}">
-                                            <PathIcon
+                                            <iconify:IconifyPathIcon
                                                 Width="12"
                                                 Height="12"
                                                 VerticalAlignment="Center"
-                                                Data="{StaticResource arrow-clockwise-regular}" />
+                                                Icon="{x:Static iconify:Fluent.ArrowClockwise20Regular}" />
                                             <TextBlock
                                                 VerticalAlignment="Center"
                                                 Classes="caption"

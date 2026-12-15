@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:conv="using:OctaGrid.Client.Converters"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     x:DataType="vm:PrinterFileRowViewModel">
     <!--  A file as a row of its own, like an entry of the Microsoft Store library: thumbnail, name, details and its buttons.  -->
@@ -80,7 +81,7 @@
                 Command="{Binding PrintCommand}"
                 IsVisible="{Binding Permissions.CanControlPrint}"
                 ToolTip.Tip="Print">
-                <PathIcon Data="{StaticResource play-regular}" />
+                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Play20Regular}" />
             </Button>
 
             <Button
@@ -91,7 +92,7 @@
                 Classes="icon"
                 IsVisible="{Binding Permissions.CanManageFiles}"
                 ToolTip.Tip="More actions">
-                <PathIcon Data="{StaticResource more-vertical-regular}" />
+                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.MoreVertical20Regular}" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                         <MenuItem
@@ -100,12 +101,12 @@
                             IsEnabled="{Binding !DownloadCommand.IsRunning}"
                             IsVisible="{Binding CanDownload}">
                             <MenuItem.Icon>
-                                <PathIcon Data="{StaticResource arrow-download-regular}" />
+                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowDownload20Regular}" />
                             </MenuItem.Icon>
                         </MenuItem>
                         <MenuItem Command="{Binding DeleteCommand}" Header="Delete">
                             <MenuItem.Icon>
-                                <PathIcon Data="{StaticResource delete-regular}" />
+                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                             </MenuItem.Icon>
                         </MenuItem>
                     </MenuFlyout>

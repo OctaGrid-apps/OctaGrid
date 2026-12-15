@@ -2,6 +2,7 @@
     x:Class="OctaGrid.Client.Dialogs.ExportPrintersView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     services:DialogManager.Register="{Binding}"
@@ -77,11 +78,11 @@
                 IsVisible="{Binding IncludeSecrets}">
                 <StackPanel Classes="card-content">
                     <StackPanel Classes="inline">
-                        <PathIcon
+                        <iconify:IconifyPathIcon
                             Width="12"
                             Height="12"
-                            Data="{StaticResource warning-regular}"
-                            Foreground="{DynamicResource SystemErrorTextColor}" />
+                            Foreground="{DynamicResource SystemErrorTextColor}"
+                            Icon="{x:Static iconify:Fluent.Warning20Regular}" />
                         <TextBlock Classes="lead" Text="The file will hold raw secrets" />
                     </StackPanel>
                     <TextBlock

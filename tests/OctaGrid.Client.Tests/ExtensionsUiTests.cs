@@ -192,7 +192,7 @@ public class ExtensionsUiTests
             Assert.Contains("Choose folder…", buttons);
             var remove = window.GetVisualDescendants().OfType<Button>()
                 .First(b => AutomationProperties.GetName(b) == "Remove extension");
-            Assert.IsType<PathIcon>(remove.Content);
+            Assert.IsAssignableFrom<PathIcon>(remove.Content);
             window.Close();
 
             var trust = new Window

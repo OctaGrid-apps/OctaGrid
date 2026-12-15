@@ -5,12 +5,13 @@
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:OctaGrid.Client.Models"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     x:Name="RootControl"
-    controls:NavigationRail.Icon="{StaticResource print-regular}"
+    controls:NavigationRail.Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
     d:DesignHeight="450"
     d:DesignWidth="800"
     services:DialogManager.Register="{Binding}"
@@ -36,7 +37,7 @@
                             Command="{Binding CreatePrinterCommand}"
                             IsVisible="{Binding Permissions.CanManagePrinters}">
                             <StackPanel Classes="inline">
-                                <PathIcon Width="12" Data="{StaticResource add-regular}" />
+                                <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
                                 <TextBlock VerticalAlignment="Center" Text="New Printer" />
                             </StackPanel>
                         </Button>
@@ -46,10 +47,10 @@
                             Classes="icon"
                             IsVisible="{Binding Permissions.CanManagePrinters}"
                             ToolTip.Tip="More actions">
-                            <PathIcon
+                            <iconify:IconifyPathIcon
                                 Width="12"
                                 Height="12"
-                                Data="{StaticResource more-vertical-regular}" />
+                                Icon="{x:Static iconify:Fluent.MoreVertical20Regular}" />
                             <Button.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
                                     <MenuItem
@@ -57,7 +58,7 @@
                                         Header="Import printers…"
                                         IsEnabled="{Binding !ImportPrintersCommand.IsRunning}">
                                         <MenuItem.Icon>
-                                            <PathIcon Data="{StaticResource upload-regular}" />
+                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem
@@ -65,7 +66,7 @@
                                         Header="Export printers…"
                                         IsEnabled="{Binding !ExportPrintersCommand.IsRunning}">
                                         <MenuItem.Icon>
-                                            <PathIcon Data="{StaticResource arrow-download-regular}" />
+                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowDownload20Regular}" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                 </MenuFlyout>
@@ -99,7 +100,7 @@
                                             HorizontalAlignment="Center"
                                             Classes="primary"
                                             Command="{Binding #RootControl.((vm:PrinterListViewModel)DataContext).CreatePrinterCommand}">
-                                            <PathIcon Data="{StaticResource add-regular}" />
+                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Add20Regular}" />
                                         </Button>
                                         <TextBlock
                                             HorizontalAlignment="Center"
@@ -126,10 +127,10 @@
                                             Classes="icon"
                                             DockPanel.Dock="Right"
                                             IsVisible="{Binding #RootControl.((vm:PrinterListViewModel)DataContext).Permissions.CanManagePrinters}">
-                                            <PathIcon
+                                            <iconify:IconifyPathIcon
                                                 Width="12"
                                                 Height="12"
-                                                Data="{StaticResource more-vertical-regular}" />
+                                                Icon="{x:Static iconify:Fluent.MoreVertical20Regular}" />
                                             <Button.Flyout>
                                                 <MenuFlyout>
                                                     <MenuItem
@@ -139,7 +140,7 @@
                                                         IsEnabled="{Binding IsConnectorAvailable}"
                                                         ToolTip.Tip="Turn the connector extension on to edit this printer">
                                                         <MenuItem.Icon>
-                                                            <PathIcon Data="{StaticResource edit-regular}" />
+                                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
                                                         </MenuItem.Icon>
                                                     </MenuItem>
                                                     <MenuItem
@@ -147,7 +148,7 @@
                                                         CommandParameter="{Binding}"
                                                         Header="Delete">
                                                         <MenuItem.Icon>
-                                                            <PathIcon Data="{StaticResource delete-regular}" />
+                                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
                                                         </MenuItem.Icon>
                                                     </MenuItem>
                                                 </MenuFlyout>

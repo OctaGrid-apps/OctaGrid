@@ -5,10 +5,11 @@
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
-    controls:NavigationRail.Icon="{StaticResource dashboard-regular}"
+    controls:NavigationRail.Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Dashboard20Regular}}"
     d:DesignHeight="450"
     d:DesignWidth="800"
     services:DialogManager.Register="{Binding}"
@@ -43,7 +44,7 @@
                         Classes="icon"
                         Command="{Binding RefreshPrintersCommand}"
                         ToolTip.Tip="Refresh dashboard items">
-                        <PathIcon Margin="8,0" Data="{StaticResource sync-regular}" />
+                        <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.ArrowSync20Regular}" />
                     </Button>
                     <Button
                         AutomationProperties.Name="Manage dashboards"
@@ -51,7 +52,7 @@
                         Command="{Binding ManageDashboardsCommand}"
                         IsVisible="{Binding Permissions.CanManageDashboards}"
                         ToolTip.Tip="Manage dashboards">
-                        <PathIcon Margin="8,0" Data="{StaticResource content-settings-regular}" />
+                        <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.ContentSettings20Regular}" />
                     </Button>
                 </StackPanel>
 
@@ -148,7 +149,7 @@
                     Title="No printers yet"
                     Grid.Row="2"
                     Grid.ColumnSpan="2"
-                    Icon="{StaticResource print-regular}"
+                    Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
                     IsVisible="{Binding HasNoPrinters}"
                     Message="Add a printer to see its status and print progress here.">
                     <Button
@@ -162,7 +163,7 @@
                     Title="No printers enabled"
                     Grid.Row="2"
                     Grid.ColumnSpan="2"
-                    Icon="{StaticResource print-regular}"
+                    Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
                     IsVisible="{Binding HasOnlyDisabledPrinters}"
                     Message="Enable a printer to see its status and print progress here.">
                     <Button

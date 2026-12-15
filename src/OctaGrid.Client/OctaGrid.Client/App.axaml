@@ -16,7 +16,6 @@
                 <ResourceInclude Source="avares://OctaGrid.Client/Controls/SettingsExpander.axaml" />
                 <ResourceInclude Source="avares://OctaGrid.Client/Styles/Spacing.axaml" />
                 <ResourceInclude Source="avares://OctaGrid.Client/Styles/Typography.axaml" />
-                <ResourceInclude Source="avares://OctaGrid.Client/Styles/Icons.axaml" />
                 <ResourceInclude Source="avares://OctaGrid.Client/Styles/StateColors.axaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

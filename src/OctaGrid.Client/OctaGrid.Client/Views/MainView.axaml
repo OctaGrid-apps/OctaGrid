@@ -5,6 +5,7 @@
     xmlns:controls="using:OctaGrid.Client.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:views="using:OctaGrid.Client.Views"
@@ -26,39 +27,39 @@
 
         <controls:NavigationRailItem
             Header="Dashboard"
-            Icon="{StaticResource dashboard-regular}"
+            Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Dashboard20Regular}}"
             PageDataContext="{Binding DashboardsPage}"
             PageType="{x:Type views:DashboardsView}" />
 
         <controls:NavigationRailItem
             Header="Printers"
-            Icon="{StaticResource print-regular}"
+            Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
             PageDataContext="{Binding PrintersPage}"
             PageType="{x:Type views:PrinterListView}" />
 
         <controls:NavigationRailItem
             Header="History"
-            Icon="{StaticResource history-regular}"
+            Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.History20Regular}}"
             PageDataContext="{Binding HistoryPage}"
             PageType="{x:Type views:PrintHistoryView}" />
 
         <controls:NavigationRailItem
             Header="Library"
-            Icon="{StaticResource folder-regular}"
+            Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Folder20Regular}}"
             IsVisible="{Binding IsLibraryVisible}"
             PageDataContext="{Binding LibraryPage}"
             PageType="{x:Type views:LibraryView}" />
 
         <controls:NavigationRailItem
             Header="Agents"
-            Icon="{StaticResource agents-regular}"
+            Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Agents20Regular}}"
             IsVisible="{Binding IsRemoteMode}"
             PageDataContext="{Binding AgentsPage}"
             PageType="{x:Type views:AgentListView}" />
 
         <controls:NavigationRailItem
             Header="Workspaces"
-            Icon="{StaticResource grid-dots-regular}"
+            Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.GridDots20Regular}}"
             IsVisible="{Binding IsRemoteMode}"
             PageDataContext="{Binding WorkspacesPage}"
             PageType="{x:Type views:WorkspaceListView}" />
@@ -66,14 +67,14 @@
         <controls:NavigationRail.FooterItems>
             <controls:NavigationRailItem
                 Header="Account"
-                Icon="{StaticResource person-regular}"
+                Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Person20Regular}}"
                 IsVisible="{Binding IsRemoteMode}">
                 <TextBlock Text="Account view" />
             </controls:NavigationRailItem>
 
             <controls:NavigationRailItem
                 Header="Settings"
-                Icon="{StaticResource settings-regular}"
+                Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Settings20Regular}}"
                 PageDataContext="{Binding SettingsPage}"
                 PageType="{x:Type views:SettingsView}"
                 ShowBadge="{Binding IsUpdateAvailable}" />
