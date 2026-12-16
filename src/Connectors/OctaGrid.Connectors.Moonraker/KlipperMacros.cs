@@ -1,13 +1,17 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Connectors.Moonraker;
 
 /// <summary>
 /// The Klipper macros a printer offers as actions, found in its <c>configfile</c> object. Klipper says nothing about what a
 /// macro does, so each is a <see cref="PrinterActionSource.Discovered"/> button that may run only while the printer is
-/// idle, without parameters: it runs with the macro's own defaults.
+/// idle. The parameters its template reads become optional text fields, filled in with the default the template writes
+/// out: one left empty is not sent, so the macro's own default applies, and Klipper checks the values it gets (a
+/// temperature above a heater's limit, say).
 /// </summary>
 internal static partial class KlipperMacros
 {
@@ -58,6 +62,7 @@ internal static partial class KlipperMacros
             }
 
             var description = Option(section.Value, "description");
+            var parameters = ParametersOf(Option(section.Value, "gcode"));
             actions.Add(new PrinterActionDescriptor(
                 ActionPrefix + name,
                 name,
@@ -67,11 +72,39 @@ internal static partial class KlipperMacros
             {
                 Description = string.IsNullOrWhiteSpace(description) || description == NoDescription ? null : description,
                 Icon = PrinterActionIcons.Macro,
+                Parameters = parameters,
                 Source = PrinterActionSource.Discovered,
             });
         }
 
         return actions;
+    }
+
+    /// <summary>
+    /// The command that runs a macro with the values given: <c>LOAD_FILAMENT TEMP=240</c>. Only the macro's parameters
+    /// are sent, in the order it reads them, and only those with a value.
+    /// </summary>
+    /// <exception cref="ValidationException">A value could end the parameter or the command.</exception>
+    public static string CommandOf(string macro, IReadOnlyList<SettingField> parameters, IReadOnlyDictionary<string, string> values)
+    {
+        var command = new StringBuilder(macro);
+        foreach (var parameter in parameters)
+        {
+            if (!values.TryGetValue(parameter.Key, out var value) || value.Length == 0)
+            {
+                continue;
+            }
+
+            if (!ParameterValue().IsMatch(value))
+            {
+                throw new ValidationException(
+                    parameter.Key, $"{parameter.Label} can have at most 64 characters, and no spaces, quotes, ';' or '#'.");
+            }
+
+            command.Append(' ').Append(parameter.Key).Append('=').Append(value);
+        }
+
+        return command.ToString();
     }
 
     /// <summary>The macro an action of <see cref="Discover" /> runs, or null when the id names none.</summary>
@@ -80,10 +113,62 @@ internal static partial class KlipperMacros
             ? actionId[ActionPrefix.Length..]
             : null;
 
+    // The parameters a template reads, as Klipper hands them over: upper-case keys. Those starting with an underscore are
+    // left out, as Mainsail does: by convention they are for other macros. A field is filled in only with a default that
+    // is written out (a number or a quoted text); one taken from a variable is not known until the macro runs.
+    private static IReadOnlyList<SettingField> ParametersOf(string? gcode)
+    {
+        if (string.IsNullOrEmpty(gcode))
+        {
+            return [];
+        }
+
+        var found = new List<string>();
+        var defaults = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (Match match in ParameterUse().Matches(gcode))
+        {
+            var key = (match.Groups["dot"].Success ? match.Groups["dot"] : match.Groups["index"].Success ? match.Groups["index"] : match.Groups["in"])
+                .Value.ToUpperInvariant();
+            if (key.StartsWith('_'))
+            {
+                continue;
+            }
+
+            if (!found.Contains(key))
+            {
+                found.Add(key);
+            }
+
+            if (match.Groups["default"].Success && !defaults.ContainsKey(key))
+            {
+                defaults[key] = match.Groups["default"].Value.Trim('"', '\'');
+            }
+        }
+
+        return found
+            .Select(key => new SettingField(
+                key, key, SettingFieldType.Text, Required: false, DefaultValue: defaults.GetValueOrDefault(key)))
+            .ToList();
+    }
+
     private static string? Option(JsonElement section, string key) =>
         section.ValueKind == JsonValueKind.Object && section.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    // params.NAME (with a written-out default after it, if any), params['NAME'], or 'NAME' in params. Not rawparams, which
+    // hands the whole line on and names no parameter.
+    [GeneratedRegex("""
+        (?<![A-Za-z0-9_])params\.(?<dot>[A-Za-z_][A-Za-z0-9_]*)(?:\s*\|\s*default\(\s*(?<default>-?\d+(?:\.\d+)?|"[^"\n]*"|'[^'\n]*')\s*[,)])?
+        |(?<![A-Za-z0-9_])params\s*\[\s*['"](?<index>[A-Za-z_][A-Za-z0-9_]*)['"]\s*\]
+        |['"](?<in>[A-Za-z_][A-Za-z0-9_]*)['"]\s+(?:not\s+)?in\s+params(?![A-Za-z0-9_])
+        """, RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex ParameterUse();
+
+    // One word of Klipper's parameter syntax: a space would start another parameter, a quote a quoted value, and ';' or
+    // '#' a comment that swallows the rest of the line.
+    [GeneratedRegex("""^[^\s"';#]{1,64}$""")]
+    private static partial Regex ParameterValue();
 
     // A letter, then letters, digits and underscores: nothing that could end the command or add another to it.
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9_]{0,63}$")]

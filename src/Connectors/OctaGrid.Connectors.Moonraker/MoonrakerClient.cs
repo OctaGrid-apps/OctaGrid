@@ -317,18 +317,18 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     public async Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken)
     {
         var rpc = RequireRpc();
-        var macro = _actions.Any(a => a.Id == run.ActionId) ? KlipperMacros.MacroOf(run.ActionId) : null;
+        var action = _actions.FirstOrDefault(a => a.Id == run.ActionId);
+        var macro = action is null ? null : KlipperMacros.MacroOf(run.ActionId);
         if (macro is null)
         {
             throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
         }
 
+        var command = KlipperMacros.CommandOf(macro, action!.Parameters, run.Arguments);
         _logger.LogInformation("Running macro {Macro} on Moonraker printer {PrinterId}", macro, PrinterId);
         try
         {
-            // Without parameters: Klipper does not say which ones a macro takes or what they allow, so it runs with its
-            // own defaults.
-            await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.gcode.script", new { script = macro }, cancellationToken: cancellationToken);
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.gcode.script", new { script = command }, cancellationToken: cancellationToken);
         }
         catch (RemoteInvocationException ex)
         {

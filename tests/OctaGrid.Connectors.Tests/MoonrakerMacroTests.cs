@@ -67,6 +67,87 @@ public class MoonrakerMacroTests
             "gcode_macro T0":{}}}}}
         """;
 
+    // Recorded from the same printer with each macro's G-code; PRINT_START is cut down to the lines that read its
+    // parameters.
+    private const string Templates = """
+        {"status":{"configfile":{"config":{
+            "gcode_macro LOAD_FILAMENT":{"description":"Loads filament into the extruder","gcode":"\n{% set temp = params.TEMP|default(230)|int %}\n\n{% if printer[\"filament_switch_sensor toolhead_sensor\"].filament_detected %}\n{action_respond_info(\"Filament already loaded in the toolhead. Aborting load.\")}\nM117 Filament already loaded\n{% else %}\n_SFS_DISABLE\nSAVE_GCODE_STATE NAME=load_state\nM117 Loading Filament...\nM109 S{temp}\n\nSTATUS_BUSY\nG91\nG92 E0\nG1 E50 F300\nG1 E50 F150\nG1 E-2.0 F2400\nG92 E0\nM400\n\nM117 Filament Loaded\nSTATUS_READY\nRESTORE_GCODE_STATE NAME=load_state\n{% endif %}"},
+            "gcode_macro PID_TUNE_EXTRUDER":{"gcode":"\nPID_CALIBRATE HEATER=extruder TARGET={params.TARGET|default(220)}"},
+            "gcode_macro SET_PAUSE_AT_LAYER":{"description":"Enable/disable a pause if a given layer number is reached","gcode":"\n{% set pause_at_layer = printer['gcode_macro SET_PRINT_STATS_INFO'].pause_at_layer %}\n{% set ENABLE = params.ENABLE|int != 0 if params.ENABLE is defined\nelse params.LAYER is defined %}\n{% set LAYER = params.LAYER|default(pause_at_layer.layer)|int %}\n{% set MACRO = params.MACRO|default(pause_at_layer.call, True) %}\nSET_GCODE_VARIABLE MACRO=SET_PRINT_STATS_INFO VARIABLE=pause_at_layer VALUE=\"{{ 'enable': ENABLE, 'layer': LAYER, 'call': MACRO }}\""},
+            "gcode_macro PRINT_START":{"gcode":"\n\n{% set BED = params.BED|default(60)|float %}\n{% set EXTRUDER = params.EXTRUDER|default(200)|float %}\n\n\n{% set print_min = params.PRINT_MIN|default(\"20,20\") %}\n{% set print_max = params.PRINT_MAX|default(\"280,280\") %}\n\n\n{% set mesh_method = params.METHOD|default(\"scan\") %}\n{% set mesh_path = params.PATH|default(\"snake\") %}\n{% set mesh_speed = params.SPEED|default(300.0)|float %}\n{% set mesh_height = params.HEIGHT|default(4.0)|float %}\n{% set mesh_adaptive = params.ADAPTIVE|default(1)|int %}\n"},
+            "gcode_macro M109":{"rename_existing":"M109.1","gcode":"\nM109.1 {rawparams}"}}}}}
+        """;
+
+    private static PrinterActionDescriptor WithTemplate(string macro) =>
+        KlipperMacros.Discover(JsonDocument.Parse(Templates).RootElement).Single(a => a.Name == macro);
+
+    [Fact]
+    public void The_parameters_a_template_reads_become_optional_fields_filled_in_with_their_written_out_default()
+    {
+        var start = WithTemplate("PRINT_START");
+
+        Assert.Equal(
+            ["BED", "EXTRUDER", "PRINT_MIN", "PRINT_MAX", "METHOD", "PATH", "SPEED", "HEIGHT", "ADAPTIVE"],
+            start.Parameters.Select(p => p.Key));
+        Assert.All(start.Parameters, p => Assert.Equal((SettingFieldType.Text, false), (p.Type, p.Required)));
+        Assert.Equal(
+            ["60", "200", "20,20", "280,280", "scan", "snake", "300.0", "4.0", "1"],
+            start.Parameters.Select(p => p.DefaultValue));
+        Assert.Equal("230", Assert.Single(WithTemplate("LOAD_FILAMENT").Parameters).DefaultValue);
+        Assert.Equal("TARGET", Assert.Single(WithTemplate("PID_TUNE_EXTRUDER").Parameters).Key);
+    }
+
+    [Fact]
+    public void A_parameter_read_several_ways_is_listed_once_and_a_default_from_a_variable_is_not_filled_in()
+    {
+        var pause = WithTemplate("SET_PAUSE_AT_LAYER");
+
+        Assert.Equal(["ENABLE", "LAYER", "MACRO"], pause.Parameters.Select(p => p.Key));
+        Assert.All(pause.Parameters, p => Assert.Null(p.DefaultValue));
+    }
+
+    [Theory]
+    [InlineData("""{% set x = params['SPEED'] %}""", "SPEED")]
+    [InlineData("""{% if 'RESTORE' not in params %}""", "RESTORE")]
+    [InlineData("""{% set t = params.temp|default(200) %}""", "TEMP")]
+    [InlineData("""{% set s = params._HIDDEN|default(1) %}""", null)]
+    [InlineData("""M109.1 {rawparams}""", null)]
+    public void Every_way_a_template_names_a_parameter_is_found_and_rawparams_names_none(string gcode, string? expected)
+    {
+        var answer = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            status = new { configfile = new { config = new Dictionary<string, object> { ["gcode_macro TEST"] = new { gcode } } } },
+        })).RootElement;
+
+        Assert.Equal(expected is null ? [] : [expected], Assert.Single(KlipperMacros.Discover(answer)).Parameters.Select(p => p.Key));
+    }
+
+    [Fact]
+    public void A_macro_runs_with_the_values_given_in_the_order_it_reads_them_and_empty_ones_left_out()
+    {
+        var start = WithTemplate("PRINT_START");
+        var values = new Dictionary<string, string> { ["SPEED"] = "200", ["BED"] = "110", ["PRINT_MIN"] = "20,20", ["METHOD"] = "" };
+
+        Assert.Equal("PRINT_START BED=110 PRINT_MIN=20,20 SPEED=200", KlipperMacros.CommandOf("PRINT_START", start.Parameters, values));
+        Assert.Equal("PRINT_START", KlipperMacros.CommandOf("PRINT_START", start.Parameters, new Dictionary<string, string>()));
+    }
+
+    [Theory]
+    [InlineData("240 EXTRUDER=300")]
+    [InlineData("240;M112")]
+    [InlineData("240#")]
+    [InlineData("\"240\"")]
+    [InlineData("'240'")]
+    [InlineData("240\tX")]
+    public void A_value_that_could_add_a_parameter_a_command_or_a_comment_is_refused(string value)
+    {
+        var load = WithTemplate("LOAD_FILAMENT");
+
+        var refused = Assert.Throws<ValidationException>(() =>
+            KlipperMacros.CommandOf("LOAD_FILAMENT", load.Parameters, new Dictionary<string, string> { ["TEMP"] = value }));
+        Assert.Contains("TEMP", refused.Failures.Keys);
+    }
+
     private static IReadOnlyList<PrinterActionDescriptor> Discovered() =>
         KlipperMacros.Discover(JsonDocument.Parse(Config).RootElement);
 
@@ -97,7 +178,7 @@ public class MoonrakerMacroTests
     }
 
     [Fact]
-    public void A_macro_is_an_idle_only_button_of_medium_danger_that_takes_no_values()
+    public void A_macro_is_an_idle_only_button_of_medium_danger()
     {
         var load = Discovered().Single(a => a.Name == "LOAD_FILAMENT");
 
@@ -108,7 +189,6 @@ public class MoonrakerMacroTests
         Assert.Equal([UniversalPrinterState.Idle], load.AvailableStates);
         Assert.Equal(PrinterActionSource.Discovered, load.Source);
         Assert.Equal("code", load.Icon);
-        Assert.Empty(load.Parameters);
     }
 
     [Fact]
