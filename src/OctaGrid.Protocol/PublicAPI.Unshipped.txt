@@ -142,7 +142,7 @@ OctaGrid.Protocol.Printers.UserPrinterActionChoice.UserPrinterActionChoice(strin
 OctaGrid.Protocol.Printers.UserPrinterActionChoice.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, double>!
 OctaGrid.Protocol.Printers.UserPrinterActionChoice.Values.init -> void
 OctaGrid.Protocol.Printers.UserPrinterActionRules
-const OctaGrid.Protocol.Printers.PrinterActionOverrideRules.MaxOrder = 200 -> int
+const OctaGrid.Protocol.Printers.PrinterActionOverrideRules.MaxOrder = 1000 -> int
 const OctaGrid.Protocol.Printers.PrinterActionOverrideRules.MaxOverrides = 200 -> int
 const OctaGrid.Protocol.Printers.PrinterProfilesFile.CurrentVersion = 1 -> int
 const OctaGrid.Protocol.Printers.PrinterProfilesFile.FormatName = "octagrid.printer-profiles" -> string!

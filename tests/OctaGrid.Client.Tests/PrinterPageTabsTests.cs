@@ -104,10 +104,16 @@ public class PrinterPageTabsTests
 
         public List<IReadOnlyList<string>> Orders { get; } = [];
 
-        public Task SetPrinterActionOrderAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken)
+        /// <summary>When set, saving an order waits for it.</summary>
+        public TaskCompletionSource? OrderGate { get; set; }
+
+        public async Task SetPrinterActionOrderAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken)
         {
             Orders.Add(actionIds);
-            return Task.CompletedTask;
+            if (OrderGate is { } gate)
+            {
+                await gate.Task;
+            }
         }
 
         public List<PrintMetadata> Files { get; } = [];

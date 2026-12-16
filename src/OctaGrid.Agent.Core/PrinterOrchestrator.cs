@@ -436,7 +436,7 @@ public class PrinterOrchestrator : IAsyncDisposable
             throw new ValidationException("actionId", "This printer's connector has no actions.");
         }
 
-        action = PrinterActionOverrideRules.Apply(action, OverridesOf(printerId).FirstOrDefault(o => o.ActionId == action.Id));
+        action = PrinterActionOverrideRules.Apply(action, OverridesOf(printerId).LastOrDefault(o => o.ActionId == action.Id));
         if (action.Danger > maxDanger)
         {
             throw new ForbiddenException($"You may not run {action.Name}: it needs permission to send commands to the printer.");

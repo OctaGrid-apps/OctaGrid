@@ -135,6 +135,12 @@ Merge into App.axaml:
     <!--  Space2 / Space0_5 · status pills  -->
     <Thickness x:Key="Padding.ScrollGutter">0,0,12,0</Thickness>
     <!--  Space3 right · room for the scroll bar, so it does not cover the content of a ScrollViewer  -->
+    <x:Double x:Key="Size.Swatch">20</x:Double>
+    <!--  Space5 · a colour swatch, as big as an icon  -->
+    <Thickness x:Key="Padding.SwatchRing">2</Thickness>
+    <!--  Space0_5 · the gap between a swatch and the ring that marks it chosen  -->
+    <Thickness x:Key="BorderThickness.SwatchRing">2</Thickness>
+    <!--  Space0_5 · the ring that marks a chosen swatch  -->
 
     <!--  ═══════════════ 2. SEMANTIC — MARGIN (use sparingly; prefer Gap.*) ═══════════════  -->
     <Thickness x:Key="Margin.SidebarBrand">8,4,8,20</Thickness>

@@ -253,4 +253,21 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         var stored = await context.Printers.AsNoTracking().SingleAsync(p => p.Id == printer.Id, None);
         Assert.Equal(["light"], stored.ActionOrder);
     }
+
+    [Fact]
+    public async Task An_order_forgets_the_change_and_hiding_of_actions_the_printer_no_longer_offers()
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+        var service = Service(context);
+        await service.SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride("macro:OLD") { Name = "Old" }, None);
+        await service.SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride("light") { Color = "D64545" }, None);
+        await service.SetHidden(_fixture.UserId, printer.Id, "macro:OLD", true, None);
+        await service.SetHidden(_fixture.UserId, printer.Id, "light", true, None);
+
+        await service.SetOrder(_fixture.UserId, printer.Id, ["macro:NEW", "light"], None);
+
+        Assert.Equal(["light"], (await service.Overrides(_fixture.UserId, printer.Id, None)).Select(o => o.ActionId));
+        Assert.Equal(["light"], await service.Hidden(_fixture.UserId, printer.Id, None));
+    }
 }

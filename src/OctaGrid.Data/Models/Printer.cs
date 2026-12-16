@@ -62,7 +62,7 @@ public sealed class Printer : Entity
     public IReadOnlyList<PrinterActionCustomization> ActionCustomizations => _actionCustomizations;
 
     /// <summary>The most action ids the printer's action order may list.</summary>
-    public const int MaxActionOrder = 200;
+    public const int MaxActionOrder = 1000;
 
     private List<string> _actionOrder = [];
 
@@ -310,8 +310,13 @@ public sealed class Printer : Entity
         RaiseChanged();
     }
 
-    /// <summary>Puts the printer's actions in this order. The caller has checked the ids.</summary>
-    /// <param name="actionIds">Action ids, first to last.</param>
+    /// <summary>
+    /// Puts the printer's actions in this order. The order lists every action the printer offers, so what users changed
+    /// about an action it leaves out, and whether they hid it, belongs to an action that is gone (a renamed or removed
+    /// macro) and is forgotten; nothing else could reach it, as an action no longer listed cannot be opened.
+    /// The caller has checked the ids.
+    /// </summary>
+    /// <param name="actionIds">Every action id the printer offers, first to last.</param>
     /// <exception cref="ValidationException">The order lists more than <see cref="MaxActionOrder"/> actions.</exception>
     public void OrderActions(IReadOnlyList<string> actionIds)
     {
@@ -321,12 +326,20 @@ public sealed class Printer : Entity
             throw new ValidationException("actionIds", $"An order can list at most {MaxActionOrder} actions.");
         }
 
-        if (_actionOrder.SequenceEqual(actionIds, StringComparer.Ordinal))
+        var listed = actionIds.ToHashSet(StringComparer.Ordinal);
+        var customizations = _actionCustomizations.Where(c => listed.Contains(c.ActionId)).ToList();
+        var hidden = _hiddenActionIds.Where(listed.Contains).ToList();
+        if (_actionOrder.SequenceEqual(actionIds, StringComparer.Ordinal)
+            && customizations.Count == _actionCustomizations.Count
+            && hidden.Count == _hiddenActionIds.Count)
         {
             return;
         }
 
+        // New lists, so that EF sees the columns change.
         _actionOrder = [.. actionIds];
+        _actionCustomizations = customizations;
+        _hiddenActionIds = hidden;
         RaiseChanged();
     }
 

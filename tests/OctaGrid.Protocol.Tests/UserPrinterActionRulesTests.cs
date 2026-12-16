@@ -81,6 +81,18 @@ public class UserPrinterActionRulesTests
         Assert.Equal(["M140 S62.5", "SET_MATERIAL M=PETG"], commands);
     }
 
+    [Theory]
+    [InlineData("-0.000001", "G1 Z0")]
+    [InlineData("-0.000004", "G1 Z0")]
+    [InlineData("-0.00001", "G1 Z-0.00001")]
+    [InlineData("0.123456", "G1 Z0.12346")]
+    public void A_number_is_sent_with_at_most_five_decimals_and_never_as_minus_zero(string value, string expected)
+    {
+        var offset = new SettingField("z", "Z", SettingFieldType.Number, DefaultValue: "0") { Minimum = -1, Maximum = 1 };
+
+        Assert.Equal([expected], UserPrinterActionRules.Render(Action("G1 Z{z}", offset), new Dictionary<string, string> { ["z"] = value }));
+    }
+
     [Fact]
     public void A_missing_value_takes_the_default()
     {

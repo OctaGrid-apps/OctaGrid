@@ -131,7 +131,7 @@ public static partial class UserPrinterActionRules
                     ?? throw new ValidationException(parameter.Key, $"{parameter.Label} must be one of its choices.");
                 foreach (var (key, number) in chosen.Values)
                 {
-                    values[$"{parameter.Key}.{key}"] = number.ToString("0.#####", CultureInfo.InvariantCulture);
+                    values[$"{parameter.Key}.{key}"] = FormatNumber(number);
                 }
 
                 continue;
@@ -393,7 +393,7 @@ public static partial class UserPrinterActionRules
                     throw new ValidationException(parameter.Key, $"{parameter.Label} must be a number from {parameter.Minimum} to {parameter.Maximum}.");
                 }
 
-                return number.ToString("0.#####", CultureInfo.InvariantCulture);
+                return FormatNumber(number);
             case SettingFieldType.Choice:
                 if (parameter.Choices?.Contains(value, StringComparer.Ordinal) != true || !SafeText().IsMatch(value))
                 {
@@ -411,6 +411,13 @@ public static partial class UserPrinterActionRules
             default:
                 throw new ValidationException(parameter.Key, $"{parameter.Label} has a type a user's action cannot use.");
         }
+    }
+
+    // At most five decimals; a value that rounds to zero is written 0, never -0.
+    private static string FormatNumber(double number)
+    {
+        var rounded = Math.Round(number, 5);
+        return (rounded == 0 ? 0 : rounded).ToString("0.#####", CultureInfo.InvariantCulture);
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<UserPrinterActionChoice>> ValuesByParameter(UserPrinterAction action) =>

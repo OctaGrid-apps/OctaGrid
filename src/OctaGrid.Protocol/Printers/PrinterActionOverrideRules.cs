@@ -13,7 +13,7 @@ public static class PrinterActionOverrideRules
     public const int MaxOverrides = 200;
 
     /// <summary>The most action ids an order may list.</summary>
-    public const int MaxOrder = 200;
+    public const int MaxOrder = 1000;
 
     /// <summary>The problems with a change, by field; empty when it may be saved and applied.</summary>
     /// <param name="change">The change to check.</param>

@@ -304,7 +304,8 @@ set, lower too; that is the user's choice. The change and the order are saved wi
 pushed to its agent (`ApplyPrinterProfilesRequest.ActionSettings`), which applies them, checked with
 `PrinterActionOverrideRules`, before it lists the action and before it checks a run. So a lowered danger lets more users
 run it, and wider states let it run in them: your connector may get a run in a state it did not declare, and has to
-refuse one it cannot do. Values a user does not change follow what you return.
+refuse one it cannot do. Values a user does not change follow what you return. Keep action ids stable: when an order is
+saved, the changes and hiding of ids your connector no longer lists are forgotten.
 
 `Icon` names any [Fluent UI System icon](https://icon-sets.iconify.design/fluent/) without its size and style: for
 `fluent:arrow-sync-20-regular`, write `arrow-sync`. The app draws it in its own size and style. A name has at most 64

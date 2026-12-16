@@ -213,6 +213,29 @@ public sealed class PrinterActionsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task With_two_changes_of_one_action_the_list_and_a_run_both_follow_the_last()
+    {
+        var orchestrator = await Start(_session);
+        orchestrator.SetActionSettings(new Dictionary<Guid, PrinterActionSettings>
+        {
+            [_printerId] = new()
+            {
+                Overrides =
+                [
+                    new PrinterActionOverride("light") { Danger = PrinterActionDanger.Low },
+                    new PrinterActionOverride("light") { Danger = PrinterActionDanger.High },
+                ],
+            },
+        });
+
+        var listed = await orchestrator.GetActionsAsync(_printerId, CancellationToken.None);
+
+        Assert.Equal(PrinterActionDanger.High, listed.Single(a => a.Id == "light").Danger);
+        await Assert.ThrowsAsync<ForbiddenException>(() => orchestrator.RunActionAsync(
+            _printerId, new PrinterActionRun("light", NoValues, On: true), PrinterActionDanger.Medium, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_change_that_breaks_the_rules_is_not_applied()
     {
         var orchestrator = await Start(_session);

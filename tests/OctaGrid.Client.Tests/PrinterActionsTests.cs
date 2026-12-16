@@ -558,6 +558,39 @@ public class PrinterActionsTests
     }
 
     [Fact]
+    public async Task A_move_waits_for_the_one_being_saved_and_the_order_keeps_actions_the_user_may_not_run()
+    {
+        var (actions, commands, _) = Create(As(Permission.View, Permission.ControlPrint, Permission.ManagePrinters), actions: [Light, Purge, Home, Fan]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        Assert.DoesNotContain(actions.Actions, a => a.Action.Id == Purge.Id);
+        var light = actions.Actions.First();
+        commands.OrderGate = new TaskCompletionSource();
+
+        var first = actions.MoveActionRightCommand.ExecuteAsync(light);
+        Assert.False(actions.MoveActionLeftCommand.CanExecute(actions.Actions.Last()));
+        await actions.MoveActionLeftCommand.ExecuteAsync(actions.Actions.First(a => a.Action.Id == Fan.Id));
+        commands.OrderGate.SetResult();
+        await first;
+
+        Assert.Equal(["fan", "purge", "macro:HOME_LAZY", "light"], Assert.Single(commands.Orders));
+        Assert.True(actions.MoveActionLeftCommand.CanExecute(light));
+    }
+
+    [Fact]
+    public async Task A_change_that_leaves_the_printers_action_looking_the_same_is_not_waited_for()
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Home]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        actions.IsExpertMode = true;
+        actions.AskToCustomize = (_, _) => Task.FromResult<PrinterActionOverride?>(new PrinterActionOverride(Home.Id) { Name = Home.Name });
+        var reads = commands.ActionRequests;
+
+        await actions.CustomizeActionCommand.ExecuteAsync(actions.Actions.Single());
+
+        Assert.Equal(reads, commands.ActionRequests);
+    }
+
+    [Fact]
     public async Task Only_users_who_may_manage_the_printer_move_actions()
     {
         var (actions, commands, _) = Create(As(Permission.View, Permission.ControlPrint, Permission.SendCommands), actions: [Light, Purge]);

@@ -183,6 +183,14 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
     public ObservableCollection<PrinterActionItemViewModel> Actions { get; } = [];
 
+    // Every action the printer listed, also those the user may not run: a saved order lists them all.
+    private List<string> _listedIds = [];
+
+    /// <summary>A move is being saved; the next waits for it, so that it starts from the saved order.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(MoveActionLeftCommand), nameof(MoveActionRightCommand))]
+    public partial bool IsMoving { get; private set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial bool IsLoading { get; private set; }
@@ -226,6 +234,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             _overrides = (await _commands.GetPrinterActionOverridesAsync(_printerId, cancellationToken))
                 .GroupBy(o => o.ActionId, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+            _listedIds = actions.Select(a => a.Id).ToList();
             Actions.Clear();
             foreach (var action in actions.Where(MayRun))
             {
@@ -412,36 +421,54 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
-        // The listed action is the agent's, which shows the change a moment later; one that the user may no longer run is gone.
-        await ReloadUntilAsync(() => Actions.FirstOrDefault(a => a.Action.Id == before.Id) is not { } now || !LooksTheSame(now.Action, before));
-    }
-
-    [RelayCommand]
-    private Task MoveActionLeft(PrinterActionItemViewModel item) => MoveAsync(item, -1);
-
-    [RelayCommand]
-    private Task MoveActionRight(PrinterActionItemViewModel item) => MoveAsync(item, 1);
-
-    // Swaps the action with its neighbour in its group as shown, and saves the whole order: an action the order does not
-    // list would follow the listed ones and jump.
-    private async Task MoveAsync(PrinterActionItemViewModel item, int step)
-    {
-        var shown = Groups.FirstOrDefault(g => g.Items.Contains(item))?.Items.ToList() ?? [];
-        var index = shown.IndexOf(item);
-        if (!item.CanChangeVisibility || index < 0 || index + step < 0 || index + step >= shown.Count)
+        // Without an earlier change the listed action is the printer's own, so the result is known: when it looks as
+        // before there is nothing to wait for.
+        if (saved is null && LooksTheSame(PrinterActionOverrideRules.Apply(before, change), before))
         {
             return;
         }
 
-        var order = Actions.ToList();
-        var a = order.IndexOf(item);
-        var b = order.IndexOf(shown[index + step]);
+        // The listed action is the agent's, which shows the change a moment later; one that the user may no longer run is gone.
+        await ReloadUntilAsync(() => Actions.FirstOrDefault(a => a.Action.Id == before.Id) is not { } now || !LooksTheSame(now.Action, before));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMove))]
+    private Task MoveActionLeft(PrinterActionItemViewModel item) => MoveAsync(item, -1);
+
+    [RelayCommand(CanExecute = nameof(CanMove))]
+    private Task MoveActionRight(PrinterActionItemViewModel item) => MoveAsync(item, 1);
+
+    private bool CanMove(PrinterActionItemViewModel? item) => !IsMoving;
+
+    // Swaps the action with its neighbour in its group as shown, and saves the whole order of every action the printer
+    // listed: an action the order does not list would follow the listed ones and jump, and its changes are forgotten.
+    private async Task MoveAsync(PrinterActionItemViewModel item, int step)
+    {
+        var shown = Groups.FirstOrDefault(g => g.Items.Contains(item))?.Items.ToList() ?? [];
+        var index = shown.IndexOf(item);
+        if (IsMoving || !item.CanChangeVisibility || index < 0 || index + step < 0 || index + step >= shown.Count)
+        {
+            return;
+        }
+
+        var order = _listedIds.ToList();
+        var a = order.IndexOf(item.Action.Id);
+        var b = order.IndexOf(shown[index + step].Action.Id);
+        if (a < 0 || b < 0)
+        {
+            return;
+        }
+
         (order[a], order[b]) = (order[b], order[a]);
+        IsMoving = true;
         try
         {
-            await _commands.SetPrinterActionOrderAsync(_printerId, order.Select(o => o.Action.Id).ToList(), CancellationToken.None);
+            await _commands.SetPrinterActionOrderAsync(_printerId, order, CancellationToken.None);
+            _listedIds = order;
+            var positions = order.Select((id, i) => (id, i)).ToDictionary(p => p.id, p => p.i, StringComparer.Ordinal);
+            var arranged = Actions.OrderBy(x => positions.GetValueOrDefault(x.Action.Id, int.MaxValue)).ToList();
             Actions.Clear();
-            foreach (var action in order)
+            foreach (var action in arranged)
             {
                 Actions.Add(action);
             }
@@ -456,6 +483,10 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         {
             _logger.LogError(ex, "Failed to order the actions of printer {PrinterId}", _printerId);
             _notifications?.ShowError($"{item.Name} was not moved", "Something went wrong. Try again.");
+        }
+        finally
+        {
+            IsMoving = false;
         }
     }
 

@@ -131,7 +131,10 @@ public interface IPrinterCommandsClient
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
     Task ResetPrinterActionOverrideAsync(Guid printerId, string actionId, CancellationToken cancellationToken);
 
-    /// <summary>Puts a printer's actions in this order, for everyone; the actions it does not list follow in the printer's order.</summary>
+    /// <summary>
+    /// Puts a printer's actions in this order, for everyone. List every action the printer offers: what users changed
+    /// about an action left out, and whether they hid it, is forgotten as belonging to an action that is gone.
+    /// </summary>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The order lists an action twice, or too many.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not manage the printer.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>

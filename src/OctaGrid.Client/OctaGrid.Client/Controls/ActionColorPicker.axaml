@@ -20,8 +20,8 @@
             <Style x:DataType="vm:ActionColorChoice" Selector="ListBoxItem">
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="MinHeight" Value="0" />
-                <Setter Property="Padding" Value="2" />
-                <Setter Property="BorderThickness" Value="2" />
+                <Setter Property="Padding" Value="{DynamicResource Padding.SwatchRing}" />
+                <Setter Property="BorderThickness" Value="{DynamicResource BorderThickness.SwatchRing}" />
                 <Setter Property="BorderBrush" Value="Transparent" />
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="CornerRadius" Value="{DynamicResource RadiusFull}" />
@@ -53,7 +53,7 @@
         </ListBox.Styles>
         <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:ActionColorChoice">
-                <Panel Width="20" Height="20">
+                <Panel Width="{DynamicResource Size.Swatch}" Height="{DynamicResource Size.Swatch}">
                     <Ellipse Fill="{Binding Swatch}" IsVisible="{Binding !IsNone}" />
                     <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Prohibited20Regular}" IsVisible="{Binding IsNone}" />
                 </Panel>
