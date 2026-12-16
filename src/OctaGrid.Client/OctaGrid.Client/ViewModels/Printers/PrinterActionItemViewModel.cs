@@ -66,15 +66,14 @@ public partial class PrinterActionItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasMenu), nameof(CanHide), nameof(CanUnhide), nameof(HasMenuSeparator))]
     public partial bool CanChangeVisibility { get; set; }
 
-    /// <summary>It is not the first of its group, so it can move left; set by the card.</summary>
+    /// <summary>
+    /// The card is in edit mode, where its actions are arranged: listed with hidden ones, dragged by a handle, and not run.
+    /// Set by the card.
+    /// </summary>
     [ObservableProperty]
-    public partial bool CanMoveLeft { get; set; }
+    public partial bool IsEditing { get; set; }
 
-    /// <summary>It is not the last of its group, so it can move right; set by the card.</summary>
-    [ObservableProperty]
-    public partial bool CanMoveRight { get; set; }
-
-    /// <summary>Hidden on this printer for everyone; listed only while hidden actions are shown.</summary>
+    /// <summary>Hidden on this printer for everyone; listed only in edit mode.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanHide), nameof(CanUnhide))]
     public partial bool IsHidden { get; set; }
@@ -115,15 +114,19 @@ public partial class PrinterActionItemViewModel : ViewModelBase
 
     private bool CanRun => IsAvailable && !IsRunning;
 
+    // In edit mode a click (or a key) arranges rather than runs; the button stays enabled so it does not look unavailable.
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private Task Run() => _run(this, null);
+    private Task Run() => IsEditing ? Task.CompletedTask : _run(this, null);
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task Toggle()
     {
         try
         {
-            await _run(this, IsOn != true);
+            if (!IsEditing)
+            {
+                await _run(this, IsOn != true);
+            }
         }
         finally
         {

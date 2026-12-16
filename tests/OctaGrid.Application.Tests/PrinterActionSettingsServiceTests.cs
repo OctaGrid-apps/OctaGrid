@@ -53,6 +53,21 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task An_actions_states_and_parameter_types_are_stored_by_name()
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+        await Service(context).Save(_fixture.UserId, printer.Id, Preheat with { AvailableStates = [UniversalPrinterState.Printing] }, None);
+
+        var stored = await context.Database
+            .SqlQueryRaw<string>("SELECT AvailableStates || ' ' || Parameters AS Value FROM PrinterUserActions")
+            .SingleAsync(None);
+
+        Assert.Contains("\"Printing\"", stored, StringComparison.Ordinal);
+        Assert.Contains("\"Number\"", stored, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Saving_or_deleting_an_action_tells_the_outbox_the_printer_changed()
     {
         var printer = await _fixture.CreatePrinter();

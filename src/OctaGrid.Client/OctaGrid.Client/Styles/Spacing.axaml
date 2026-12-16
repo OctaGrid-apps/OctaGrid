@@ -140,7 +140,17 @@ Merge into App.axaml:
     <Thickness x:Key="Padding.SwatchRing">2</Thickness>
     <!--  Space0_5 · the gap between a swatch and the ring that marks it chosen  -->
     <Thickness x:Key="BorderThickness.SwatchRing">2</Thickness>
+    <!--  The outline of a warning tile: strong enough to stand out from the dialog.  -->
+    <Thickness x:Key="BorderThickness.Warning">1</Thickness>
+    <!--  The outline of a chip that is one of a few choices.  -->
+    <Thickness x:Key="BorderThickness.Chip">1</Thickness>
     <!--  Space0_5 · the ring that marks a chosen swatch  -->
+    <x:Double x:Key="Width.DropMarker">2</x:Double>
+    <!--  Space0_5 · the line that shows where a dragged item would land  -->
+    <Thickness x:Key="Margin.DropMarkerBefore">-5,0,0,0</Thickness>
+    <!--  puts the drop line in the middle of the Gap.Inline before an item  -->
+    <Thickness x:Key="Margin.DropMarkerAfter">0,0,-5,0</Thickness>
+    <!--  puts the drop line in the middle of the Gap.Inline after an item  -->
 
     <!--  ═══════════════ 2. SEMANTIC — MARGIN (use sparingly; prefer Gap.*) ═══════════════  -->
     <Thickness x:Key="Margin.SidebarBrand">8,4,8,20</Thickness>

@@ -22,15 +22,18 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
     private readonly IPrinterCommandsClient _commands;
     private readonly ILogger _logger;
     private readonly Guid _printerId;
+    private readonly bool _shared;
 
     public PrinterActionCustomizeViewModel(
         Guid printerId,
         IPrinterCommandsClient commands,
         PrinterActionDescriptor action,
         PrinterActionOverride? saved = null,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        bool shared = false)
     {
         _printerId = printerId;
+        _shared = shared;
         _commands = commands;
         _action = action;
         _logger = logger ?? NullLogger.Instance;
@@ -44,11 +47,10 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
         DescriptionPlaceholder = saved?.Description is null ? action.Description ?? "No description" : "The printer's description";
         IconPlaceholder = saved?.Icon is null && action.Icon is { } icon ? icon : "For example, fire";
         Color = new ActionColorPickerViewModel(saved?.Color, "The printer's colour");
-        DangerChoices = [new ActionDangerChoice(null, saved?.Danger is null ? $"As the printer says ({action.Danger})" : "As the printer says"), .. ActionDangerChoice.Levels];
+        DangerChoices = [new ActionDangerChoice(null, saved?.Danger is null ? $"As the printer says ({ActionDangerChoice.NameOf(action.Danger)})" : "As the printer says"), .. ActionDangerChoice.Levels];
         SelectedDanger = DangerChoices.First(c => c.Danger == saved?.Danger);
         KeepStates = saved?.AvailableStates is null;
-        var states = saved?.AvailableStates ?? action.AvailableStates;
-        States = Enum.GetValues<UniversalPrinterState>().Select(s => new UserActionStateChoice(s, states.Contains(s))).ToList();
+        States = new ActionStatesViewModel(saved?.AvailableStates ?? action.AvailableStates);
     }
 
     public string ActionId => _action.Id;
@@ -81,16 +83,20 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
     public IReadOnlyList<ActionDangerChoice> DangerChoices { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DangerHelp))]
     public partial ActionDangerChoice SelectedDanger { get; set; }
 
-    /// <summary>Whether the action keeps the printer's states; otherwise it may run in the checked ones.</summary>
+    /// <summary>What the chosen level does, under the picker.</summary>
+    public string DangerHelp => ActionDangerChoice.Explain(SelectedDanger?.Danger ?? _action.Danger, _shared);
+
+    /// <summary>Whether the action keeps the printer's states; otherwise it may run in those <see cref="States"/> picks.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ChoosesStates))]
     public partial bool KeepStates { get; set; }
 
     public bool ChoosesStates => !KeepStates;
 
-    public IReadOnlyList<UserActionStateChoice> States { get; }
+    public ActionStatesViewModel States { get; }
 
     /// <summary>What the backend refused, one line per problem; empty while there is nothing to show.</summary>
     [ObservableProperty]
@@ -112,7 +118,7 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
             Icon = string.IsNullOrWhiteSpace(Icon) ? null : Icon.Trim(),
             Color = Color.Hex,
             Danger = SelectedDanger?.Danger,
-            AvailableStates = KeepStates ? null : States.Where(s => s.IsChecked).Select(s => s.State).ToList(),
+            AvailableStates = KeepStates ? null : States.Selected,
         };
 
     private bool CanSave => !IsSaving;

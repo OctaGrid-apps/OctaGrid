@@ -40,20 +40,12 @@
                 <StackPanel Classes="field">
                     <Label Content="Icon" Target="actionIcon" />
                     <StackPanel Classes="inline">
-                        <iconify:IconifyPathIcon
-                            VerticalAlignment="Center"
-                            Fallback="{x:Static iconify:Fluent.Flash20Regular}"
-                            Icon="{Binding IconPreview}" />
+                        <controls:ActionIconPicker IconName="{Binding Icon}" Preview="{Binding IconPreview}" />
                         <TextBox
                             x:Name="actionIcon"
                             MinWidth="200"
                             PlaceholderText="{Binding IconPlaceholder}"
                             Text="{Binding Icon}" />
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Classes="caption secondary"
-                            Text="A Fluent icon name"
-                            TextWrapping="Wrap" />
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Classes="field">
@@ -62,27 +54,23 @@
                 </StackPanel>
                 <StackPanel Classes="field">
                     <Label Content="Danger" Target="actionDanger" />
-                    <ComboBox
+                    <ListBox
                         x:Name="actionDanger"
-                        HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Danger"
+                        Classes="choice-chips"
                         ItemsSource="{Binding DangerChoices}"
                         SelectedItem="{Binding SelectedDanger}" />
+                    <TextBlock
+                        Classes="caption secondary"
+                        Text="{Binding DangerHelp}"
+                        TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Classes="field">
                     <TextBlock Classes="body" Text="When it may run" />
                     <CheckBox Content="As the printer says" IsChecked="{Binding KeepStates}" />
-                    <ItemsControl IsVisible="{Binding ChoosesStates}" ItemsSource="{Binding States}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:UserActionStateChoice">
-                                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <Panel IsVisible="{Binding ChoosesStates}">
+                        <controls:ActionStatesPicker DataContext="{Binding States}" />
+                    </Panel>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

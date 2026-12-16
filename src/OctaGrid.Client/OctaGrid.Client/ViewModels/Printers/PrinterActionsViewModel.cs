@@ -25,9 +25,10 @@ namespace OctaGrid.Client.ViewModels;
 /// and states) from the action's context menu. The agent applies the change, so a changed danger decides who may run it.
 /// </para>
 /// <para>
-/// The actions are grouped by where they come from. A user who may manage the printer moves an action within its group,
-/// and hides an action for everyone, from its context menu; hidden actions are listed, marked, only while
-/// <see cref="ShowHidden" /> is on. Hiding only changes what is shown: the printer still runs a hidden action.
+/// The actions are grouped by where they come from. A user who may manage the printer arranges them in edit mode
+/// (<see cref="IsEditing" />): hidden actions are listed too, marked, an action is dragged to another place in its group,
+/// and none runs. Hiding and showing again are in an action's context menu. Hiding only
+/// changes what is shown: the printer still runs a hidden action.
 /// </para>
 /// </summary>
 public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
@@ -69,6 +70,12 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     /// <summary>Opens the editor of a printer's own action; the saved action, or null. Replaced in tests.</summary>
     internal Func<string, UserActionEditorViewModel, Task<UserPrinterAction?>> AskToEdit { get; set; }
 
+    /// <summary>
+    /// Other people may use the workspace (Remote mode), so the danger picker also says who may run an action. Local mode
+    /// has a single user, to whom that means nothing. Set by the page.
+    /// </summary>
+    public bool IsSharedWorkspace { get; set; }
+
     /// <summary>True when the printer's connector takes console commands, which its own actions are sent as.</summary>
     public bool SupportsCommands { get; }
 
@@ -92,25 +99,28 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
-    /// <summary>Whether hidden actions are listed too, marked as hidden, so they can be shown again.</summary>
-    [ObservableProperty]
-    public partial bool ShowHidden { get; set; }
+    /// <summary>The user may arrange the actions in edit mode: move them, hide them and show them again.</summary>
+    public bool CanArrange => _permissions.CanManagePrinters;
 
-    partial void OnShowHiddenChanged(bool value) => Regroup();
+    /// <summary>
+    /// Edit mode: every action is listed, hidden ones too, so they can be shown again; actions are dragged within their
+    /// group, and clicking one does not run it.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsEditing { get; set; }
+
+    partial void OnIsEditingChanged(bool value) => Regroup();
 
     /// <summary>The listed actions, grouped by where they come from; a group with nothing to list is left out.</summary>
     public ObservableCollection<PrinterActionGroupViewModel> Groups { get; } = [];
 
     /// <summary>How many of the listed actions are hidden.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasHidden), nameof(AllHidden))]
+    [NotifyPropertyChangedFor(nameof(AllHidden))]
     public partial int HiddenCount { get; private set; }
 
-    /// <summary>Some actions are hidden, so the card offers to show them.</summary>
-    public bool HasHidden => HiddenCount > 0;
-
-    /// <summary>Every action is hidden and hidden ones are not shown, so the card would be empty.</summary>
-    public bool AllHidden => HiddenCount > 0 && HiddenCount == Actions.Count && !ShowHidden;
+    /// <summary>Every action is hidden and the card is not in edit mode, so the card would be empty.</summary>
+    public bool AllHidden => HiddenCount > 0 && HiddenCount == Actions.Count && !IsEditing;
 
     private static readonly PrinterActionSource[] GroupOrder =
         [PrinterActionSource.BuiltIn, PrinterActionSource.Discovered, PrinterActionSource.UserDefined];
@@ -118,34 +128,23 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     private void Regroup()
     {
         Groups.Clear();
+        var editing = IsEditing && CanArrange;
         foreach (var item in Actions)
         {
-            item.CanMoveLeft = item.CanMoveRight = false;
+            item.IsEditing = editing;
         }
 
         foreach (var source in GroupOrder)
         {
-            var items = Actions.Where(a => a.Action.Source == source && (ShowHidden || !a.IsHidden)).ToList();
+            var items = Actions.Where(a => a.Action.Source == source && (editing || !a.IsHidden)).ToList();
             if (items.Count > 0)
             {
-                for (var i = 0; i < items.Count; i++)
-                {
-                    items[i].CanMoveLeft = items[i].CanChangeVisibility && i > 0;
-                    items[i].CanMoveRight = items[i].CanChangeVisibility && i < items.Count - 1;
-                }
-
                 Groups.Add(new PrinterActionGroupViewModel(source, items));
             }
         }
 
         HiddenCount = Actions.Count(a => a.IsHidden);
         OnPropertyChanged(nameof(AllHidden));
-
-        // With nothing hidden the toggle is not shown, so it must not stay on and list the next hidden action.
-        if (HiddenCount == 0)
-        {
-            ShowHidden = false;
-        }
     }
 
     [RelayCommand]
@@ -179,7 +178,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     }
 
     /// <summary>Asks the user to confirm: title, question, text of the confirm button. Replaced in tests.</summary>
-    internal Func<string, string, string, Task<bool>> AskToConfirm { get; set; }
+    internal Func<string, ConfirmViewModel, Task<bool>> AskToConfirm { get; set; }
 
     public ObservableCollection<PrinterActionItemViewModel> Actions { get; } = [];
 
@@ -188,7 +187,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
     /// <summary>A move is being saved; the next waits for it, so that it starts from the saved order.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(MoveActionLeftCommand), nameof(MoveActionRightCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DropActionCommand))]
     public partial bool IsMoving { get; private set; }
 
     [ObservableProperty]
@@ -302,7 +301,8 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             IReadOnlyDictionary<string, string> values = new Dictionary<string, string>();
             if (action.Parameters.Count > 0)
             {
-                var dialog = new PrinterActionRunViewModel(action, action.Danger >= PrinterActionDanger.Medium ? Warning(action) : null);
+                var dialog = new PrinterActionRunViewModel(
+                    action, action.Danger >= PrinterActionDanger.Medium ? Warning(action) : null, action.Danger >= PrinterActionDanger.High);
                 if (await AskForValues(ConfirmTitle(action, on), dialog) is not { } entered)
                 {
                     return;
@@ -310,8 +310,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
                 values = entered;
             }
-            else if (action.Danger >= PrinterActionDanger.Medium
-                     && !await AskToConfirm(ConfirmTitle(action, on), ConfirmQuestion(action), ConfirmText(on)))
+            else if (action.Danger >= PrinterActionDanger.Medium && !await AskToConfirm(ConfirmTitle(action, on), Confirmation(action, on)))
             {
                 return;
             }
@@ -341,7 +340,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private async Task NewUserAction()
     {
-        if (CanEditUserActions && await AskToEdit("New action", new UserActionEditorViewModel(_printerId, _commands, logger: _logger)) is { } saved)
+        if (CanEditUserActions && await AskToEdit("New action", new UserActionEditorViewModel(_printerId, _commands, logger: _logger, shared: IsSharedWorkspace)) is { } saved)
         {
             await ReloadUntilAsync(() => Shows(saved));
         }
@@ -364,7 +363,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
                 _notifications?.ShowError("The action cannot be edited", "It was removed. Its list is read again.");
                 await LoadCommand.ExecuteAsync(null);
             }
-            else if (await AskToEdit($"Edit {saved.Name}", new UserActionEditorViewModel(_printerId, _commands, saved, _logger)) is { } changed)
+            else if (await AskToEdit($"Edit {saved.Name}", new UserActionEditorViewModel(_printerId, _commands, saved, _logger, IsSharedWorkspace)) is { } changed)
             {
                 await ReloadUntilAsync(() => Shows(changed));
             }
@@ -383,7 +382,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private async Task DeleteUserAction(PrinterActionItemViewModel item)
     {
-        if (!item.CanEdit || !await AskToConfirm($"Delete {item.Name}?", "The action is removed from this printer.", "Delete"))
+        if (!item.CanEdit || !await AskToConfirm($"Delete {item.Name}?", new ConfirmViewModel("The action is removed from this printer.", "Delete")))
         {
             return;
         }
@@ -415,7 +414,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
         var before = item.Action;
         var saved = _overrides.GetValueOrDefault(before.Id);
-        var dialog = new PrinterActionCustomizeViewModel(_printerId, _commands, before, saved, _logger);
+        var dialog = new PrinterActionCustomizeViewModel(_printerId, _commands, before, saved, _logger, IsSharedWorkspace);
         if (await AskToCustomize($"Customize {item.Name}", dialog) is not { } change || SameChange(change, saved))
         {
             return;
@@ -432,34 +431,52 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         await ReloadUntilAsync(() => Actions.FirstOrDefault(a => a.Action.Id == before.Id) is not { } now || !LooksTheSame(now.Action, before));
     }
 
-    [RelayCommand(CanExecute = nameof(CanMove))]
-    private Task MoveActionLeft(PrinterActionItemViewModel item) => MoveAsync(item, -1);
-
-    [RelayCommand(CanExecute = nameof(CanMove))]
-    private Task MoveActionRight(PrinterActionItemViewModel item) => MoveAsync(item, 1);
-
-    private bool CanMove(PrinterActionItemViewModel? item) => !IsMoving;
-
-    // Swaps the action with its neighbour in its group as shown, and saves the whole order of every action the printer
-    // listed: an action the order does not list would follow the listed ones and jump, and its changes are forgotten.
-    private async Task MoveAsync(PrinterActionItemViewModel item, int step)
+    /// <summary>Puts a dragged action just before or after another of its group, as it was dropped.</summary>
+    [RelayCommand(CanExecute = nameof(CanDrop))]
+    private Task DropAction(PrinterActionDrop drop)
     {
-        var shown = Groups.FirstOrDefault(g => g.Items.Contains(item))?.Items.ToList() ?? [];
+        var shown = GroupOf(drop.Action);
+        var at = shown.IndexOf(drop.Target);
+        if (at < 0 || !CanDrop(drop))
+        {
+            return Task.CompletedTask;
+        }
+
+        // Where the target is once the dragged action has left its place.
+        var position = at + (drop.After ? 1 : 0) - (shown.IndexOf(drop.Action) < at ? 1 : 0);
+        return MoveAsync(drop.Action, position);
+    }
+
+    /// <summary>Whether an action may be dropped there: in edit mode, on another action of its own group.</summary>
+    public bool CanDrop(PrinterActionDrop? drop) =>
+        drop is not null && !IsMoving && IsEditing && drop.Action.CanChangeVisibility && !ReferenceEquals(drop.Action, drop.Target)
+        && GroupOf(drop.Action).Contains(drop.Target);
+
+    private List<PrinterActionItemViewModel> GroupOf(PrinterActionItemViewModel item) =>
+        Groups.FirstOrDefault(g => g.Items.Contains(item))?.Items.ToList() ?? [];
+
+    // Puts the action at a place of its group as shown, and saves the whole order of every action the printer listed: an
+    // action the order does not list would follow the listed ones and jump, and its changes are forgotten.
+    private async Task MoveAsync(PrinterActionItemViewModel item, int position)
+    {
+        var shown = GroupOf(item);
         var index = shown.IndexOf(item);
-        if (IsMoving || !item.CanChangeVisibility || index < 0 || index + step < 0 || index + step >= shown.Count)
+        if (IsMoving || !item.CanChangeVisibility || index < 0 || position < 0 || position >= shown.Count || position == index)
         {
             return;
         }
 
-        var order = _listedIds.ToList();
-        var a = order.IndexOf(item.Action.Id);
-        var b = order.IndexOf(shown[index + step].Action.Id);
-        if (a < 0 || b < 0)
+        // Taken out of the full order, it goes before the shown action now at that place, or after the group's last.
+        var others = shown.Where(a => !ReferenceEquals(a, item)).ToList();
+        var order = _listedIds.Where(id => id != item.Action.Id).ToList();
+        var before = position < others.Count;
+        var anchor = order.IndexOf((before ? others[position] : others[^1]).Action.Id);
+        if (anchor < 0 || !_listedIds.Contains(item.Action.Id))
         {
             return;
         }
 
-        (order[a], order[b]) = (order[b], order[a]);
+        order.Insert(before ? anchor : anchor + 1, item.Action.Id);
         IsMoving = true;
         try
         {
@@ -522,15 +539,19 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
+    // Everything the card shows of the action is compared, so that a change to its states or danger alone is waited for
+    // too; one the user may no longer run is shown once it is gone from the list.
     private bool Shows(UserPrinterAction saved)
     {
-        var id = UserPrinterActionRules.ActionIdOf(saved.Id);
-        return Actions.Any(a => a.Action.Id == id && a.Action.Name == saved.Name && a.Action.Description == saved.Description
-                                && a.Action.Parameters.Count == saved.Parameters.Count);
+        var expected = UserPrinterActionRules.ToDescriptor(saved);
+        var listed = Actions.FirstOrDefault(a => a.Action.Id == expected.Id)?.Action;
+        return MayRun(expected)
+            ? listed is not null && LooksTheSame(listed, expected) && listed.Parameters.Count == expected.Parameters.Count
+            : listed is null;
     }
 
     private static string Warning(PrinterActionDescriptor action) => action.Danger >= PrinterActionDanger.High
-        ? "It can damage the printer or the print, or hurt someone nearby. Run it only when that is safe."
+        ? "This action is marked dangerous. It can damage the printer or the print, or hurt someone nearby. Run it only when that is safe."
         : "It can heat or move the printer. Make sure nothing is in the way.";
 
     private static string ConfirmTitle(PrinterActionDescriptor action, bool? on) => on switch
@@ -540,13 +561,19 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         null => $"Run {action.Name}?",
     };
 
-    private static string ConfirmQuestion(PrinterActionDescriptor action)
+    // A dangerous action's warning is shown as one, apart from what the action does; another's follows it as text.
+    private static ConfirmViewModel Confirmation(PrinterActionDescriptor action, bool? on)
     {
         var what = action.Description ?? (action.Source == PrinterActionSource.Discovered
             ? "This is a macro on the printer. OctaGrid cannot tell what it does."
             : null);
         var warning = Warning(action);
-        return what is null ? warning : $"{what}{Environment.NewLine}{Environment.NewLine}{warning}";
+        if (action.Danger >= PrinterActionDanger.High)
+        {
+            return new ConfirmViewModel(what ?? string.Empty, ConfirmText(on), warning);
+        }
+
+        return new ConfirmViewModel(what is null ? warning : $"{what}{Environment.NewLine}{Environment.NewLine}{warning}", ConfirmText(on));
     }
 
     private static string ConfirmText(bool? on) => on switch
@@ -565,6 +592,6 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     private async Task<PrinterActionOverride?> ShowCustomizeAsync(string title, PrinterActionCustomizeViewModel dialog) =>
         await this.ShowOverlayDialogAsync(title, dialog);
 
-    private async Task<bool> ShowConfirmAsync(string title, string message, string confirmText) =>
-        await this.ShowOverlayDialogAsync(title, new ConfirmViewModel(message, confirmText)) == true;
+    private async Task<bool> ShowConfirmAsync(string title, ConfirmViewModel confirm) =>
+        await this.ShowOverlayDialogAsync(title, confirm) == true;
 }

@@ -291,9 +291,10 @@ such as discovered macros, as `PrinterActionSource.Discovered` and available onl
 
 The printer's page lists the actions the user may run on its Overview tab, grouped by where they come from: the
 connector's own (**Printer**), found on the printer (**Macros**, `Discovered`) and written by users (**Custom**). An
-action outside its states stays there, disabled, and says when it can run. A user who may manage the printer hides an
-action for everyone from its right-click menu, and shows it again under **Show hidden**; they also move an action left
-or right within its group. Hiding is saved with the printer by the action's id, so keep ids stable; it only changes what
+action outside its states stays there, disabled, and says when it can run. A user who may manage the printer arranges the
+actions in edit mode (the card's edit button): every action is listed, hidden ones too, none runs, and an action is
+dragged to another place in its group. Hiding an action for everyone and showing it again are in its right-click
+menu. Hiding is saved with the printer by the action's id, so keep ids stable; it only changes what
 the page lists, and the agent still runs a hidden action. `Medium` and `High` actions are confirmed first; show what the
 action does in `Description`, because the confirmation repeats it. An action with a `Color` has its icon, name and
 border drawn in it.
@@ -311,6 +312,12 @@ saved, the changes and hiding of ids your connector no longer lists are forgotte
 `fluent:arrow-sync-20-regular`, write `arrow-sync`. The app draws it in its own size and style. A name has at most 64
 characters, all `a`-`z`, `0`-`9` or `-` (`PrinterActionRules.IsIconName`). The app shows a generic icon for a name it does
 not have (an older app may lack a newer icon) or that breaks that rule. `PrinterActionIcons` suggests names for common actions.
+
+The dialogs that customize or write an action offer 25 common icons in a picker, and take any other name typed in. They
+pick the states as groups: **Ready** (`Idle`, `Completed`, `Cancelled`, `Failed`), **Printing** (`Preparing`,
+`Printing`), **Paused** and **After an error** (`Error`). A set that matches no whole groups, such as `Idle` alone, opens
+as the exact states, so saving keeps it as it is. `Offline` and `Connecting` are not offered, and a change saved
+there drops them from what your connector declared: without a session no action can run.
 
 An action with parameters asks for their values when it is clicked, in a dialog that also confirms a `Medium` or `High`
 action; the agent checks the values again.

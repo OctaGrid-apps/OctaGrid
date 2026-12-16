@@ -41,7 +41,7 @@ public class PrinterActionsTests
         var vm = new PrinterActionsViewModel(Guid.NewGuid(), commands, permissions, notifications: notifications)
         {
             State = UniversalPrinterState.Idle,
-            AskToConfirm = (title, _, _) =>
+            AskToConfirm = (title, _) =>
             {
                 asked.Add(title);
                 return Task.FromResult(confirm);
@@ -270,7 +270,7 @@ public class PrinterActionsTests
         {
             State = UniversalPrinterState.Idle,
             IsExpertMode = true,
-            AskToConfirm = (title, _, _) =>
+            AskToConfirm = (title, _) =>
             {
                 asked.Add(title);
                 return Task.FromResult(true);
@@ -340,6 +340,37 @@ public class PrinterActionsTests
         Assert.Equal(2, reads);
     }
 
+    [Fact]
+    public async Task An_edit_that_only_changes_when_the_action_may_run_shows_once_the_agent_has_it()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.ActionList.Add(UserPrinterActionRules.ToDescriptor(Preheat));
+        commands.UserActions.Add(Preheat);
+        var printingOnly = Preheat with { AvailableStates = [UniversalPrinterState.Printing] };
+        var reads = 0;
+        var actions = new PrinterActionsViewModel(Guid.NewGuid(), commands, supportsCommands: true)
+        {
+            State = UniversalPrinterState.Idle,
+            IsExpertMode = true,
+            AskToEdit = (_, _) => Task.FromResult<UserPrinterAction?>(printingOnly),
+            Delay = _ =>
+            {
+                if (++reads == 1)
+                {
+                    commands.ActionList[0] = UserPrinterActionRules.ToDescriptor(printingOnly);
+                }
+
+                return Task.CompletedTask;
+            },
+        };
+        await actions.LoadCommand.ExecuteAsync(null);
+        Assert.True(actions.Actions.Single().IsAvailable);
+
+        await actions.EditUserActionCommand.ExecuteAsync(actions.Actions.Single());
+
+        Assert.False(actions.Actions.Single().IsAvailable);
+    }
+
 
     private static readonly PrinterActionDescriptor Warm =
         new("user:0193c0de000070008000000000000001", "Warm up", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
@@ -361,7 +392,7 @@ public class PrinterActionsTests
     }
 
     [Fact]
-    public async Task A_hidden_action_is_left_out_until_hidden_actions_are_shown_and_can_be_shown_again()
+    public async Task A_hidden_action_is_left_out_until_edit_mode_lists_it_and_can_be_shown_again()
     {
         var (actions, commands, _) = Create(actions: [Light, Home]);
         await actions.LoadCommand.ExecuteAsync(null);
@@ -371,15 +402,74 @@ public class PrinterActionsTests
 
         Assert.Equal(["macro:HOME_LAZY"], commands.Hidden);
         Assert.Equal([("Printer", ["Light"])], GroupsOf(actions));
-        Assert.Equal((1, true, true), (actions.HiddenCount, actions.HasHidden, home.CanUnhide));
+        Assert.Equal((1, true), (actions.HiddenCount, home.CanUnhide));
 
-        actions.ShowHidden = true;
+        actions.IsEditing = true;
         Assert.Equal([("Printer", ["Light"]), ("Macros", ["HOME_LAZY"])], GroupsOf(actions));
 
         await actions.UnhideActionCommand.ExecuteAsync(home);
         Assert.Empty(commands.Hidden);
-        Assert.False(actions.HasHidden);
-        Assert.False(actions.ShowHidden);
+        Assert.Equal(0, actions.HiddenCount);
+    }
+
+    [Fact]
+    public async Task In_edit_mode_an_action_does_not_run_and_only_managers_can_edit()
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Light, Home]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        actions.IsEditing = true;
+        var home = actions.Actions.Single(a => a.Name == "HOME_LAZY");
+
+        await home.RunCommand.ExecuteAsync(null);
+        await actions.Actions.Single(a => a.Name == "Light").ToggleCommand.ExecuteAsync(null);
+
+        Assert.True(actions.CanArrange);
+        Assert.All(actions.Actions, a => Assert.True(a.IsEditing));
+        Assert.Empty(commands.Runs);
+
+        var (viewer, _, _) = Create(As(Permission.View, Permission.ControlPrint), actions: [Light]);
+        await viewer.LoadCommand.ExecuteAsync(null);
+        viewer.IsEditing = true;
+        Assert.False(viewer.CanArrange);
+        Assert.False(viewer.Actions.Single().IsEditing);
+    }
+
+    [Theory]
+    [InlineData("Purge", "Light", false, new[] { "purge", "light", "fan" })]
+    [InlineData("Light", "Fan", true, new[] { "purge", "fan", "light" })]
+    [InlineData("Fan", "Light", false, new[] { "fan", "light", "purge" })]
+    [InlineData("Light", "Purge", true, new[] { "purge", "light", "fan" })]
+    public async Task A_dropped_action_lands_just_before_or_after_the_one_it_was_dropped_on(string dragged, string target, bool after, string[] order)
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Light, Purge, Fan]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        actions.IsEditing = true;
+        PrinterActionItemViewModel Named(string name) => actions.Actions.Single(a => a.Action.Id == name.ToLowerInvariant());
+        var drop = new PrinterActionDrop(Named(dragged), Named(target), after);
+
+        await actions.DropActionCommand.ExecuteAsync(drop);
+
+        Assert.Equal(order, Assert.Single(commands.Orders));
+        Assert.Equal(order, actions.Groups.Single().Items.Select(i => i.Action.Id));
+    }
+
+    [Fact]
+    public async Task An_action_is_dropped_only_in_edit_mode_and_in_its_own_group()
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Light, Purge, Home]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        var light = actions.Actions.Single(a => a.Name == "Light");
+        var purge = actions.Actions.Single(a => a.Name == "Purge");
+        var home = actions.Actions.Single(a => a.Name == "HOME_LAZY");
+
+        Assert.False(actions.CanDrop(new PrinterActionDrop(light, purge, true)));
+        actions.IsEditing = true;
+        Assert.True(actions.CanDrop(new PrinterActionDrop(light, purge, true)));
+        Assert.False(actions.CanDrop(new PrinterActionDrop(light, home, false)));
+        Assert.False(actions.CanDrop(new PrinterActionDrop(light, light, true)));
+
+        await actions.DropActionCommand.ExecuteAsync(new PrinterActionDrop(light, home, false));
+        Assert.Empty(commands.Orders);
     }
 
     [Fact]
@@ -511,12 +601,12 @@ public class PrinterActionsTests
     {
         var commands = new PrinterPageTabsTests.FakeCommands();
         var dialog = new PrinterActionCustomizeViewModel(Guid.NewGuid(), commands, Home);
-        Assert.Equal(("HOME_LAZY", "As the printer says (Medium)", false), (dialog.NamePlaceholder, dialog.SelectedDanger.Label, dialog.CanReset));
+        Assert.Equal(("HOME_LAZY", "As the printer says (Asks first)", false), (dialog.NamePlaceholder, dialog.SelectedDanger.Label, dialog.CanReset));
         Assert.True(PrinterActionOverrideRules.IsEmpty(dialog.ToOverride()));
 
         dialog.SelectedDanger = dialog.DangerChoices.Single(c => c.Danger == PrinterActionDanger.Low);
         dialog.KeepStates = false;
-        dialog.States.Single(s => s.State == UniversalPrinterState.Paused).IsChecked = true;
+        dialog.States.Exact.Single(s => s.State == UniversalPrinterState.Paused).IsChecked = true;
 
         // Outside a dialog it cannot close itself, so only what it sent is checked.
         await dialog.SaveCommand.ExecuteAsync(null);
@@ -531,7 +621,7 @@ public class PrinterActionsTests
     {
         var commands = new PrinterPageTabsTests.FakeCommands();
         var dialog = new PrinterActionCustomizeViewModel(Guid.NewGuid(), commands, Home) { Icon = "Fire!", KeepStates = false };
-        foreach (var state in dialog.States)
+        foreach (var state in dialog.States.Exact)
         {
             state.IsChecked = false;
         }
@@ -543,37 +633,138 @@ public class PrinterActionsTests
     }
 
     [Fact]
-    public async Task Moving_an_action_swaps_it_with_its_neighbour_in_its_group_and_saves_the_whole_order()
+    public void A_new_action_may_run_when_the_printer_is_ready_including_after_a_failed_print()
     {
-        var (actions, commands, _) = Create(As(Admin), actions: [Light, Home, Purge, Warm]);
-        await actions.LoadCommand.ExecuteAsync(null);
-        var light = actions.Actions.First();
-        Assert.Equal((false, true), (light.CanMoveLeft, light.CanMoveRight));
+        var editor = new UserActionEditorViewModel(Guid.NewGuid(), new PrinterPageTabsTests.FakeCommands());
 
-        await actions.MoveActionRightCommand.ExecuteAsync(light);
-
-        Assert.Equal(["purge", "macro:HOME_LAZY", "light", "user:0193c0de000070008000000000000001"], Assert.Single(commands.Orders));
-        Assert.Equal([("Printer", ["Purge", "Light"]), ("Macros", ["HOME_LAZY"]), ("Custom", ["Warm up"])], GroupsOf(actions));
-        Assert.Equal((true, false), (light.CanMoveLeft, light.CanMoveRight));
+        Assert.False(editor.States.ShowsExact);
+        Assert.Equal(["Ready"], editor.States.Groups.Where(g => g.IsChecked).Select(g => g.Label));
+        Assert.Equal(
+            [UniversalPrinterState.Idle, UniversalPrinterState.Completed, UniversalPrinterState.Cancelled, UniversalPrinterState.Failed],
+            editor.ToAction().AvailableStates);
+        Assert.Equal("Runs when the printer is ready.", editor.States.Summary);
     }
 
     [Fact]
-    public async Task A_move_waits_for_the_one_being_saved_and_the_order_keeps_actions_the_user_may_not_run()
+    public void Group_chips_add_their_states_in_the_order_a_print_goes_through_them()
+    {
+        var states = new ActionStatesViewModel([]);
+
+        states.Groups.Single(g => g.Group == ActionStateGroup.Paused).IsChecked = true;
+        states.Groups.Single(g => g.Group == ActionStateGroup.Printing).IsChecked = true;
+
+        Assert.Equal([UniversalPrinterState.Preparing, UniversalPrinterState.Printing, UniversalPrinterState.Paused], states.Selected);
+        Assert.Equal("Runs when the printer is printing or paused.", states.Summary);
+    }
+
+    [Fact]
+    public void States_that_match_no_whole_groups_open_as_exact_states_and_are_kept_as_they_are()
+    {
+        var states = new ActionStatesViewModel([UniversalPrinterState.Idle, UniversalPrinterState.Paused]);
+
+        Assert.True(states.ShowsExact);
+        Assert.Equal([UniversalPrinterState.Idle, UniversalPrinterState.Paused], states.Selected);
+    }
+
+    [Fact]
+    public void Offline_and_Connecting_are_never_offered_or_kept_since_no_action_can_run_then()
+    {
+        // As a connector may declare them.
+        var states = new ActionStatesViewModel([UniversalPrinterState.Offline, UniversalPrinterState.Connecting, .. ActionStateGroup.Ready.States]);
+
+        Assert.False(states.ShowsExact);
+        Assert.DoesNotContain(states.Exact, c => c.State is UniversalPrinterState.Offline or UniversalPrinterState.Connecting);
+        Assert.Equal(ActionStateGroup.Ready.States.Order(), states.Selected.Order());
+    }
+
+    [Fact]
+    public void Switching_between_groups_and_exact_states_keeps_whole_groups_only()
+    {
+        var states = new ActionStatesViewModel(ActionStateGroup.Ready.States);
+
+        states.SwitchViewCommand.Execute(null);
+        Assert.Equal(ActionStateGroup.Ready.States.Order(), states.Selected.Order());
+        states.Exact.Single(c => c.State == UniversalPrinterState.Completed).IsChecked = false;
+        states.Exact.Single(c => c.State == UniversalPrinterState.Paused).IsChecked = true;
+        states.SwitchViewCommand.Execute(null);
+
+        Assert.Equal([UniversalPrinterState.Paused], states.Selected);
+    }
+
+    [Fact]
+    public void Every_icon_the_picker_offers_is_one_the_app_can_draw()
+    {
+        Assert.Equal(25, ActionIconChoice.Common.Count);
+        Assert.Equal(ActionIconChoice.Common.Count, ActionIconChoice.Common.Select(c => c.Name).Distinct().Count());
+        Assert.All(ActionIconChoice.Common, c => Assert.NotEqual(PrinterActionIconKeys.Generic, c.Key));
+    }
+
+    [Fact]
+    public async Task A_drop_saves_the_whole_order_and_leaves_the_other_groups_in_place()
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Light, Home, Purge, Warm]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        actions.IsEditing = true;
+        var light = actions.Actions.First();
+
+        await actions.DropActionCommand.ExecuteAsync(new PrinterActionDrop(light, actions.Actions.Single(a => a.Name == "Purge"), true));
+
+        Assert.Equal(["macro:HOME_LAZY", "purge", "light", "user:0193c0de000070008000000000000001"], Assert.Single(commands.Orders));
+        Assert.Equal([("Printer", ["Purge", "Light"]), ("Macros", ["HOME_LAZY"]), ("Custom", ["Warm up"])], GroupsOf(actions));
+    }
+
+    [Fact]
+    public async Task No_drop_is_taken_while_one_is_saved_and_the_order_keeps_actions_the_user_may_not_run()
     {
         var (actions, commands, _) = Create(As(Permission.View, Permission.ControlPrint, Permission.ManagePrinters), actions: [Light, Purge, Home, Fan]);
         await actions.LoadCommand.ExecuteAsync(null);
         Assert.DoesNotContain(actions.Actions, a => a.Action.Id == Purge.Id);
+        actions.IsEditing = true;
         var light = actions.Actions.First();
+        var fan = actions.Actions.Single(a => a.Action.Id == Fan.Id);
         commands.OrderGate = new TaskCompletionSource();
 
-        var first = actions.MoveActionRightCommand.ExecuteAsync(light);
-        Assert.False(actions.MoveActionLeftCommand.CanExecute(actions.Actions.Last()));
-        await actions.MoveActionLeftCommand.ExecuteAsync(actions.Actions.First(a => a.Action.Id == Fan.Id));
+        var first = actions.DropActionCommand.ExecuteAsync(new PrinterActionDrop(light, fan, true));
+        Assert.False(actions.CanDrop(new PrinterActionDrop(fan, light, true)));
+        await actions.DropActionCommand.ExecuteAsync(new PrinterActionDrop(fan, light, true));
         commands.OrderGate.SetResult();
         await first;
 
-        Assert.Equal(["fan", "purge", "macro:HOME_LAZY", "light"], Assert.Single(commands.Orders));
-        Assert.True(actions.MoveActionLeftCommand.CanExecute(light));
+        Assert.Equal(["purge", "macro:HOME_LAZY", "fan", "light"], Assert.Single(commands.Orders));
+        Assert.True(actions.CanDrop(new PrinterActionDrop(light, fan, false)));
+    }
+
+    [Theory]
+    [InlineData("purge", true)]
+    [InlineData("macro:HOME_LAZY", false)]
+    public async Task Only_a_dangerous_action_is_confirmed_with_a_warning(string id, bool dangerous)
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Home, Purge]);
+        ConfirmViewModel? shown = null;
+        actions.AskToConfirm = (_, confirm) =>
+        {
+            shown = confirm;
+            return Task.FromResult(true);
+        };
+        await actions.LoadCommand.ExecuteAsync(null);
+
+        await actions.Actions.Single(a => a.Action.Id == id).RunCommand.ExecuteAsync(null);
+
+        Assert.NotNull(shown);
+        Assert.Equal(dangerous, shown.HasWarning);
+        Assert.Single(commands.Runs);
+    }
+
+    [Theory]
+    [InlineData(PrinterActionDanger.Low, false)]
+    [InlineData(PrinterActionDanger.High, false)]
+    [InlineData(PrinterActionDanger.Low, true)]
+    [InlineData(PrinterActionDanger.High, true)]
+    public void A_danger_level_says_who_may_run_it_only_where_others_share_the_workspace(PrinterActionDanger danger, bool shared)
+    {
+        var help = ActionDangerChoice.Explain(danger, shared);
+
+        Assert.Equal(shared, help.Contains("can run it", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -595,10 +786,12 @@ public class PrinterActionsTests
     {
         var (actions, commands, _) = Create(As(Permission.View, Permission.ControlPrint, Permission.SendCommands), actions: [Light, Purge]);
         await actions.LoadCommand.ExecuteAsync(null);
+        actions.IsEditing = true;
+        var drop = new PrinterActionDrop(actions.Actions.First(), actions.Actions.Last(), true);
 
-        await actions.MoveActionRightCommand.ExecuteAsync(actions.Actions.First());
+        await actions.DropActionCommand.ExecuteAsync(drop);
 
-        Assert.All(actions.Actions, a => Assert.False(a.CanMoveLeft || a.CanMoveRight));
+        Assert.False(actions.CanDrop(drop));
         Assert.Empty(commands.Orders);
     }
 

@@ -52,15 +52,40 @@ public partial class ActionColorPickerViewModel : ObservableObject
     public string? Hex => Selected?.Hex;
 }
 
-/// <summary>A danger level to choose, with who may run an action of it; null stands for the printer's own level.</summary>
+/// <summary>
+/// A danger level to choose, named by what clicking the action does; null stands for the printer's own level. Who may
+/// run it is said only where other people share the workspace: in Local mode there is no one else.
+/// </summary>
 public sealed record ActionDangerChoice(PrinterActionDanger? Danger, string Label)
 {
     public static IReadOnlyList<ActionDangerChoice> Levels { get; } =
     [
-        new(PrinterActionDanger.Low, "Low: users who may control prints run it without being asked"),
-        new(PrinterActionDanger.Medium, "Medium: users who may control prints run it after confirming"),
-        new(PrinterActionDanger.High, "High: only users who may send commands run it, after confirming"),
+        new(PrinterActionDanger.Low, NameOf(PrinterActionDanger.Low)),
+        new(PrinterActionDanger.Medium, NameOf(PrinterActionDanger.Medium)),
+        new(PrinterActionDanger.High, NameOf(PrinterActionDanger.High)),
     ];
+
+    public static string NameOf(PrinterActionDanger danger) => danger switch
+    {
+        PrinterActionDanger.Low => "Runs right away",
+        PrinterActionDanger.Medium => "Asks first",
+        _ => "Dangerous",
+    };
+
+    /// <summary>One line on what the level does, and with <paramref name="shared" /> who may run it.</summary>
+    public static string Explain(PrinterActionDanger danger, bool shared)
+    {
+        var what = danger switch
+        {
+            PrinterActionDanger.Low => "No confirmation. For harmless actions, like a light.",
+            PrinterActionDanger.Medium => "Asks before it runs. For actions that heat or move the printer.",
+            _ => "Asks before it runs, with a warning. For actions that can damage the printer or a print.",
+        };
+
+        // Follows PrinterActionPermissions.For and the roles' permissions on the backend, which decide it.
+        var who = danger >= PrinterActionDanger.High ? "Only admins and owners can run it." : "Operators can run it too.";
+        return shared ? $"{what} {who}" : what;
+    }
 
     public override string ToString() => Label;
 }

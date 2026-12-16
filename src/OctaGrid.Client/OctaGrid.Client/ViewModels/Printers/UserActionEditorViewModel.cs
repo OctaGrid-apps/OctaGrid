@@ -23,10 +23,17 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
     private readonly Guid _id;
     private readonly ILogger _logger;
     private readonly Guid _printerId;
+    private readonly bool _shared;
 
-    public UserActionEditorViewModel(Guid printerId, IPrinterCommandsClient commands, UserPrinterAction? action = null, ILogger? logger = null)
+    public UserActionEditorViewModel(
+        Guid printerId,
+        IPrinterCommandsClient commands,
+        UserPrinterAction? action = null,
+        ILogger? logger = null,
+        bool shared = false)
     {
         _printerId = printerId;
+        _shared = shared;
         _commands = commands;
         _logger = logger ?? NullLogger.Instance;
         _id = action?.Id ?? Guid.Empty;
@@ -36,10 +43,7 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
         Gcode = action?.Gcode ?? string.Empty;
         SelectedDanger = ActionDangerChoice.Levels.First(c => c.Danger == (action?.Danger ?? PrinterActionDanger.High));
         Color = new ActionColorPickerViewModel(action?.Color, "No colour");
-        var states = action?.AvailableStates ?? [UniversalPrinterState.Idle];
-        States = Enum.GetValues<UniversalPrinterState>()
-            .Select(s => new UserActionStateChoice(s, states.Contains(s)))
-            .ToList();
+        States = new ActionStatesViewModel(action?.AvailableStates ?? ActionStateGroup.Ready.States);
         foreach (var parameter in action?.Parameters ?? [])
         {
             var values = action!.ChoiceValues.Where(c => c.ParameterKey == parameter.Key).ToList();
@@ -57,7 +61,11 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
 
     /// <summary>A Fluent icon name, such as <c>fire</c>; empty for the generic icon.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IconPreview))]
     public partial string Icon { get; set; }
+
+    /// <summary>The icon the action gets, as an Iconify key.</summary>
+    public string IconPreview => PrinterActionIconKeys.For(string.IsNullOrWhiteSpace(Icon) ? null : Icon.Trim());
 
     [ObservableProperty]
     public partial string Gcode { get; set; }
@@ -68,9 +76,13 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
 
     /// <summary>How dangerous the action is, which decides who may run it and whether it asks first; any level may be chosen.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DangerHelp))]
     public partial ActionDangerChoice SelectedDanger { get; set; }
 
-    public IReadOnlyList<UserActionStateChoice> States { get; }
+    /// <summary>What the chosen level does, under the picker.</summary>
+    public string DangerHelp => ActionDangerChoice.Explain(SelectedDanger?.Danger ?? PrinterActionDanger.High, _shared);
+
+    public ActionStatesViewModel States { get; }
 
     public ObservableCollection<UserActionParameterViewModel> Parameters { get; } = [];
 
@@ -96,7 +108,7 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
 
     /// <summary>The action as written now.</summary>
     internal UserPrinterAction ToAction() =>
-        new(_id, Name, Gcode, SelectedDanger?.Danger ?? PrinterActionDanger.High, States.Where(s => s.IsChecked).Select(s => s.State).ToList())
+        new(_id, Name, Gcode, SelectedDanger?.Danger ?? PrinterActionDanger.High, States.Selected)
         {
             Color = Color.Hex,
             Description = string.IsNullOrWhiteSpace(Description) ? null : Description,
@@ -157,7 +169,7 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
     private void Cancel() => this.ReturnResultFromOverlayDialog<UserPrinterAction?>(null);
 }
 
-/// <summary>One printer state the action may run in.</summary>
+/// <summary>One exact printer state the action may run in.</summary>
 public sealed partial class UserActionStateChoice : ObservableObject
 {
     public UserActionStateChoice(UniversalPrinterState state, bool isChecked)

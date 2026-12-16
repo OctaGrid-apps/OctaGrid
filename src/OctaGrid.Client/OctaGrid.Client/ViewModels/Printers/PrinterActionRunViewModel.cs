@@ -10,10 +10,11 @@ namespace OctaGrid.Client.ViewModels;
 /// </summary>
 public partial class PrinterActionRunViewModel : ViewModelBase, IDialogParticipant<IReadOnlyDictionary<string, string>?>
 {
-    public PrinterActionRunViewModel(PrinterActionDescriptor action, string? warning)
+    public PrinterActionRunViewModel(PrinterActionDescriptor action, string? warning, bool isDangerous = false)
     {
         Action = action;
         Warning = warning;
+        IsDangerous = isDangerous && warning is not null;
         Fields = action.Parameters.Select(p => new SettingFieldViewModel(p, p.DefaultValue ?? string.Empty)).ToList();
     }
 
@@ -27,6 +28,11 @@ public partial class PrinterActionRunViewModel : ViewModelBase, IDialogParticipa
     public string? Warning { get; }
 
     public bool HasWarning => Warning is not null;
+
+    /// <summary>The action is marked dangerous: its warning is shown as one, and Run is marked dangerous.</summary>
+    public bool IsDangerous { get; }
+
+    public bool HasPlainWarning => HasWarning && !IsDangerous;
 
     public IReadOnlyList<SettingFieldViewModel> Fields { get; }
 

@@ -277,12 +277,12 @@
                                             Grid.Column="1"
                                             MinWidth="{DynamicResource ControlHeightSm}"
                                             VerticalAlignment="Stretch"
-                                            AutomationProperties.Name="{Binding PrinterActions.HiddenCount, StringFormat='Show hidden actions ({0})'}"
+                                            AutomationProperties.Name="Arrange actions"
                                             Classes="icon"
-                                            IsChecked="{Binding PrinterActions.ShowHidden}"
-                                            IsVisible="{Binding PrinterActions.HasHidden}"
-                                            ToolTip.Tip="{Binding PrinterActions.HiddenCount, StringFormat='Show hidden actions ({0}), so they can be shown again'}">
-                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Eye20Regular}" />
+                                            IsChecked="{Binding PrinterActions.IsEditing}"
+                                            IsVisible="{Binding PrinterActions.CanArrange}"
+                                            ToolTip.Tip="Arrange actions: drag one to move it, right-click to hide or show it again. Hidden actions are listed, and none runs.">
+                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
                                         </ToggleButton>
                                         <Button
                                             Grid.Column="2"
@@ -319,7 +319,11 @@
                                         Text="Every action of this printer is hidden."
                                         TextWrapping="Wrap" />
                                     <!--  One group per origin: the connector's own, found on the printer (macros), written by users  -->
-                                    <ItemsControl ItemsSource="{Binding PrinterActions.Groups}">
+                                    <ItemsControl
+                                        x:Name="ActionGroups"
+                                        ClipToBounds="False"
+                                        DragDrop.AllowDrop="True"
+                                        ItemsSource="{Binding PrinterActions.Groups}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
                                                 <StackPanel Spacing="{DynamicResource Gap.Form}" />
@@ -329,7 +333,7 @@
                                             <DataTemplate x:DataType="vm:PrinterActionGroupViewModel">
                                                 <StackPanel Spacing="{DynamicResource Gap.Inline}">
                                                     <TextBlock Classes="small secondary" Text="{Binding Title}" />
-                                                    <ItemsControl ItemsSource="{Binding Items}">
+                                                    <ItemsControl ClipToBounds="False" ItemsSource="{Binding Items}">
                                                         <ItemsControl.ItemsPanel>
                                                             <ItemsPanelTemplate>
                                                                 <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
@@ -338,7 +342,12 @@
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:PrinterActionItemViewModel">
                                                                 <!--  Right-click for what the user may change: edit or delete their own action, customize the printer's, move, hide or show any  -->
-                                                                <Panel Classes.hidden-action="{Binding IsHidden}">
+                                                                <!--  In edit mode the whole action is a handle to drag it by (PrinterPageView.axaml.cs), so its button takes no clicks  -->
+                                                                <Panel
+                                                                    Background="Transparent"
+                                                                    Classes="action-item"
+                                                                    Classes.editing="{Binding IsEditing}"
+                                                                    Classes.hidden-action="{Binding IsHidden}">
                                                                     <Panel.Styles>
                                                                         <!--  An action's colour: its icon, name and border; a checked toggle keeps the theme's fill  -->
                                                                         <Style x:DataType="vm:PrinterActionItemViewModel" Selector=":is(Button).action-color:not(:checked)">
@@ -377,24 +386,6 @@
                                                                             </MenuItem>
                                                                             <Separator IsVisible="{Binding HasMenuSeparator}" />
                                                                             <MenuItem
-                                                                                Command="{Binding Owner.MoveActionLeftCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Move left"
-                                                                                IsVisible="{Binding CanMoveLeft}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowLeft20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                            <MenuItem
-                                                                                Command="{Binding Owner.MoveActionRightCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Move right"
-                                                                                IsVisible="{Binding CanMoveRight}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowRight20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                            <MenuItem
                                                                                 Command="{Binding Owner.HideActionCommand, FallbackValue={x:Null}}"
                                                                                 CommandParameter="{Binding}"
                                                                                 Header="Hide for everyone"
@@ -419,10 +410,15 @@
                                                                         AutomationProperties.Name="{Binding Name}"
                                                                         Classes.action-color="{Binding HasColor}"
                                                                         Command="{Binding RunCommand}"
+                                                                        IsHitTestVisible="{Binding !IsEditing}"
                                                                         IsVisible="{Binding IsButton}"
                                                                         ToolTip.ShowOnDisabled="True"
                                                                         ToolTip.Tip="{Binding ToolTip}">
                                                                         <StackPanel Classes="icon-label">
+                                                                            <iconify:IconifyPathIcon
+                                                                                Classes="drag-handle"
+                                                                                Icon="{x:Static iconify:Fluent.ReOrderDotsVertical20Regular}"
+                                                                                IsVisible="{Binding IsEditing}" />
                                                                             <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
                                                                             <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
                                                                         </StackPanel>
@@ -433,14 +429,22 @@
                                                                         Classes.action-color="{Binding HasColor}"
                                                                         Command="{Binding ToggleCommand}"
                                                                         IsChecked="{Binding IsOn, Mode=OneWay}"
+                                                                        IsHitTestVisible="{Binding !IsEditing}"
                                                                         IsVisible="{Binding IsToggle}"
                                                                         ToolTip.ShowOnDisabled="True"
                                                                         ToolTip.Tip="{Binding ToolTip}">
                                                                         <StackPanel Classes="icon-label">
+                                                                            <iconify:IconifyPathIcon
+                                                                                Classes="drag-handle"
+                                                                                Icon="{x:Static iconify:Fluent.ReOrderDotsVertical20Regular}"
+                                                                                IsVisible="{Binding IsEditing}" />
                                                                             <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
                                                                             <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
                                                                         </StackPanel>
                                                                     </ToggleButton>
+                                                                    <!--  Where a dragged action would land: before or after this one  -->
+                                                                    <Border Classes="drop-marker before" />
+                                                                    <Border Classes="drop-marker after" />
                                                                 </Panel>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
