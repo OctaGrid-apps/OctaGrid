@@ -48,6 +48,14 @@ public sealed class PrinterRouting
         return printer.AgentId;
     }
 
+    /// <summary>The name of a user, as the agent records who asked for something; null when there is no such user.</summary>
+    public async Task<string?> UserNameOf(Guid userId, CancellationToken cancellationToken) =>
+        await _context.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
     /// <summary>
     /// The agent a new printer gets: <paramref name="requested"/>, or else the workspace's only agent,
     /// or null when it has several. Checks no permission; the caller authorizes the user first.

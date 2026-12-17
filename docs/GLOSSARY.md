@@ -18,6 +18,7 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 |---|---|---|
 | Printer | A 3D printer as OctaGrid knows it: name, connector, settings, secrets, its agent. Never "device". | `Printer` (aggregate root) |
 | Printer state | What a printer is doing, in one vocabulary for every connector: `Offline`, `Connecting`, `Idle`, `Preparing`, `Printing`, `Paused`, `Completed`, `Cancelled`, `Failed` (the job ended badly) and `Error` (the printer is faulted). | `UniversalPrinterState` |
+| Printer action | Something a printer can do on request (a light, power, a Klipper macro), listed by its connector per printer and run by id, never as G-code. Each declares its danger and the printer states it may run in. | `PrinterActionDescriptor`, `IPrinterActions` |
 | Telemetry | The live snapshot of a printer (state, temperatures, progress), streamed only for printers someone shows. | `PrinterTelemetry` |
 | Tool | A head with a nozzle of its own, on a printer that has several (IDEX, toolchanger, dual extruder). Not a spool slot: an AMS or MMU feeds one tool. Klipper's "toolhead" is the whole motion system, not this. | `PrinterTool`, `PrinterTelemetry.Tools` |
 | Temperature sensor | One temperature a printer reports: a heater (with a target) or a plain sensor, with a stable id and a role (nozzle, bed, chamber, board, ...). | `TemperatureSensor`, `TemperatureRole`, `PrinterTelemetry.Temperatures` |

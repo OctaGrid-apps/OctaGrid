@@ -152,6 +152,23 @@ internal static class ClientDtoSamples
             Id, "X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" }, ["accessCode"], Enabled: true, 5,
             AgentId: OtherId, State: UniversalPrinterState.Paused),
         new UserResponse(Id, "Local user", "local@example.com"),
+        new UserPrinterAction(Id, "Purge line", "G1 X{x} F3000", PrinterActionDanger.High, [UniversalPrinterState.Idle, UniversalPrinterState.Paused])
+        {
+            Color = "D64545",
+            Parameters =
+            [
+                new SettingField("x", "X", SettingFieldType.Text, DefaultValue: "10"),
+                new SettingField("material", "Material", SettingFieldType.Choice, DefaultValue: "PLA", Choices: ["PLA"]),
+            ],
+            ChoiceValues = [new UserPrinterActionChoice("material", "PLA", new Dictionary<string, double> { ["temp"] = 210.5 })],
+        },
+        new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["nozzle"] = 240, ["bed"] = 80 }),
+        new PrinterActionOverride("macro:HOME_LAZY")
+        {
+            Name = "Home", Description = "Homes the axes that are not homed", Icon = "home", Color = "4C9AFF",
+            Danger = PrinterActionDanger.Low, AvailableStates = [UniversalPrinterState.Idle],
+        },
+        new PrinterActionSettings { Order = ["macro:HOME_LAZY", "light"] },
         new CreateWorkspaceRequest("Lab"),
         new UpdateWorkspaceRequest("Lab 2"),
         new WorkspaceResponse(Id, "Lab", 3, [Permission.View, Permission.ControlPrint]),

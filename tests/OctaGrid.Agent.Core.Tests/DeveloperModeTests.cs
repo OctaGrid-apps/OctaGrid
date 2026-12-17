@@ -14,7 +14,7 @@ public sealed class DevConnectorA : IConnector
 {
     public const string Id = "acme.dev-sample";
 
-    public ConnectorDescriptor Descriptor { get; } = new(Id, "Dev Sample A", "1.0.0", "Acme", ConnectorCapabilities.None, [], []);
+    public ConnectorDescriptor Descriptor { get; } = new(Id, "Dev Sample A", "1.0.0", "Acme", ConnectorCapabilities.None, []);
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) => new DevSession(profile);
 }
@@ -22,7 +22,7 @@ public sealed class DevConnectorA : IConnector
 /// <summary>"The next build" of <see cref="DevConnectorA"/>: same id, different name.</summary>
 public sealed class DevConnectorB : IConnector
 {
-    public ConnectorDescriptor Descriptor { get; } = new(DevConnectorA.Id, "Dev Sample B", "1.0.0", "Acme", ConnectorCapabilities.None, [], []);
+    public ConnectorDescriptor Descriptor { get; } = new(DevConnectorA.Id, "Dev Sample B", "1.0.0", "Acme", ConnectorCapabilities.None, []);
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) => new DevSession(profile);
 }

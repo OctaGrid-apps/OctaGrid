@@ -11,6 +11,8 @@ using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Agent.Core;
 
 public class AgentWorker : IAsyncDisposable
@@ -92,6 +94,13 @@ public class AgentWorker : IAsyncDisposable
         remove => _events.Recorded -= value;
     }
 
+    /// <summary>Raised with the ids of a printer's connector actions when they change. See <see cref="PrinterOrchestrator.ActionsOffered"/>.</summary>
+    public event Action<PrinterActionsOffered>? ActionsOffered
+    {
+        add => _orchestrator.ActionsOffered += value;
+        remove => _orchestrator.ActionsOffered -= value;
+    }
+
     /// <summary>Descriptors of the enabled connectors, for clients.</summary>
     public IReadOnlyList<ConnectorDescriptor> ConnectorDescriptors => _extensions.EnabledDescriptors;
 
@@ -114,11 +123,20 @@ public class AgentWorker : IAsyncDisposable
     /// The agent's disabled printers: not run, but their cached data is kept.
     /// </param>
     /// <param name="cancellationToken">Cancels waiting for an earlier change and the cache cleanup.</param>
+    /// <param name="actionSettings">What users set about the printers' actions, by printer; null leaves what the agent has.</param>
     public Task ApplyProfilesAsync(
-        IReadOnlyList<PrinterProfile> profiles, IReadOnlyList<Guid> disabledPrinterIds, CancellationToken cancellationToken)
+        IReadOnlyList<PrinterProfile> profiles,
+        IReadOnlyList<Guid> disabledPrinterIds,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, PrinterActionSettings>? actionSettings = null)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(disabledPrinterIds);
+        if (actionSettings is not null)
+        {
+            _orchestrator.SetActionSettings(actionSettings);
+        }
+
         return ApplyAsync((profiles.ToList(), disabledPrinterIds.ToList()), cancellationToken);
     }
 
@@ -328,6 +346,27 @@ public class AgentWorker : IAsyncDisposable
         _logger.LogInformation("Extension '{ExtensionId}' {State}", extensionId, enabled ? "enabled" : "disabled");
         await ReapplyProfilesAsync(cancellationToken);
         ConnectorsChanged?.Invoke();
+    }
+
+    /// <summary>The actions a printer offers now. See <see cref="PrinterOrchestrator.GetActionsAsync"/>.</summary>
+    public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+            _orchestrator.GetActionsAsync(printerId, cancellationToken);
+
+    /// <summary>Runs a printer's action. See <see cref="PrinterOrchestrator.RunActionAsync"/> for the checks and errors.</summary>
+    /// <param name="printerId">The printer.</param>
+    /// <param name="run">The action and its values.</param>
+    /// <param name="maxDanger">The most dangerous action the user may run.</param>
+    /// <param name="requestedBy">The name of the user who asked, recorded with the printer's events; null when not known.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    public async Task RunPrinterActionAsync(
+        Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, string? requestedBy, CancellationToken cancellationToken)
+    {
+        var action = await _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken);
+        _events.Record(
+            printerId,
+            PrinterSeverity.Info,
+            "action.run",
+            string.IsNullOrWhiteSpace(requestedBy) ? $"Ran {action.Name}." : $"{requestedBy} ran {action.Name}.");
     }
 
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>

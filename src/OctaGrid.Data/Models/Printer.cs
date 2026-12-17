@@ -34,6 +34,45 @@ public sealed class Printer : Entity
 
     public PrinterStatus? Status { get; private set; }
 
+    /// <summary>The most actions a user can write for one printer.</summary>
+    public const int MaxUserActions = 50;
+
+    private readonly List<PrinterUserAction> _userActions = [];
+
+    /// <summary>The actions users wrote for this printer, in their order.</summary>
+    public IReadOnlyList<PrinterUserAction> UserActions => _userActions;
+
+    /// <summary>The most actions one printer can hide.</summary>
+    public const int MaxHiddenActions = 200;
+
+    private List<string> _hiddenActionIds = [];
+
+    /// <summary>
+    /// The ids of the printer's actions that are not shown, its own and its connector's. An id the printer no longer
+    /// offers is harmless; it is forgotten like any change of a missing action (<see cref="CountMissingActionsDay"/>).
+    /// </summary>
+    public IReadOnlyList<string> HiddenActionIds => _hiddenActionIds;
+
+    /// <summary>The most actions of one printer users may change.</summary>
+    public const int MaxActionCustomizations = 200;
+
+    private List<PrinterActionCustomization> _actionCustomizations = [];
+
+    /// <summary>What users changed about the printer's actions, one entry per action.</summary>
+    public IReadOnlyList<PrinterActionCustomization> ActionCustomizations => _actionCustomizations;
+
+    /// <summary>The most action ids the printer's action order may list.</summary>
+    public const int MaxActionOrder = 1000;
+
+    private List<string> _actionOrder = [];
+
+    /// <summary>
+    /// Action ids in the order users put them; the actions it does not list follow in the order the printer offers them.
+    /// An id the printer no longer offers is harmless; it is forgotten like any change of a missing action
+    /// (<see cref="CountMissingActionsDay"/>).
+    /// </summary>
+    public IReadOnlyList<string> ActionOrder => _actionOrder;
+
     /// <summary>
     /// Creates a printer without secrets, assigned to <paramref name="agent"/> when one is given.
     /// Its id is set here, not on save, because the secrets are encrypted for it before the first save.
@@ -150,6 +189,238 @@ public sealed class Printer : Entity
         Status ??= new PrinterStatus();
         return Status.Observe(state, observedAt);
     }
+
+    /// <summary>
+    /// Adds an action (<paramref name="id"/> is <see cref="Guid.Empty"/>) or replaces the one with that id. The caller
+    /// has checked what it contains.
+    /// </summary>
+    /// <returns>The saved action.</returns>
+    /// <exception cref="NotFoundException">The printer has no action with that id.</exception>
+    /// <exception cref="ValidationException">The printer already has <see cref="MaxUserActions"/> actions.</exception>
+    public PrinterUserAction SaveUserAction(
+        Guid id,
+        string name,
+        string? description,
+        string? icon,
+        string? color,
+        string gcode,
+        PrinterActionDanger danger,
+        IReadOnlyList<UniversalPrinterState> availableStates,
+        IReadOnlyList<SettingField> parameters,
+        IReadOnlyList<PrinterUserActionChoice> choiceValues)
+    {
+        PrinterUserAction action;
+        if (id == Guid.Empty)
+        {
+            if (_userActions.Count >= MaxUserActions)
+            {
+                throw new ValidationException("Actions", $"A printer can have at most {MaxUserActions} actions of its own.");
+            }
+
+            action = new PrinterUserAction(Guid.CreateVersion7()) { Position = _userActions.Count };
+            _userActions.Add(action);
+        }
+        else
+        {
+            action = _userActions.Find(a => a.Id == id) ?? throw new NotFoundException("The action was not found.");
+        }
+
+        action.Set(name, description, icon, color, gcode, danger, availableStates, parameters, choiceValues);
+        RaiseChanged();
+        return action;
+    }
+
+    /// <summary>Removes an action the printer has, with its place among the hidden, changed and ordered ones; the others keep their order.</summary>
+    /// <param name="id">The action's id.</param>
+    /// <param name="actionId">The id under which the agent offers it, as hidden.</param>
+    /// <exception cref="NotFoundException">The printer has no action with that id.</exception>
+    public void RemoveUserAction(Guid id, string actionId)
+    {
+        var action = _userActions.Find(a => a.Id == id) ?? throw new NotFoundException("The action was not found.");
+        _userActions.Remove(action);
+        _hiddenActionIds = _hiddenActionIds.Where(h => !string.Equals(h, actionId, StringComparison.Ordinal)).ToList();
+        _actionCustomizations = _actionCustomizations.Where(c => !string.Equals(c.ActionId, actionId, StringComparison.Ordinal)).ToList();
+        _actionOrder = _actionOrder.Where(o => !string.Equals(o, actionId, StringComparison.Ordinal)).ToList();
+        for (var i = 0; i < _userActions.Count; i++)
+        {
+            _userActions[i].Position = i;
+        }
+
+        RaiseChanged();
+    }
+
+    /// <summary>Hides one of the printer's actions from everyone, or shows it again. Doing what is already so changes nothing.</summary>
+    /// <param name="actionId">The id under which the printer offers the action.</param>
+    /// <param name="hidden">True to hide it.</param>
+    /// <exception cref="ValidationException">The id is empty or too long, or the printer hides as many actions as it may.</exception>
+    public void SetActionHidden(string actionId, bool hidden)
+    {
+        if (string.IsNullOrWhiteSpace(actionId) || actionId.Length > PrinterActionRules.MaxIdLength)
+        {
+            throw new ValidationException("actionId", $"An action id has 1 to {PrinterActionRules.MaxIdLength} characters.");
+        }
+
+        var isHidden = _hiddenActionIds.Contains(actionId, StringComparer.Ordinal);
+        if (isHidden == hidden)
+        {
+            return;
+        }
+
+        if (hidden && _hiddenActionIds.Count >= MaxHiddenActions)
+        {
+            throw new ValidationException("actionId", $"A printer can hide at most {MaxHiddenActions} actions.");
+        }
+
+        // A new list, so that EF sees the column change.
+        _hiddenActionIds = hidden
+            ? [.. _hiddenActionIds, actionId]
+            : _hiddenActionIds.Where(h => !string.Equals(h, actionId, StringComparison.Ordinal)).ToList();
+        RaiseChanged();
+    }
+
+    /// <summary>
+    /// Saves what users changed about one of the printer's actions, replacing an earlier change of it. The caller has
+    /// checked what it contains.
+    /// </summary>
+    /// <exception cref="ValidationException">The printer already has <see cref="MaxActionCustomizations"/> changed actions.</exception>
+    public void CustomizeAction(PrinterActionCustomization customization)
+    {
+        ArgumentNullException.ThrowIfNull(customization);
+        var others = _actionCustomizations.Where(c => !string.Equals(c.ActionId, customization.ActionId, StringComparison.Ordinal)).ToList();
+        if (others.Count >= MaxActionCustomizations)
+        {
+            throw new ValidationException("actionId", $"A printer can have at most {MaxActionCustomizations} changed actions.");
+        }
+
+        // A new list, so that EF sees the column change.
+        _actionCustomizations = [.. others, customization];
+        RaiseChanged();
+    }
+
+    /// <summary>Forgets what users changed about one of the printer's actions, so it is as its connector says. Nothing to forget changes nothing.</summary>
+    /// <param name="actionId">The id under which the printer offers the action.</param>
+    public void ResetAction(string actionId)
+    {
+        var kept = _actionCustomizations.Where(c => !string.Equals(c.ActionId, actionId, StringComparison.Ordinal)).ToList();
+        if (kept.Count == _actionCustomizations.Count)
+        {
+            return;
+        }
+
+        _actionCustomizations = kept;
+        RaiseChanged();
+    }
+
+    /// <summary>
+    /// Puts the printer's actions in this order. The order lists every action the printer offers, so what users changed
+    /// about an action it leaves out, and whether they hid it, belongs to an action that is gone (a renamed or removed
+    /// macro) and is forgotten; nothing else could reach it, as an action no longer listed cannot be opened.
+    /// The caller has checked the ids.
+    /// </summary>
+    /// <param name="actionIds">Every action id the printer offers, first to last.</param>
+    /// <exception cref="ValidationException">The order lists more than <see cref="MaxActionOrder"/> actions.</exception>
+    public void OrderActions(IReadOnlyList<string> actionIds)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        if (actionIds.Count > MaxActionOrder)
+        {
+            throw new ValidationException("actionIds", $"An order can list at most {MaxActionOrder} actions.");
+        }
+
+        var listed = actionIds.ToHashSet(StringComparer.Ordinal);
+        var customizations = _actionCustomizations.Where(c => listed.Contains(c.ActionId)).ToList();
+        var hidden = _hiddenActionIds.Where(listed.Contains).ToList();
+        if (_actionOrder.SequenceEqual(actionIds, StringComparer.Ordinal)
+            && customizations.Count == _actionCustomizations.Count
+            && hidden.Count == _hiddenActionIds.Count)
+        {
+            return;
+        }
+
+        // New lists, so that EF sees the columns change.
+        _actionOrder = [.. actionIds];
+        _actionCustomizations = customizations;
+        _hiddenActionIds = hidden;
+        RaiseChanged();
+    }
+
+    /// <summary>
+    /// On how many days the printer may be online without offering an action before what users changed about it (its
+    /// customization, whether it is hidden, its place in the order) is forgotten: a renamed or removed macro.
+    /// </summary>
+    public const int DaysBeforeMissingActionIsForgotten = 30;
+
+    /// <summary>
+    /// Notes which of the actions users changed the printer offers, as its agent listed them. The ones it leaves out
+    /// start to be counted (<see cref="CountMissingActionsDay"/>); the ones it offers again stop. Changes only the
+    /// status, so the printer's <see cref="Entity.Version"/> stays.
+    /// </summary>
+    /// <param name="offered">Every action id the printer offers: its connector's and the ones users wrote.</param>
+    /// <returns>Whether the status changed.</returns>
+    public bool ObserveOfferedActions(IReadOnlyCollection<string> offered)
+    {
+        ArgumentNullException.ThrowIfNull(offered);
+        Status ??= new PrinterStatus();
+        var offeredIds = offered.ToHashSet(StringComparer.Ordinal);
+        var counted = Status.MissingActions.ToDictionary(a => a.ActionId, StringComparer.Ordinal);
+        var missing = ChangedActionIds()
+            .Where(id => !offeredIds.Contains(id))
+            .Select(id => counted.GetValueOrDefault(id) ?? new PrinterActionAbsence(id, 0, null))
+            .ToList();
+        if (missing.SequenceEqual(Status.MissingActions))
+        {
+            return false;
+        }
+
+        Status.SetMissingActions(missing);
+        return true;
+    }
+
+    /// <summary>
+    /// Counts <paramref name="today"/> for the actions the printer leaves out, once a day, and forgets what users changed
+    /// about those left out on <see cref="DaysBeforeMissingActionIsForgotten"/> days. Call it only while the printer is
+    /// online, so a printer that is off forgets nothing.
+    /// </summary>
+    /// <param name="today">The day, in UTC.</param>
+    /// <returns>Whether anything changed.</returns>
+    public bool CountMissingActionsDay(DateOnly today)
+    {
+        if (Status is not { HasMissingActions: true } status)
+        {
+            return false;
+        }
+
+        var changed = ChangedActionIds().ToHashSet(StringComparer.Ordinal);
+        var counted = status.MissingActions
+            .Where(a => changed.Contains(a.ActionId))
+            .Select(a => a.CountedOn == today ? a : a with { Days = a.Days + 1, CountedOn = today })
+            .ToList();
+        var forgotten = counted
+            .Where(a => a.Days >= DaysBeforeMissingActionIsForgotten)
+            .Select(a => a.ActionId)
+            .ToHashSet(StringComparer.Ordinal);
+        var kept = counted.Where(a => !forgotten.Contains(a.ActionId)).ToList();
+        var statusChanged = !kept.SequenceEqual(status.MissingActions);
+        if (statusChanged)
+        {
+            status.SetMissingActions(kept);
+        }
+
+        if (forgotten.Count == 0)
+        {
+            return statusChanged;
+        }
+
+        // New lists, so that EF sees the columns change.
+        _actionCustomizations = _actionCustomizations.Where(c => !forgotten.Contains(c.ActionId)).ToList();
+        _hiddenActionIds = _hiddenActionIds.Where(h => !forgotten.Contains(h)).ToList();
+        _actionOrder = _actionOrder.Where(o => !forgotten.Contains(o)).ToList();
+        RaiseChanged();
+        return true;
+    }
+
+    private IEnumerable<string> ChangedActionIds() =>
+        _actionCustomizations.Select(c => c.ActionId).Concat(_hiddenActionIds).Concat(_actionOrder).Distinct(StringComparer.Ordinal);
 
     /// <summary>Stores the encrypted secrets, or none.</summary>
     public void StoreSecrets(string? protectedSecrets)

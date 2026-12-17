@@ -13,7 +13,7 @@ public class MoonrakerNotConnectedTests
     private static MoonrakerClient CreateClient() =>
         new(new PrinterProfile(Guid.NewGuid(), "moonraker", new Dictionary<string, string> { ["url"] = "10.0.0.5" }));
 
-    public static TheoryData<string> Operations => ["list", "details", "delete", "pause", "resume", "start", "stop", "command"];
+    public static TheoryData<string> Operations => ["list", "details", "delete", "pause", "resume", "start", "stop", "command", "action"];
 
     [Theory]
     [MemberData(nameof(Operations))]
@@ -31,7 +31,8 @@ public class MoonrakerNotConnectedTests
             "resume" => client.ResumePrintAsync(ct),
             "start" => client.StartPrintAsync("benchy.gcode", ct),
             "stop" => client.StopPrintAsync(ct),
-            _ => client.SendCommandAsync("G28", ct),
+            "command" => client.SendCommandAsync("G28", ct),
+            _ => client.RunActionAsync(new PrinterActionRun("macro:HOME_LAZY", new Dictionary<string, string>()), ct),
         };
 
         var ex = await Assert.ThrowsAsync<NotFoundException>(() => action);

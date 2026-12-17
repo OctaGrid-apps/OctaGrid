@@ -52,8 +52,6 @@ OctaGrid.Extensions.Abstractions.IConsoleOutput
 OctaGrid.Extensions.Abstractions.IConsoleOutput.SetConsoleSink(OctaGrid.Extensions.Abstractions.IConsoleSink! sink) -> void
 OctaGrid.Extensions.Abstractions.IConsoleSink
 OctaGrid.Extensions.Abstractions.IConsoleSink.WriteLine(string! text) -> void
-OctaGrid.Extensions.Abstractions.ICustomCommands
-OctaGrid.Extensions.Abstractions.ICustomCommands.ExecuteAsync(string! commandId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! arguments, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<OctaGrid.Extensions.Models.CommandResult>!
 OctaGrid.Extensions.Abstractions.IFileDetails
 OctaGrid.Extensions.Abstractions.IFileDetails.GetFileDetailsAsync(System.Collections.Generic.IReadOnlyList<string!>! fileNames, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintMetadata!>!>!
 OctaGrid.Extensions.Abstractions.IFileDownload

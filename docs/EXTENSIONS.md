@@ -263,6 +263,120 @@ Sending a command can change or stop what the printer is doing, so OctaGrid is c
 - The command is shown in the console as `> command` before it is sent. Only its name (the first word) is written to the
   application log, because the arguments can hold a secret such as a Wi-Fi password.
 
+### Printer actions
+
+A connector that can do things on request, such as switching the printer's light or running a Klipper macro,
+implements `IPrinterActions` and declares `ConnectorCapabilities.Actions`. Each printer has its own list, so the actions
+are asked of the session, not declared in the `ConnectorDescriptor`: `GetActionsAsync` returns them as
+`PrinterActionDescriptor`s, each with an id, a name, an icon key, an optional colour (six hex digits, `RRGGBB`), its kind
+(a button, or a toggle with its current state in `IsOn`), its parameters, its danger and the printer states it may run in.
+
+The client sends only the action's id and values, never G-code. Before `RunActionAsync` is called, the agent checks the
+run against the list `GetActionsAsync` returns at that moment, with what users changed about the action applied (see
+below):
+
+- the action is on the list (otherwise `NotFoundException`);
+- the user may run an action that dangerous: `High` needs the permission to send commands, the others the permission
+  to control prints (otherwise `ForbiddenException`);
+- the values pass `PrinterActionRules`: only declared parameters, required ones present, one line of at most 256
+  characters, booleans and choices from what is declared, and numbers within the parameter's `Minimum` and `Maximum`. A
+  number parameter without both limits refuses every value;
+- a toggle says the state to switch to (`PrinterActionRun.On`), so running it twice does no harm, and a button does not;
+- the printer's last reported state is one of the action's `AvailableStates` (otherwise `ActionUnavailableException`).
+
+The state is checked once, when the action starts. Like G-code, the action then runs to its end, and what happens if the
+printer's state changes meanwhile is up to the printer. A value you pass on to the printer (into a macro call, for
+example) still has to be written so that it cannot add anything to the command. Declare actions you know little about,
+such as discovered macros, as `PrinterActionSource.Discovered`. When you cannot tell in which states one is safe to run,
+leave its `AvailableStates` empty: it then never runs until a user chooses its states (Customize). The card marks such an
+action with a dot and counts them under its group's heading ("28 macros need setup before they can run").
+
+Users' changes are kept by action id, so two things protect them from an action that only shares an id with the one
+they set up:
+
+- **`Revision`:** give an action whose code can change under the same id (a macro) a short fingerprint of that code.
+  A change records the revision it was made for; once the printer offers the action with another one, the change's
+  danger and states no longer apply (its name, icon and colour still do), and the action needs setup again.
+  A change saved while the action had no revision counts as made for other code once the action has one.
+- **`IPrinterActions.ActionsChanged`:** raise it once your list is complete and whenever it changes. The agent then
+  tells the backend the action ids, only when they differ from the last ones it sent (and again on the first push of the
+  printers' settings after the agent starts). What users changed about an action the printer leaves out (customized, hidden or ordered) is
+  forgotten once the printer has been online on 30 days without it; days on which the printer is off do not count.
+
+The Moonraker connector offers each Klipper macro this way, with no states, a revision hashed from its template (each
+line trimmed, empty lines left out, so reformatting alone does not change it), and `ActionsChanged` raised after each
+read of the macros. The parameters its template reads (`params.TEMP`,
+`params['TEMP']`, `'TEMP' in params`) become optional text fields, filled in with a written-out `default(...)`. A field
+left empty is not sent, so the macro's own default applies; a value is sent as `KEY=value` and may hold no space,
+quote, `;` or `#`, so it cannot add a parameter, a command or a comment. What a value means is Klipper's to check: it
+refuses a temperature above a heater's `max_temp`, and its reason reaches the user.
+
+The printer's page lists the actions the user may run on its Overview tab, grouped by where they come from: the
+connector's own (**Printer**), found on the printer (**Macros**, `Discovered`) and written by users (**Custom**). An
+action outside its states stays there, disabled, and says when it can run. A user who may manage the printer arranges the
+actions in edit mode (the card's edit button): every action is listed, hidden ones too, none runs, and an action is
+dragged to another place in its group. Hiding an action for everyone and showing it again are in its right-click
+menu. Hiding is saved with the printer by the action's id, so keep ids stable; it only changes what
+the page lists, and the agent still runs a hidden action. `Medium` and `High` actions are confirmed first; show what the
+action does in `Description`, because the confirmation repeats it. An action with a `Color` has its icon, name and
+border drawn in it.
+
+With Expert mode on, a user who may send commands also customizes one of your actions for a printer from its
+right-click menu: its name, description, icon, colour, danger and states (`PrinterActionOverride`). Any danger may be
+set, lower too; that is the user's choice. The change and the order are saved with the printer by the action's id and
+pushed to its agent (`ApplyPrinterProfilesRequest.ActionSettings`), which applies them, checked with
+`PrinterActionOverrideRules`, before it lists the action and before it checks a run. So a lowered danger lets more users
+run it, and wider states let it run in them: your connector may get a run in a state it did not declare, and has to
+refuse one it cannot do. Values a user does not change follow what you return. Keep action ids stable: when an order is
+saved, the changes and hiding of ids your connector no longer lists are forgotten.
+
+`Icon` names any [Fluent UI System icon](https://icon-sets.iconify.design/fluent/) without its size and style: for
+`fluent:arrow-sync-20-regular`, write `arrow-sync`. The app draws it in its own size and style. A name has at most 64
+characters, all `a`-`z`, `0`-`9` or `-` (`PrinterActionRules.IsIconName`). The app shows a generic icon for a name it does
+not have (an older app may lack a newer icon) or that breaks that rule. `PrinterActionIcons` suggests names for common actions.
+
+The dialogs that customize or write an action offer 25 common icons in a picker, and take any other name typed in. They
+pick the states as groups: **Ready** (`Idle`, `Completed`, `Cancelled`, `Failed`), **Printing** (`Preparing`,
+`Printing`), **Paused** and **After an error** (`Error`). A set that matches no whole groups, such as `Idle` alone, opens
+as the exact states, so saving keeps it as it is. `Offline` and `Connecting` are not offered, and a change saved
+there drops them from what your connector declared: without a session no action can run.
+
+An action with parameters asks for their values when it is clicked, in a dialog that also confirms a `Medium` or `High`
+action; the agent checks the values again.
+
+#### The printer's own actions
+
+Besides a connector's actions, users can write actions of their own for a printer whose connector takes console
+commands (`IConsoleInput`). With Expert mode on, a user who may send commands adds them on the printer's page under
+**Actions > New action**. Such an action is lines of G-code, with `{key}` where a parameter's value goes:
+
+```gcode
+M140 S{bed}
+M104 S{nozzle}
+```
+
+It is saved with the printer and pushed to its agent with the printer's profile (`ApplyPrinterProfilesRequest.ActionSettings`),
+and the agent lists it as `PrinterActionSource.UserDefined`. The agent fills it in and sends it line by line through
+`IConsoleInput`, so the connector needs nothing more. `UserPrinterActionRules` decides what such an action may hold, and
+both the backend and the agent check it:
+
+- at most 50 commands, each one line of at most 256 characters once filled in;
+- at most 8 parameters: numbers with a smallest and a largest value, choices, or text; braces only around a parameter key;
+- text and choice values only of letters, digits, `.`, `-` and `_` (at most 64), so a value cannot add a command;
+- any danger: `Low` (users who may control prints run it without being asked), `Medium` (they run it after confirming)
+  or `High` (only users who may send commands, after confirming);
+- an optional colour, six hex digits.
+
+A choice can stand for numbers instead of being sent as written (`UserPrinterAction.ChoiceValues`). A Preheat action
+offers `PLA` and `PETG` as its `material`, each with its own temperatures, and the G-code reads them as
+`{material.nozzle}` and `{material.bed}`; the editor takes one choice per line, such as `PLA: nozzle=200, bed=60`. Every
+choice of the parameter holds the same numbers (at most 8, no larger than 1,000,000), and the G-code may use only those,
+never the choice's own name, so a name may hold any text without braces, `:` or `,` (at most 32 characters).
+
+Edit, delete and hide are in the action's right-click menu.
+
+Each run is recorded with the printer's events, with the name of the user who ran it.
+
 ## Not available yet
 
 - Installing from a catalog, and updates.
@@ -273,7 +387,7 @@ Sending a command can change or stop what the printer is doing, so OctaGrid is c
 
 `samples/OctaGrid.Extensions.Sample` is a connector for a simulated printer. It needs no hardware, so it is the quickest
 way to try installing, trusting and removing an extension. It also shows what a small connector looks like (settings,
-print control, files, a custom command and a console that takes commands).
+print control, files, three actions and a console that takes commands).
 
 1. Build it:
    ```bash
@@ -285,8 +399,7 @@ print control, files, a custom command and a console that takes commands).
    folder…** (the `octagrid-samples.demo-printer` folder). The extension appears as *Needs approval*.
 3. Choose **Review…**, read the prompt and **Trust and turn on**. *Demo printer (simulated)* is now active.
 4. Add a printer (Printers > add) and pick *Demo printer (simulated)* as its connector. Set *Simulation speed* to **Fast**
-   to see a whole print in seconds. Start a file such as `benchy.gcode`, then pause, resume or stop it. The *Say hello*
-   custom command answers with a message. Open the printer's page (the open icon on its card) and choose the **Console**
+   to see a whole print in seconds. Start a file such as `benchy.gcode`, then pause, resume or stop it. Open the printer's page (the open icon on its card) and choose the **Console**
    tab to see the lines the simulated printer writes. To send it commands, turn on **Expert mode** in Settings
    (Settings > Advanced) and try `M105`, `M115` or `G28`; anything else is rejected, which shows how a refused command
    looks.

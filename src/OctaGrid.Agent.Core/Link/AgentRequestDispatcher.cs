@@ -51,6 +51,7 @@ public sealed class AgentRequestDispatcher : IDisposable
 
         _worker.TelemetryReported += OnTelemetryReported;
         _worker.EventRecorded += OnEventRecorded;
+        _worker.ActionsOffered += OnActionsOffered;
         _worker.ConsoleLineRecorded += OnConsoleLineRecorded;
         _worker.ConnectorsChanged += OnConnectorsChanged;
     }
@@ -95,6 +96,7 @@ public sealed class AgentRequestDispatcher : IDisposable
     {
         _worker.TelemetryReported -= OnTelemetryReported;
         _worker.EventRecorded -= OnEventRecorded;
+        _worker.ActionsOffered -= OnActionsOffered;
         _worker.ConsoleLineRecorded -= OnConsoleLineRecorded;
         _worker.ConnectorsChanged -= OnConnectorsChanged;
     }
@@ -154,6 +156,11 @@ public sealed class AgentRequestDispatcher : IDisposable
             case SendConsoleCommandRequest r:
                 await _worker.SendConsoleCommandAsync(r.PrinterId, r.Command, ct);
                 return Ack;
+            case GetPrinterActionsRequest r:
+                return new PrinterActionsReply(await _worker.GetPrinterActionsAsync(r.PrinterId, ct));
+            case RunPrinterActionRequest r:
+                await _worker.RunPrinterActionAsync(r.PrinterId, r.Run, r.MaxDanger, r.RequestedBy, ct);
+                return Ack;
             case GetPrinterEventsRequest r:
                 return new PrinterEventsReply(_worker.GetPrinterEvents(r.PrinterId, r.AfterSequence, r.Limit));
             case GetPrinterBackfillRequest r:
@@ -163,7 +170,7 @@ public sealed class AgentRequestDispatcher : IDisposable
                 return Ack;
 
             case ApplyPrinterProfilesRequest r:
-                await _worker.ApplyProfilesAsync(r.Profiles, r.DisabledPrinterIds, ct);
+                await _worker.ApplyProfilesAsync(r.Profiles, r.DisabledPrinterIds, ct, r.ActionSettings);
                 _states.Retain(r.Profiles.Select(p => p.PrinterId).ToList());
                 return Ack;
             case TestConnectionRequest r:
@@ -215,6 +222,8 @@ public sealed class AgentRequestDispatcher : IDisposable
     private void OnConsoleLineRecorded(PrinterConsoleLineRecorded recorded) => _hub.Publish(recorded);
 
     private void OnEventRecorded(PrinterEventRecorded recorded) => _hub.Publish(recorded);
+
+    private void OnActionsOffered(PrinterActionsOffered offered) => _hub.Publish(offered);
 
     // Telemetry is the one stream sent for printers nobody shows only if asked: it is by far the largest. Events,
     // console lines and state changes are rare and go out for every printer; the backend follows print jobs by

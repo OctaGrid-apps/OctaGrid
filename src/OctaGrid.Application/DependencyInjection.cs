@@ -39,6 +39,7 @@ public static class DependencyInjection
             .AddScoped<PrintersService>()
             .AddScoped<PrinterProfileFilesService>()
             .AddScoped<PrinterCommandsService>()
+            .AddScoped<PrinterActionSettingsService>()
             .AddScoped<PrinterWatchService>()
             .AddScoped<ExtensionsService>()
             .AddScoped<AgentProfilesService>()
@@ -72,6 +73,7 @@ public static class DependencyInjection
         services.AddSingleton<LibraryContentRetries>();
         services.AddSingleton<AgentProfileRetries>();
         services.AddSingleton<PrinterStateRecorder>();
+        services.AddSingleton<MissingPrinterActionsExpiry>();
 
         services.TryAddSingleton<ILibraryLimits, DefaultLibraryLimits>();
         services.TryAddSingleton<IPrintHistoryLimits, DefaultPrintHistoryLimits>();

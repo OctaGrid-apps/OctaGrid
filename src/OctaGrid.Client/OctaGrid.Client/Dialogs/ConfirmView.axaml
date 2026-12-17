@@ -1,8 +1,9 @@
-<UserControl
+﻿<UserControl
     x:Class="OctaGrid.Client.Dialogs.ConfirmView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
@@ -12,19 +13,33 @@
     x:DataType="vm:ConfirmViewModel"
     mc:Ignorable="d">
 
-    <Grid RowDefinitions="*,Auto" RowSpacing="{DynamicResource Gap.Form}">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{DynamicResource Gap.Form}">
+        <Border Classes="tile warning" IsVisible="{Binding HasWarning}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{DynamicResource Gap.Inline}">
+                <iconify:IconifyPathIcon Classes="warning" Icon="{x:Static iconify:Fluent.Warning20Regular}" />
+                <TextBlock
+                    Grid.Column="1"
+                    Classes="body"
+                    Text="{Binding Warning}"
+                    TextWrapping="Wrap" />
+            </Grid>
+        </Border>
+
         <TextBlock
+            Grid.Row="1"
             Classes="body"
+            IsVisible="{Binding HasMessage}"
             Text="{Binding Message}"
             TextWrapping="Wrap" />
 
         <StackPanel
-            Grid.Row="1"
+            Grid.Row="2"
             HorizontalAlignment="Right"
             Classes="inline">
             <Button Command="{Binding CancelCommand}" Content="Cancel" />
             <Button
                 Classes="primary"
+                Classes.danger="{Binding HasWarning}"
                 Command="{Binding ConfirmCommand}"
                 Content="{Binding ConfirmText}" />
         </StackPanel>

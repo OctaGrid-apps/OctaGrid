@@ -234,6 +234,7 @@ internal sealed class RecordingAgentLink : IAgentLink
             DownloadChunkRequest r => new DownloadChunkReply(_downloads[r.DownloadId].Skip(r.Sequence * DownloadChunkSize).Take(DownloadChunkSize).ToArray()),
             GetPrinterFileDetailsRequest => new PrinterFilesReply([]),
             GetPrintStartPlanRequest => new PrintStartPlanReply(null),
+            GetPrinterActionsRequest => new PrinterActionsReply([]),
             GetPrintThumbnailRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobPictureRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobDetailsRequest r => new PrintJobDetailsReply(JobDetails.GetValueOrDefault(r.FileName)),

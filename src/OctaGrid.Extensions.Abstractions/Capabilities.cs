@@ -133,19 +133,40 @@ public interface IConsoleSink
 }
 
 /// <summary>
-/// Optional capability: custom commands for Expert mode. Declare
-/// <see cref="ConnectorCapabilities.CustomCommands"/> and list the commands in
-/// <see cref="ConnectorDescriptor.CustomCommands"/>. The host only runs declared commands.
+/// Optional capability: the printer's actions, such as switching its light or running a Klipper macro. Declare
+/// <see cref="ConnectorCapabilities.Actions"/>. The host runs only actions on the list <see cref="GetActionsAsync"/>
+/// returns, and checks every run against it first (<see cref="PrinterActionRules"/>): the parameters are the declared
+/// ones and within their limits, a toggle says the state to switch to, and the printer is in one of the action's
+/// <see cref="PrinterActionDescriptor.AvailableStates"/>. Like G-code, an action that started runs to its end: if the
+/// printer's state changes meanwhile, the printer reacts to it, not the host.
 /// </summary>
-public interface ICustomCommands
+public interface IPrinterActions
 {
-    /// <param name="commandId">Id of a command declared in the descriptor.</param>
-    /// <param name="arguments">Values for the command's parameters, by <see cref="SettingField.Key"/>.</param>
-    /// <param name="cancellationToken">Cancels the command.</param>
-    Task<CommandResult> ExecuteAsync(
-        string commandId,
-        IReadOnlyDictionary<string, string> arguments,
-        CancellationToken cancellationToken);
+    /// <summary>
+    /// The actions this printer offers now, with the current state of each toggle. Called before every run, so a
+    /// connector that reads the list from the printer (macros) should keep it rather than ask the printer each time.
+    /// </summary>
+    Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs an action the host checked against <see cref="GetActionsAsync"/>. Return when the printer has accepted it.
+    /// When the printer rejects it, or cannot be reached, throw an exception whose message tells the user what went wrong.
+    /// Values a parameter passes on to the printer (into a macro call, for example) still have to be written so they
+    /// cannot add anything to the command.
+    /// </summary>
+    Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Raise when the list <see cref="GetActionsAsync"/> returns has changed, once it is complete (a connector that reads
+    /// macros from the printer: after each read). The host then reads the list and tells the backend the action ids, so
+    /// that what users changed about an action that is gone is forgotten after a while. Raising it when nothing changed
+    /// costs nothing; a list that never changes need not raise it.
+    /// </summary>
+    event EventHandler? ActionsChanged
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>

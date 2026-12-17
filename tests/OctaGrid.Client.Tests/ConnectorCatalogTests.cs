@@ -6,6 +6,8 @@ using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Client.Tests;
 
 /// <summary>Each agent has its own connectors; the catalog keeps them per agent and names them for the views.</summary>
@@ -15,7 +17,7 @@ public sealed class ConnectorCatalogTests
     private static readonly ConnectorDescriptor Moonraker = Connector("octagrid.moonraker", "Moonraker");
 
     private static ConnectorDescriptor Connector(string id, string name) =>
-        new(id, name, "1.0.0", "OctaGrid", ConnectorCapabilities.None, [], []);
+        new(id, name, "1.0.0", "OctaGrid", ConnectorCapabilities.None, []);
 
     private static ConnectorCatalog NewCatalog(IPrinterCommandsClient? commands = null, TimeProvider? time = null)
     {
@@ -153,6 +155,28 @@ public sealed class ConnectorCatalogTests
         public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<UserPrinterAction>> GetUserPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<UserPrinterAction> SaveUserPrinterActionAsync(Guid printerId, UserPrinterAction action, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SavePrinterActionOverrideAsync(Guid printerId, PrinterActionOverride change, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task ResetPrinterActionOverrideAsync(Guid printerId, string actionId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SetPrinterActionOrderAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
 

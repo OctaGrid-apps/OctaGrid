@@ -6,6 +6,8 @@ using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Protocol.Tests;
 
 /// <summary>
@@ -26,8 +28,25 @@ internal static class AgentMessageSamples
         "1.2.0",
         "Acme",
         ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files,
-        [new SettingField("url", "Address", SettingFieldType.Url), new SettingField("apiKey", "API key", Required: false, Secret: true)],
-        [new CustomCommandDescriptor("home", "Home", "Homes all axes", CustomCommandRisk.Medium, [])]);
+        [new SettingField("url", "Address", SettingFieldType.Url), new SettingField("apiKey", "API key", Required: false, Secret: true)]);
+
+    private static UserPrinterAction PreheatAction { get; } =
+        new(Guid.Parse("0193c0de-0000-7000-8000-000000000001"), "Preheat", "M140 S{bed}\nM104 S{nozzle}\nM106 S{material.fan}", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+        {
+            Description = "Heats the bed and the nozzle.",
+            Icon = "fire",
+            Parameters =
+            [
+                new SettingField("bed", "Bed", SettingFieldType.Number, DefaultValue: "60") { Minimum = 0, Maximum = 110 },
+                new SettingField("nozzle", "Nozzle", SettingFieldType.Choice, DefaultValue: "200", Choices: ["200", "240"]),
+                new SettingField("material", "Material", SettingFieldType.Choice, DefaultValue: "PLA", Choices: ["PLA", "PETG"]),
+            ],
+            ChoiceValues =
+            [
+                new UserPrinterActionChoice("material", "PLA", new Dictionary<string, double> { ["fan"] = 255 }),
+                new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["fan"] = 128 }),
+            ],
+        };
 
     public static IReadOnlyList<AgentRequest> Requests { get; } =
     [
@@ -53,6 +72,23 @@ internal static class AgentMessageSamples
             [new PrinterProfile(PrinterId, "acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5", ["apiKey"] = "k" })])
         {
             DisabledPrinterIds = [Guid.Parse("7d1c4f5e-2b8a-4c3d-9e6f-0a1b2c3d4e5f")],
+            ActionSettings = new Dictionary<Guid, PrinterActionSettings>
+            {
+                [PrinterId] = new()
+                {
+                    UserActions = [PreheatAction],
+                    Overrides =
+                    [
+                        new PrinterActionOverride("macro:PURGE")
+                        {
+                            Name = "Purge", Icon = "drop", Color = "3FB68B", Danger = PrinterActionDanger.Low,
+                            AvailableStates = [UniversalPrinterState.Idle, UniversalPrinterState.Paused],
+                            Revision = "3f9a0c21d4e5b678",
+                        },
+                    ],
+                    Order = ["macro:PURGE", "light"],
+                },
+            },
         },
         new TestConnectionRequest("acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5" }),
         new GetConnectorsRequest(),
@@ -72,6 +108,14 @@ internal static class AgentMessageSamples
         new AbortDownloadRequest(DownloadId),
         new GetPrinterBackfillRequest([new PrinterBackfillQuery(PrinterId, At), new PrinterBackfillQuery(Guid.Empty, null)]),
         new SetWatchedPrintersRequest([PrinterId]),
+        new GetPrinterActionsRequest(PrinterId),
+        new RunPrinterActionRequest(
+            PrinterId,
+            new PrinterActionRun("bed", new Dictionary<string, string> { ["temperature"] = "60" }),
+            PrinterActionDanger.Medium)
+        {
+            RequestedBy = "Local user",
+        },
     ];
 
     public static IReadOnlyList<AgentReply> Replies { get; } =
@@ -95,6 +139,22 @@ internal static class AgentMessageSamples
         new UploadStartedReply(UploadId, 65536),
         new DownloadStartedReply(DownloadId, 1_048_576),
         new DownloadChunkReply([1, 2, 3]),
+        new PrinterActionsReply(
+        [
+            new PrinterActionDescriptor("light", "Chamber light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
+            {
+                Icon = PrinterActionIcons.Light,
+                IsOn = true,
+            },
+            new PrinterActionDescriptor("PURGE", "Purge", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+            {
+                Description = "Purges the nozzle.",
+                Color = "FF8800",
+                Revision = "3f9a0c21d4e5b678",
+                Parameters = [new SettingField("length", "Length (mm)", SettingFieldType.Number, DefaultValue: "30") { Minimum = 1, Maximum = 100 }],
+                Source = PrinterActionSource.Discovered,
+            },
+        ]),
         new PrinterBackfillReply(
         [
             new PrinterBackfill(
@@ -155,6 +215,7 @@ internal static class AgentMessageSamples
         new PrinterEventRecorded(PrinterId, StreamId, new PrinterEvent(8, At, PrinterSeverity.Warning, "state.changed", "State changed to Failed.") { State = UniversalPrinterState.Failed }),
         new PrinterConsoleLineRecorded(PrinterId, StreamId, new ConsoleLine(43, At, "T:210.5 /210.0")),
         new ConnectorsChanged([Connector]),
+        new PrinterActionsOffered(PrinterId, ["macro:HOME_LAZY", "macro:PURGE"]),
         new PrinterStateChanged(PrinterId, UniversalPrinterState.Printing, UniversalPrinterState.Failed, "benchy.gcode", At)
         {
             Print = new PrintSummary

@@ -12,7 +12,7 @@ public sealed class SampleFolderConnector : IConnector
 {
     public const string Id = "acme.folder-sample";
 
-    public ConnectorDescriptor Descriptor { get; } = new(Id, "Folder Sample", "2.0.0", "Acme", ConnectorCapabilities.None, [], []);
+    public ConnectorDescriptor Descriptor { get; } = new(Id, "Folder Sample", "2.0.0", "Acme", ConnectorCapabilities.None, []);
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) => new MinimalSession();
 }

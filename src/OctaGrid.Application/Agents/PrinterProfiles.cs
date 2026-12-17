@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OctaGrid.Application.Secrets;
+using OctaGrid.Application.Services;
+using OctaGrid.Protocol.Printers;
 using OctaGrid.Data;
 using OctaGrid.Extensions.Models;
 
@@ -41,6 +43,29 @@ public sealed class PrinterProfiles
                 return new PrinterProfile(p.Id, p.ConnectorId, settings);
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// What users set about the actions of the agent's enabled printers (their own actions, changes and order), by
+    /// printer; printers without any are left out.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, PrinterActionSettings>> ActionSettingsForAgent(Guid agentId, CancellationToken cancellationToken)
+    {
+        // The changes and order are JSON columns, so printers without any are left out after reading.
+        var printers = await _context.Printers
+            .AsNoTracking()
+            .Where(p => p.AgentId == agentId && p.Enabled)
+            .ToListAsync(cancellationToken);
+        return printers
+            .Where(p => p.UserActions.Count > 0 || p.ActionCustomizations.Count > 0 || p.ActionOrder.Count > 0)
+            .ToDictionary(
+                p => p.Id,
+                p => new PrinterActionSettings
+                {
+                    UserActions = p.UserActions.OrderBy(a => a.Position).Select(PrinterActionSettingsService.ToDto).ToList(),
+                    Overrides = p.ActionCustomizations.Select(PrinterActionSettingsService.ToDto).ToList(),
+                    Order = p.ActionOrder.ToList(),
+                });
     }
 
     /// <summary>The agent's disabled printers: not run by the agent, but their data is kept.</summary>

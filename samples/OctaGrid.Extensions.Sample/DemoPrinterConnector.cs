@@ -7,8 +7,9 @@ namespace OctaGrid.Extensions.Sample;
 
 /// <summary>
 /// A sample connector for trying the extension system. It needs no printer: every printer you add with it is
-/// simulated. It heats up, "prints" a file, can be paused, resumed and stopped, keeps a few fake files and has one
-/// custom command. It is also a small, complete example of what a connector looks like.
+/// simulated. It heats up, "prints" a file, can be paused, resumed and stopped, keeps a few fake files and offers
+/// three actions: a light to switch, a greeting and a fan speed to set. It is also a small, complete example of what a
+/// connector looks like.
 /// <para>
 /// It shows how a connector reports problems: near the end of a print it publishes a "filament is running low"
 /// condition, and leaves it out of later snapshots once the print is over. A connector never writes events itself.
@@ -26,7 +27,7 @@ public sealed class DemoPrinterConnector : IConnector
         "Demo printer (simulated)",
         "1.0.0",
         "OctaGrid Samples",
-        ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.CustomCommands
+        ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.Actions
             | ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands,
         [
             new SettingField(
@@ -34,11 +35,6 @@ public sealed class DemoPrinterConnector : IConnector
                 Required: false, DefaultValue: DemoSession.NormalSpeed,
                 Help: "Fast makes a print take seconds instead of minutes.",
                 Choices: [DemoSession.NormalSpeed, DemoSession.FastSpeed]),
-        ],
-        [
-            new CustomCommandDescriptor(
-                DemoSession.HelloCommand, "Say hello", "Answers with a message, to show that custom commands work.",
-                CustomCommandRisk.Low, []),
         ]);
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) =>
@@ -46,12 +42,14 @@ public sealed class DemoPrinterConnector : IConnector
 }
 
 /// <summary>The simulated printer behind <see cref="DemoPrinterConnector"/>.</summary>
-public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, ICustomCommands, IConsoleOutput, IConsoleInput
+public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, IPrinterActions, IConsoleOutput, IConsoleInput
 {
     public const string SpeedKey = "speed";
     public const string NormalSpeed = "Normal";
     public const string FastSpeed = "Fast";
-    public const string HelloCommand = "hello";
+    public const string FanAction = "fan";
+    public const string HelloAction = "hello";
+    public const string LightAction = "light";
 
     /// <summary>The code of the condition published near the end of a print. Stays the same while the problem lasts.</summary>
     public const string FilamentLowCode = "filament.low";
@@ -78,6 +76,7 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
     private IConsoleSink? _console;
     private ITelemetrySink? _sink;
     private UniversalPrinterState _state = UniversalPrinterState.Idle;
+    private bool _lightOn;
     private string? _fileName;
     private int _ticksInState;
     private int _printTicks;
@@ -235,15 +234,67 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
         return Task.CompletedTask;
     }
 
-    // ---- Custom commands ----
+    // ---- Actions ----
 
-    public Task<CommandResult> ExecuteAsync(
-        string commandId,
-        IReadOnlyDictionary<string, string> arguments,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(commandId == HelloCommand
-            ? CommandResult.Ok("Hello from the sample extension!")
-            : CommandResult.Fail($"Unknown command '{commandId}'."));
+    public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken)
+    {
+        bool lightOn;
+        lock (_gate)
+        {
+            lightOn = _lightOn;
+        }
+
+        IReadOnlyList<PrinterActionDescriptor> actions =
+        [
+            // A light does no harm, so it can be switched whatever the printer is doing.
+            new(LightAction, "Light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
+            {
+                Icon = PrinterActionIcons.Light,
+                IsOn = lightOn,
+            },
+            new(HelloAction, "Say hello", PrinterActionKind.Button, PrinterActionDanger.Low, [UniversalPrinterState.Idle])
+            {
+                Description = "Writes a greeting to the console, to show that actions work.",
+                Icon = "hand-wave",
+            },
+
+            // A value sent to a printer is bounded: the host refuses a speed outside 0 to 100 before this sees it.
+            new(FanAction, "Set fan", PrinterActionKind.Button, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
+            {
+                Description = "Sets the part cooling fan's speed.",
+                Icon = "weather-snowflake",
+                Parameters = [new SettingField("speed", "Speed (%)", SettingFieldType.Number, DefaultValue: "50") { Minimum = 0, Maximum = 100 }],
+            },
+        ];
+        return Task.FromResult(actions);
+    }
+
+    /// <summary>The host has checked the run against <see cref="GetActionsAsync"/>, so only the action itself is left to do.</summary>
+    public Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken)
+    {
+        switch (run.ActionId)
+        {
+            case LightAction:
+                lock (_gate)
+                {
+                    _lightOn = run.On == true;
+                }
+
+                _console?.WriteLine(_lightOn ? "// Light on" : "// Light off");
+                break;
+            case HelloAction:
+                _console?.WriteLine("Hello from the sample extension!");
+                break;
+            case FanAction:
+                var speed = run.Arguments.TryGetValue("speed", out var value) ? value : "50";
+                _console?.WriteLine($"// Fan at {speed}%");
+                break;
+            default:
+                throw new ValidationException("actionId", $"Unknown action \"{run.ActionId}\".");
+        }
+
+        return Task.CompletedTask;
+    }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 

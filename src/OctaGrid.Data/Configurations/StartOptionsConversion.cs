@@ -8,8 +8,8 @@ namespace OctaGrid.Data.Configurations;
 internal static class StartOptionsConversion
 {
     public static readonly ValueConverter<IReadOnlyDictionary<string, string>, string> Converter = new(
-        options => JsonSerializer.Serialize(options, (JsonSerializerOptions?)null),
-        json => JsonSerializer.Deserialize<Dictionary<string, string>>(json, (JsonSerializerOptions?)null) ?? new Dictionary<string, string>());
+        options => JsonSerializer.Serialize(options, StoredJson.Options),
+        json => JsonSerializer.Deserialize<Dictionary<string, string>>(json, StoredJson.Options) ?? new Dictionary<string, string>());
 
     // Options are replaced as a whole, never changed in place.
     public static readonly ValueComparer<IReadOnlyDictionary<string, string>> Comparer = new(

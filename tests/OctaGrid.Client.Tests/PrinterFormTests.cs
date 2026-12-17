@@ -13,16 +13,14 @@ public class PrinterFormTests
             new SettingField("url", "Printer address", SettingFieldType.Url),
             new SettingField("apiKey", "Access code", Secret: true),
             new SettingField("serialNumber", "Serial number", Required: false),
-        ],
-        []);
+        ]);
 
     private static readonly ConnectorDescriptor Moonraker = new(
         "octagrid.moonraker", "Moonraker (Klipper)", "1.0.0", "OctaGrid", ConnectorCapabilities.None,
         [
             new SettingField("url", "Printer address", SettingFieldType.Url),
             new SettingField("apiKey", "API key", Required: false, Secret: true),
-        ],
-        []);
+        ]);
 
     private static readonly ConnectorDescriptor Rich = new(
         "acme.rich", "Rich", "1.0.0", "Acme", ConnectorCapabilities.None,
@@ -30,8 +28,7 @@ public class PrinterFormTests
             new SettingField("port", "Port", SettingFieldType.Number),
             new SettingField("tls", "Use TLS", SettingFieldType.Boolean, Required: false),
             new SettingField("mode", "Mode", SettingFieldType.Choice, DefaultValue: "fast", Choices: ["fast", "slow"]),
-        ],
-        []);
+        ]);
 
     private static PrinterViewModel Form(string connectorId = "octagrid.bambu-mqtt", Printer? saved = null, params ConnectorDescriptor[] connectors)
     {
@@ -422,7 +419,7 @@ public class PrinterFormTests
     {
         var connector = new ConnectorDescriptor(
             "acme.x", "X", "1.0.0", "Acme", ConnectorCapabilities.None,
-            [new SettingField("token", "Token", Secret: true), new SettingField("host", "Host", SettingFieldType.Url)], []);
+            [new SettingField("token", "Token", Secret: true), new SettingField("host", "Host", SettingFieldType.Url)]);
 
         var address = PrinterDisplay.Address(connector, new Dictionary<string, string> { ["host"] = "h.local", ["token"] = "t" });
 

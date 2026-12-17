@@ -1,0 +1,209 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Dialogs.UserActionEditorView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    d:DesignWidth="520"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:UserActionEditorViewModel"
+    mc:Ignorable="d">
+    <Grid
+        Width="520"
+        RowDefinitions="*,Auto,Auto"
+        RowSpacing="{DynamicResource Gap.Form}">
+        <ScrollViewer MaxHeight="560">
+            <!--  Clear of the scroll bar, which overlays the content  -->
+            <StackPanel Margin="{DynamicResource Padding.ScrollGutter}" Classes="form">
+                <StackPanel Classes="field">
+                    <Label Content="Name" Target="actionName" />
+                    <TextBox x:Name="actionName" Text="{Binding Name}" />
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <Label Content="Description (optional)" Target="actionDescription" />
+                    <TextBox x:Name="actionDescription" Text="{Binding Description}" />
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <Label Content="Icon (optional)" Target="actionIcon" />
+                    <StackPanel Classes="inline">
+                        <controls:ActionIconPicker IconName="{Binding Icon}" Preview="{Binding IconPreview}" />
+                        <TextBox
+                            x:Name="actionIcon"
+                            MinWidth="200"
+                            PlaceholderText="For example, fire"
+                            Text="{Binding Icon}" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <TextBlock Classes="body" Text="Colour" />
+                    <controls:ActionColorPicker DataContext="{Binding Color}" />
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <Label Content="G-code" Target="actionGcode" />
+                    <TextBlock
+                        Classes="caption secondary"
+                        Text="One command per line. Write {key} where a parameter's value goes."
+                        TextWrapping="Wrap" />
+                    <TextBox
+                        x:Name="actionGcode"
+                        MinHeight="120"
+                        AcceptsReturn="True"
+                        FontFamily="{DynamicResource Font.Family.Mono}"
+                        Text="{Binding Gcode}"
+                        TextWrapping="NoWrap" />
+                </StackPanel>
+
+                <!--  Parameters  -->
+                <StackPanel Classes="field">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Classes="body"
+                            Text="Parameters" />
+                        <Button
+                            Grid.Column="1"
+                            Classes="small"
+                            Command="{Binding AddParameterCommand}">
+                            <StackPanel Classes="icon-label">
+                                <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
+                                <TextBlock Text="Add" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Parameters}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="{DynamicResource Gap.Inline}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:UserActionParameterViewModel">
+                                <Border
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card">
+                                    <StackPanel Classes="card-content">
+                                        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                            <TextBox
+                                                AutomationProperties.Name="Parameter key"
+                                                PlaceholderText="key"
+                                                Text="{Binding Key}" />
+                                            <TextBox
+                                                Grid.Column="1"
+                                                AutomationProperties.Name="Parameter label"
+                                                PlaceholderText="Label"
+                                                Text="{Binding Label}" />
+                                            <ComboBox
+                                                Grid.Column="2"
+                                                AutomationProperties.Name="Parameter type"
+                                                ItemsSource="{x:Static vm:UserActionParameterViewModel.Types}"
+                                                SelectedItem="{Binding Type}" />
+                                            <Button
+                                                Grid.Column="3"
+                                                AutomationProperties.Name="Remove parameter"
+                                                Classes="icon"
+                                                Command="{Binding RemoveCommand}"
+                                                ToolTip.Tip="Remove parameter">
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
+                                            </Button>
+                                        </Grid>
+                                        <Grid
+                                            ColumnDefinitions="*,*"
+                                            ColumnSpacing="{DynamicResource Gap.Inline}"
+                                            IsVisible="{Binding IsNumber}">
+                                            <TextBox
+                                                AutomationProperties.Name="Smallest value"
+                                                PlaceholderText="Smallest value"
+                                                Text="{Binding Minimum}" />
+                                            <TextBox
+                                                Grid.Column="1"
+                                                AutomationProperties.Name="Largest value"
+                                                PlaceholderText="Largest value"
+                                                Text="{Binding Maximum}" />
+                                        </Grid>
+                                        <CheckBox
+                                            Content="Each choice stands for numbers"
+                                            IsChecked="{Binding ChoicesHaveValues}"
+                                            IsVisible="{Binding IsChoice}"
+                                            ToolTip.Tip="For example, a material that stands for its nozzle and bed temperatures" />
+                                        <TextBox
+                                            AutomationProperties.Name="Choices"
+                                            IsVisible="{Binding HasPlainChoices}"
+                                            PlaceholderText="Choices, separated by commas"
+                                            Text="{Binding Choices}" />
+                                        <StackPanel Classes="field" IsVisible="{Binding HasNamedChoices}">
+                                            <TextBox
+                                                AcceptsReturn="True"
+                                                AutomationProperties.Name="Choices and their numbers"
+                                                FontFamily="{DynamicResource Font.Family.Mono}"
+                                                PlaceholderText="PLA: nozzle=200, bed=60"
+                                                Text="{Binding NamedChoices}"
+                                                TextWrapping="NoWrap" />
+                                            <TextBlock
+                                                Classes="small secondary"
+                                                Text="{Binding NamedChoicesHint}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBox
+                                            AutomationProperties.Name="Default value"
+                                            PlaceholderText="Default value (optional)"
+                                            Text="{Binding DefaultValue}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!--  Who may run it, and when  -->
+                <StackPanel Classes="field">
+                    <Label Content="Danger" Target="actionDanger" />
+                    <ListBox
+                        x:Name="actionDanger"
+                        AutomationProperties.Name="Danger"
+                        Classes="choice-chips"
+                        ItemsSource="{x:Static vm:UserActionEditorViewModel.DangerChoices}"
+                        SelectedItem="{Binding SelectedDanger}" />
+                    <TextBlock
+                        Classes="caption secondary"
+                        Text="{Binding DangerHelp}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Classes="field">
+                    <TextBlock Classes="body" Text="When it may run" />
+                    <controls:ActionStatesPicker DataContext="{Binding States}" />
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <ItemsControl
+            Grid.Row="1"
+            IsVisible="{Binding HasErrors}"
+            ItemsSource="{Binding Errors}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                    <TextBlock
+                        Classes="caption"
+                        Foreground="{DynamicResource SystemErrorTextColor}"
+                        Text="{Binding}"
+                        TextWrapping="Wrap" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel
+            Grid.Row="2"
+            HorizontalAlignment="Right"
+            Classes="inline">
+            <Button Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button
+                Classes="primary"
+                Command="{Binding SaveCommand}"
+                Content="Save" />
+        </StackPanel>
+    </Grid>
+</UserControl>

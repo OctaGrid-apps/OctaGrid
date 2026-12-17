@@ -22,8 +22,7 @@ public sealed class PrinterProfileFilesServiceTests : IDisposable
             new SettingField("url", "Address"),
             new SettingField("serialNumber", "Serial number", Required: false),
             new SettingField("accessCode", "Access code", Secret: true),
-        ],
-        []);
+        ]);
 
     private readonly AgentLinkFixture _fixture = new();
 

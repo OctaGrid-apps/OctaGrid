@@ -12,7 +12,7 @@ public sealed class TrustSampleConnector : IConnector
 {
     public const string Id = "acme.trust-sample";
 
-    public ConnectorDescriptor Descriptor { get; } = new(Id, "Trust Sample", "1.0.0", "Acme", ConnectorCapabilities.None, [], []);
+    public ConnectorDescriptor Descriptor { get; } = new(Id, "Trust Sample", "1.0.0", "Acme", ConnectorCapabilities.None, []);
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) => new MinimalSession();
 }

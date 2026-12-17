@@ -1,0 +1,251 @@
+using System.Text.Json;
+using OctaGrid.Connectors.Moonraker;
+using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
+
+namespace OctaGrid.Connectors.Tests;
+
+/// <summary>
+/// A Klipper printer offers its macros as actions. The payload was recorded from a Voron (Klipper v0.14, Moonraker
+/// v0.11) with Mainsail's client macros, Stealthburner LED macros and a filament sensor; the configfile answer is cut
+/// down to the macro sections, without their G-code, and the printer section.
+/// </summary>
+public class MoonrakerMacroTests
+{
+    private const string Config = """
+        {"eventtime":423.102056826,"status":{"configfile":{"config":{
+            "gcode_macro _CLIENT_VARIABLE":{},
+            "gcode_macro CANCEL_PRINT":{"description":"Cancel the actual running print","rename_existing":"CANCEL_PRINT_BASE"},
+            "gcode_macro PAUSE":{"description":"Pause the actual running print","rename_existing":"PAUSE_BASE"},
+            "gcode_macro RESUME":{"description":"Resume the actual running print","rename_existing":"RESUME_BASE"},
+            "gcode_macro SET_PAUSE_NEXT_LAYER":{"description":"Enable a pause if the next layer is reached"},
+            "gcode_macro SET_PAUSE_AT_LAYER":{"description":"Enable/disable a pause if a given layer number is reached"},
+            "gcode_macro SET_PRINT_STATS_INFO":{"rename_existing":"SET_PRINT_STATS_INFO_BASE","description":"Overwrite, to get pause_next_layer and pause_at_layer feature"},
+            "gcode_macro _TOOLHEAD_PARK_PAUSE_CANCEL":{"description":"Helper: park toolhead used in PAUSE and CANCEL_PRINT"},
+            "gcode_macro _CLIENT_EXTRUDE":{"description":"Extrudes, if the extruder is hot enough"},
+            "gcode_macro _CLIENT_RETRACT":{"description":"Retracts, if the extruder is hot enough"},
+            "gcode_macro _CLIENT_LINEAR_MOVE":{"description":"Linear move with save and restore of the gcode state"},
+            "gcode_macro _sb_vars":{},
+            "gcode_macro _set_sb_leds":{},
+            "gcode_macro _set_sb_leds_by_name":{},
+            "gcode_macro _set_logo_leds":{},
+            "gcode_macro _set_nozzle_leds":{},
+            "gcode_macro set_logo_leds_off":{},
+            "gcode_macro set_nozzle_leds_on":{},
+            "gcode_macro set_nozzle_leds_off":{},
+            "gcode_macro status_off":{},
+            "gcode_macro status_ready":{},
+            "gcode_macro status_busy":{},
+            "gcode_macro status_heating":{},
+            "gcode_macro status_leveling":{},
+            "gcode_macro status_homing":{},
+            "gcode_macro status_cleaning":{},
+            "gcode_macro status_meshing":{},
+            "gcode_macro status_calibrating_z":{},
+            "gcode_macro status_printing":{},
+            "gcode_macro _KNOMI_STATUS":{},
+            "gcode_macro M109":{"rename_existing":"M109.1"},
+            "gcode_macro M190":{"rename_existing":"M190.1"},
+            "gcode_macro BED_MESH_CALIBRATE":{"rename_existing":"BTT_BED_MESH_CALIBRATE"},
+            "gcode_macro QUAD_GANTRY_LEVEL":{"rename_existing":"BTT_QUAD_GANTRY_LEVEL"},
+            "gcode_macro TEST_RESONANCES_X":{"description":"Run resonance test on X axis"},
+            "gcode_macro TEST_RESONANCES_Y":{"description":"Run resonance test on Y axis"},
+            "gcode_macro CHECK_AXES_CONFIG":{"description":"Quick check of all stepper configurations"},
+            "gcode_macro LOAD_FILAMENT":{"description":"Loads filament into the extruder"},
+            "gcode_macro UNLOAD_FILAMENT":{"description":"Unloads filament from the extruder"},
+            "gcode_macro _SFS_ENABLE":{"description":"Enable Smart Filament Sensor and FilamATrix"},
+            "gcode_macro _SFS_DISABLE":{"description":"Disable Smart Filament Sensor and FilamATrix"},
+            "gcode_macro _SFS_PAUSE":{"description":"Pause with SFS reason"},
+            "gcode_macro PRINT_START":{},
+            "gcode_macro PRINT_END":{},
+            "gcode_macro HOME_LAZY":{"description":"Homes only unhomed axes, but always re-homes Z for safety."},
+            "gcode_macro PID_TUNE_EXTRUDER":{},
+            "gcode_macro PID_TUNE_BED":{},
+            "gcode_macro CUT_FILAMENT":{"description":"Manual filament cut procedure for FilamATrix"},
+            "gcode_macro ADXL_TUNE":{"description":"Runs resonance testing for both axes"},
+            "printer":{"kinematics":"corexy","max_velocity":"400","max_accel":"10000","max_z_velocity":"30","max_z_accel":"500","square_corner_velocity":"8.0"},
+            "gcode_macro T0":{}}}}}
+        """;
+
+    // Recorded from the same printer with each macro's G-code; PRINT_START is cut down to the lines that read its
+    // parameters.
+    private const string Templates = """
+        {"status":{"configfile":{"config":{
+            "gcode_macro LOAD_FILAMENT":{"description":"Loads filament into the extruder","gcode":"\n{% set temp = params.TEMP|default(230)|int %}\n\n{% if printer[\"filament_switch_sensor toolhead_sensor\"].filament_detected %}\n{action_respond_info(\"Filament already loaded in the toolhead. Aborting load.\")}\nM117 Filament already loaded\n{% else %}\n_SFS_DISABLE\nSAVE_GCODE_STATE NAME=load_state\nM117 Loading Filament...\nM109 S{temp}\n\nSTATUS_BUSY\nG91\nG92 E0\nG1 E50 F300\nG1 E50 F150\nG1 E-2.0 F2400\nG92 E0\nM400\n\nM117 Filament Loaded\nSTATUS_READY\nRESTORE_GCODE_STATE NAME=load_state\n{% endif %}"},
+            "gcode_macro PID_TUNE_EXTRUDER":{"gcode":"\nPID_CALIBRATE HEATER=extruder TARGET={params.TARGET|default(220)}"},
+            "gcode_macro SET_PAUSE_AT_LAYER":{"description":"Enable/disable a pause if a given layer number is reached","gcode":"\n{% set pause_at_layer = printer['gcode_macro SET_PRINT_STATS_INFO'].pause_at_layer %}\n{% set ENABLE = params.ENABLE|int != 0 if params.ENABLE is defined\nelse params.LAYER is defined %}\n{% set LAYER = params.LAYER|default(pause_at_layer.layer)|int %}\n{% set MACRO = params.MACRO|default(pause_at_layer.call, True) %}\nSET_GCODE_VARIABLE MACRO=SET_PRINT_STATS_INFO VARIABLE=pause_at_layer VALUE=\"{{ 'enable': ENABLE, 'layer': LAYER, 'call': MACRO }}\""},
+            "gcode_macro PRINT_START":{"gcode":"\n\n{% set BED = params.BED|default(60)|float %}\n{% set EXTRUDER = params.EXTRUDER|default(200)|float %}\n\n\n{% set print_min = params.PRINT_MIN|default(\"20,20\") %}\n{% set print_max = params.PRINT_MAX|default(\"280,280\") %}\n\n\n{% set mesh_method = params.METHOD|default(\"scan\") %}\n{% set mesh_path = params.PATH|default(\"snake\") %}\n{% set mesh_speed = params.SPEED|default(300.0)|float %}\n{% set mesh_height = params.HEIGHT|default(4.0)|float %}\n{% set mesh_adaptive = params.ADAPTIVE|default(1)|int %}\n"},
+            "gcode_macro M109":{"rename_existing":"M109.1","gcode":"\nM109.1 {rawparams}"}}}}}
+        """;
+
+    private static PrinterActionDescriptor WithTemplate(string macro) =>
+        KlipperMacros.Discover(JsonDocument.Parse(Templates).RootElement).Single(a => a.Name == macro);
+
+    [Fact]
+    public void The_parameters_a_template_reads_become_optional_fields_filled_in_with_their_written_out_default()
+    {
+        var start = WithTemplate("PRINT_START");
+
+        Assert.Equal(
+            ["BED", "EXTRUDER", "PRINT_MIN", "PRINT_MAX", "METHOD", "PATH", "SPEED", "HEIGHT", "ADAPTIVE"],
+            start.Parameters.Select(p => p.Key));
+        Assert.All(start.Parameters, p => Assert.Equal((SettingFieldType.Text, false), (p.Type, p.Required)));
+        Assert.Equal(
+            ["60", "200", "20,20", "280,280", "scan", "snake", "300.0", "4.0", "1"],
+            start.Parameters.Select(p => p.DefaultValue));
+        Assert.Equal("230", Assert.Single(WithTemplate("LOAD_FILAMENT").Parameters).DefaultValue);
+        Assert.Equal("TARGET", Assert.Single(WithTemplate("PID_TUNE_EXTRUDER").Parameters).Key);
+    }
+
+    [Fact]
+    public void A_parameter_read_several_ways_is_listed_once_and_a_default_from_a_variable_is_not_filled_in()
+    {
+        var pause = WithTemplate("SET_PAUSE_AT_LAYER");
+
+        Assert.Equal(["ENABLE", "LAYER", "MACRO"], pause.Parameters.Select(p => p.Key));
+        Assert.All(pause.Parameters, p => Assert.Null(p.DefaultValue));
+    }
+
+    [Theory]
+    [InlineData("""{% set x = params['SPEED'] %}""", "SPEED")]
+    [InlineData("""{% if 'RESTORE' not in params %}""", "RESTORE")]
+    [InlineData("""{% set t = params.temp|default(200) %}""", "TEMP")]
+    [InlineData("""{% set s = params._HIDDEN|default(1) %}""", null)]
+    [InlineData("""M109.1 {rawparams}""", null)]
+    public void Every_way_a_template_names_a_parameter_is_found_and_rawparams_names_none(string gcode, string? expected)
+    {
+        var answer = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            status = new { configfile = new { config = new Dictionary<string, object> { ["gcode_macro TEST"] = new { gcode } } } },
+        })).RootElement;
+
+        Assert.Equal(expected is null ? [] : [expected], Assert.Single(KlipperMacros.Discover(answer)).Parameters.Select(p => p.Key));
+    }
+
+    [Theory]
+    [InlineData("""{% set c = params.COLOR|default("#FF0000") %}""", null)]
+    [InlineData("""{% set m = params.MIN|default("20, 20") %}""", null)]
+    [InlineData("""{% set m = params.MIN|default('20,20') %}""", "20,20")]
+    public void A_written_out_default_is_filled_in_only_when_it_can_be_sent_as_it_is(string gcode, string? expected)
+    {
+        var answer = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            status = new { configfile = new { config = new Dictionary<string, object> { ["gcode_macro TEST"] = new { gcode } } } },
+        })).RootElement;
+
+        Assert.Equal(expected, Assert.Single(Assert.Single(KlipperMacros.Discover(answer)).Parameters).DefaultValue);
+    }
+
+    [Fact]
+    public void A_macro_runs_with_the_values_given_in_the_order_it_reads_them_and_empty_ones_left_out()
+    {
+        var start = WithTemplate("PRINT_START");
+        var values = new Dictionary<string, string> { ["SPEED"] = "200", ["BED"] = "110", ["PRINT_MIN"] = "20,20", ["METHOD"] = "" };
+
+        Assert.Equal("PRINT_START BED=110 PRINT_MIN=20,20 SPEED=200", KlipperMacros.CommandOf("PRINT_START", start.Parameters, values));
+        Assert.Equal("PRINT_START", KlipperMacros.CommandOf("PRINT_START", start.Parameters, new Dictionary<string, string>()));
+    }
+
+    [Theory]
+    [InlineData("240 EXTRUDER=300")]
+    [InlineData("240;M112")]
+    [InlineData("240#")]
+    [InlineData("\"240\"")]
+    [InlineData("'240'")]
+    [InlineData("240\tX")]
+    public void A_value_that_could_add_a_parameter_a_command_or_a_comment_is_refused(string value)
+    {
+        var load = WithTemplate("LOAD_FILAMENT");
+
+        var refused = Assert.Throws<ValidationException>(() =>
+            KlipperMacros.CommandOf("LOAD_FILAMENT", load.Parameters, new Dictionary<string, string> { ["TEMP"] = value }));
+        Assert.Contains("TEMP", refused.Failures.Keys);
+    }
+
+    private static IReadOnlyList<PrinterActionDescriptor> Discovered() =>
+        KlipperMacros.Discover(JsonDocument.Parse(Config).RootElement);
+
+    [Fact]
+    public void Macros_meant_to_be_run_by_hand_are_offered_by_their_name()
+    {
+        Assert.Equal(
+        [
+            "SET_PAUSE_NEXT_LAYER", "SET_PAUSE_AT_LAYER", "set_logo_leds_off", "set_nozzle_leds_on", "set_nozzle_leds_off",
+            "status_off", "status_ready", "status_busy", "status_heating", "status_leveling", "status_homing", "status_cleaning",
+            "status_meshing", "status_calibrating_z", "status_printing", "TEST_RESONANCES_X", "TEST_RESONANCES_Y",
+            "CHECK_AXES_CONFIG", "LOAD_FILAMENT", "UNLOAD_FILAMENT", "PRINT_START", "PRINT_END", "HOME_LAZY",
+            "PID_TUNE_EXTRUDER", "PID_TUNE_BED", "CUT_FILAMENT", "ADXL_TUNE", "T0",
+        ],
+            Discovered().Select(a => a.Name));
+    }
+
+    [Theory]
+    [InlineData("_CLIENT_EXTRUDE")]
+    [InlineData("_sb_vars")]
+    [InlineData("CANCEL_PRINT")]
+    [InlineData("PAUSE")]
+    [InlineData("M109")]
+    [InlineData("BED_MESH_CALIBRATE")]
+    public void Helpers_and_macros_that_replace_a_klipper_command_are_left_out(string macro)
+    {
+        Assert.DoesNotContain(Discovered(), a => a.Name == macro);
+    }
+
+    [Fact]
+    public void A_macros_revision_follows_its_code_but_not_its_layout()
+    {
+        var revision = KlipperMacros.RevisionOf("G28\nG1 Z10 F600");
+
+        Assert.Equal(revision, KlipperMacros.RevisionOf("  G28\n\n   G1 Z10 F600  \n"));
+        Assert.NotEqual(revision, KlipperMacros.RevisionOf("G28\nG1 Z20 F600"));
+        Assert.Equal(revision, KlipperMacros.Discover(JsonDocument.Parse(Macros("G28\nG1 Z10 F600")).RootElement).Single().Revision);
+    }
+
+    private static string Macros(string gcode) =>
+        JsonSerializer.Serialize(new { status = new { configfile = new { config = new Dictionary<string, object> { ["gcode_macro PARK"] = new { gcode } } } } });
+
+    [Fact]
+    public void A_macro_is_a_button_of_medium_danger_that_needs_setup_before_it_runs()
+    {
+        var load = Discovered().Single(a => a.Name == "LOAD_FILAMENT");
+
+        Assert.Equal("macro:LOAD_FILAMENT", load.Id);
+        Assert.Equal("Loads filament into the extruder", load.Description);
+        Assert.Equal(PrinterActionKind.Button, load.Kind);
+        Assert.Equal(PrinterActionDanger.Medium, load.Danger);
+        Assert.Empty(load.AvailableStates);
+        Assert.Equal(PrinterActionSource.Discovered, load.Source);
+        Assert.Equal("code", load.Icon);
+    }
+
+    [Fact]
+    public void Klippers_placeholder_description_is_not_shown()
+    {
+        Assert.Null(Discovered().Single(a => a.Name == "PRINT_START").Description);
+    }
+
+    [Theory]
+    [InlineData("macro:LOAD_FILAMENT", "LOAD_FILAMENT")]
+    [InlineData("macro:LOAD_FILAMENT M112", null)]
+    [InlineData("macro:LOAD_FILAMENT\nM112", null)]
+    [InlineData("LOAD_FILAMENT", null)]
+    [InlineData("macro:", null)]
+    public void Only_a_plain_command_word_is_ever_sent_as_a_macro(string actionId, string? expected)
+    {
+        Assert.Equal(expected, KlipperMacros.MacroOf(actionId));
+    }
+
+    [Fact]
+    public void A_name_that_is_not_a_plain_command_word_is_not_offered()
+    {
+        var answer = JsonDocument.Parse("""{"status":{"configfile":{"config":{"gcode_macro HOME; M112":{},"gcode_macro OK":{}}}}}""").RootElement;
+
+        Assert.Equal(["OK"], KlipperMacros.Discover(answer).Select(a => a.Name));
+    }
+
+    [Fact]
+    public void An_answer_without_a_configfile_offers_nothing()
+    {
+        Assert.Empty(KlipperMacros.Discover(JsonDocument.Parse("""{"status":{}}""").RootElement));
+    }
+}

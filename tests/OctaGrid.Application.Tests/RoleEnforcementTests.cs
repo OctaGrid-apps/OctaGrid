@@ -30,6 +30,8 @@ public sealed class RoleEnforcementTests : IDisposable
 
     private static readonly IReadOnlyDictionary<string, string> Url = new Dictionary<string, string> { ["url"] = "192.168.1.9" };
     private static readonly IReadOnlyDictionary<string, string> NoSecrets = new Dictionary<string, string>();
+    private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
+    private static readonly UserPrinterAction Home = new(Guid.Empty, "Home", "G28", PrinterActionDanger.Medium, [UniversalPrinterState.Idle]);
 
     private static readonly byte[] ProfileFile = JsonSerializer.SerializeToUtf8Bytes(
         new PrinterProfilesFile(PrinterProfilesFile.FormatName, PrinterProfilesFile.CurrentVersion, DateTimeOffset.UnixEpoch, [new PrinterProfileEntry("Imported", Connector, Url)]),
@@ -59,6 +61,19 @@ public sealed class RoleEnforcementTests : IDisposable
         ["files.upload"] = (Permission.ManageFiles, (s, u) => s.Commands.UploadFile(u, s.PrinterId, new MemoryStream([1, 2, 3]), "a.gcode", None)),
         ["files.delete"] = (Permission.ManageFiles, (s, u) => s.Commands.DeleteFile(u, s.PrinterId, "a.gcode", None)),
         ["files.download"] = (Permission.ManageFiles, async (s, u) => await (await s.Commands.OpenFile(u, s.PrinterId, "a.gcode", None)).DisposeAsync()),
+        ["actions.list"] = (Permission.View, (s, u) => s.Commands.GetActions(u, s.PrinterId, None)),
+        ["actions.run"] = (Permission.ControlPrint, (s, u) => s.Commands.RunAction(u, s.PrinterId, new PrinterActionRun("light", Empty, On: true), None)),
+        ["user-actions.list"] = (Permission.SendCommands, (s, u) => s.UserActions.List(u, s.PrinterId, None)),
+        ["user-actions.save"] = (Permission.SendCommands, (s, u) => s.UserActions.Save(u, s.PrinterId, Home, None)),
+        ["user-actions.delete"] = (Permission.SendCommands, async (s, u) =>
+            await s.UserActions.Delete(u, s.PrinterId, (await s.UserActions.Save(u, s.PrinterId, Home, None)).Id, None)),
+        ["action-visibility.list"] = (Permission.View, (s, u) => s.UserActions.Hidden(u, s.PrinterId, None)),
+        ["action-visibility.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetHidden(u, s.PrinterId, "light", true, None)),
+        ["action-overrides.list"] = (Permission.View, (s, u) => s.UserActions.Overrides(u, s.PrinterId, None)),
+        ["action-overrides.save"] = (Permission.SendCommands, (s, u) =>
+            s.UserActions.SaveOverride(u, s.PrinterId, new PrinterActionOverride("light") { Danger = PrinterActionDanger.Low }, None)),
+        ["action-overrides.reset"] = (Permission.SendCommands, (s, u) => s.UserActions.ResetOverride(u, s.PrinterId, "light", None)),
+        ["action-order.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetOrder(u, s.PrinterId, ["light"], None)),
         ["console.send"] = (Permission.SendCommands, (s, u) => s.Commands.SendConsoleCommand(u, s.PrinterId, "M105", None)),
         ["telemetry.watch"] = (Permission.View, (s, u) => s.Watch.Watch(u, Guid.NewGuid(), [s.PrinterId], null, None)),
         ["connection.test-saved"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, s.PrinterId, null, None)),
@@ -158,7 +173,7 @@ public sealed class RoleEnforcementTests : IDisposable
         var userId = _fixture.AddMember(role);
 
         // The printer's connector takes G-code, so that sending the library's file is allowed to succeed.
-        _fixture.Link.Connectors.Add(new ConnectorDescriptor(Connector, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, [], []) { UploadExtensions = [".gcode"] });
+        _fixture.Link.Connectors.Add(new ConnectorDescriptor(Connector, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, []) { UploadExtensions = [".gcode"] });
         _fixture.Link.Downloadable["a.gcode"] = [1, 2, 3];
 
         await using var context = _fixture.NewContext();
@@ -239,6 +254,7 @@ public sealed class RoleEnforcementTests : IDisposable
             ProfileFiles = fixture.ProfileFiles(context);
             var routing = new PrinterRouting(context, access);
             Commands = new PrinterCommandsService(access, routing, fixture.Secrets(context), fixture.Link, new PrintStartRecords(context));
+            UserActions = new PrinterActionSettingsService(context, access);
             Watch = new PrinterWatchService(routing, fixture.Link, new PrinterWatchRegistry());
             Extensions = new ExtensionsService(access, fixture.Link);
             Dashboards = new DashboardsService(context, access);
@@ -264,6 +280,8 @@ public sealed class RoleEnforcementTests : IDisposable
         public AgentsService Agents { get; }
 
         public PrinterCommandsService Commands { get; }
+
+        public PrinterActionSettingsService UserActions { get; }
 
         public Guid DashboardId { get; }
 

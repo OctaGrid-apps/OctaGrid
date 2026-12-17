@@ -53,15 +53,26 @@ public partial class PrinterPageViewModel : ViewModelBase
         Files = card.CreateFilesViewModel();
         PrinterEvents = card.CreateEventsViewModel();
         PrinterConsole = card.CreateConsoleViewModel();
+        PrinterActions = card.CreateActionsViewModel();
+        PrinterActions.IsSharedWorkspace = appSettings.StartupSettings.Mode == ClientMode.Remote;
+        HasActions = card.SupportsActions || card.SupportsConsoleCommands;
         TemperatureChart = new TemperatureChartViewModel(card.TemperatureHistory, appSettings, card.Sensors);
         HasConsole = card.SupportsConsole;
         PrinterConsole.IsExpertMode = appSettings.ClientSettings.IsExpertMode;
+        PrinterActions.IsExpertMode = appSettings.ClientSettings.IsExpertMode;
         Files.IsOffline = IsPrinterOffline;
 
         Item.PropertyChanged += OnItemPropertyChanged;
         Card.PropertyChanged += OnCardPropertyChanged;
         Files.PropertyChanged += OnFilesPropertyChanged;
         appSettings.SettingsChanged += OnSettingsChanged;
+
+        // The Overview tab, where the actions are, is the one the page opens on. An offline printer is asked too: its
+        // agent still lists the actions users wrote, which can be added and edited while it is off.
+        if (HasActions && Item.IsConnectorAvailable)
+        {
+            LoadActions();
+        }
     }
 
     /// <summary>The card that owns the printer's telemetry and commands.</summary>
@@ -77,6 +88,15 @@ public partial class PrinterPageViewModel : ViewModelBase
     /// Whether the Console tab is shown: the printer's connector has to report a console. Decided when the page opens.
     /// </summary>
     public bool HasConsole { get; }
+
+    /// <summary>
+    /// Whether the Actions card is shown: the printer's connector offers actions, or takes console commands, which the
+    /// printer's own actions are sent as. Decided when the page opens.
+    /// </summary>
+    public bool HasActions { get; }
+
+    /// <summary>What the printer can do on request (a light, macros), on the Overview tab.</summary>
+    public PrinterActionsViewModel PrinterActions { get; }
 
     /// <summary>What the printer wrote to its console, newest last. Only read; nothing can be sent from here.</summary>
     public PrinterConsoleViewModel PrinterConsole { get; }
@@ -231,9 +251,15 @@ public partial class PrinterPageViewModel : ViewModelBase
         }
     }
 
-    // Expert mode can be turned off while the page is open (in Settings, or in another window); the command box follows.
-    private void OnSettingsChanged(object? sender, ClientSettings settings) =>
+    private void LoadActions() =>
+        _ = PrinterActions.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+    // Expert mode can be turned off while the page is open (in Settings, or in another window); the command box and the editing of actions follow.
+    private void OnSettingsChanged(object? sender, ClientSettings settings)
+    {
         PrinterConsole.IsExpertMode = settings.IsExpertMode;
+        PrinterActions.IsExpertMode = settings.IsExpertMode;
+    }
 
     // The rows follow the file list, which is replaced as a whole each time it is loaded.
     private void OnFilesPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -254,10 +280,21 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(PrinterStatusWidget.State))
+        {
+            PrinterActions.State = Item.State;
+        }
+
         if (e.PropertyName is nameof(PrinterStatusWidget.State) or nameof(PrinterStatusWidget.IsConnectorAvailable))
         {
             var wasOffline = Files.IsOffline;
             Files.IsOffline = IsPrinterOffline;
+
+            // A connector may learn its actions only once connected (Klipper's macros), so ask again when the printer is back.
+            if (wasOffline && !Files.IsOffline && HasActions && !_stopped)
+            {
+                LoadActions();
+            }
 
             // The printer came back while its files are on screen: show them without making the user ask.
             if (wasOffline && !Files.IsOffline && SelectedTabIndex == (int)PrinterPageTab.Files)

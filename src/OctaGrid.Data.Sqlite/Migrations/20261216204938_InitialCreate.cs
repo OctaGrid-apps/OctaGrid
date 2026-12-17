@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261209215520_InitialCreate : Migration
+public partial class _20261216204938_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -235,6 +235,9 @@ public partial class _20261209215520_InitialCreate : Migration
                 ConnectorId = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 Settings = table.Column<string>(type: "TEXT", nullable: false),
                 ProtectedSecrets = table.Column<string>(type: "TEXT", nullable: true),
+                ActionCustomizations = table.Column<string>(type: "TEXT", nullable: false),
+                ActionOrder = table.Column<string>(type: "TEXT", nullable: false),
+                HiddenActionIds = table.Column<string>(type: "TEXT", nullable: false),
                 CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)
@@ -327,13 +330,43 @@ public partial class _20261209215520_InitialCreate : Migration
                 PrinterId = table.Column<Guid>(type: "TEXT", nullable: false),
                 State = table.Column<string>(type: "TEXT", maxLength: 50, nullable: true),
                 ObservedAt = table.Column<long>(type: "INTEGER", nullable: true),
-                LastSeenAt = table.Column<long>(type: "INTEGER", nullable: true)
+                LastSeenAt = table.Column<long>(type: "INTEGER", nullable: true),
+                HasMissingActions = table.Column<bool>(type: "INTEGER", nullable: false),
+                MissingActions = table.Column<string>(type: "TEXT", nullable: false)
             },
             constraints: table =>
             {
                 table.PrimaryKey("PK_PrinterStatus", x => x.PrinterId);
                 table.ForeignKey(
                     name: "FK_PrinterStatus_Printers_PrinterId",
+                    column: x => x.PrinterId,
+                    principalTable: "Printers",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "PrinterUserActions",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                Position = table.Column<int>(type: "INTEGER", nullable: false),
+                Name = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                Description = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
+                Icon = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                Color = table.Column<string>(type: "TEXT", maxLength: 6, nullable: true),
+                Gcode = table.Column<string>(type: "TEXT", maxLength: 4096, nullable: false),
+                Danger = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
+                AvailableStates = table.Column<string>(type: "TEXT", nullable: false),
+                Parameters = table.Column<string>(type: "TEXT", nullable: false),
+                ChoiceValues = table.Column<string>(type: "TEXT", nullable: false),
+                PrinterId = table.Column<Guid>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_PrinterUserActions", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_PrinterUserActions_Printers_PrinterId",
                     column: x => x.PrinterId,
                     principalTable: "Printers",
                     principalColumn: "Id",
@@ -609,6 +642,11 @@ public partial class _20261209215520_InitialCreate : Migration
             column: "WorkspaceId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_PrinterUserActions_PrinterId",
+            table: "PrinterUserActions",
+            column: "PrinterId");
+
+        migrationBuilder.CreateIndex(
             name: "IX_PrintJobs_LibraryFileId",
             table: "PrintJobs",
             column: "LibraryFileId");
@@ -684,6 +722,9 @@ public partial class _20261209215520_InitialCreate : Migration
 
         migrationBuilder.DropTable(
             name: "PrinterStatus");
+
+        migrationBuilder.DropTable(
+            name: "PrinterUserActions");
 
         migrationBuilder.DropTable(
             name: "PrintJobs");

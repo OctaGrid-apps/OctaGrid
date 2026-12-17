@@ -341,16 +341,18 @@ public class PrinterOrchestratorTests
     }
 
     [Fact]
-    public async Task Starts_a_session_with_the_profile_and_the_telemetry_sink()
+    public async Task Starts_a_session_with_the_profile_and_passes_on_what_it_reports()
     {
         var (orchestrator, connector, sessions, telemetry) = Create();
         var profile = Profile(apiKey: "secret");
 
         await orchestrator.ApplyProfilesAsync([profile]);
         await sessions.Single().Started;
+        var reported = new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Printing };
+        sessions.Single().Telemetry!.Send(reported);
 
         Assert.Same(profile, Assert.Single(connector.Created));
-        Assert.Same(telemetry, sessions.Single().Telemetry);
+        Assert.Same(reported, telemetry.Sent.Last());
         await orchestrator.DisposeAsync();
     }
 

@@ -6,7 +6,7 @@ namespace OctaGrid.Extensions.Abstractions;
 /// <summary>
 /// A live connection to one printer. Optional features are separate interfaces that the session
 /// also implements when the printer supports them: <see cref="IPrintControl"/>,
-/// <see cref="IFileStorage"/>, <see cref="IThumbnails"/> and <see cref="ICustomCommands"/>.
+/// <see cref="IFileStorage"/>, <see cref="IThumbnails"/> and <see cref="IPrinterActions"/>.
 /// </summary>
 public interface IPrinterSession : IAsyncDisposable
 {

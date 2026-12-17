@@ -3,12 +3,21 @@ using OctaGrid.Client.Services;
 
 namespace OctaGrid.Client.ViewModels;
 
-/// <summary>A question with a confirm button and a cancel button. The result is true when the user confirms.</summary>
-public partial class ConfirmViewModel(string message, string confirmText) : ViewModelBase, IDialogParticipant<bool>
+/// <summary>
+/// A question with a confirm button and a cancel button. The result is true when the user confirms. With a warning, it is
+/// shown as one and the confirm button is marked dangerous.
+/// </summary>
+public partial class ConfirmViewModel(string message, string confirmText, string? warning = null) : ViewModelBase, IDialogParticipant<bool>
 {
     public string Message => message;
 
+    public bool HasMessage => !string.IsNullOrWhiteSpace(message);
+
     public string ConfirmText => confirmText;
+
+    public string? Warning => warning;
+
+    public bool HasWarning => warning is not null;
 
     [RelayCommand]
     private void Confirm() => this.ReturnResultFromOverlayDialog(true);

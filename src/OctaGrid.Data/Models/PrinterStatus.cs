@@ -19,6 +19,20 @@ public sealed class PrinterStatus
     /// <summary>When the printer was last reported in a state other than offline.</summary>
     public DateTimeOffset? LastSeenAt { get; private set; }
 
+    private List<PrinterActionAbsence> _missingActions = [];
+
+    /// <summary>The actions users changed that the printer's connector left out when its agent last listed them.</summary>
+    public IReadOnlyList<PrinterActionAbsence> MissingActions => _missingActions;
+
+    /// <summary>Whether <see cref="MissingActions"/> lists any, so the printers to count are found without reading the list.</summary>
+    public bool HasMissingActions { get; private set; }
+
+    internal void SetMissingActions(List<PrinterActionAbsence> missing)
+    {
+        _missingActions = missing;
+        HasMissingActions = missing.Count > 0;
+    }
+
     /// <returns>True when the state was recorded; false when it is older than the stored one.</returns>
     internal bool Observe(UniversalPrinterState state, DateTimeOffset at)
     {

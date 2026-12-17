@@ -8,6 +8,8 @@ using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Messaging;
 
+using OctaGrid.Protocol.Printers;
+
 namespace OctaGrid.Client.Tests;
 
 /// <summary>The Files and Events tabs of the printer page: what they ask the printer for, and when.</summary>
@@ -16,6 +18,104 @@ public class PrinterPageTabsTests
     /// <summary>Answers instantly and records what was asked, so a test can act without waiting.</summary>
     internal sealed class FakeCommands : IPrinterCommandsClient
     {
+        public List<PrinterActionDescriptor> ActionList { get; } = [];
+
+        public int ActionRequests { get; private set; }
+
+        public List<PrinterActionRun> Runs { get; } = [];
+
+        public Exception? RunFailure { get; set; }
+
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
+        {
+            ActionRequests++;
+            return Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>(ActionList.ToList());
+        }
+
+        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
+        {
+            Runs.Add(run);
+            return RunFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+        }
+
+        public List<UserPrinterAction> UserActions { get; } = [];
+
+        public List<UserPrinterAction> Saved { get; } = [];
+
+        public Exception? SaveFailure { get; set; }
+
+        public Task<IReadOnlyList<UserPrinterAction>> GetUserPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<UserPrinterAction>>(UserActions.ToList());
+
+        public Task<UserPrinterAction> SaveUserPrinterActionAsync(Guid printerId, UserPrinterAction action, CancellationToken cancellationToken)
+        {
+            if (SaveFailure is { } failure)
+            {
+                return Task.FromException<UserPrinterAction>(failure);
+            }
+
+            Saved.Add(action);
+            return Task.FromResult(action.Id == Guid.Empty ? action with { Id = Guid.NewGuid() } : action);
+        }
+
+        public List<Guid> Deleted { get; } = [];
+
+        public Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken)
+        {
+            Deleted.Add(actionId);
+            return Task.CompletedTask;
+        }
+
+        public HashSet<string> Hidden { get; } = [];
+
+        public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>(Hidden.ToList());
+
+        public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken)
+        {
+            if (hidden)
+            {
+                Hidden.Add(actionId);
+            }
+            else
+            {
+                Hidden.Remove(actionId);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Dictionary<string, PrinterActionOverride> Overrides { get; } = [];
+
+        public Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PrinterActionOverride>>(Overrides.Values.ToList());
+
+        public Task SavePrinterActionOverrideAsync(Guid printerId, PrinterActionOverride change, CancellationToken cancellationToken)
+        {
+            Overrides[change.ActionId] = change;
+            return Task.CompletedTask;
+        }
+
+        public Task ResetPrinterActionOverrideAsync(Guid printerId, string actionId, CancellationToken cancellationToken)
+        {
+            Overrides.Remove(actionId);
+            return Task.CompletedTask;
+        }
+
+        public List<IReadOnlyList<string>> Orders { get; } = [];
+
+        /// <summary>When set, saving an order waits for it.</summary>
+        public TaskCompletionSource? OrderGate { get; set; }
+
+        public async Task SetPrinterActionOrderAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken)
+        {
+            Orders.Add(actionIds);
+            if (OrderGate is { } gate)
+            {
+                await gate.Task;
+            }
+        }
+
         public List<PrintMetadata> Files { get; } = [];
 
         public int FileRequests { get; private set; }
@@ -194,11 +294,12 @@ public class PrinterPageTabsTests
     internal static (PrinterPageViewModel Page, FakeCommands Commands, PrinterStatusWidget Item) Create(
         ConnectorCapabilities capabilities = ConnectorCapabilities.None,
         INotificationService? notifications = null,
-        PrintHistoryViewModel? history = null)
+        PrintHistoryViewModel? history = null,
+        UniversalPrinterState state = UniversalPrinterState.Idle)
     {
         var commands = new FakeCommands();
-        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, [], []));
-        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = UniversalPrinterState.Idle, ConnectorId = ConnectorId, AgentId = commands.AgentId };
+        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, []));
+        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = state, ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog(), notifications: notifications)
         {
             // No one answers a dialog in a headless test: the user confirms with the defaults.
@@ -419,7 +520,7 @@ public class PrinterPageTabsTests
         var store = new InMemorySettingsStore(new ClientSettings { IsExpertMode = true });
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(
-            ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands, [], []));
+            ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands, []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var page = new PrinterPageViewModel(new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog()), () => { }, store);
 
@@ -440,7 +541,7 @@ public class PrinterPageTabsTests
     {
         var store = new InMemorySettingsStore(new ClientSettings { IsExpertMode = true });
         var commands = new FakeCommands();
-        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console, [], []));
+        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console, []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var page = new PrinterPageViewModel(new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog()), () => { }, store);
 

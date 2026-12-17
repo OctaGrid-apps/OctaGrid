@@ -41,6 +41,8 @@ public sealed record AgentError(
         ValidationException.Uri when Errors is { Count: > 0 } => new ValidationException(Errors),
         AuthenticationException.Uri => new AuthenticationException(Detail),
         NotFoundException.Uri => new NotFoundException(Detail),
+        ForbiddenException.Uri => new ForbiddenException(Detail),
+        ActionUnavailableException.Uri => new ActionUnavailableException(Detail),
         _ => new AgentRequestException(this),
     };
 }

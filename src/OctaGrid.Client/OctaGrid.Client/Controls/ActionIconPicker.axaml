@@ -1,0 +1,51 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.ActionIconPicker"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="controls:ActionIconPicker">
+    <Button
+        x:Name="PickButton"
+        AutomationProperties.Name="Choose an icon"
+        Classes="icon"
+        ToolTip.Tip="Choose an icon">
+        <StackPanel Classes="inline">
+            <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding $parent[controls:ActionIconPicker].Preview}" />
+            <iconify:IconifyPathIcon Classes="dropdown-chevron" Icon="{x:Static iconify:Fluent.ChevronDown20Regular}" />
+        </StackPanel>
+        <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Spacing="{DynamicResource Gap.Inline}">
+                    <ItemsControl ItemsSource="{x:Static vm:ActionIconChoice.Common}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid
+                                    ColumnSpacing="{DynamicResource Gap.FormField}"
+                                    Columns="5"
+                                    RowSpacing="{DynamicResource Gap.FormField}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ActionIconChoice">
+                                <Button
+                                    AutomationProperties.Name="{Binding Label}"
+                                    Classes="icon"
+                                    Click="OnIconPicked"
+                                    ToolTip.Tip="{Binding Tooltip}">
+                                    <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Key}" />
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!--  TODO(BeardVis): replace with the docs page on finding Fluent icon names once it exists.  -->
+                    <HyperlinkButton
+                        Padding="0"
+                        Content="How to find other icons"
+                        NavigateUri="https://octagrid.org/docs/action-icons" />
+                </StackPanel>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

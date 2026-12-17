@@ -31,10 +31,10 @@ internal static class DictionaryJson
         value.OrderBy(kv => kv.Key, StringComparer.Ordinal).Aggregate(0, (hash, kv) => HashCode.Combine(hash, kv.Key, kv.Value));
 
     private static string Serialize(Dictionary<string, string> value) =>
-        JsonSerializer.Serialize(value, (JsonSerializerOptions?)null);
+        JsonSerializer.Serialize(value, StoredJson.Options);
 
     private static Dictionary<string, string> Deserialize(string json) =>
         string.IsNullOrWhiteSpace(json)
             ? []
-            : JsonSerializer.Deserialize<Dictionary<string, string>>(json, (JsonSerializerOptions?)null) ?? [];
+            : JsonSerializer.Deserialize<Dictionary<string, string>>(json, StoredJson.Options) ?? [];
 }

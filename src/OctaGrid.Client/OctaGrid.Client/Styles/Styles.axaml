@@ -199,6 +199,58 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         <!--<Setter Property="BoxShadow" Value="3 3 20 0 #13FFFFFF" />-->
     </Style>
 
+    <!--  A printer action hidden for everyone, listed in edit mode  -->
+    <Style Selector="Panel.hidden-action">
+        <Setter Property="Opacity" Value="0.6" />
+    </Style>
+
+    <!--  A printer action in edit mode: dragged by the whole badge, which its handle icon says  -->
+    <Style Selector="Panel.action-item.editing">
+        <Setter Property="Cursor" Value="SizeAll" />
+    </Style>
+    <Style Selector="Panel.action-item.dragging">
+        <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector=":is(PathIcon).drag-handle">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <!--  Marks an action that needs setup, and the notice that counts them.  -->
+    <Style Selector="Ellipse.setup-dot">
+        <Setter Property="Width" Value="{DynamicResource Size.SetupDot}" />
+        <Setter Property="Height" Value="{DynamicResource Size.SetupDot}" />
+        <Setter Property="Fill" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="Panel.action-item &gt; Ellipse.setup-dot">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="{DynamicResource Margin.SetupDot}" />
+    </Style>
+
+    <!--  The chevron of a button that opens a picker.  -->
+    <Style Selector=":is(PathIcon).dropdown-chevron">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Panel.action-item &gt; Border.drop-marker">
+        <Setter Property="IsVisible" Value="False" />
+        <Setter Property="Width" Value="{DynamicResource Width.DropMarker}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusFull}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="Panel.action-item &gt; Border.drop-marker.before">
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="{DynamicResource Margin.DropMarkerBefore}" />
+    </Style>
+    <Style Selector="Panel.action-item &gt; Border.drop-marker.after">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="Margin" Value="{DynamicResource Margin.DropMarkerAfter}" />
+    </Style>
+    <Style Selector="Panel.action-item.drop-before &gt; Border.drop-marker.before, Panel.action-item.drop-after &gt; Border.drop-marker.after">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+
     <!--  A printer whose connector is switched off or removed  -->
     <Style Selector="Border.card.unavailable">
         <Setter Property="Opacity" Value="0.6" />
@@ -228,6 +280,16 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
     </Style>
 
+    <!--  A warning the user should not miss before a dangerous step: outlined and marked in the error colour.  -->
+    <Style Selector="Border.tile.warning">
+        <Setter Property="BorderBrush" Value="{DynamicResource SystemErrorTextColor}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource BorderThickness.Warning}" />
+    </Style>
+    <Style Selector="Border.tile.warning :is(PathIcon).warning">
+        <Setter Property="Foreground" Value="{DynamicResource SystemErrorTextColor}" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
     <!--  ═══════════════ CONTROLS ═══════════════  -->
 
     <!--  App-wide default: an icon that doesn't say otherwise is 16x16.  -->
@@ -251,6 +313,20 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
     </Style>
 
+    <!--  Confirms a dangerous step: the error colour on the button's text and outline, in every state.  -->
+    <Style Selector="Button.danger">
+        <Setter Property="BorderBrush" Value="{DynamicResource SystemErrorTextColor}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemErrorTextColor}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource SystemErrorTextColor}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemErrorTextColor}" />
+    </Style>
+    <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource SystemErrorTextColor}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemErrorTextColor}" />
+    </Style>
+
     <Style Selector="Button.small">
         <Setter Property="Padding" Value="{DynamicResource Padding.ButtonSm}" />
         <Setter Property="MinHeight" Value="{DynamicResource ControlHeightSm}" />
@@ -258,7 +334,7 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
     </Style>
 
-    <Style Selector="Button.icon">
+    <Style Selector="Button.icon, ToggleButton.icon">
         <Setter Property="Padding" Value="{DynamicResource Padding.IconButton}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
@@ -305,6 +381,56 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
     </Style>
 
     <!--
+        One choice of a few, shown side by side as chips: the chosen one is filled and outlined in the accent. A ListBox
+        underneath, so the arrow keys move the choice and a screen reader reads it as a list with a selected item.
+    -->
+    <Style Selector="ListBox.choice-chips">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="ItemsPanel">
+            <ItemsPanelTemplate>
+                <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+            </ItemsPanelTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ListBox.choice-chips &gt; ListBoxItem">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="{DynamicResource ControlHeightSm}" />
+        <Setter Property="Padding" Value="{DynamicResource Padding.Chip}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusXl}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource BorderThickness.Chip}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border
+                    Padding="{TemplateBinding Padding}"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}">
+                    <ContentPresenter
+                        VerticalAlignment="Center"
+                        Content="{TemplateBinding Content}"
+                        ContentTemplate="{TemplateBinding ContentTemplate}" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ListBox.choice-chips &gt; ListBoxItem:pointerover">
+        <Setter Property="Background" Value="{DynamicResource ChipBackgroundPointerOver}" />
+    </Style>
+    <Style Selector="ListBox.choice-chips &gt; ListBoxItem:selected">
+        <Setter Property="Background" Value="{DynamicResource ChipBackgroundChecked}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="ListBox.choice-chips &gt; ListBoxItem:selected:pointerover">
+        <Setter Property="Background" Value="{DynamicResource ChipBackgroundCheckedPointerOver}" />
+    </Style>
+    <Style Selector="ListBox.choice-chips &gt; ListBoxItem:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+
+    <!--
         Toasts. They sit on an opaque surface so the page behind does not show through the text (NotificationService
         keeps them below a title bar drawn in the window's client area). The bar under the text is a countdown to the toast's closing, or the
         progress of the task it follows; the countdown carries nothing a screen reader needs, so it is left out of the
@@ -324,7 +450,7 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
             <DataTemplate x:DataType="services:ToastContent">
                 <StackPanel Classes="gap-2">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
-                        <StackPanel Classes="gap-0_5" VerticalAlignment="Center">
+                        <StackPanel VerticalAlignment="Center" Classes="gap-0_5">
                             <TextBlock Classes="lead" Text="{Binding Title}" />
                             <TextBlock
                                 Classes="small secondary"
