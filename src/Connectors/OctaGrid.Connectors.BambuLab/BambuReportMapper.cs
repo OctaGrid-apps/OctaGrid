@@ -20,6 +20,7 @@ internal sealed class BambuReportMapper
     private readonly BambuAmsTracker _ams = new();
     private readonly Heater _bed = new(TemperatureSensorIds.Bed, TemperatureRole.Bed, "bed_temper", "bed_target_temper");
     private readonly Heater _nozzle = new(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, "nozzle_temper", "nozzle_target_temper");
+    private readonly BambuConditions _conditions = new();
     private readonly PrinterTelemetry _telemetry;
     private bool _cancelled;
 
@@ -156,6 +157,14 @@ internal sealed class BambuReportMapper
                 t.State = state;
                 changed = true;
             }
+        }
+
+        _conditions.Apply(print);
+        var conditions = _conditions.For(t.State);
+        if (!conditions.SequenceEqual(t.Conditions))
+        {
+            t.Conditions = conditions;
+            changed = true;
         }
 
         // mc_remaining_time is in whole minutes. The printer keeps the last job's value after it ends, so it counts only
