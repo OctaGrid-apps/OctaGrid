@@ -18,6 +18,7 @@ internal sealed class BambuReportMapper
     private const long CancelledPrintError = 0x0300400C;
 
     private readonly BambuAmsTracker _ams = new();
+    private readonly BambuExtruders _extruders = new();
     private readonly Heater _bed = new(TemperatureSensorIds.Bed, TemperatureRole.Bed, "bed_temper", "bed_target_temper");
     private readonly Heater _nozzle = new(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, "nozzle_temper", "nozzle_target_temper");
     private readonly PrinterTelemetry _telemetry;
@@ -71,6 +72,7 @@ internal sealed class BambuReportMapper
         }
 
         changed |= _nozzle.Apply(print);
+        changed |= _extruders.Apply(print);
         changed |= _bed.Apply(print);
 
         // mc_percent is 0..100; the telemetry contract (and the progress bar) is 0..1.
@@ -180,7 +182,10 @@ internal sealed class BambuReportMapper
         _telemetry with
         {
             PrintStatus = _telemetry.PrintStatus with { },
-            Temperatures = [.. new[] { _nozzle, _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
+            Tools = _extruders.HasSeveral ? _extruders.Tools() : [],
+            Temperatures = _extruders.HasSeveral
+                ? [.. _extruders.Sensors(), .. new[] { _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
+                : [.. new[] { _nozzle, _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
         };
 
     // gcode_state describes the JOB (IDLE | PREPARE | RUNNING | PAUSE | FINISH | FAILED), so — as
