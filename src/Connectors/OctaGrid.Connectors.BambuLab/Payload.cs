@@ -146,32 +146,19 @@ internal static class Payload
         return GcodeLine($"M106 P{(int)fan} S{pwm}");
     }
 
-    public static BambuCommand SetLed(
-        LedNode node,
-        LedMode mode,
-        int onTimeMs = 500,
-        int offTimeMs = 500,
-        int loopTimes = 0,
-        int intervalMs = 0) =>
+    /// <summary>
+    /// Switches one light. The timing fields only matter for flashing, but the printer expects them, so they are sent
+    /// with the values Bambu Studio sends.
+    /// </summary>
+    public static BambuCommand SetLed(string node, bool on) =>
         Build("system", "ledctrl", b =>
         {
-            b["led_node"] = node switch
-            {
-                LedNode.ChamberLight => "chamber_light",
-                LedNode.WorkLight => "work_light",
-                _ => throw new ArgumentOutOfRangeException(nameof(node)),
-            };
-            b["led_mode"] = mode switch
-            {
-                LedMode.On => "on",
-                LedMode.Off => "off",
-                LedMode.Flashing => "flashing",
-                _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-            };
-            b["led_on_time"] = onTimeMs;
-            b["led_off_time"] = offTimeMs;
-            b["loop_times"] = loopTimes;
-            b["interval_time"] = intervalMs;
+            b["led_node"] = node;
+            b["led_mode"] = on ? "on" : "off";
+            b["led_on_time"] = 500;
+            b["led_off_time"] = 500;
+            b["loop_times"] = 1;
+            b["interval_time"] = 1000;
         });
 
     public static BambuCommand SetNozzleTemperature(int celsius)
