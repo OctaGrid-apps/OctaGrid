@@ -307,6 +307,24 @@ public class PrinterActionsTests
     }
 
     [Theory]
+    [InlineData("hello world", false)]
+    [InlineData("hello_world", true)]
+    public void The_values_dialog_refuses_text_a_users_action_could_not_send(string value, bool valid)
+    {
+        var note = UserPrinterActionRules.ToDescriptor(new UserPrinterAction(
+            Guid.NewGuid(), "Note", "M117 {note}", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+        {
+            Parameters = [new SettingField("note", "Note", SettingFieldType.Text)],
+        });
+        var dialog = new PrinterActionRunViewModel(note, null);
+        var field = Assert.Single(dialog.Fields);
+        field.Value = value;
+
+        Assert.Equal(valid, dialog.Validate());
+        Assert.Equal(valid, field.Error is null);
+    }
+
+    [Theory]
     [InlineData(true, true, true, true)]
     [InlineData(false, true, true, false)]
     [InlineData(true, false, true, false)]

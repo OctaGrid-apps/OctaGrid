@@ -56,6 +56,13 @@ public static class PrinterActionRules
                 break;
         }
 
+        // A connector that declares a key twice is refused rather than left to throw: which declaration counts is unclear.
+        if (action.Parameters.GroupBy(p => p.Key, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            errors[twice.Key] = "The action declares this parameter more than once.";
+            return errors;
+        }
+
         var parameters = action.Parameters.ToDictionary(p => p.Key, StringComparer.Ordinal);
         foreach (var key in run.Arguments.Keys)
         {

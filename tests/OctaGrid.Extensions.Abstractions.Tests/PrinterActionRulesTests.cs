@@ -23,6 +23,17 @@ public class PrinterActionRulesTests
         values.ToDictionary(v => v.Key, v => v.Value);
 
     [Fact]
+    public void An_action_that_declares_a_parameter_twice_is_refused_instead_of_throwing()
+    {
+        var twice = Macro with
+        {
+            Parameters = [new SettingField("speed", "Speed", SettingFieldType.Text), new SettingField("speed", "Speed again", SettingFieldType.Text)],
+        };
+
+        Assert.Equal(["speed"], PrinterActionRules.Validate(twice, new PrinterActionRun("macro", Values())).Keys);
+    }
+
+    [Fact]
     public void A_run_that_fits_its_action_has_no_problems()
     {
         Assert.Empty(PrinterActionRules.Validate(Light, new PrinterActionRun("light", Values(), On: true)));

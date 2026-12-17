@@ -402,9 +402,9 @@ public static partial class UserPrinterActionRules
 
                 return value;
             case SettingFieldType.Text:
-                if (!SafeText().IsMatch(value))
+                if (CheckTextValue(parameter, value) is { } error)
                 {
-                    throw new ValidationException(parameter.Key, $"{parameter.Label} may hold only letters, digits, '.', '-' and '_' (at most {MaxTextLength}).");
+                    throw new ValidationException(parameter.Key, error);
                 }
 
                 return value;
@@ -436,6 +436,22 @@ public static partial class UserPrinterActionRules
 
     [GeneratedRegex("^[a-z][a-z0-9_]{0,31}$")]
     private static partial Regex Key();
+
+    /// <summary>
+    /// The problem with a value for a text parameter of a user's action, which may hold only letters, digits, <c>.</c>,
+    /// <c>-</c> and <c>_</c>; null when it may be sent. The agent checks it again when it fills in the G-code.
+    /// </summary>
+    /// <param name="parameter">The text parameter.</param>
+    /// <param name="value">The value, as it would be sent.</param>
+    /// <returns>The error message for the user, or null.</returns>
+    public static string? CheckTextValue(SettingField parameter, string value)
+    {
+        ArgumentNullException.ThrowIfNull(parameter);
+        ArgumentNullException.ThrowIfNull(value);
+        return SafeText().IsMatch(value)
+            ? null
+            : $"{parameter.Label} may hold only letters, digits, '.', '-' and '_' (at most {MaxTextLength}).";
+    }
 
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
     private static partial Regex SafeText();

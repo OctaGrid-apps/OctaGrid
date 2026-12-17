@@ -262,6 +262,7 @@
 
                             <!--  Actions: what the printer can do on request. An action that cannot run now stays in place, disabled, and says when it can  -->
                             <Border
+                                services:DialogManager.Register="{Binding PrinterActions}"
                                 Background="{DynamicResource CardBackground}"
                                 BorderBrush="{DynamicResource CardBorderBrush}"
                                 BorderThickness="1"

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
 
@@ -50,7 +51,22 @@ public partial class PrinterActionRunViewModel : ViewModelBase, IDialogParticipa
             return false;
         }
 
-        var errors = PrinterActionRules.Validate(Action, new PrinterActionRun(Action.Id, Values()));
+        var values = Values();
+        var errors = new Dictionary<string, string>(
+            PrinterActionRules.Validate(Action, new PrinterActionRun(Action.Id, values)), StringComparer.Ordinal);
+
+        // The agent sends a user's action as G-code, so its text values are narrower than other actions'.
+        if (Action.Source == PrinterActionSource.UserDefined)
+        {
+            foreach (var parameter in Action.Parameters.Where(p => p.Type == SettingFieldType.Text && !errors.ContainsKey(p.Key)))
+            {
+                if (values.TryGetValue(parameter.Key, out var value) && UserPrinterActionRules.CheckTextValue(parameter, value) is { } textError)
+                {
+                    errors[parameter.Key] = textError;
+                }
+            }
+        }
+
         foreach (var field in Fields)
         {
             field.Error = errors.TryGetValue(field.Key, out var error) ? error : null;

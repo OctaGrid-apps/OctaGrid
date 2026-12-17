@@ -247,3 +247,4 @@ OctaGrid.Protocol.AgentLink.Notifications.PrinterActionsOffered.Equals(OctaGrid.
 override OctaGrid.Protocol.AgentLink.Notifications.PrinterActionsOffered.<Clone>$() -> OctaGrid.Protocol.AgentLink.Notifications.PrinterActionsOffered!
 OctaGrid.Protocol.AgentLink.Notifications.PrinterActionsOffered.Deconstruct(out System.Guid PrinterId, out System.Collections.Generic.IReadOnlyList<string!>! ActionIds) -> void
 OctaGrid.Protocol.AgentLink.Notifications.PrinterActionsOffered.PrinterActionsOffered(System.Guid PrinterId, System.Collections.Generic.IReadOnlyList<string!>! ActionIds) -> void
+static OctaGrid.Protocol.Printers.UserPrinterActionRules.CheckTextValue(OctaGrid.Extensions.Models.SettingField! parameter, string! value) -> string?
