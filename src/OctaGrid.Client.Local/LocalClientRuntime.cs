@@ -25,6 +25,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
     private readonly PrintJobFileDetailsReads _detailsReads;
     private readonly PrintJobFileDetailsRetries _detailsRetries;
     private readonly PrintPictureExpiry _pictureExpiry;
+    private readonly MissingPrinterActionsExpiry _missingActions;
     private readonly PrintPictureRemovalRetries _pictureRemovals;
     private readonly PrintPictureRetries _pictureRetries;
     private readonly PrinterStateRecorder _printerStates;
@@ -44,6 +45,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
         PrintPictureRetries pictureRetries,
         PrintPictureRemovalRetries pictureRemovals,
         PrintPictureExpiry pictureExpiry,
+        MissingPrinterActionsExpiry missingActions,
         PrintJobFileDetailsReads detailsReads,
         PrintJobFileDetailsRetries detailsRetries)
     {
@@ -59,6 +61,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
         _pictureRetries = pictureRetries;
         _pictureRemovals = pictureRemovals;
         _pictureExpiry = pictureExpiry;
+        _missingActions = missingActions;
         _detailsReads = detailsReads;
         _detailsRetries = detailsRetries;
     }
@@ -81,6 +84,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
             _pictureRetries.RunAsync(stopping.Token),
             _pictureRemovals.RunAsync(stopping.Token),
             _pictureExpiry.RunAsync(stopping.Token),
+            _missingActions.RunAsync(stopping.Token),
             _detailsReads.RunAsync(stopping.Token),
             _detailsRetries.RunAsync(stopping.Token),
             _printerStates.RunAsync(stopping.Token));

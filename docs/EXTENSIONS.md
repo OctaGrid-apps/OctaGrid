@@ -287,9 +287,25 @@ below):
 The state is checked once, when the action starts. Like G-code, the action then runs to its end, and what happens if the
 printer's state changes meanwhile is up to the printer. A value you pass on to the printer (into a macro call, for
 example) still has to be written so that it cannot add anything to the command. Declare actions you know little about,
-such as discovered macros, as `PrinterActionSource.Discovered` and available only while the printer is `Idle`.
+such as discovered macros, as `PrinterActionSource.Discovered`. When you cannot tell in which states one is safe to run,
+leave its `AvailableStates` empty: it then never runs until a user chooses its states (Customize). The card marks such an
+action with a dot and counts them under its group's heading ("28 macros need setup before they can run").
 
-The Moonraker connector offers each Klipper macro this way. The parameters its template reads (`params.TEMP`,
+Users' changes are kept by action id, so two things protect them from an action that only shares an id with the one
+they set up:
+
+- **`Revision`:** give an action whose code can change under the same id (a macro) a short fingerprint of that code.
+  A change records the revision it was made for; once the printer offers the action with another one, the change's
+  danger and states no longer apply (its name, icon and colour still do), and the action needs setup again.
+  A change saved while the action had no revision counts as made for other code once the action has one.
+- **`IPrinterActions.ActionsChanged`:** raise it once your list is complete and whenever it changes. The agent then
+  tells the backend the action ids, only when they differ from the last ones it sent (and again on the first push of the
+  printers' settings after the agent starts). What users changed about an action the printer leaves out (customized, hidden or ordered) is
+  forgotten once the printer has been online on 30 days without it; days on which the printer is off do not count.
+
+The Moonraker connector offers each Klipper macro this way, with no states, a revision hashed from its template (each
+line trimmed, empty lines left out, so reformatting alone does not change it), and `ActionsChanged` raised after each
+read of the macros. The parameters its template reads (`params.TEMP`,
 `params['TEMP']`, `'TEMP' in params`) become optional text fields, filled in with a written-out `default(...)`. A field
 left empty is not sent, so the macro's own default applies; a value is sent as `KEY=value` and may hold no space,
 quote, `;` or `#`, so it cannot add a parameter, a command or a comment. What a value means is Klipper's to check: it

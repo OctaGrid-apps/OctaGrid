@@ -94,6 +94,13 @@ public class AgentWorker : IAsyncDisposable
         remove => _events.Recorded -= value;
     }
 
+    /// <summary>Raised with the ids of a printer's connector actions when they change. See <see cref="PrinterOrchestrator.ActionsOffered"/>.</summary>
+    public event Action<PrinterActionsOffered>? ActionsOffered
+    {
+        add => _orchestrator.ActionsOffered += value;
+        remove => _orchestrator.ActionsOffered -= value;
+    }
+
     /// <summary>Descriptors of the enabled connectors, for clients.</summary>
     public IReadOnlyList<ConnectorDescriptor> ConnectorDescriptors => _extensions.EnabledDescriptors;
 

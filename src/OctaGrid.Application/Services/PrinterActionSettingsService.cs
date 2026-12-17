@@ -151,7 +151,8 @@ public sealed class PrinterActionSettingsService
                 change.Icon,
                 change.Color,
                 change.Danger,
-                change.AvailableStates?.Distinct().ToList()));
+                change.AvailableStates?.Distinct().ToList(),
+                change.Revision));
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -218,5 +219,6 @@ public sealed class PrinterActionSettingsService
             Color = customization.Color,
             Danger = customization.Danger,
             AvailableStates = customization.AvailableStates,
+            Revision = customization.Revision,
         };
 }

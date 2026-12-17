@@ -8,7 +8,7 @@ namespace OctaGrid.Client.Controls;
 
 /// <summary>
 /// A button that shows an action's icon and opens a grid of common icons to pick from. Picking one sets
-/// <see cref="IconName"/>; any other Fluent icon name can still be typed in the field next to it.
+/// <see cref="IconName"/>; any other Fluent icon name can be typed in the field next to it.
 /// </summary>
 public partial class ActionIconPicker : UserControl
 {

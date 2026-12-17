@@ -68,8 +68,7 @@ public interface IPrinterCommandsClient
     /// <summary>
     /// Runs one of a printer's actions: by its id, with values for its parameters and, for a toggle, the state to switch
     /// to; never as G-code. A <see cref="PrinterActionDanger.High"/> action needs the permission to send commands, the
-    /// others the permission to control prints, and every action asks for confirmation as its danger requires before
-    /// clients call this.
+    /// others the permission to control prints. Clients confirm the run as its danger requires before they call this.
     /// </summary>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not run the action.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The values do not fit the action.</exception>

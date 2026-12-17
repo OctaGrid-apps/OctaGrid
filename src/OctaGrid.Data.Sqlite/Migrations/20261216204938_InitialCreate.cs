@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261215222555_InitialCreate : Migration
+public partial class _20261216204938_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -330,7 +330,9 @@ public partial class _20261215222555_InitialCreate : Migration
                 PrinterId = table.Column<Guid>(type: "TEXT", nullable: false),
                 State = table.Column<string>(type: "TEXT", maxLength: 50, nullable: true),
                 ObservedAt = table.Column<long>(type: "INTEGER", nullable: true),
-                LastSeenAt = table.Column<long>(type: "INTEGER", nullable: true)
+                LastSeenAt = table.Column<long>(type: "INTEGER", nullable: true),
+                HasMissingActions = table.Column<bool>(type: "INTEGER", nullable: false),
+                MissingActions = table.Column<string>(type: "TEXT", nullable: false)
             },
             constraints: table =>
             {

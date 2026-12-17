@@ -42,6 +42,9 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
     // The macros found when the session last subscribed. Kept across a reconnect: an offline printer runs no action anyway.
     private volatile IReadOnlyList<PrinterActionDescriptor> _actions = [];
+
+    /// <inheritdoc />
+    public event EventHandler? ActionsChanged;
     private JsonRpc? _jsonRpc;
     private MoonrakerListener? _listener;
 
@@ -504,6 +507,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             var queryCall = rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.objects.query", KlipperMacros.Query, CancellationToken.None);
             _actions = KlipperMacros.Discover(await queryCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false));
             _logger.LogDebug("Found {MacroCount} macros on Moonraker printer {PrinterId}", _actions.Count, PrinterId);
+            ActionsChanged?.Invoke(this, EventArgs.Empty);
         }
         catch (RemoteInvocationException ex)
         {

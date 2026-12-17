@@ -19,6 +19,8 @@ OctaGrid.Extensions.Models.PrinterActionDescriptor.Danger.init -> void
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Deconstruct(out string! Id, out string! Name, out OctaGrid.Extensions.Models.PrinterActionKind Kind, out OctaGrid.Extensions.Models.PrinterActionDanger Danger, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.UniversalPrinterState>! AvailableStates) -> void
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Description.get -> string?
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Description.init -> void
+OctaGrid.Extensions.Models.PrinterActionDescriptor.Revision.get -> string?
+OctaGrid.Extensions.Models.PrinterActionDescriptor.Revision.init -> void
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Equals(OctaGrid.Extensions.Models.PrinterActionDescriptor? other) -> bool
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Icon.get -> string?
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Icon.init -> void

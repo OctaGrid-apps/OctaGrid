@@ -333,6 +333,10 @@
                                             <DataTemplate x:DataType="vm:PrinterActionGroupViewModel">
                                                 <StackPanel Spacing="{DynamicResource Gap.Inline}">
                                                     <TextBlock Classes="small secondary" Text="{Binding Title}" />
+                                                    <StackPanel Classes="inline" IsVisible="{Binding HasSetupNotice}">
+                                                        <Ellipse Classes="setup-dot" />
+                                                        <TextBlock Classes="caption secondary" Text="{Binding SetupNotice}" />
+                                                    </StackPanel>
                                                     <ItemsControl ClipToBounds="False" ItemsSource="{Binding Items}">
                                                         <ItemsControl.ItemsPanel>
                                                             <ItemsPanelTemplate>
@@ -341,7 +345,7 @@
                                                         </ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:PrinterActionItemViewModel">
-                                                                <!--  Right-click for what the user may change: edit or delete their own action, customize the printer's, move, hide or show any  -->
+                                                                <!--  Right-click for what the user may change: edit or delete their own action, customize the printer's, hide or show any  -->
                                                                 <!--  In edit mode the whole action is a handle to drag it by (PrinterPageView.axaml.cs), so its button takes no clicks  -->
                                                                 <Panel
                                                                     Background="Transparent"
@@ -442,6 +446,7 @@
                                                                             <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
                                                                         </StackPanel>
                                                                     </ToggleButton>
+                                                                    <Ellipse Classes="setup-dot" IsVisible="{Binding NeedsSetup}" />
                                                                     <!--  Where a dragged action would land: before or after this one  -->
                                                                     <Border Classes="drop-marker before" />
                                                                     <Border Classes="drop-marker after" />

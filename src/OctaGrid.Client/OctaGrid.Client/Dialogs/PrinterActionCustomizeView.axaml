@@ -67,7 +67,10 @@
                 </StackPanel>
                 <StackPanel Classes="field">
                     <TextBlock Classes="body" Text="When it may run" />
-                    <CheckBox Content="As the printer says" IsChecked="{Binding KeepStates}" />
+                    <CheckBox
+                        Content="As the printer says"
+                        IsChecked="{Binding KeepStates}"
+                        IsVisible="{Binding CanKeepStates}" />
                     <Panel IsVisible="{Binding ChoosesStates}">
                         <controls:ActionStatesPicker DataContext="{Binding States}" />
                     </Panel>

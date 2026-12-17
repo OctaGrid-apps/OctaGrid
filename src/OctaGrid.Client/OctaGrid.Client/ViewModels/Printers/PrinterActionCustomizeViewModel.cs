@@ -38,6 +38,8 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
         _action = action;
         _logger = logger ?? NullLogger.Instance;
         CanReset = saved is not null;
+        // A setup made for code that has changed since is not offered again: its danger and states no longer apply.
+        var safety = saved is not null && !PrinterActionOverrideRules.IsOutdated(action, saved) ? saved : null;
         Name = saved?.Name ?? string.Empty;
         Description = saved?.Description ?? string.Empty;
         Icon = saved?.Icon ?? string.Empty;
@@ -47,10 +49,12 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
         DescriptionPlaceholder = saved?.Description is null ? action.Description ?? "No description" : "The printer's description";
         IconPlaceholder = saved?.Icon is null && action.Icon is { } icon ? icon : "For example, fire";
         Color = new ActionColorPickerViewModel(saved?.Color, "The printer's colour");
-        DangerChoices = [new ActionDangerChoice(null, saved?.Danger is null ? $"As the printer says ({ActionDangerChoice.NameOf(action.Danger)})" : "As the printer says"), .. ActionDangerChoice.Levels];
-        SelectedDanger = DangerChoices.First(c => c.Danger == saved?.Danger);
-        KeepStates = saved?.AvailableStates is null;
-        States = new ActionStatesViewModel(saved?.AvailableStates ?? action.AvailableStates);
+        DangerChoices = [new ActionDangerChoice(null, safety?.Danger is null ? $"As the printer says ({ActionDangerChoice.NameOf(action.Danger)})" : "As the printer says"), .. ActionDangerChoice.Levels];
+        SelectedDanger = DangerChoices.First(c => c.Danger == safety?.Danger);
+        // The printer could not tell when it may run, so there is nothing to keep: the user has to choose.
+        CanKeepStates = action.AvailableStates.Count > 0;
+        KeepStates = CanKeepStates && safety?.AvailableStates is null;
+        States = new ActionStatesViewModel(safety?.AvailableStates ?? action.AvailableStates);
     }
 
     public string ActionId => _action.Id;
@@ -96,6 +100,9 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
 
     public bool ChoosesStates => !KeepStates;
 
+    /// <summary>Whether the printer says when the action may run, so the dialog can leave that to it.</summary>
+    public bool CanKeepStates { get; }
+
     public ActionStatesViewModel States { get; }
 
     /// <summary>What the backend refused, one line per problem; empty while there is nothing to show.</summary>
@@ -119,6 +126,7 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
             Color = Color.Hex,
             Danger = SelectedDanger?.Danger,
             AvailableStates = KeepStates ? null : States.Selected,
+            Revision = _action.Revision,
         };
 
     private bool CanSave => !IsSaving;

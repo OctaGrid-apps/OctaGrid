@@ -21,4 +21,22 @@ public sealed class PrinterActionGroupViewModel
     };
 
     public IReadOnlyList<PrinterActionItemViewModel> Items { get; }
+
+    /// <summary>One line for the actions of the group that need setup, in place of a warning on each; null when none do.</summary>
+    public string? SetupNotice
+    {
+        get
+        {
+            var count = Items.Count(i => i.NeedsSetup && !i.IsHidden);
+            var noun = Source == PrinterActionSource.Discovered ? "macro" : "action";
+            return count switch
+            {
+                0 => null,
+                1 => $"1 {noun} needs setup before it can run.",
+                _ => $"{count} {noun}s need setup before they can run.",
+            };
+        }
+    }
+
+    public bool HasSetupNotice => SetupNotice is not null;
 }

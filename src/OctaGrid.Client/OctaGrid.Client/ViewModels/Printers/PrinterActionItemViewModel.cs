@@ -41,6 +41,12 @@ public partial class PrinterActionItemViewModel : ViewModelBase
 
     public bool IsButton => !IsToggle;
 
+    /// <summary>The connector could not tell when it may run and no user has said yet, so it does not run.</summary>
+    public bool NeedsSetup => Action.AvailableStates.Count == 0;
+
+    /// <summary>Users set its danger or states for code that has changed since, so that setup no longer applies.</summary>
+    public bool IsSetupOutdated { get; init; }
+
     /// <summary>The printer's own action, which a user wrote.</summary>
     public bool IsUserDefined => Action.Source == PrinterActionSource.UserDefined;
 

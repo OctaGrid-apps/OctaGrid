@@ -9,8 +9,8 @@ using OctaGrid.Protocol.AgentLink.Notifications;
 namespace OctaGrid.Application.Events;
 
 /// <summary>
-/// The backend's consumer of the state changes agents report. It listens on the events channel, which keeps every
-/// change in order, and records them one at a time through <see cref="PrinterStateService"/>.
+/// The backend's consumer of the state changes and action lists agents report. It listens on the events channel, which
+/// keeps every report in order, and records them one at a time through <see cref="PrinterStateService"/>.
 /// </summary>
 public sealed class PrinterStateRecorder
 {
@@ -61,7 +61,7 @@ public sealed class PrinterStateRecorder
 
         while (subscription.Reader.TryRead(out var envelope))
         {
-            if (envelope.Notification is not PrinterStateChanged change)
+            if (envelope.Notification is not (PrinterStateChanged or PrinterActionsOffered))
             {
                 continue;
             }
@@ -69,14 +69,21 @@ public sealed class PrinterStateRecorder
             try
             {
                 await using var scope = _scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<PrinterStateService>()
-                    .RecordStateChange(envelope.AgentId, change, cancellationToken);
+                var states = scope.ServiceProvider.GetRequiredService<PrinterStateService>();
+                if (envelope.Notification is PrinterStateChanged change)
+                {
+                    await states.RecordStateChange(envelope.AgentId, change, cancellationToken);
+                }
+                else
+                {
+                    await states.RecordOfferedActions(envelope.AgentId, (PrinterActionsOffered)envelope.Notification, cancellationToken);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // One change that cannot be recorded must not stop the ones after it.
-                _logger.LogError(ex, "Could not record the state change of printer {PrinterId} to {State}",
-                    change.PrinterId, change.Current);
+                // One report that cannot be recorded must not stop the ones after it.
+                _logger.LogError(ex, "Could not record {Notification} from agent {AgentId}",
+                    envelope.Notification.GetType().Name, envelope.AgentId);
             }
         }
     }

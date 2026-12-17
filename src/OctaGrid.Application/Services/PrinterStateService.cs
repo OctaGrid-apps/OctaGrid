@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Protocol.AgentLink.Notifications;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Application.Services;
 
@@ -21,6 +22,39 @@ public sealed class PrinterStateService
     {
         _context = context;
         _logger = logger ?? NullLogger<PrinterStateService>.Instance;
+    }
+
+    /// <summary>
+    /// Notes which of the actions users changed the printer still offers, as its agent listed them, so that changes to
+    /// actions it keeps leaving out are forgotten later (<see cref="Printer.CountMissingActionsDay"/>). A report from an
+    /// agent that does not run the printer, or one that is not a list of action ids, is ignored.
+    /// </summary>
+    public async Task RecordOfferedActions(Guid agentId, PrinterActionsOffered offered, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(offered);
+        if (offered.ActionIds is null
+            || offered.ActionIds.Count > PrinterActionOverrideRules.MaxOrder
+            || !offered.ActionIds.All(PrinterActionOverrideRules.IsActionId))
+        {
+            _logger.LogWarning("Ignored a list of actions of printer {PrinterId} from agent {AgentId} that is not a list of action ids",
+                offered.PrinterId, agentId);
+            return;
+        }
+
+        var printer = await _context.Printers.FirstOrDefaultAsync(p => p.Id == offered.PrinterId, cancellationToken);
+        if (printer is null || printer.AgentId != agentId)
+        {
+            _logger.LogDebug("Ignored the actions of printer {PrinterId} from agent {AgentId}, which does not run it",
+                offered.PrinterId, agentId);
+            return;
+        }
+
+        // The agent lists only its connector's actions; the ones users wrote are offered as long as they exist.
+        var ids = offered.ActionIds.Concat(printer.UserActions.Select(a => UserPrinterActionRules.ActionIdOf(a.Id))).ToList();
+        if (printer.ObserveOfferedActions(ids))
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
     }
 
     /// <summary>Applies a reported state change to the printer's status and print jobs.</summary>

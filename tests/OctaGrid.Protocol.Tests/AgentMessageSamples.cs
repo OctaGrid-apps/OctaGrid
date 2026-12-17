@@ -83,6 +83,7 @@ internal static class AgentMessageSamples
                         {
                             Name = "Purge", Icon = "drop", Color = "3FB68B", Danger = PrinterActionDanger.Low,
                             AvailableStates = [UniversalPrinterState.Idle, UniversalPrinterState.Paused],
+                            Revision = "3f9a0c21d4e5b678",
                         },
                     ],
                     Order = ["macro:PURGE", "light"],
@@ -149,6 +150,7 @@ internal static class AgentMessageSamples
             {
                 Description = "Purges the nozzle.",
                 Color = "FF8800",
+                Revision = "3f9a0c21d4e5b678",
                 Parameters = [new SettingField("length", "Length (mm)", SettingFieldType.Number, DefaultValue: "30") { Minimum = 1, Maximum = 100 }],
                 Source = PrinterActionSource.Discovered,
             },
@@ -213,6 +215,7 @@ internal static class AgentMessageSamples
         new PrinterEventRecorded(PrinterId, StreamId, new PrinterEvent(8, At, PrinterSeverity.Warning, "state.changed", "State changed to Failed.") { State = UniversalPrinterState.Failed }),
         new PrinterConsoleLineRecorded(PrinterId, StreamId, new ConsoleLine(43, At, "T:210.5 /210.0")),
         new ConnectorsChanged([Connector]),
+        new PrinterActionsOffered(PrinterId, ["macro:HOME_LAZY", "macro:PURGE"]),
         new PrinterStateChanged(PrinterId, UniversalPrinterState.Printing, UniversalPrinterState.Failed, "benchy.gcode", At)
         {
             Print = new PrintSummary

@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261215222555_InitialCreate")]
-partial class _20261215222555_InitialCreate
+[Migration("20261216204938_InitialCreate")]
+partial class _20261216204938_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1012,6 +1012,9 @@ partial class _20261215222555_InitialCreate
                         b1.Property<Guid>("PrinterId")
                             .HasColumnType("TEXT");
 
+                        b1.Property<bool>("HasMissingActions")
+                            .HasColumnType("INTEGER");
+
                         b1.Property<long?>("LastSeenAt")
                             .HasColumnType("INTEGER");
 
@@ -1021,6 +1024,11 @@ partial class _20261215222555_InitialCreate
                         b1.Property<string>("State")
                             .HasMaxLength(50)
                             .HasColumnType("TEXT");
+
+                        b1.Property<string>("_missingActions")
+                            .IsRequired()
+                            .HasColumnType("TEXT")
+                            .HasColumnName("MissingActions");
 
                         b1.HasKey("PrinterId");
 

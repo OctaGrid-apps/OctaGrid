@@ -20,6 +20,13 @@ public class PrinterActionsTests
             Source = PrinterActionSource.Discovered,
         };
 
+    // As the Moonraker connector lists a macro: it cannot tell when it may run.
+    private static readonly PrinterActionDescriptor Unset =
+        new("macro:SET_PAUSE_NEXT_LAYER", "SET_PAUSE_NEXT_LAYER", PrinterActionKind.Button, PrinterActionDanger.Medium, [])
+        {
+            Source = PrinterActionSource.Discovered,
+        };
+
     private static readonly PrinterActionDescriptor Purge =
         new("purge", "Purge", PrinterActionKind.Button, PrinterActionDanger.High, [UniversalPrinterState.Idle]);
 
@@ -48,6 +55,61 @@ public class PrinterActionsTests
             },
         };
         return (vm, commands, asked);
+    }
+
+    [Theory]
+    [InlineData(true, "right-click it and choose Customize")]
+    [InlineData(false, "someone who may customize actions")]
+    public async Task An_action_without_states_does_not_run_and_its_group_says_how_many_need_setup(bool expert, string how)
+    {
+        var (actions, commands, _) = Create(As(Admin), actions: [Home, Unset, Unset with { Id = "macro:OTHER" }]);
+        actions.IsExpertMode = expert;
+        await actions.LoadCommand.ExecuteAsync(null);
+
+        var unset = actions.Actions.Single(a => a.Action.Id == Unset.Id);
+        Assert.True(unset.NeedsSetup);
+        Assert.False(unset.RunCommand.CanExecute(null));
+        Assert.Contains(how, unset.ToolTip, StringComparison.Ordinal);
+        Assert.False(actions.Actions.Single(a => a.Action.Id == Home.Id).NeedsSetup);
+        Assert.Equal("2 macros need setup before they can run.", Assert.Single(actions.Groups).SetupNotice);
+        Assert.Empty(commands.Runs);
+    }
+
+    [Fact]
+    public async Task A_setup_made_for_code_that_changed_needs_setup_again_and_keeps_only_its_look()
+    {
+        var change = new PrinterActionOverride(Unset.Id) { Name = "Pause next layer", AvailableStates = [UniversalPrinterState.Printing], Revision = "old" };
+        var edited = Unset with { Revision = "new" };
+        var (actions, commands, _) = Create(As(Admin), actions: [PrinterActionOverrideRules.Apply(edited, change)]);
+        commands.Overrides[Unset.Id] = change;
+        actions.IsExpertMode = true;
+        await actions.LoadCommand.ExecuteAsync(null);
+
+        var item = Assert.Single(actions.Actions);
+        Assert.True(item.NeedsSetup);
+        Assert.Contains("code changed", item.ToolTip, StringComparison.Ordinal);
+
+        var dialog = new PrinterActionCustomizeViewModel(Guid.NewGuid(), commands, item.Action, change);
+        Assert.Equal(("Pause next layer", false), (dialog.Name, dialog.KeepStates));
+        Assert.Empty(dialog.States.Selected);
+        Assert.Equal("new", dialog.ToOverride().Revision);
+    }
+
+    [Fact]
+    public async Task Customizing_an_action_without_states_needs_a_choice_of_when_it_may_run()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        var dialog = new PrinterActionCustomizeViewModel(Guid.NewGuid(), commands, Unset);
+        Assert.Equal((false, false), (dialog.CanKeepStates, dialog.KeepStates));
+
+        await dialog.SaveCommand.ExecuteAsync(null);
+        Assert.NotEmpty(dialog.Errors);
+        Assert.Empty(commands.Overrides);
+
+        dialog.States.Groups.Single(g => g.Group == ActionStateGroup.Printing).IsChecked = true;
+        await dialog.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal([UniversalPrinterState.Preparing, UniversalPrinterState.Printing], Assert.Single(commands.Overrides.Values).AvailableStates);
     }
 
     [Fact]

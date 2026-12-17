@@ -122,6 +122,20 @@ public class MoonrakerMacroTests
         Assert.Equal(expected is null ? [] : [expected], Assert.Single(KlipperMacros.Discover(answer)).Parameters.Select(p => p.Key));
     }
 
+    [Theory]
+    [InlineData("""{% set c = params.COLOR|default("#FF0000") %}""", null)]
+    [InlineData("""{% set m = params.MIN|default("20, 20") %}""", null)]
+    [InlineData("""{% set m = params.MIN|default('20,20') %}""", "20,20")]
+    public void A_written_out_default_is_filled_in_only_when_it_can_be_sent_as_it_is(string gcode, string? expected)
+    {
+        var answer = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            status = new { configfile = new { config = new Dictionary<string, object> { ["gcode_macro TEST"] = new { gcode } } } },
+        })).RootElement;
+
+        Assert.Equal(expected, Assert.Single(Assert.Single(KlipperMacros.Discover(answer)).Parameters).DefaultValue);
+    }
+
     [Fact]
     public void A_macro_runs_with_the_values_given_in_the_order_it_reads_them_and_empty_ones_left_out()
     {
@@ -178,7 +192,20 @@ public class MoonrakerMacroTests
     }
 
     [Fact]
-    public void A_macro_is_an_idle_only_button_of_medium_danger()
+    public void A_macros_revision_follows_its_code_but_not_its_layout()
+    {
+        var revision = KlipperMacros.RevisionOf("G28\nG1 Z10 F600");
+
+        Assert.Equal(revision, KlipperMacros.RevisionOf("  G28\n\n   G1 Z10 F600  \n"));
+        Assert.NotEqual(revision, KlipperMacros.RevisionOf("G28\nG1 Z20 F600"));
+        Assert.Equal(revision, KlipperMacros.Discover(JsonDocument.Parse(Macros("G28\nG1 Z10 F600")).RootElement).Single().Revision);
+    }
+
+    private static string Macros(string gcode) =>
+        JsonSerializer.Serialize(new { status = new { configfile = new { config = new Dictionary<string, object> { ["gcode_macro PARK"] = new { gcode } } } } });
+
+    [Fact]
+    public void A_macro_is_a_button_of_medium_danger_that_needs_setup_before_it_runs()
     {
         var load = Discovered().Single(a => a.Name == "LOAD_FILAMENT");
 
@@ -186,7 +213,7 @@ public class MoonrakerMacroTests
         Assert.Equal("Loads filament into the extruder", load.Description);
         Assert.Equal(PrinterActionKind.Button, load.Kind);
         Assert.Equal(PrinterActionDanger.Medium, load.Danger);
-        Assert.Equal([UniversalPrinterState.Idle], load.AvailableStates);
+        Assert.Empty(load.AvailableStates);
         Assert.Equal(PrinterActionSource.Discovered, load.Source);
         Assert.Equal("code", load.Icon);
     }

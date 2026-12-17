@@ -49,7 +49,7 @@ public sealed class Printer : Entity
 
     /// <summary>
     /// The ids of the printer's actions that are not shown, its own and its connector's. An id the printer no longer
-    /// offers is harmless and stays until it is shown again.
+    /// offers is harmless; it is forgotten like any change of a missing action (<see cref="CountMissingActionsDay"/>).
     /// </summary>
     public IReadOnlyList<string> HiddenActionIds => _hiddenActionIds;
 
@@ -68,7 +68,8 @@ public sealed class Printer : Entity
 
     /// <summary>
     /// Action ids in the order users put them; the actions it does not list follow in the order the printer offers them.
-    /// An id the printer no longer offers is harmless.
+    /// An id the printer no longer offers is harmless; it is forgotten like any change of a missing action
+    /// (<see cref="CountMissingActionsDay"/>).
     /// </summary>
     public IReadOnlyList<string> ActionOrder => _actionOrder;
 
@@ -342,6 +343,84 @@ public sealed class Printer : Entity
         _hiddenActionIds = hidden;
         RaiseChanged();
     }
+
+    /// <summary>
+    /// On how many days the printer may be online without offering an action before what users changed about it (its
+    /// customization, whether it is hidden, its place in the order) is forgotten: a renamed or removed macro.
+    /// </summary>
+    public const int DaysBeforeMissingActionIsForgotten = 30;
+
+    /// <summary>
+    /// Notes which of the actions users changed the printer offers, as its agent listed them. The ones it leaves out
+    /// start to be counted (<see cref="CountMissingActionsDay"/>); the ones it offers again stop. Changes only the
+    /// status, so the printer's <see cref="Entity.Version"/> stays.
+    /// </summary>
+    /// <param name="offered">Every action id the printer offers: its connector's and the ones users wrote.</param>
+    /// <returns>Whether the status changed.</returns>
+    public bool ObserveOfferedActions(IReadOnlyCollection<string> offered)
+    {
+        ArgumentNullException.ThrowIfNull(offered);
+        Status ??= new PrinterStatus();
+        var offeredIds = offered.ToHashSet(StringComparer.Ordinal);
+        var counted = Status.MissingActions.ToDictionary(a => a.ActionId, StringComparer.Ordinal);
+        var missing = ChangedActionIds()
+            .Where(id => !offeredIds.Contains(id))
+            .Select(id => counted.GetValueOrDefault(id) ?? new PrinterActionAbsence(id, 0, null))
+            .ToList();
+        if (missing.SequenceEqual(Status.MissingActions))
+        {
+            return false;
+        }
+
+        Status.SetMissingActions(missing);
+        return true;
+    }
+
+    /// <summary>
+    /// Counts <paramref name="today"/> for the actions the printer leaves out, once a day, and forgets what users changed
+    /// about those left out on <see cref="DaysBeforeMissingActionIsForgotten"/> days. Call it only while the printer is
+    /// online, so a printer that is off forgets nothing.
+    /// </summary>
+    /// <param name="today">The day, in UTC.</param>
+    /// <returns>Whether anything changed.</returns>
+    public bool CountMissingActionsDay(DateOnly today)
+    {
+        if (Status is not { HasMissingActions: true } status)
+        {
+            return false;
+        }
+
+        var changed = ChangedActionIds().ToHashSet(StringComparer.Ordinal);
+        var counted = status.MissingActions
+            .Where(a => changed.Contains(a.ActionId))
+            .Select(a => a.CountedOn == today ? a : a with { Days = a.Days + 1, CountedOn = today })
+            .ToList();
+        var forgotten = counted
+            .Where(a => a.Days >= DaysBeforeMissingActionIsForgotten)
+            .Select(a => a.ActionId)
+            .ToHashSet(StringComparer.Ordinal);
+        var kept = counted.Where(a => !forgotten.Contains(a.ActionId)).ToList();
+        var statusChanged = !kept.SequenceEqual(status.MissingActions);
+        if (statusChanged)
+        {
+            status.SetMissingActions(kept);
+        }
+
+        if (forgotten.Count == 0)
+        {
+            return statusChanged;
+        }
+
+        // New lists, so that EF sees the columns change.
+        _actionCustomizations = _actionCustomizations.Where(c => !forgotten.Contains(c.ActionId)).ToList();
+        _hiddenActionIds = _hiddenActionIds.Where(h => !forgotten.Contains(h)).ToList();
+        _actionOrder = _actionOrder.Where(o => !forgotten.Contains(o)).ToList();
+        RaiseChanged();
+        return true;
+    }
+
+    private IEnumerable<string> ChangedActionIds() =>
+        _actionCustomizations.Select(c => c.ActionId).Concat(_hiddenActionIds).Concat(_actionOrder).Distinct(StringComparer.Ordinal);
 
     /// <summary>Stores the encrypted secrets, or none.</summary>
     public void StoreSecrets(string? protectedSecrets)

@@ -51,6 +51,7 @@ public sealed class AgentRequestDispatcher : IDisposable
 
         _worker.TelemetryReported += OnTelemetryReported;
         _worker.EventRecorded += OnEventRecorded;
+        _worker.ActionsOffered += OnActionsOffered;
         _worker.ConsoleLineRecorded += OnConsoleLineRecorded;
         _worker.ConnectorsChanged += OnConnectorsChanged;
     }
@@ -95,6 +96,7 @@ public sealed class AgentRequestDispatcher : IDisposable
     {
         _worker.TelemetryReported -= OnTelemetryReported;
         _worker.EventRecorded -= OnEventRecorded;
+        _worker.ActionsOffered -= OnActionsOffered;
         _worker.ConsoleLineRecorded -= OnConsoleLineRecorded;
         _worker.ConnectorsChanged -= OnConnectorsChanged;
     }
@@ -220,6 +222,8 @@ public sealed class AgentRequestDispatcher : IDisposable
     private void OnConsoleLineRecorded(PrinterConsoleLineRecorded recorded) => _hub.Publish(recorded);
 
     private void OnEventRecorded(PrinterEventRecorded recorded) => _hub.Publish(recorded);
+
+    private void OnActionsOffered(PrinterActionsOffered offered) => _hub.Publish(offered);
 
     // Telemetry is the one stream sent for printers nobody shows only if asked: it is by far the largest. Events,
     // console lines and state changes are rare and go out for every printer; the backend follows print jobs by

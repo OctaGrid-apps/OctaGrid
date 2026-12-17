@@ -49,6 +49,11 @@ public static class PrinterActionOverrideRules
             errors[nameof(change.Color)] = ["A colour is six hex digits, such as 3FB68B."];
         }
 
+        if (change.Revision is { } revision && !IsActionId(revision))
+        {
+            errors[nameof(change.Revision)] = [$"A revision has 1 to {PrinterActionRules.MaxIdLength} characters."];
+        }
+
         if (change.Danger is { } danger && !Enum.IsDefined(danger))
         {
             errors[nameof(change.Danger)] = ["Choose a danger level."];
@@ -68,6 +73,20 @@ public static class PrinterActionOverrideRules
     {
         ArgumentNullException.ThrowIfNull(change);
         return change is { Name: null, Description: null, Icon: null, Color: null, Danger: null, AvailableStates: null };
+    }
+
+    /// <summary>
+    /// Whether the change was made for another <see cref="PrinterActionDescriptor.Revision"/> of the action than the one
+    /// the printer offers now, so its danger and states no longer apply. A change without a revision is outdated once the
+    /// action has one, since nothing shows it was made for that code; an action without a revision outdates nothing.
+    /// </summary>
+    /// <param name="action">The action as the printer offers it.</param>
+    /// <param name="change">The change saved for it.</param>
+    public static bool IsOutdated(PrinterActionDescriptor action, PrinterActionOverride change)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(change);
+        return action.Revision is { } now && !string.Equals(now, change.Revision, StringComparison.Ordinal);
     }
 
     /// <summary>Whether <paramref name="actionId"/> has the form of an action id: 1 to <see cref="PrinterActionRules.MaxIdLength"/> characters, not only spaces.</summary>
@@ -106,6 +125,7 @@ public static class PrinterActionOverrideRules
             return action;
         }
 
+        var outdated = IsOutdated(action, change);
         return action with
         {
             Name = change.Name?.Trim() ?? action.Name,
@@ -114,8 +134,8 @@ public static class PrinterActionOverrideRules
                 : action.Description,
             Icon = change.Icon ?? action.Icon,
             Color = change.Color ?? action.Color,
-            Danger = change.Danger ?? action.Danger,
-            AvailableStates = change.AvailableStates ?? action.AvailableStates,
+            Danger = outdated ? action.Danger : change.Danger ?? action.Danger,
+            AvailableStates = outdated ? action.AvailableStates : change.AvailableStates ?? action.AvailableStates,
         };
     }
 

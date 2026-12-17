@@ -39,6 +39,12 @@ internal sealed class PrinterConfiguration : EntityConfiguration<Printer>
             status.Property(s => s.State)
                 .HasConversion<string>()
                 .HasMaxLength(50);
+
+            status.Ignore(s => s.MissingActions);
+            status.Property<List<PrinterActionAbsence>>("_missingActions")
+                .HasColumnName(nameof(PrinterStatus.MissingActions))
+                .IsRequired()
+                .HasConversion(ListJson<PrinterActionAbsence>.Converter, ListJson<PrinterActionAbsence>.Comparer);
         });
 
         // Part of the printer, changed only through it; listed in their own order.

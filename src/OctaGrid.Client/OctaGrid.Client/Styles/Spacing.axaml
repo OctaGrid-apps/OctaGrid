@@ -150,6 +150,9 @@ Merge into App.axaml:
     <Thickness x:Key="Margin.DropMarkerBefore">-5,0,0,0</Thickness>
     <!--  puts the drop line in the middle of the Gap.Inline before an item  -->
     <Thickness x:Key="Margin.DropMarkerAfter">0,0,-5,0</Thickness>
+    <!--  The dot on an action that needs setup: small, and over its top-right corner  -->
+    <x:Double x:Key="Size.SetupDot">8</x:Double>
+    <Thickness x:Key="Margin.SetupDot">0,-3,-3,0</Thickness>
     <!--  puts the drop line in the middle of the Gap.Inline after an item  -->
 
     <!--  ═══════════════ 2. SEMANTIC — MARGIN (use sparingly; prefer Gap.*) ═══════════════  -->

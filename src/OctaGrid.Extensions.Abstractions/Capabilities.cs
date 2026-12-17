@@ -155,6 +155,18 @@ public interface IPrinterActions
     /// cannot add anything to the command.
     /// </summary>
     Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Raise when the list <see cref="GetActionsAsync"/> returns has changed, once it is complete (a connector that reads
+    /// macros from the printer: after each read). The host then reads the list and tells the backend the action ids, so
+    /// that what users changed about an action that is gone is forgotten after a while. Raising it when nothing changed
+    /// costs nothing; a list that never changes need not raise it.
+    /// </summary>
+    event EventHandler? ActionsChanged
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>

@@ -96,6 +96,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         {
             item.CanEdit = CanEditUserActions && item.IsUserDefined;
             item.CanCustomize = CanCustomizeActions && !item.IsUserDefined;
+            Describe(item);
         }
     }
 
@@ -243,6 +244,9 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
                     CanEdit = CanEditUserActions && action.Source == PrinterActionSource.UserDefined,
                     CanCustomize = CanCustomizeActions && action.Source != PrinterActionSource.UserDefined,
                     IsCustomized = _overrides.ContainsKey(action.Id),
+                    IsSetupOutdated = _overrides.GetValueOrDefault(action.Id) is { } change
+                        && (change.Danger is not null || change.AvailableStates is not null)
+                        && PrinterActionOverrideRules.IsOutdated(action, change),
                     CanChangeVisibility = _permissions.CanManagePrinters,
                     IsHidden = hidden.Contains(action.Id),
                 };
@@ -275,6 +279,16 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
     private void Describe(PrinterActionItemViewModel item)
     {
+        if (item.NeedsSetup)
+        {
+            item.IsAvailable = false;
+            var why = item.IsSetupOutdated ? "Its code changed since it was set up, so it needs setup again" : "Needs setup";
+            item.UnavailableReason = item.CanCustomize
+                ? $"{why}: right-click it and choose Customize to say when it may run."
+                : $"{why}: someone who may customize actions has to say when it may run.";
+            return;
+        }
+
         // An offline printer runs nothing, whatever the action declares.
         if (_state is UniversalPrinterState.Offline or UniversalPrinterState.Connecting)
         {

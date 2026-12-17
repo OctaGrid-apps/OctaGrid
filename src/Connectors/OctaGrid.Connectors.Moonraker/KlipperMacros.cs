@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -8,8 +9,8 @@ namespace OctaGrid.Connectors.Moonraker;
 
 /// <summary>
 /// The Klipper macros a printer offers as actions, found in its <c>configfile</c> object. Klipper says nothing about what a
-/// macro does, so each is a <see cref="PrinterActionSource.Discovered"/> button that may run only while the printer is
-/// idle. The parameters its template reads become optional text fields, filled in with the default the template writes
+/// macro does or when it is safe to run, so each is a <see cref="PrinterActionSource.Discovered"/> button with no states:
+/// it runs only once a user has chosen them. The parameters its template reads become optional text fields, filled in with the default the template writes
 /// out: one left empty is not sent, so the macro's own default applies, and Klipper checks the values it gets (a
 /// temperature above a heater's limit, say).
 /// </summary>
@@ -62,17 +63,19 @@ internal static partial class KlipperMacros
             }
 
             var description = Option(section.Value, "description");
-            var parameters = ParametersOf(Option(section.Value, "gcode"));
+            var gcode = Option(section.Value, "gcode");
+            var parameters = ParametersOf(gcode);
             actions.Add(new PrinterActionDescriptor(
                 ActionPrefix + name,
                 name,
                 PrinterActionKind.Button,
                 PrinterActionDanger.Medium,
-                [UniversalPrinterState.Idle])
+                [])
             {
                 Description = string.IsNullOrWhiteSpace(description) || description == NoDescription ? null : description,
                 Icon = PrinterActionIcons.Macro,
                 Parameters = parameters,
+                Revision = RevisionOf(gcode),
                 Source = PrinterActionSource.Discovered,
             });
         }
@@ -107,6 +110,17 @@ internal static partial class KlipperMacros
         return command.ToString();
     }
 
+    /// <summary>
+    /// A fingerprint of a macro's code, so that a user's setup of a macro is not applied to other code under the same
+    /// name. Each line is trimmed and empty lines left out, so reformatting alone does not change it.
+    /// </summary>
+    internal static string RevisionOf(string? gcode)
+    {
+        var lines = (gcode ?? string.Empty).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines)));
+        return Convert.ToHexStringLower(hash.AsSpan(0, 8));
+    }
+
     /// <summary>The macro an action of <see cref="Discover" /> runs, or null when the id names none.</summary>
     public static string? MacroOf(string actionId) =>
         actionId.StartsWith(ActionPrefix, StringComparison.Ordinal) && CommandName().IsMatch(actionId[ActionPrefix.Length..])
@@ -115,7 +129,8 @@ internal static partial class KlipperMacros
 
     // The parameters a template reads, as Klipper hands them over: upper-case keys. Those starting with an underscore are
     // left out, as Mainsail does: by convention they are for other macros. A field is filled in only with a default that
-    // is written out (a number or a quoted text); one taken from a variable is not known until the macro runs.
+    // is written out (a number or a quoted text) and can be sent as it is; one taken from a variable is not known until
+    // the macro runs.
     private static IReadOnlyList<SettingField> ParametersOf(string? gcode)
     {
         if (string.IsNullOrEmpty(gcode))
@@ -139,9 +154,11 @@ internal static partial class KlipperMacros
                 found.Add(key);
             }
 
-            if (match.Groups["default"].Success && !defaults.ContainsKey(key))
+            // A default that could not be sent as written is left out, so the field starts empty and the macro uses it.
+            if (match.Groups["default"].Success && !defaults.ContainsKey(key)
+                && match.Groups["default"].Value.Trim('"', '\'') is var written && ParameterValue().IsMatch(written))
             {
-                defaults[key] = match.Groups["default"].Value.Trim('"', '\'');
+                defaults[key] = written;
             }
         }
 

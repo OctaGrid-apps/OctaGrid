@@ -38,8 +38,8 @@ public enum PrinterActionSource
     BuiltIn,
 
     /// <summary>
-    /// Found on the printer, for example a Klipper macro. The connector does not know what it does, so it declares it
-    /// available only while the printer is <see cref="UniversalPrinterState.Idle"/> unless the user allows more.
+    /// Found on the printer, for example a Klipper macro. The connector does not know what it does, so it usually
+    /// declares no <see cref="PrinterActionDescriptor.AvailableStates"/>: the action runs only once a user chose them.
     /// </summary>
     Discovered,
 
@@ -57,7 +57,8 @@ public enum PrinterActionSource
 /// <param name="Danger">Decides who may run it and how strongly the app asks for confirmation.</param>
 /// <param name="AvailableStates">
 /// The printer states the action may run in. The agent refuses it in any other state, checked when it starts. Empty
-/// means never.
+/// when the connector cannot tell (a macro it found, say): the action then never runs until a user chooses its states,
+/// and the app shows that it needs setup.
 /// </param>
 public sealed record PrinterActionDescriptor(
     string Id,
@@ -68,6 +69,14 @@ public sealed record PrinterActionDescriptor(
 {
     /// <summary>What the action does, in a sentence for the user.</summary>
     public string? Description { get; init; }
+
+    /// <summary>
+    /// A short fingerprint of what the action does, such as a hash of a macro's code, of at most
+    /// <see cref="PrinterActionRules.MaxIdLength"/> characters; null when the connector cannot tell. Set it on actions
+    /// whose code can change under the same id: when it differs from the one a user's change was made for, the app
+    /// stops applying that change's danger and states, so an edited or replaced action is set up again.
+    /// </summary>
+    public string? Revision { get; init; }
 
     /// <summary>
     /// The icon: the name of a Fluent UI System icon without its size and style, such as <c>lightbulb</c>, <c>fire</c> or

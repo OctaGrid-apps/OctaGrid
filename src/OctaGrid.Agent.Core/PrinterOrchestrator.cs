@@ -7,6 +7,7 @@ using OctaGrid.Agent.Core.Files;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Replies;
 
 using OctaGrid.Protocol.Printers;
@@ -24,7 +25,8 @@ public class PrinterOrchestrator : IAsyncDisposable
         IPrinterSession Session,
         CancellationTokenSource Cts,
         Task ExecutionTask,
-        LastState State
+        LastState State,
+        Action StopWatchingActions
     );
 
     /// <summary>The state a session last reported, which decides whether an action may run.</summary>
@@ -34,25 +36,37 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         public UniversalPrinterState Current => (UniversalPrinterState)_state;
 
+        public bool IsOnline => IsOnlineState(Current);
+
         public void Set(UniversalPrinterState state) => _state = (int)state;
+
+        public static bool IsOnlineState(UniversalPrinterState state) =>
+            state is not (UniversalPrinterState.Offline or UniversalPrinterState.Connecting);
     }
 
-    /// <summary>Passes a session's telemetry on, keeping the state it reports.</summary>
+    /// <summary>Passes a session's telemetry on, keeping the state it reports and telling when the printer comes online.</summary>
     private sealed class StateKeepingSink : ITelemetrySink
     {
+        private readonly Action _cameOnline;
         private readonly ITelemetrySink _inner;
         private readonly LastState _state;
 
-        public StateKeepingSink(ITelemetrySink inner, LastState state)
+        public StateKeepingSink(ITelemetrySink inner, LastState state, Action cameOnline)
         {
             _inner = inner;
             _state = state;
+            _cameOnline = cameOnline;
         }
 
         public void Send(PrinterTelemetry telemetry)
         {
+            var wasOnline = _state.IsOnline;
             _state.Set(telemetry.State);
             _inner.Send(telemetry);
+            if (!wasOnline && _state.IsOnline)
+            {
+                _cameOnline();
+            }
         }
     }
 
@@ -66,6 +80,13 @@ public class PrinterOrchestrator : IAsyncDisposable
     private readonly ConcurrentDictionary<Guid, PrintStartPlan> _plans = new();
     private readonly ConnectorRegistry _registry;
     private readonly ConcurrentDictionary<Guid, RunningPrinter> _sessions = new();
+
+    // The connector action ids last raised per printer, so that an unchanged list is not sent again.
+    private readonly ConcurrentDictionary<Guid, string[]> _offeredActions = new();
+    private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _reportGates = new();
+
+    // 1 once the first settings push has arrived; only that one sends the action lists again.
+    private int _settingsPushed;
 
     // What users set about the printers' actions (their own actions, changes and order), as the backend last pushed it.
     private volatile IReadOnlyDictionary<Guid, PrinterActionSettings> _actionSettings =
@@ -371,6 +392,20 @@ public class PrinterOrchestrator : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
         _actionSettings = new Dictionary<Guid, PrinterActionSettings>(settings);
+
+        // The backend pushes settings when the agent connects, and a report sent before it was there is lost: the first
+        // push sends the lists again. Later pushes follow saved changes, which do not change the connectors' lists.
+        // TODO(BeardVis): send the lists again when a remote link reconnects, once the transport tells the agent.
+        if (Interlocked.Exchange(ref _settingsPushed, 1) == 1)
+        {
+            return;
+        }
+
+        _offeredActions.Clear();
+        foreach (var (printerId, running) in _sessions)
+        {
+            ReportActions(printerId, running.Session as IPrinterActions, running.State, cameOnline: true, running.Cts.Token);
+        }
     }
 
     /// <summary>
@@ -446,6 +481,11 @@ public class PrinterOrchestrator : IAsyncDisposable
         if (errors.Count > 0)
         {
             throw new ValidationException(errors);
+        }
+
+        if (action.AvailableStates.Count == 0)
+        {
+            throw new ActionUnavailableException($"{action.Name} is not set up: choose the printer states in which it may run.");
         }
 
         var state = printer.State.Current;
@@ -711,7 +751,13 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         var cts = new CancellationTokenSource();
         var state = new LastState();
-        var sink = new StateKeepingSink(_telemetry, state);
+        var actions = session as IPrinterActions;
+        var sink = new StateKeepingSink(_telemetry, state, () => ReportActions(profile.PrinterId, actions, state, cameOnline: true, cts.Token));
+        EventHandler onActionsChanged = (_, _) => ReportActions(profile.PrinterId, actions, state, cameOnline: false, cts.Token);
+        if (actions is not null)
+        {
+            actions.ActionsChanged += onActionsChanged;
+        }
 
         // Until the connector reports, clients would otherwise keep the previous session's state (or none).
         // The connector replaces this with Offline if its attempt fails.
@@ -734,13 +780,88 @@ public class PrinterOrchestrator : IAsyncDisposable
             }
         });
 
-        _sessions[profile.PrinterId] = new RunningPrinter(profile, session, cts, task, state);
+        _sessions[profile.PrinterId] = new RunningPrinter(profile, session, cts, task, state, () =>
+        {
+            if (actions is not null)
+            {
+                actions.ActionsChanged -= onActionsChanged;
+            }
+        });
+    }
+
+    /// <summary>
+    /// Raised with the ids of a printer's connector actions when it comes online and when its connector says they
+    /// changed, only when they differ from the ids raised last for it, and for every printer again after the first
+    /// <see cref="SetActionSettings"/>. Raised on a thread pool thread.
+    /// </summary>
+    public event Action<PrinterActionsOffered>? ActionsOffered;
+
+    private void ReportActions(Guid printerId, IPrinterActions? actions, LastState state, bool cameOnline, CancellationToken cancellationToken)
+    {
+        if (actions is not null && ActionsOffered is not null)
+        {
+            _ = ReportActionsAsync(printerId, actions, state, cameOnline, cancellationToken);
+        }
+    }
+
+    private async Task ReportActionsAsync(Guid printerId, IPrinterActions actions, LastState state, bool cameOnline, CancellationToken cancellationToken)
+    {
+        // One report at a time per printer, so a list read earlier is never sent after one read later.
+        var gate = _reportGates.GetOrAdd(printerId, _ => new SemaphoreSlim(1, 1));
+        try
+        {
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                // Only a connected printer is known to list all its actions.
+                if (!state.IsOnline)
+                {
+                    return;
+                }
+
+                var ids = (await actions.GetActionsAsync(cancellationToken))
+                    .Select(a => a.Id)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal)
+                    .Take(PrinterActionOverrideRules.MaxOrder)
+                    .ToArray();
+
+                // A connector that reads its actions from the printer may not have them yet when the printer comes
+                // online; it raises ActionsChanged once it has, and an empty list then counts.
+                if (cancellationToken.IsCancellationRequested || (cameOnline && ids.Length == 0))
+                {
+                    return;
+                }
+
+                if (_offeredActions.TryGetValue(printerId, out var last) && last.SequenceEqual(ids, StringComparer.Ordinal))
+                {
+                    return;
+                }
+
+                _offeredActions[printerId] = ids;
+                ActionsOffered?.Invoke(new PrinterActionsOffered(printerId, ids));
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            // Only what is forgotten later depends on it: the next change or connect sends the list again.
+            _logger.LogWarning(ex, "Could not read the actions of printer {PrinterId}", printerId);
+        }
     }
 
     private async Task StopSessionAsync(Guid printerId)
     {
         if (_sessions.TryRemove(printerId, out var session))
         {
+            session.StopWatchingActions();
+            _offeredActions.TryRemove(printerId, out _);
             _logger.LogDebug("Stopping session for printer {PrinterId}", printerId);
             session.Cts.Cancel();
             try
