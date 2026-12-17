@@ -47,6 +47,13 @@ internal sealed class BambuReportMapper
     /// </summary>
     public string? JobFile => string.IsNullOrWhiteSpace(_gcodeFile) ? null : _gcodeFile;
 
+    /// <summary>How far the printer's clock is off, as the last upload showed. Reported from the next report on.</summary>
+    public TimeSpan ClockOffset
+    {
+        get => _conditions.ClockOffset;
+        set => _conditions.ClockOffset = value;
+    }
+
     /// <summary>The spools loaded in the AMS and on the external holder. Not part of the telemetry.</summary>
     public BambuLoadedFilaments LoadedFilaments => _ams.Loaded;
 
