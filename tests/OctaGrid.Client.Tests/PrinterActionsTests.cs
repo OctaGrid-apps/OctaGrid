@@ -239,6 +239,15 @@ public class PrinterActionsTests
     }
 
     [Fact]
+    public void The_page_reads_the_actions_of_an_offline_printer_so_its_own_actions_are_listed()
+    {
+        var (page, commands, _) = PrinterPageTabsTests.Create(ConnectorCapabilities.Actions, state: UniversalPrinterState.Offline);
+
+        Assert.Equal(1, commands.ActionRequests);
+        Assert.True(page.PrinterActions.IsLoaded);
+    }
+
+    [Fact]
     public void The_page_reads_the_actions_again_when_the_printer_connects()
     {
         var (page, commands, item) = PrinterPageTabsTests.Create(ConnectorCapabilities.Actions);

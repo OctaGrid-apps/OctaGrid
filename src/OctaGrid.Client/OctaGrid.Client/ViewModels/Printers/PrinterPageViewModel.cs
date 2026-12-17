@@ -67,8 +67,9 @@ public partial class PrinterPageViewModel : ViewModelBase
         Files.PropertyChanged += OnFilesPropertyChanged;
         appSettings.SettingsChanged += OnSettingsChanged;
 
-        // The Overview tab, where the actions are, is the one the page opens on.
-        if (HasActions && !IsPrinterOffline)
+        // The Overview tab, where the actions are, is the one the page opens on. An offline printer is asked too: its
+        // agent still lists the actions users wrote, which can be added and edited while it is off.
+        if (HasActions && Item.IsConnectorAvailable)
         {
             LoadActions();
         }

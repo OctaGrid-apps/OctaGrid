@@ -294,11 +294,12 @@ public class PrinterPageTabsTests
     internal static (PrinterPageViewModel Page, FakeCommands Commands, PrinterStatusWidget Item) Create(
         ConnectorCapabilities capabilities = ConnectorCapabilities.None,
         INotificationService? notifications = null,
-        PrintHistoryViewModel? history = null)
+        PrintHistoryViewModel? history = null,
+        UniversalPrinterState state = UniversalPrinterState.Idle)
     {
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, []));
-        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = UniversalPrinterState.Idle, ConnectorId = ConnectorId, AgentId = commands.AgentId };
+        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = state, ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog(), notifications: notifications)
         {
             // No one answers a dialog in a headless test: the user confirms with the defaults.
