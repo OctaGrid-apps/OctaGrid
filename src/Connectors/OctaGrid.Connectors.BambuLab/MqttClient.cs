@@ -19,7 +19,7 @@ using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IPrinterActions
 {
     private const int DefaultPort = 8883;
     private const string Username = "bblp";
@@ -38,6 +38,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // Where the printer saves the files of prints sent from Bambu Studio, Bambu Handy or MakerWorld.
     private const string CacheFolder = "/cache";
 
+    // Kept across connections, so the actions stay listed while the printer is offline.
+    private readonly BambuActions _actions = new();
     private readonly MqttClientFactory _factory = new();
     private readonly BambuFileCache _files = new();
     private readonly BambuCommandReplies _replies = new();
@@ -73,6 +75,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             _ftp = BambuFtpPool.Create(() => BambuFtps.CreateClient(_url, accessCode, _logger), _logger);
         }
     }
+
+    public event EventHandler? ActionsChanged;
 
     private Guid PrinterId => _profile.PrinterId;
 
@@ -311,6 +315,17 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         var entry = new BambuFileCache.Entry(item.Size, modifiedAt, metadata, result?.Thumbnail);
         _files.Store(CacheKey(item), entry);
         return entry;
+    }
+
+    public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_actions.Actions());
+
+    public async Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken)
+    {
+        foreach (var command in _actions.Commands(run))
+        {
+            await SendAsync(command, "switch the chamber light", cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public Task PausePrintAsync(CancellationToken cancellationToken) =>
@@ -742,9 +757,22 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
 
         using var document = JsonDocument.Parse(e.ApplicationMessage.Payload);
-        if (!document.RootElement.TryGetProperty("print", out var print) || print.ValueKind != JsonValueKind.Object)
+        var root = document.RootElement;
+        // Answers to "system" commands, such as switching a light, come in their own object.
+        if (root.TryGetProperty("system", out var system) && system.ValueKind == JsonValueKind.Object)
         {
-            return; // "info", "system", ... — not state this client maps yet.
+            _replies.TryComplete(system);
+            return;
+        }
+
+        if (!root.TryGetProperty("print", out var print) || print.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        if (_actions.ApplyReport(print))
+        {
+            ActionsChanged?.Invoke(this, EventArgs.Empty);
         }
 
         var changed = mapper.Apply(print);

@@ -1,0 +1,101 @@
+using System.Text.Json;
+using OctaGrid.Connectors.BambuLab;
+using OctaGrid.Extensions.Models;
+
+namespace OctaGrid.Connectors.Tests;
+
+/// <summary>
+/// The chamber light toggle of Bambu printers. The reports and answers are cut from messages recorded from an X1C, a
+/// P2S, an H2S and an H2D while Bambu Studio switched the light.
+/// </summary>
+public class BambuActionsTests
+{
+    private const string X1cLightOff = """
+        { "command": "push_status", "lights_report": [ { "mode": "off", "node": "chamber_light" }, { "mode": "flashing", "node": "work_light" } ] }
+        """;
+
+    private const string X1cLightOn = """
+        { "command": "push_status", "lights_report": [ { "mode": "on", "node": "chamber_light" }, { "mode": "flashing", "node": "work_light" } ] }
+        """;
+
+    private const string H2LightsOn = """
+        {
+          "command": "push_status",
+          "lights_report": [
+            { "mode": "on", "node": "chamber_light" },
+            { "mode": "flashing", "node": "work_light" },
+            { "mode": "on", "node": "chamber_light2" }
+          ]
+        }
+        """;
+
+    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;
+
+    private static PrinterActionDescriptor Action(BambuActions actions, string id) =>
+        Assert.Single(actions.Actions(), a => a.Id == id);
+
+    [Fact]
+    public void The_chamber_light_follows_the_lights_report()
+    {
+        var actions = new BambuActions();
+        Assert.Empty(actions.Actions());
+
+        Assert.True(actions.ApplyReport(Json(X1cLightOn)));
+        var light = Action(actions, BambuActions.ChamberLight);
+        Assert.Equal(PrinterActionKind.Toggle, light.Kind);
+        Assert.Equal(PrinterActionDanger.Low, light.Danger);
+        Assert.True(light.IsOn);
+
+        Assert.False(actions.ApplyReport(Json(X1cLightOff)));
+        Assert.False(Action(actions, BambuActions.ChamberLight).IsOn);
+
+        // An update without the lights keeps what the last one said.
+        Assert.False(actions.ApplyReport(Json("""{ "command": "push_status", "bed_temper": 26 }""")));
+        Assert.False(Action(actions, BambuActions.ChamberLight).IsOn);
+    }
+
+    [Theory]
+    [InlineData(X1cLightOn, new[] { "chamber_light" })]
+    [InlineData(H2LightsOn, new[] { "chamber_light", "chamber_light2" })]
+    public void Switching_the_light_switches_every_chamber_light_the_printer_reports(string report, string[] nodes)
+    {
+        var actions = new BambuActions();
+        actions.ApplyReport(Json(report));
+
+        var commands = actions.Commands(new PrinterActionRun(BambuActions.ChamberLight, new Dictionary<string, string>(), On: false));
+
+        Assert.Equal(nodes, commands.Select(c => Json(c.Json).GetProperty("system").GetProperty("led_node").GetString()));
+        foreach (var command in commands)
+        {
+            // The fields Bambu Studio sends, apart from the node and its sequence id.
+            var system = Json(command.Json).GetProperty("system");
+            Assert.Equal("ledctrl", system.GetProperty("command").GetString());
+            Assert.Equal("off", system.GetProperty("led_mode").GetString());
+            Assert.Equal(500, system.GetProperty("led_on_time").GetInt32());
+            Assert.Equal(500, system.GetProperty("led_off_time").GetInt32());
+            Assert.Equal(1, system.GetProperty("loop_times").GetInt32());
+            Assert.Equal(1000, system.GetProperty("interval_time").GetInt32());
+        }
+    }
+
+    [Theory]
+    [InlineData("success", "", true)]
+    [InlineData("fail", "did not find the valid led: chamber_light2", false)]
+    public async Task A_light_command_is_answered_in_the_system_object(string result, string reason, bool succeeded)
+    {
+        var replies = new BambuCommandReplies();
+        var command = Payload.SetLed("chamber_light2", on: true);
+        var waiting = replies.Expect(command);
+
+        var answered = replies.TryComplete(Json($$"""
+            {
+              "command": "ledctrl", "interval_time": 1000, "led_mode": "on", "led_node": "chamber_light2",
+              "led_off_time": 500, "led_on_time": 500, "loop_times": 1,
+              "reason": "{{reason}}", "result": "{{result}}", "sequence_id": "{{command.SequenceId}}"
+            }
+            """));
+
+        Assert.True(answered);
+        Assert.Equal(succeeded, (await waiting).Succeeded);
+    }
+}

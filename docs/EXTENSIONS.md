@@ -311,6 +311,10 @@ left empty is not sent, so the macro's own default applies; a value is sent as `
 quote, `;` or `#`, so it cannot add a parameter, a command or a comment. What a value means is Klipper's to check: it
 refuses a temperature above a heater's `max_temp`, and its reason reaches the user.
 
+The Bambu Lab connector offers a **Chamber light** toggle, which runs in any state. It switches every chamber light the
+printer lists in its `lights_report` (`chamber_light`, and `chamber_light2` on the H2 models), as Bambu Studio does, and
+shows the first one's state.
+
 The printer's page lists the actions the user may run on its Overview tab, grouped by where they come from: the
 connector's own (**Printer**), found on the printer (**Macros**, `Discovered`) and written by users (**Custom**). An
 action outside its states stays there, disabled, and says when it can run. A user who may manage the printer arranges the
