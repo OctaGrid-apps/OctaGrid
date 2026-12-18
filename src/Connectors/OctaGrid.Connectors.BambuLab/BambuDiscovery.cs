@@ -18,6 +18,12 @@ internal sealed class BambuDiscovery
     // Announcements are unauthenticated, so what they can make this keep is bounded.
     internal const int MaxPrinters = 256;
 
+    // The longest a scan runs, whatever the caller asked for.
+    internal static readonly TimeSpan MaxScanTime = TimeSpan.FromMinutes(5);
+
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MinRetryDelay = TimeSpan.FromSeconds(5);
+
     private readonly object _gate = new();
     private readonly ILogger _logger;
     private readonly int _port;
@@ -65,7 +71,8 @@ internal sealed class BambuDiscovery
 
     /// <summary>
     /// Yields each printer once: those whose announcement still holds at once, then the others as they announce
-    /// themselves, until <paramref name="timeout"/> has passed. Listens while it runs.
+    /// themselves, until <paramref name="timeout"/> has passed, at most <see cref="MaxScanTime"/>; a negative timeout
+    /// yields only the printers already known. Listens while it runs.
     /// </summary>
     public async IAsyncEnumerable<BambuAnnouncement> ScanAsync(TimeSpan timeout, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -80,7 +87,7 @@ internal sealed class BambuDiscovery
         try
         {
             using var lease = Listen();
-            using var timedOut = new CancellationTokenSource(timeout, _time);
+            using var timedOut = new CancellationTokenSource(Bounded(timeout), _time);
             using var ended = CancellationTokenSource.CreateLinkedTokenSource(timedOut.Token, cancellationToken);
             var yielded = new HashSet<string>(StringComparer.Ordinal);
             var now = _time.GetUtcNow();
@@ -115,6 +122,10 @@ internal sealed class BambuDiscovery
             Announced -= OnAnnounced;
         }
     }
+
+    // A negative or infinite timeout, or one too long for a timer, would throw or never end.
+    private static TimeSpan Bounded(TimeSpan timeout) =>
+        timeout < TimeSpan.Zero ? TimeSpan.Zero : timeout > MaxScanTime ? MaxScanTime : timeout;
 
     /// <summary>Takes in an announcement that <see cref="BambuSsdp.TryParse"/> read.</summary>
     internal void Observe(BambuAnnouncement announcement)
@@ -158,34 +169,59 @@ internal sealed class BambuDiscovery
     private async Task ListenAsync(CancellationTokenSource listening)
     {
         var ct = listening.Token;
+        var delay = MinRetryDelay;
+        var failures = 0;
         try
         {
-            using var udp = new UdpClient(AddressFamily.InterNetwork);
-            // Bambu Studio, or another OctaGrid agent, may listen on the same port on this machine.
-            udp.ExclusiveAddressUse = false;
-            udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            udp.Client.Bind(new IPEndPoint(IPAddress.Any, _port));
-            _logger.LogDebug("Listening for Bambu printer announcements on UDP port {Port}", _port);
-
+            // The port may be taken, or the network not up yet: keep trying for as long as someone listens.
             while (true)
             {
-                var received = await udp.ReceiveAsync(ct).ConfigureAwait(false);
-                if (BambuSsdp.TryParse(received.Buffer, received.RemoteEndPoint.Address, out var announcement))
+                try
                 {
-                    Observe(announcement);
+                    await ReceiveAsync(ct).ConfigureAwait(false);
                 }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    if (failures++ == 0)
+                    {
+                        _logger.LogWarning(ex, "Cannot listen for Bambu printer announcements on UDP port {Port}; trying again every {DelaySeconds}s at most. Until then, a printer that gets a new address is not found again",
+                            _port, MaxRetryDelay.TotalSeconds);
+                    }
+                    else
+                    {
+                        _logger.LogDebug(ex, "Listening for Bambu printer announcements on UDP port {Port} failed again", _port);
+                    }
+                }
+
+                await Task.Delay(delay, _time, ct).ConfigureAwait(false);
+                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxRetryDelay.Ticks));
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Stopped listening for Bambu printer announcements on UDP port {Port}; a printer that gets a new address will not be found again", _port);
-        }
         finally
         {
             listening.Dispose();
+        }
+    }
+
+    private async Task ReceiveAsync(CancellationToken ct)
+    {
+        using var udp = new UdpClient(AddressFamily.InterNetwork);
+        // Bambu Studio, or another OctaGrid agent, may listen on the same port on this machine.
+        udp.ExclusiveAddressUse = false;
+        udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        udp.Client.Bind(new IPEndPoint(IPAddress.Any, _port));
+        _logger.LogDebug("Listening for Bambu printer announcements on UDP port {Port}", _port);
+
+        while (true)
+        {
+            var received = await udp.ReceiveAsync(ct).ConfigureAwait(false);
+            if (BambuSsdp.TryParse(received.Buffer, received.RemoteEndPoint.Address, out var announcement))
+            {
+                Observe(announcement);
+            }
         }
     }
 

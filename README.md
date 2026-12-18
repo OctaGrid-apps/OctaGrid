@@ -47,6 +47,8 @@ Pre-compiled binaries for Windows (`win-x64`) are available on the [Releases](ht
 - **Installer**: Download and run the `*-Setup.exe` file (includes built-in auto-updates).
 - **Portable**: Download `OctaGrid-win-Portable.zip`, extract the archive, and launch `OctaGrid.exe`. The portable copy updates itself like the installed one.
 
+Bambu Lab printers announce their address on the local network (UDP port 2021). OctaGrid listens for these announcements to find a printer again after its IP address changed. The Microsoft Store version allows them through Windows Firewall on private networks when it is installed. With the installer or the portable copy, Windows asks the first time a Bambu Lab printer connects: allow OctaGrid on private networks, or printers that change address are not found again.
+
 > [!NOTE]
 > Releases marked **Pre-release** (for example `1.0.17-pre-alpha`) are early builds for testers. The Microsoft Store only receives stable releases. See [Versioning & Releases](docs/VERSIONING.md).
 

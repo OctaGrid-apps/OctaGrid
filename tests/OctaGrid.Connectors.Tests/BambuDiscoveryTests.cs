@@ -297,20 +297,74 @@ public class BambuDiscoveryTests
         using var printer = Certificate("22E8BJ620700748");
         using var other = Certificate("0948DB5C0700060");
 
-        Assert.True(BambuIdentity.IsPrinter(printer, "22E8BJ620700748", known: null));
-        Assert.False(BambuIdentity.IsPrinter(other, "22E8BJ620700748", known: null));
-        Assert.False(BambuIdentity.IsPrinter(null, "22E8BJ620700748", known: null));
+        Assert.True(BambuIdentity.IsPrinter(printer, "22E8BJ620700748"));
+        Assert.False(BambuIdentity.IsPrinter(other, "22E8BJ620700748"));
+        Assert.False(BambuIdentity.IsPrinter(null, "22E8BJ620700748"));
     }
 
     [Fact]
-    public void Once_the_session_met_the_printer_only_that_certificate_proves_it()
+    public void An_outage_reads_the_same_on_every_attempt_while_the_session_alternates_between_addresses()
     {
-        using var met = Certificate("22E8BJ620700748");
-        using var lookalike = Certificate("22E8BJ620700748");
-        var known = BambuIdentity.Fingerprint(met);
+        const string timedOut = "Timed out connecting to 192.168.1.102:8883.";
+        var atSaved = MqttClient.Outage(timedOut, atAnnouncedAddress: false, reported: null, tryingNext: "192.168.1.140");
+        var atAnnounced = MqttClient.Outage("The device at 192.168.1.140 did not prove it is this printer.", atAnnouncedAddress: true, reported: atSaved, tryingNext: null);
+        var atSavedAgain = MqttClient.Outage(timedOut, atAnnouncedAddress: false, reported: atAnnounced, tryingNext: "192.168.1.140");
 
-        Assert.True(BambuIdentity.IsPrinter(met, "22E8BJ620700748", known));
-        Assert.False(BambuIdentity.IsPrinter(lookalike, "22E8BJ620700748", known));
+        Assert.Equal("Timed out connecting to 192.168.1.102:8883. The printer announced itself at 192.168.1.140; trying that address too.", atSaved);
+        Assert.Equal(atSaved, atAnnounced);
+        Assert.Equal(atSaved, atSavedAgain);
+        Assert.Equal(timedOut, MqttClient.Outage(timedOut, atAnnouncedAddress: false, reported: null, tryingNext: null));
+    }
+
+    [Theory]
+    [InlineData(-5_000.0)]
+    [InlineData(-1.0)]
+    [InlineData(double.MaxValue)]
+    public async Task A_scan_with_a_negative_or_endless_timeout_runs_a_bounded_time(double milliseconds)
+    {
+        var time = new TimerTime();
+        var discovery = new BambuDiscovery(time: time, port: FreeUdpPort());
+        discovery.Observe(Parse(H2d, "192.168.1.115"));
+        var timeout = milliseconds == double.MaxValue ? TimeSpan.MaxValue : TimeSpan.FromMilliseconds(milliseconds);
+
+        var scan = discovery.ScanAsync(timeout, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken).AsTask();
+        if (timeout > TimeSpan.Zero)
+        {
+            await time.TimerCreated.WaitAsync(TestContext.Current.CancellationToken);
+            time.Advance(BambuDiscovery.MaxScanTime);
+        }
+
+        var found = await scan;
+        Assert.Equal("0948DB5C0700060", Assert.Single(found).Serial);
+    }
+
+    [Fact]
+    public async Task A_port_that_is_taken_is_tried_again_until_it_is_free()
+    {
+        var port = FreeUdpPort();
+        var time = new TimerTime();
+        var discovery = new BambuDiscovery(time: time, port: port);
+        var blocker = new UdpClient(AddressFamily.InterNetwork) { ExclusiveAddressUse = true };
+        blocker.Client.Bind(new IPEndPoint(IPAddress.Any, port));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        using var lease = discovery.Listen();
+        await time.TimerCreated.WaitAsync(cts.Token);
+        blocker.Dispose();
+        time.Advance(TimeSpan.FromSeconds(5));
+
+        await using var scan = discovery.ScanAsync(TimeSpan.FromMinutes(5), cts.Token).GetAsyncEnumerator(cts.Token);
+        var next = scan.MoveNextAsync().AsTask();
+        using var printer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var datagram = Datagram(P2s.Replace("192.168.1.102", "127.0.0.1", StringComparison.Ordinal));
+        while (!next.IsCompleted)
+        {
+            await printer.SendAsync(datagram, new IPEndPoint(IPAddress.Loopback, port), cts.Token);
+            await Task.WhenAny(next, Task.Delay(50, cts.Token));
+        }
+
+        Assert.True(await next);
+        Assert.Equal("22E8BJ620700748", scan.Current.Serial);
     }
 
     private static X509Certificate2 Certificate(string commonName)
@@ -324,6 +378,92 @@ public class BambuDiscoveryTests
     {
         using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         return ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
+    }
+
+    /// <summary>A clock whose timers fire only when the test moves it on.</summary>
+    private sealed class TimerTime : TimeProvider
+    {
+        private readonly List<Timer> _timers = [];
+        private readonly TaskCompletionSource _timerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private DateTimeOffset _now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+
+        public Task TimerCreated => _timerCreated.Task;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (_timers)
+            {
+                return _now;
+            }
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new Timer(this, callback, state);
+            timer.Change(dueTime, period);
+            _timerCreated.TrySetResult();
+            return timer;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            List<Timer> due;
+            lock (_timers)
+            {
+                _now += by;
+                due = _timers.Where(t => t.Due <= _now).ToList();
+                foreach (var timer in due)
+                {
+                    _timers.Remove(timer);
+                }
+            }
+
+            foreach (var timer in due)
+            {
+                timer.Fire();
+            }
+        }
+
+        private sealed class Timer : ITimer
+        {
+            private readonly TimerCallback _callback;
+            private readonly TimerTime _owner;
+            private readonly object? _state;
+
+            public Timer(TimerTime owner, TimerCallback callback, object? state)
+            {
+                _owner = owner;
+                _callback = callback;
+                _state = state;
+            }
+
+            public DateTimeOffset Due { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                lock (_owner._timers)
+                {
+                    _owner._timers.Remove(this);
+                    if (dueTime != Timeout.InfiniteTimeSpan)
+                    {
+                        Due = _owner._now + dueTime;
+                        _owner._timers.Add(this);
+                    }
+                }
+
+                return true;
+            }
+
+            public void Fire() => _callback(_state);
+
+            public void Dispose() => Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 
     private sealed class ManualTime : TimeProvider
