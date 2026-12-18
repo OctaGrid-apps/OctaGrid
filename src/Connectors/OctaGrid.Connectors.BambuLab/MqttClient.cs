@@ -43,13 +43,22 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private readonly MqttClientFactory _factory = new();
     private readonly BambuFileCache _files = new();
     private readonly BambuCommandReplies _replies = new();
+    private readonly BambuDiscovery? _discovery;
     private readonly BambuFtpPool<AsyncFtpClient>? _ftp;
     private readonly ILogger<MqttClient> _logger;
+    private readonly int _port;
     private readonly PrinterProfile _profile;
+    private readonly string? _savedHost;
     private readonly string _url;
     private volatile IMqttClient? _client;
     private long _lastPushAll;
     private volatile string? _serial;
+
+    // Where the printer answered last: its saved address, or the one it announced after it got a new one.
+    private volatile string? _host;
+
+    // Kept across connections, to find the printer again by what it announces and to know it at a new address.
+    private volatile string? _learnedSerial;
 
     // The report's gcode_file, which on some models names the job's .3mf. Written by the MQTT thread.
     private volatile string? _jobFile;
@@ -67,16 +76,24 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // not set the clock.
     private long _clockOffsetTicks;
 
-    public MqttClient(PrinterProfile profile, ILogger<MqttClient>? logger = null)
+    public MqttClient(PrinterProfile profile, ILogger<MqttClient>? logger = null, BambuDiscovery? discovery = null)
     {
         _profile = profile;
         _url = profile.Get("url") ?? string.Empty;
         _logger = logger ?? NullLogger<MqttClient>.Instance;
+        _discovery = discovery;
+        if (TryGetEndpoint(out var host, out var port))
+        {
+            _savedHost = host;
+            _host = host;
+        }
+
+        _port = port;
 
         // A profile change starts a new session, so the access code is fixed for this one.
         if (profile.Settings.TryGetValue("apiKey", out var accessCode) && !string.IsNullOrEmpty(accessCode))
         {
-            _ftp = BambuFtpPool.Create(() => BambuFtps.CreateClient(_url, accessCode, _logger), _logger);
+            _ftp = BambuFtpPool.Create(() => BambuFtps.CreateClient(_host ?? _url, accessCode, _logger), _logger);
         }
     }
 
@@ -85,6 +102,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private Guid PrinterId => _profile.PrinterId;
 
     private bool HasNoSdCard => Volatile.Read(ref _sdCard) == 0;
+
+    private string? KnownSerial =>
+        _profile.Settings.GetValueOrDefault("serialNumber") is { Length: > 0 } configured ? configured : _learnedSerial;
 
     public async Task DeleteFileAsync(string fileName, CancellationToken cancellationToken)
     {
@@ -351,7 +371,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     public async Task RunAsync(ITelemetrySink telemetry, CancellationToken cancellationToken)
     {
-        if (!TryGetEndpoint(out var host, out var port))
+        if (_savedHost is not { } savedHost)
         {
             _logger.LogWarning("Bambu printer {PrinterId} has invalid endpoint '{Endpoint}'", PrinterId, _url);
             ReportOffline(telemetry, $"'{_url}' is not a valid printer address.");
@@ -362,23 +382,27 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         _profile.Settings.TryGetValue("apiKey", out var accessCode);
         if (string.IsNullOrEmpty(accessCode))
         {
-            _logger.LogWarning("Bambu printer {PrinterId} ({Host}:{Port}) is missing LAN access code", PrinterId, host, port);
+            _logger.LogWarning("Bambu printer {PrinterId} ({Host}:{Port}) is missing LAN access code", PrinterId, savedHost, _port);
             ReportOffline(telemetry, "The printer's LAN access code is not set.");
             await WaitUntilCancelledAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
+        using var listening = _discovery?.Listen();
+        var host = savedHost;
+        var port = _port;
         var delay = ReconnectDelay;
         string? lastOffline = null;
 
         while (!cancellationToken.IsCancellationRequested)
         {
             var established = false;
+            var announced = IsAnnounced(host, savedHost);
             string failure;
             try
             {
                 _logger.LogDebug("Connecting to Bambu MQTT broker on printer {PrinterId} at {Host}:{Port}", PrinterId, host, port);
-                established = await RunSessionAsync(host, port, accessCode, telemetry, cancellationToken)
+                established = await RunSessionAsync(host, port, accessCode, announced, telemetry, cancellationToken)
                     .ConfigureAwait(false);
                 failure = "The connection to the printer was lost.";
                 _logger.LogInformation("Bambu MQTT session ended for printer {PrinterId} at {Host}:{Port}", PrinterId, host, port);
@@ -392,6 +416,12 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 failure = Describe(ex, host, port);
                 _logger.LogWarning(ex, "Bambu MQTT connection to {Host}:{Port} failed for printer {PrinterId}: {FailureReason}",
                     host, port, PrinterId, failure);
+            }
+
+            if (!established)
+            {
+                host = NextHost(host, savedHost);
+                failure = Outage(failure, announced, lastOffline, IsAnnounced(host, savedHost) ? host : null);
             }
 
             // A dropped session is a new outage and is always reported; repeated failed attempts of
@@ -734,6 +764,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         } => "Authentication failed — check the printer's LAN access code.",
         BrokerRefusedException refused => $"The printer refused the connection ({refused.ResultCode}).",
         OperationCanceledException or MqttCommunicationTimedOutException => $"Timed out connecting to {host}:{port}.",
+        NotThePrinterException => $"The device at {host} did not prove it is this printer: its certificate does not name the printer's serial number.",
         AuthenticationException => "The TLS handshake with the printer failed.",
         _ => (ex.InnerException ?? ex).Message
     };
@@ -788,6 +819,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         if (_serial is null && TryGetSerialFromTopic(e.ApplicationMessage.Topic, out var learned))
         {
             _serial = learned;
+            _learnedSerial = learned;
             _logger.LogInformation("Learned serial number '{SerialNumber}' for Bambu printer {PrinterId}", learned, PrinterId);
             _ = RequestFullStateAsync(client, ct);
         }
@@ -878,10 +910,13 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     /// <summary>
     /// One connection's lifetime. Returns true if the session was established and then ended (the
     /// connection dropped); throws if it never got established. A fresh IMqttClient per session
-    /// avoids carrying half-dead state from a failed one into the next attempt.
+    /// avoids carrying half-dead state from a failed one into the next attempt. At an address the printer
+    /// <paramref name="announced"/>, the host must prove it is the printer before the access code goes to it.
     /// </summary>
-    private async Task<bool> RunSessionAsync(string host, int port, string accessCode, ITelemetrySink telemetry, CancellationToken ct)
+    private async Task<bool> RunSessionAsync(string host, int port, string accessCode, bool announced, ITelemetrySink telemetry, CancellationToken ct)
     {
+        var serialToProve = KnownSerial;
+        var notThePrinter = false;
         using var client = _factory.CreateMqttClient();
         var mapper = new BambuReportMapper(PrinterId);
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -926,15 +961,29 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             .WithTlsOptions(tls => tls
                 .UseTls()
                 // The printer presents a self-signed certificate (Bambu's own CA), so the chain can't
-                // be validated against the system store. Accepted because this only ever talks to a
-                // device on the user's LAN, but it does mean the link isn't protected against MITM.
-                .WithCertificateValidationHandler(_ => true))
+                // be validated against the system store. Accepted at the address the user saved because
+                // this only ever talks to a device on the user's LAN, but it does mean the link isn't
+                // protected against MITM.
+                .WithCertificateValidationHandler(args =>
+                {
+                    notThePrinter = announced
+                        && (serialToProve is null || !BambuIdentity.IsPrinter(args.Certificate, serialToProve));
+                    return !notThePrinter;
+                }))
             .Build();
 
         using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
             connectCts.CancelAfter(ConnectTimeout);
-            var connected = await client.ConnectAsync(options, connectCts.Token).ConfigureAwait(false);
+            MqttClientConnectResult connected;
+            try
+            {
+                connected = await client.ConnectAsync(options, connectCts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (notThePrinter)
+            {
+                throw new NotThePrinterException(ex);
+            }
 
             // MQTTnet's own exception doesn't expose the broker's reason, so a refused login is
             // checked here, where it can be told apart from a network failure.
@@ -942,6 +991,14 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             {
                 throw new BrokerRefusedException(connected.ResultCode);
             }
+        }
+
+        _host = host;
+        if (announced)
+        {
+            _logger.LogWarning(
+                "Bambu printer {PrinterId} answered at {Host}, the address it announced, instead of its saved address {SavedHost}; update the printer's address to keep it",
+                PrinterId, host, _savedHost);
         }
 
         _client = client;
@@ -997,6 +1054,47 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
+    private static bool IsAnnounced(string host, string savedHost) => !string.Equals(host, savedHost, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Where to try after an attempt at <paramref name="failedHost"/> failed: after the saved address, the address the
+    /// printer announced, if any; after any other, the saved address again, so a wrong announcement cannot keep the
+    /// session from it.
+    /// </summary>
+    internal static string NextHost(string failedHost, string savedHost, string? announced) =>
+        IsAnnounced(failedHost, savedHost) || announced is null ? savedHost : announced;
+
+    /// <summary>
+    /// What to report after a failed attempt. Attempts alternate between the saved and the announced address, so the
+    /// outage is told by what the saved address answered and where the printer announced itself, which reads the same
+    /// on every attempt: an attempt at the announced address keeps the <paramref name="reported"/> reason.
+    /// </summary>
+    internal static string Outage(string failure, bool atAnnouncedAddress, string? reported, string? tryingNext)
+    {
+        if (atAnnouncedAddress)
+        {
+            return reported ?? failure;
+        }
+
+        return tryingNext is null ? failure : $"{failure} The printer announced itself at {tryingNext}; trying that address too.";
+    }
+
+    private string NextHost(string failedHost, string savedHost)
+    {
+        var announced = KnownSerial is { } serial && _discovery?.TryGetAddress(serial, out var address) == true
+            ? address.ToString()
+            : null;
+        var next = NextHost(failedHost, savedHost, announced);
+        if (IsAnnounced(next, savedHost))
+        {
+            _logger.LogInformation(
+                "Bambu printer {PrinterId} did not answer at {SavedHost}; trying {Host}, where it announced itself",
+                PrinterId, savedHost, next);
+        }
+
+        return next;
+    }
+
     private bool TryGetEndpoint(out string host, out int port)
     {
         host = string.Empty;
@@ -1011,6 +1109,14 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         host = uri.Host;
         port = uri.Port == -1 ? DefaultPort : uri.Port;
         return true;
+    }
+
+    private sealed class NotThePrinterException : Exception
+    {
+        public NotThePrinterException(Exception inner)
+            : base("The host's certificate does not name the printer's serial number.", inner)
+        {
+        }
     }
 
     private sealed class BrokerRefusedException(MqttClientConnectResultCode resultCode) : Exception

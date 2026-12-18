@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest" IgnorableNamespaces="uap rescap desktop mp">
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2" xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest" IgnorableNamespaces="uap rescap desktop desktop2 mp">
     <Identity Name="OctaGrid.OctaGrid" Publisher="CN=8D9CE064-901D-44B7-85FE-9AF30A86A5AE" Version="1.0.3.0" ProcessorArchitecture="neutral" />
     <mp:PhoneIdentity PhoneProductId="a8f09d84-c80d-4a0b-8d19-e58f28c1192a" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
     <Properties>
@@ -27,6 +27,14 @@
             </Extensions>
         </Application>
     </Applications>
+    <Extensions>
+        <!-- The in-process agent listens for the announcements Bambu Lab printers broadcast, to find one again after it got a new IP address. -->
+        <desktop2:Extension Category="windows.firewallRules">
+            <desktop2:FirewallRules Executable="OctaGrid.Client.Desktop.exe">
+                <desktop2:Rule Direction="in" IPProtocol="UDP" LocalPortMin="2021" LocalPortMax="2021" Profile="domainAndPrivate" />
+            </desktop2:FirewallRules>
+        </desktop2:Extension>
+    </Extensions>
     <Capabilities>
         <rescap:Capability Name="runFullTrust" />
         <Capability Name="internetClient" />

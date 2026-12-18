@@ -26,7 +26,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 
 | Protocol | Firmware / Ecosystem | Connection Type |
 |---|---|---|
-| **Bambu Lab MQTT** | Bambu Lab (X1, P1, A1 series) | Local Network (MQTT + FTPS) |
+| **Bambu Lab MQTT** | Bambu Lab (X1, P1, A1 series) | Local Network (MQTT + FTPS); a printer that gets a new IP address is found again by its serial number |
 | **Moonraker** | Klipper | Local Network (WebSocket JSON-RPC + HTTP) |
 
 ---
@@ -46,6 +46,8 @@ Get the latest version directly from the Microsoft Store for seamless background
 Pre-compiled binaries for Windows (`win-x64`) are available on the [Releases](https://github.com/OctaGrid-apps/OctaGrid/releases) page:
 - **Installer**: Download and run the `*-Setup.exe` file (includes built-in auto-updates).
 - **Portable**: Download `OctaGrid-win-Portable.zip`, extract the archive, and launch `OctaGrid.exe`. The portable copy updates itself like the installed one.
+
+Bambu Lab printers announce their address on the local network (UDP port 2021). OctaGrid listens for these announcements to find a printer again after its IP address changed. The Microsoft Store version allows them through Windows Firewall on private networks when it is installed. With the installer or the portable copy, Windows asks the first time a Bambu Lab printer connects: allow OctaGrid on private networks, or printers that change address are not found again.
 
 > [!NOTE]
 > Releases marked **Pre-release** (for example `1.0.17-pre-alpha`) are early builds for testers. The Microsoft Store only receives stable releases. See [Versioning & Releases](docs/VERSIONING.md).
