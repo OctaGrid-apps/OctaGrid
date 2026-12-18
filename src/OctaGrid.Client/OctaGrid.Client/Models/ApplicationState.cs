@@ -39,17 +39,24 @@ public partial class ApplicationState : ObservableObject
     }
 
     /// <summary>
-    /// Shows the result of an update check and, when it found the app up to date, records when
-    /// (<see cref="ClientSettings.LastUpToDateCheck" />), so every check holds off the automatic ones.
+    /// Shows the result of an update check. When it found the app up to date it records when
+    /// (<see cref="ClientSettings.LastUpToDateCheck" />), so every check holds off the automatic ones; when it found an
+    /// update it forgets that time, so the next start checks again and offers the update.
     /// </summary>
     public void ApplyUpdateCheck(AppUpdateInfo info)
     {
-        AvailableUpdate = info;
-        // Recorded here and not in a change handler of AvailableUpdate: a result equal to the last one changes nothing.
-        if (!info.IsUpdateAvailable)
+        if (Equals(AvailableUpdate, info))
         {
-            _settingsStore.Update(s => s with { LastUpToDateCheck = _time.GetUtcNow() });
+            // Setting an equal result raises nothing, but what shows the result must still hear of it: Settings
+            // replaces a failure message from an earlier check.
+            OnPropertyChanged(nameof(AvailableUpdate));
         }
+        else
+        {
+            AvailableUpdate = info;
+        }
+
+        _settingsStore.Update(s => s with { LastUpToDateCheck = info.IsUpdateAvailable ? null : _time.GetUtcNow() });
     }
 
     partial void OnSelectedWorkspaceChanged(Workspace? value)

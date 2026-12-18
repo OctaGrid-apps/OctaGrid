@@ -5,7 +5,10 @@ using OctaGrid.Testing;
 
 namespace OctaGrid.Client.Tests;
 
-/// <summary>The app looks for updates by itself while it runs, at most once per <see cref="UpdateChecks.Interval" />.</summary>
+/// <summary>
+/// The app looks for updates by itself while it runs: a check that found it up to date holds off the next one for
+/// <see cref="UpdateChecks.Interval" />, a failed one for <see cref="UpdateChecks.RetryDelay" />.
+/// </summary>
 public sealed class UpdateChecksTests
 {
     private static readonly AppUpdateInfo UpToDate = new(false, "1.0.0", null, null, null);
@@ -67,9 +70,9 @@ public sealed class UpdateChecksTests
     }
 
     [Fact]
-    public async Task A_found_update_is_offered_and_not_recorded_and_no_check_replaces_it()
+    public async Task A_found_update_is_offered_and_forgets_the_last_up_to_date_check_and_no_check_replaces_it()
     {
-        var settings = new InMemorySettingsStore();
+        var settings = new InMemorySettingsStore(new ClientSettings { LastUpToDateCheck = _clock.GetUtcNow() - TimeSpan.FromHours(7) });
         var state = new ApplicationState(settings, time: _clock);
 
         await RunAsync(new FakeUpdateService(_steps.Writer, NewVersion), settings, async () =>
@@ -85,6 +88,56 @@ public sealed class UpdateChecksTests
             Assert.True(state.IsUpdateAvailable);
             Assert.Null(settings.ClientSettings.LastUpToDateCheck);
         }, state);
+    }
+
+    [Fact]
+    public async Task A_result_that_arrives_after_settings_offered_an_update_leaves_that_offer()
+    {
+        var settings = new InMemorySettingsStore();
+        var state = new ApplicationState(settings, time: _clock);
+        var service = new FakeUpdateService(_steps.Writer, UpToDate) { Gate = new TaskCompletionSource() };
+
+        await RunAsync(service, settings, async () =>
+        {
+            Assert.Equal(TimeSpan.Zero, await WaitBeforeNextCheckAsync());
+            state.ApplyUpdateCheck(NewVersion);
+            service.Gate.SetResult();
+
+            Assert.IsType<Wait>(await NextStepAsync());
+            Assert.Same(NewVersion, state.AvailableUpdate);
+        }, state);
+    }
+
+    [Fact]
+    public async Task A_result_looked_up_before_the_pre_release_choice_changed_is_dropped_and_looked_up_again()
+    {
+        var settings = new InMemorySettingsStore();
+        var state = new ApplicationState(settings, time: _clock);
+        // The first lookup, made for stable releases only, is held until the choice changed; the second one is not held.
+        var service = new FakeUpdateService(_steps.Writer, NewVersion, UpToDate) { Gate = new TaskCompletionSource() };
+
+        await RunAsync(service, settings, async () =>
+        {
+            Assert.Equal(TimeSpan.Zero, await WaitBeforeNextCheckAsync());
+            settings.Update(s => s with { ReceivePreReleaseUpdates = true });
+            service.Gate.SetResult();
+
+            Assert.IsType<Check>(await NextStepAsync());
+            Assert.IsType<Wait>(await NextStepAsync());
+            Assert.Same(UpToDate, state.AvailableUpdate);
+        }, state);
+    }
+
+    [Fact]
+    public void A_result_equal_to_the_shown_one_is_still_reported()
+    {
+        var state = new ApplicationState(new InMemorySettingsStore()) { AvailableUpdate = UpToDate };
+        var reported = 0;
+        state.PropertyChanged += (_, e) => reported += e.PropertyName == nameof(ApplicationState.AvailableUpdate) ? 1 : 0;
+
+        state.ApplyUpdateCheck(UpToDate with { });
+
+        Assert.Equal(1, reported);
     }
 
     [Fact]
@@ -183,13 +236,21 @@ public sealed class UpdateChecksTests
 
         public bool ChecksAutomatically { get; init; } = true;
 
+        /// <summary>When set, each check waits for it after it started.</summary>
+        public TaskCompletionSource? Gate { get; init; }
+
         public bool IsUpdateSupported => true;
 
-        public Task<AppUpdateInfo> CheckForUpdatesAsync(CancellationToken cancellationToken)
+        public async Task<AppUpdateInfo> CheckForUpdatesAsync(CancellationToken cancellationToken)
         {
             _steps.TryWrite(new Check());
+            if (Gate is { } gate)
+            {
+                await gate.Task;
+            }
+
             var result = _results.Count > 1 ? _results.Dequeue() : _results.Peek();
-            return result is null ? Task.FromException<AppUpdateInfo>(new HttpRequestException("Offline")) : Task.FromResult(result);
+            return result ?? throw new HttpRequestException("Offline");
         }
 
         public Task DownloadAndApplyUpdateAsync(AppUpdateInfo updateInfo, Action<int>? progressCallback, CancellationToken cancellationToken) =>

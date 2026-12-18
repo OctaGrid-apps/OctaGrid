@@ -71,6 +71,29 @@ public sealed class UpdateChecks : IClientRuntime
         }
     }
 
+    private void Apply(AppUpdateInfo info, bool preReleases)
+    {
+        // Settings may have offered an update while this check ran, and the user may be downloading it; and a result
+        // looked up for a pre-release choice the user has since changed is not one they asked for.
+        if (_appState.IsUpdateAvailable || ReceivesPreReleases() != preReleases)
+        {
+            _logger.LogDebug("Update check result dropped: the offer or the pre-release choice changed while it ran");
+            return;
+        }
+
+        _appState.ApplyUpdateCheck(info);
+        if (info.IsUpdateAvailable)
+        {
+            _logger.LogInformation("Version {TargetVersion} is available", info.TargetVersion);
+        }
+        else
+        {
+            _logger.LogDebug("The app is up to date ({CurrentVersion})", info.CurrentVersion);
+        }
+    }
+
+    private bool ReceivesPreReleases() => _settings.ClientSettings.ReceivesPreReleaseUpdates(_updateService.IsPreReleaseInstalled);
+
     private TimeSpan DueIn()
     {
         // The update on offer stays until the user installs it; a newer one is found after the restart that installs it.
@@ -94,21 +117,12 @@ public sealed class UpdateChecks : IClientRuntime
         try
         {
             _logger.LogInformation("Checking for updates");
+            var preReleases = ReceivesPreReleases();
             // Velopack's check takes no token; without WaitAsync a slow check would hold up closing the app for as long
             // as ClientRuntimeHost waits for its runtimes. The abandoned check only reads, so leaving it is harmless.
             var info = await _updateService.CheckForUpdatesAsync(cancellationToken).WaitAsync(cancellationToken);
-            // Views bind to the application state.
-            await _onUiThread(() => _appState.ApplyUpdateCheck(info));
-
-            if (info.IsUpdateAvailable)
-            {
-                _logger.LogInformation("Version {TargetVersion} is available", info.TargetVersion);
-            }
-            else
-            {
-                _logger.LogDebug("The app is up to date ({CurrentVersion})", info.CurrentVersion);
-            }
-
+            // On the UI thread, which views bind on and where Settings changes the offer, so nothing changes it in between.
+            await _onUiThread(() => Apply(info, preReleases));
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
