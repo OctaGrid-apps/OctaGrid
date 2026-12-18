@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
@@ -89,10 +88,29 @@ public class SettingsStoreTests
 
         store.StartUpdate(s => s with { AskToSelectClientMode = true }, logger);
         (await store.NextSaveAsync()).SetException(new IOException("Disk full."));
-        await store.Idle();
 
+        Assert.IsType<IOException>(await logger.FirstErrorAsync());
         Assert.False(store.ClientSettings.AskToSelectClientMode);
-        Assert.IsType<IOException>(Assert.Single(logger.Errors));
+    }
+
+    [Fact]
+    public async Task A_change_shows_at_once_and_one_whose_save_fails_is_taken_back_while_later_ones_stay()
+    {
+        var store = new HeldSettingsStore();
+
+        var first = store.UpdateAsync(s => s with { AskToSelectClientMode = true }, Token);
+        var second = store.UpdateAsync(s => s with { CloseToTray = false }, Token);
+        Assert.True(store.ClientSettings.AskToSelectClientMode);
+        Assert.False(store.ClientSettings.CloseToTray);
+
+        (await store.NextSaveAsync()).SetException(new IOException("Disk full."));
+        await Assert.ThrowsAsync<IOException>(() => first);
+        Assert.False(store.ClientSettings.AskToSelectClientMode);
+        Assert.False(store.ClientSettings.CloseToTray);
+
+        (await store.NextSaveAsync()).SetResult();
+        await second;
+        Assert.Equal(new ClientSettings { CloseToTray = false }, store.ClientSettings);
     }
 
     [Fact]
@@ -107,27 +125,11 @@ public class SettingsStoreTests
     }
 }
 
-// Each save waits until the test completes it, and ends when the update is cancelled.
-file sealed class HeldSettingsStore : InMemorySettingsStore
-{
-    private readonly Channel<TaskCompletionSource> _saves = Channel.CreateUnbounded<TaskCompletionSource>();
-
-    public async Task<TaskCompletionSource> NextSaveAsync() => await _saves.Reader.ReadAsync(TestContext.Current.CancellationToken);
-
-    // Returns once every update asked for so far has finished: its own one runs only after them.
-    public Task Idle() => UpdateAsync(s => s, TestContext.Current.CancellationToken);
-
-    protected override Task PersistAsync(ClientSettings settings, CancellationToken cancellationToken)
-    {
-        var save = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _saves.Writer.TryWrite(save);
-        return save.Task.WaitAsync(cancellationToken);
-    }
-}
-
 file sealed class RecordingLogger : ILogger
 {
-    public List<Exception?> Errors { get; } = [];
+    private readonly TaskCompletionSource<Exception?> _firstError = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task<Exception?> FirstErrorAsync() => _firstError.Task.WaitAsync(TestContext.Current.CancellationToken);
 
     public IDisposable? BeginScope<TState>(TState state)
         where TState : notnull => null;
@@ -138,7 +140,7 @@ file sealed class RecordingLogger : ILogger
     {
         if (logLevel == LogLevel.Error)
         {
-            Errors.Add(exception);
+            _firstError.TrySetResult(exception);
         }
     }
 }

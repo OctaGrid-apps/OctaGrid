@@ -37,6 +37,23 @@ public class CloseToTrayTests
     }
 
     [Fact]
+    public async Task Turning_it_back_while_the_first_change_is_saving_ends_saved_as_the_switch_shows()
+    {
+        var store = new HeldSettingsStore(new ClientSettings { CloseToTray = true, Mode = ClientMode.Local });
+        var viewModel = new SettingsViewModel(store, new ApplicationState(store), new NullUpdateService());
+        await viewModel.LoadDataCommand.ExecuteAsync(null);
+
+        viewModel.CloseToTray = false;
+        viewModel.CloseToTray = true;
+        (await store.NextSaveAsync()).SetResult();
+        (await store.NextSaveAsync()).SetResult();
+        await store.Idle();
+
+        Assert.True(viewModel.CloseToTray);
+        Assert.True(store.ClientSettings.CloseToTray);
+    }
+
+    [Fact]
     public async Task The_switch_shows_the_saved_setting_and_saves_a_change_at_once()
     {
         var store = new InMemorySettingsStore(new ClientSettings { CloseToTray = false });

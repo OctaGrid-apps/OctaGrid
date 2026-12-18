@@ -56,7 +56,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         PrinterActions = card.CreateActionsViewModel();
         PrinterActions.IsSharedWorkspace = appSettings.StartupSettings.Mode == ClientMode.Remote;
         HasActions = card.SupportsActions || card.SupportsConsoleCommands;
-        TemperatureChart = new TemperatureChartViewModel(card.TemperatureHistory, appSettings, card.Sensors);
+        TemperatureChart = card.CreateTemperatureChartViewModel(appSettings);
         HasConsole = card.SupportsConsole;
         PrinterConsole.IsExpertMode = appSettings.ClientSettings.IsExpertMode;
         PrinterActions.IsExpertMode = appSettings.ClientSettings.IsExpertMode;

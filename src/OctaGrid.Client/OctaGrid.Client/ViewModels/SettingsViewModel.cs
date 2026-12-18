@@ -368,8 +368,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var info = await _updateService.CheckForUpdatesAsync(cancellationToken);
+            // Settings shows the result from ApplicationState's change notification: by the time this returns, an
+            // automatic check may have reported a newer one.
             await _appState.ApplyUpdateCheckAsync(info, cancellationToken);
-            ApplyUpdateInfo(info);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -535,20 +536,37 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
 
         if (!value)
         {
-            _logger.LogInformation("Developer mode turned off");
-            _appSettings.StartUpdate(s => s with
-            {
-                IsDeveloperMode = false,
-                IsDebugLogging = false,
-                DeveloperExtensionsFolder = null,
-                DeveloperExtensionsAgentId = null,
-            }, _logger);
-            IsDebugLogging = false;
-            UnloadDeveloperExtensionsCommand.Execute(null);
+            _ = TurnDeveloperModeOffAsync();
             return;
         }
 
         _ = ConfirmDeveloperModeAsync();
+    }
+
+    // The developer extensions are unloaded only once the saved setting no longer allows them, so a failed save never
+    // leaves them unloaded now but loaded again at the next start; the switch goes back on instead.
+    private async Task TurnDeveloperModeOffAsync()
+    {
+        // The change applies before the first wait, so the Debug logging switch below finds it already off.
+        var saving = TrySaveAsync(s => s with
+        {
+            IsDeveloperMode = false,
+            IsDebugLogging = false,
+            DeveloperExtensionsFolder = null,
+            DeveloperExtensionsAgentId = null,
+        }, "Developer mode");
+        IsDebugLogging = false;
+        var saved = await saving;
+        OnPropertyChanged(nameof(ShowDebugLogging));
+        if (!saved)
+        {
+            IsDeveloperMode = true;
+            IsDebugLogging = _appSettings.ClientSettings.IsDebugLogging;
+            return;
+        }
+
+        _logger.LogInformation("Developer mode turned off");
+        await UnloadDeveloperExtensionsCommand.ExecuteAsync(null);
     }
 
     private async Task ConfirmDeveloperModeAsync()
@@ -693,8 +711,21 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting LaunchAtStartup changed to {Value}", value);
-        _appSettings.StartUpdate(s => s with { LaunchAtStartup = value }, _logger);
-        _ = ApplyLaunchAtStartupAsync(value, CancellationToken.None);
+        _ = SaveAndApplyLaunchAtStartupAsync(value);
+    }
+
+    // Windows is asked only once the choice is saved: the app applies the saved choice again at every start, which
+    // would undo a change Windows took but the settings did not.
+    private async Task SaveAndApplyLaunchAtStartupAsync(bool enabled)
+    {
+        if (await TrySaveAsync(s => s with { LaunchAtStartup = enabled }, "Start with Windows"))
+        {
+            await ApplyLaunchAtStartupAsync(enabled, CancellationToken.None);
+        }
+        else
+        {
+            LaunchAtStartup = _appSettings.ClientSettings.LaunchAtStartup;
+        }
     }
 
     private async Task ApplyLaunchAtStartupAsync(bool enabled, CancellationToken cancellationToken)

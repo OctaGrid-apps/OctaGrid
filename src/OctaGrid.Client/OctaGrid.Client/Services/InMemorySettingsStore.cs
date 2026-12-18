@@ -9,43 +9,82 @@ namespace OctaGrid.Client.Services;
 public class InMemorySettingsStore : IAppSettingsStore
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Lock _lock = new();
+    private readonly LinkedList<Func<ClientSettings, ClientSettings>> _unsaved = new();
+    private ClientSettings _saved;
     private ClientSettings _clientSettings;
     private ClientSettings _startupSettings;
 
     public InMemorySettingsStore(ClientSettings? initial = null)
     {
-        _clientSettings = initial ?? new ClientSettings();
-        _startupSettings = _clientSettings;
+        _saved = initial ?? new ClientSettings();
+        _clientSettings = _saved;
+        _startupSettings = _saved;
     }
 
     public event EventHandler<ClientSettings>? SettingsChanged;
 
-    /// <summary>The current settings.</summary>
-    public virtual ClientSettings ClientSettings => _clientSettings;
+    /// <summary>The settings with every change asked for, including those still being saved.</summary>
+    public virtual ClientSettings ClientSettings
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _clientSettings;
+            }
+        }
+    }
 
     /// <summary>The settings as they were when the application started.</summary>
     public virtual ClientSettings StartupSettings => _startupSettings;
 
     public async Task UpdateAsync(Func<ClientSettings, ClientSettings> update, CancellationToken cancellationToken = default)
     {
+        // Read through the property first: a store that loads its settings on first use loads them here.
+        _ = ClientSettings;
+        LinkedListNode<Func<ClientSettings, ClientSettings>> unsaved;
+        lock (_lock)
+        {
+            unsaved = _unsaved.AddLast(update);
+            _clientSettings = update(_clientSettings);
+        }
+
         // An uncontended gate and a completed PersistAsync leave nothing to wait for, so this store applies a change
         // before UpdateAsync returns, and its callers and tests see it at once.
-        await _gate.WaitAsync(cancellationToken);
         try
         {
-            var current = ClientSettings;
-            var updated = update(current);
-            if (updated == current)
+            await _gate.WaitAsync(cancellationToken);
+        }
+        catch
+        {
+            Forget(unsaved);
+            throw;
+        }
+
+        try
+        {
+            var updated = update(_saved);
+            var changed = updated != _saved;
+            if (changed)
             {
-                return;
+                await PersistAsync(updated, cancellationToken);
+                _saved = updated;
             }
 
-            await PersistAsync(updated, cancellationToken);
-            _clientSettings = updated;
+            Forget(unsaved);
 
-            // Raised inside the gate, so handlers hear of changes in the order they were applied. A handler that
+            // Raised inside the gate, so handlers hear of saved changes in the order they were saved. A handler that
             // starts another update does not block: that update waits for this one to finish.
-            SettingsChanged?.Invoke(this, updated);
+            if (changed)
+            {
+                SettingsChanged?.Invoke(this, updated);
+            }
+        }
+        catch
+        {
+            Forget(unsaved);
+            throw;
         }
         finally
         {
@@ -62,7 +101,26 @@ public class InMemorySettingsStore : IAppSettingsStore
     /// <summary>Sets both the current and the startup settings, for stores that load them from somewhere.</summary>
     protected void Initialize(ClientSettings settings)
     {
-        _clientSettings = settings;
-        _startupSettings = settings;
+        lock (_lock)
+        {
+            _saved = settings;
+            _clientSettings = settings;
+            _startupSettings = settings;
+        }
+    }
+
+    // Drops a change that was saved, failed or was cancelled, and works the current settings out again from the saved
+    // ones and the changes still waiting: a change that was not saved is taken back, later ones stay.
+    private void Forget(LinkedListNode<Func<ClientSettings, ClientSettings>> unsaved)
+    {
+        lock (_lock)
+        {
+            if (unsaved.List is not null)
+            {
+                _unsaved.Remove(unsaved);
+            }
+
+            _clientSettings = _unsaved.Aggregate(_saved, (settings, update) => update(settings));
+        }
     }
 }

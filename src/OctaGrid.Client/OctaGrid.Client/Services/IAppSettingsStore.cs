@@ -6,15 +6,20 @@ public interface IAppSettingsStore
 {
     event EventHandler<ClientSettings>? SettingsChanged;
 
+    /// <summary>
+    /// The settings with every change asked for, including those still being saved, so what the user just chose is what
+    /// the app goes by. A change whose save fails or is cancelled is taken back.
+    /// </summary>
     ClientSettings ClientSettings { get; }
 
     ClientSettings StartupSettings { get; }
 
     /// <summary>
-    /// Saves a change and then applies it. Changes are applied one at a time, in the order they were asked for, each to
-    /// the settings the one before left. Nothing happens (and no event is raised) when the result equals the current
-    /// settings. When saving fails or is cancelled the exception propagates and the settings stay as they were.
-    /// <see cref="SettingsChanged" /> is raised on the caller's synchronization context.
+    /// Applies a change to <see cref="ClientSettings" /> at once and saves it. Changes are saved one at a time, in the
+    /// order they were asked for, each on top of the settings the one before saved. Nothing is saved (and no event is
+    /// raised) when the result equals the saved settings. When saving fails or is cancelled the exception propagates and
+    /// the change is taken back. <see cref="SettingsChanged" /> is raised once a change is saved, on the caller's
+    /// synchronization context.
     /// </summary>
     Task UpdateAsync(Func<ClientSettings, ClientSettings> update, CancellationToken cancellationToken = default);
 }

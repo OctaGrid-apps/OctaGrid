@@ -56,9 +56,17 @@ public partial class ApplicationState : ObservableObject
             AvailableUpdate = info;
         }
 
-        await _settingsStore.UpdateAsync(
-            s => s with { LastUpToDateCheck = info.IsUpdateAvailable ? null : _time.GetUtcNow() },
-            cancellationToken);
+        try
+        {
+            await _settingsStore.UpdateAsync(
+                s => s with { LastUpToDateCheck = info.IsUpdateAvailable ? null : _time.GetUtcNow() },
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The check itself succeeded and its result is shown; without the record the next one only comes sooner.
+            _logger.LogWarning(ex, "Could not record the time of the update check");
+        }
     }
 
     partial void OnSelectedWorkspaceChanged(Workspace? value)
