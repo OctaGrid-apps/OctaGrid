@@ -7,6 +7,13 @@ public interface IAppSettingsStore
     event EventHandler<ClientSettings>? SettingsChanged;
 
     /// <summary>
+    /// Raised when a change whose save failed or was cancelled is taken back and that changes
+    /// <see cref="ClientSettings" />, with the settings as they are now. Code that copied a value from
+    /// <see cref="ClientSettings" /> while the change was saving follows it back here.
+    /// </summary>
+    event EventHandler<ClientSettings>? ChangeTakenBack;
+
+    /// <summary>
     /// The settings with every change asked for, including those still being saved, so what the user just chose is what
     /// the app goes by. A change whose save fails or is cancelled is taken back.
     /// </summary>

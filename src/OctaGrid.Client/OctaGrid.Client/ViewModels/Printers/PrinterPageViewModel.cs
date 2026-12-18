@@ -66,6 +66,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         Card.PropertyChanged += OnCardPropertyChanged;
         Files.PropertyChanged += OnFilesPropertyChanged;
         appSettings.SettingsChanged += OnSettingsChanged;
+        appSettings.ChangeTakenBack += OnSettingsChanged;
 
         // The Overview tab, where the actions are, is the one the page opens on. An offline printer is asked too: its
         // agent still lists the actions users wrote, which can be added and edited while it is off.
@@ -145,6 +146,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         Files.StopLoadingThumbnails();
         Files.StopFollowingUpload();
         _appSettings.SettingsChanged -= OnSettingsChanged;
+        _appSettings.ChangeTakenBack -= OnSettingsChanged;
         PrinterEvents.Stop();
         PrinterConsole.Stop();
         History?.Stop();
@@ -254,7 +256,8 @@ public partial class PrinterPageViewModel : ViewModelBase
     private void LoadActions() =>
         _ = PrinterActions.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-    // Expert mode can be turned off while the page is open (in Settings, or in another window); the command box and the editing of actions follow.
+    // Expert mode can be turned off while the page is open (in Settings, or in another window), and a change to it that
+    // could not be saved is taken back; the command box and the editing of actions follow.
     private void OnSettingsChanged(object? sender, ClientSettings settings)
     {
         PrinterConsole.IsExpertMode = settings.IsExpertMode;

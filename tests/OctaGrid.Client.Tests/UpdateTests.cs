@@ -146,6 +146,45 @@ public class UpdateTests
         Assert.True(settings.ClientSettings.ReceivePreReleaseUpdates);
     }
 
+    [Fact]
+    public async Task A_pre_release_choice_that_cannot_be_saved_goes_back_and_drops_the_update_found_for_it()
+    {
+        var settings = new HeldSettingsStore();
+        var state = new ApplicationState(settings);
+        var service = new HeldChecksService();
+        var viewModel = new SettingsViewModel(settings, state, service);
+
+        viewModel.ReceivePreReleaseUpdates = true;
+        var found = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        state.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ApplicationState.AvailableUpdate) && state.AvailableUpdate is not null)
+            {
+                found.TrySetResult();
+            }
+        };
+        // The check finds the update while the choice is still saving.
+        var check = viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+        (await service.NextCheckAsync()).SetResult(new AppUpdateInfo(true, "1.0.0", "1.2.0-beta.1", null, null));
+        await found.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        var switchedBack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.ReceivePreReleaseUpdates))
+            {
+                switchedBack.TrySetResult();
+            }
+        };
+        (await settings.NextSaveAsync()).SetException(new IOException("Disk full."));
+        await switchedBack.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await check;
+
+        Assert.False(viewModel.ReceivePreReleaseUpdates);
+        Assert.Null(state.AvailableUpdate);
+        Assert.Null(viewModel.AvailableUpdate);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

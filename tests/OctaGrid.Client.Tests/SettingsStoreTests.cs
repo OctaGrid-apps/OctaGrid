@@ -114,6 +114,28 @@ public class SettingsStoreTests
     }
 
     [Fact]
+    public async Task A_change_taken_back_is_announced_with_the_settings_as_they_are_now()
+    {
+        var store = new HeldSettingsStore();
+        var takenBack = new List<ClientSettings>();
+        store.ChangeTakenBack += (_, settings) => takenBack.Add(settings);
+        var saved = 0;
+        store.SettingsChanged += (_, _) => saved++;
+
+        var first = store.UpdateAsync(s => s with { IsExpertMode = true }, Token);
+        var second = store.UpdateAsync(s => s with { CloseToTray = false }, Token);
+        (await store.NextSaveAsync()).SetException(new IOException("Disk full."));
+        await Assert.ThrowsAsync<IOException>(() => first);
+
+        Assert.Equal([new ClientSettings { CloseToTray = false }], takenBack);
+        Assert.Equal(0, saved);
+
+        (await store.NextSaveAsync()).SetResult();
+        await second;
+        Assert.Single(takenBack);
+    }
+
+    [Fact]
     public async Task Startup_settings_keep_the_values_from_launch()
     {
         var store = new InMemorySettingsStore();

@@ -521,7 +521,8 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
         else
         {
-            IsExpertMode = false;
+            // What the store holds now, which keeps a choice made after this one while it was saving.
+            IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
         }
     }
 
@@ -570,7 +571,8 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         OnPropertyChanged(nameof(ShowDebugLogging));
         if (!saved)
         {
-            IsDeveloperMode = true;
+            // What the store holds now, which keeps a choice made after this one while it was saving.
+            IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
             IsDebugLogging = _appSettings.ClientSettings.IsDebugLogging;
             return;
         }
@@ -602,7 +604,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
         else
         {
-            IsDeveloperMode = false;
+            IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
         }
     }
 
@@ -686,8 +688,22 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     // running looks again for the new choice itself (CheckForUpdates).
     private async Task SavePreReleaseChoiceAndCheckAsync(bool value)
     {
-        if (await TrySaveAsync(s => s with { ReceivePreReleaseUpdates = value }, "Updates")
-            && _updateService.IsUpdateSupported
+        if (!await TrySaveAsync(s => s with { ReceivePreReleaseUpdates = value }, "Updates"))
+        {
+            // A check run while the choice was saving may have found an update the choice that is kept excludes.
+            if (ReceivesPreReleases() != value)
+            {
+                ReceivePreReleaseUpdates = ReceivesPreReleases();
+                _appState.AvailableUpdate = null;
+                AvailableUpdate = null;
+                UpdateStatus = UpdateStatus.Idle;
+                UpdateStatusText = "Check for updates";
+            }
+
+            return;
+        }
+
+        if (_updateService.IsUpdateSupported
             && CheckForUpdatesCommand.CanExecute(null))
         {
             await CheckForUpdatesCommand.ExecuteAsync(null);

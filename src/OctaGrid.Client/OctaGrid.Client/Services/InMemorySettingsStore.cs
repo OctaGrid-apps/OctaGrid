@@ -24,6 +24,8 @@ public class InMemorySettingsStore : IAppSettingsStore
 
     public event EventHandler<ClientSettings>? SettingsChanged;
 
+    public event EventHandler<ClientSettings>? ChangeTakenBack;
+
     /// <summary>The settings with every change asked for, including those still being saved.</summary>
     public virtual ClientSettings ClientSettings
     {
@@ -58,7 +60,7 @@ public class InMemorySettingsStore : IAppSettingsStore
         }
         catch
         {
-            Forget(unsaved);
+            TakeBack(unsaved);
             throw;
         }
 
@@ -83,7 +85,7 @@ public class InMemorySettingsStore : IAppSettingsStore
         }
         catch
         {
-            Forget(unsaved);
+            TakeBack(unsaved);
             throw;
         }
         finally
@@ -109,9 +111,19 @@ public class InMemorySettingsStore : IAppSettingsStore
         }
     }
 
+    private void TakeBack(LinkedListNode<Func<ClientSettings, ClientSettings>> unsaved)
+    {
+        var before = ClientSettings;
+        var current = Forget(unsaved);
+        if (current != before)
+        {
+            ChangeTakenBack?.Invoke(this, current);
+        }
+    }
+
     // Drops a change that was saved, failed or was cancelled, and works the current settings out again from the saved
     // ones and the changes still waiting: a change that was not saved is taken back, later ones stay.
-    private void Forget(LinkedListNode<Func<ClientSettings, ClientSettings>> unsaved)
+    private ClientSettings Forget(LinkedListNode<Func<ClientSettings, ClientSettings>> unsaved)
     {
         lock (_lock)
         {
@@ -121,6 +133,7 @@ public class InMemorySettingsStore : IAppSettingsStore
             }
 
             _clientSettings = _unsaved.Aggregate(_saved, (settings, update) => update(settings));
+            return _clientSettings;
         }
     }
 }
