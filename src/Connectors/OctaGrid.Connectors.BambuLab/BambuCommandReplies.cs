@@ -139,8 +139,17 @@ internal sealed record BambuCommandReply(string Result, string? Reason)
     public bool Succeeded => string.Equals(Result, "success", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What to tell the user when the printer refused to <paramref name="action"/>.</summary>
-    public string RefusalMessage(string action)
+    /// <param name="action">What was refused, such as "start the print".</param>
+    /// <param name="printError">The error the printer held when it answered, as its last report's print_error.</param>
+    public string RefusalMessage(string action, long printError = 0)
     {
+        // A printer holding an error, even after a finished job, refuses to start until it is cleared on the printer.
+        if (Reason?.Contains("ERROR STATE", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            var code = printError > 0 ? $" ({BambuConditions.PrintErrorCode(printError)})" : string.Empty;
+            return $"The printer refused to {action}: it has an unresolved error{code}. Clear it on the printer, then try again.";
+        }
+
         // Firmware with Bambu's authorization control takes control commands only from Bambu's own apps, unless the
         // user turned on Developer Mode, which needs LAN Only mode.
         if (Reason?.Contains("verify failed", StringComparison.OrdinalIgnoreCase) == true)

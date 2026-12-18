@@ -7,7 +7,7 @@ namespace OctaGrid.Connectors.BambuLab;
 /// <summary>A loaded spool the printer can feed from.</summary>
 /// <param name="TrayId">The global tray id the start command maps filaments to: AMS unit × 4 + slot.</param>
 /// <param name="Type">The filament type set for the spool, such as "PLA".</param>
-/// <param name="Color">The colour as six upper-case hex digits (RRGGBB).</param>
+/// <param name="Color">The colour as six upper-case hex digits (RRGGBB), or empty when none is set.</param>
 internal sealed record BambuTray(int TrayId, string Type, string Color);
 
 /// <summary>What the printer has loaded, as its last reports said.</summary>
@@ -48,6 +48,8 @@ internal sealed class BambuAmsTracker
     // so their spools are not offered for matching; they are only counted, so the AMS is never turned off as if
     // there were none.
     private const int FirstHtUnitId = 128;
+
+    private const string UnsetColor = "00000000";
 
     private readonly SortedDictionary<int, SortedDictionary<int, (string Type, string Color)>> _units = [];
 
@@ -107,6 +109,16 @@ internal sealed class BambuAmsTracker
             && TryReadSpool(external, out var spool))
         {
             _external = spool;
+            changed = true;
+        }
+
+        // The P2S and the H2 models report the external holder only here. The H2D has one holder per nozzle, and which
+        // nozzle the start command feeds from each is not known yet, so only a printer with one holder uses it.
+        if (print.TryGetProperty("vir_slot", out var holders) && holders.ValueKind == JsonValueKind.Array
+            && holders.GetArrayLength() == 1 && holders[0].ValueKind == JsonValueKind.Object
+            && TryReadSpool(holders[0], out var held))
+        {
+            _external = held;
             changed = true;
         }
 
@@ -196,7 +208,9 @@ internal sealed class BambuAmsTracker
             return true;
         }
 
+        // 00000000 is what a holder reports when no colour was set for its spool.
         var color = tray.TryGetProperty("tray_color", out var colorElement) && colorElement.ValueKind == JsonValueKind.String
+            && colorElement.GetString() != UnsetColor
             ? HexColor.Normalize(colorElement.GetString())
             : null;
         spool = (type, color ?? string.Empty);

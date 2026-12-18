@@ -154,6 +154,12 @@ public class BambuPrintControlTests
     public void A_refusal_tells_the_user_why(string result, string? reason, string expected) =>
         Assert.Contains(expected, new BambuCommandReply(result, reason).RefusalMessage("start the print"));
 
+    [Theory]
+    [InlineData(83902466, "The printer refused to start the print: it has an unresolved error (0500-4002). Clear it on the printer, then try again.")]
+    [InlineData(0, "The printer refused to start the print: it has an unresolved error. Clear it on the printer, then try again.")]
+    public void A_refusal_in_error_state_names_the_error_the_printer_holds(long printError, string expected) =>
+        Assert.Equal(expected, new BambuCommandReply("FAIL", "ERROR STATE").RefusalMessage("start the print", printError));
+
     [Fact]
     public void An_answer_to_another_clients_command_is_not_taken_for_ours()
     {
@@ -180,7 +186,7 @@ public class BambuPrintControlTests
     [Fact]
     public void The_start_command_prints_the_plate_with_the_matched_trays()
     {
-        var options = ProjectFileOptions.FromSdCard("Benchy_PLA_1h.gcode.3mf", 2, new BambuFilamentMapping(true, [3, -1, 0]));
+        var options = ProjectFileOptions.ForFile("Bambu Lab X1-Carbon", "Benchy_PLA_1h.gcode.3mf", 2, new BambuFilamentMapping(true, [3, -1, 0]));
 
         var print = JsonDocument.Parse(Payload.PrintProjectFile(options).Json).RootElement.GetProperty("print");
 
@@ -381,6 +387,32 @@ public class BambuPrintControlTests
         Assert.Contains("AMS HT", problem);
     }
 
+    [Theory]
+    [InlineData("Bambu Lab X1-Carbon", "file:///sdcard/a.gcode.3mf")]
+    [InlineData("Bambu Lab P2S", "ftp:///a.gcode.3mf")]
+    [InlineData("Bambu Lab H2S", "ftp:///a.gcode.3mf")]
+    [InlineData("Bambu Lab H2D", "ftp:///a.gcode.3mf")]
+    public void The_start_command_names_the_file_the_way_the_model_takes_it(string productName, string url) =>
+        Assert.Equal(url, ProjectFileOptions.ForFile(productName, "a.gcode.3mf", 1, new BambuFilamentMapping(false, [])).Url);
+
+    [Fact]
+    public void The_model_is_read_from_the_version_answer()
+    {
+        // Recorded from an H2S, shortened.
+        var info = Print("""
+            {
+              "command": "get_version",
+              "module": [
+                { "name": "ota", "product_name": "Bambu Lab H2S", "sn": "SERIAL", "sw_ver": "01.02.00.00" },
+                { "name": "n3f/0", "product_name": "AMS 2 Pro (1)", "sw_ver": "04.00.21.87" }
+              ]
+            }
+            """);
+
+        Assert.True(BambuModel.TryReadProductName(info, out var productName));
+        Assert.Equal("Bambu Lab H2S", productName);
+    }
+
     // ───────────────────────── Matching ─────────────────────────
 
     [Fact]
@@ -404,17 +436,93 @@ public class BambuPrintControlTests
         Assert.Equal([0], mapping.AmsMapping);
     }
 
-    [Theory]
-    [InlineData("PLA", "00FF00")]
-    [InlineData("ABS", "FFFFFF")]
-    public void A_filament_without_a_matching_spool_stops_the_start(string type, string color)
+    [Fact]
+    public void A_filament_without_a_spool_of_its_type_stops_the_start()
     {
-        var plate = Plate(new BambuPlateFilament(1, "PLA", "FFFFFF"), new BambuPlateFilament(2, type, color));
+        var plate = Plate(new BambuPlateFilament(1, "PLA", "FFFFFF"), new BambuPlateFilament(2, "ABS", "FFFFFF"));
 
         Assert.False(BambuFilamentMatcher.TryMatch(plate, Loaded(FullReport), out _, out var problem));
 
-        Assert.Contains($"{type} #{color}", problem);
-        Assert.DoesNotContain("PLA #FFFFFF", problem);
+        Assert.Equal("No loaded spool is set to ABS. Load one in the AMS and set its type on the printer.", problem);
+    }
+
+    // Recorded from an H2S: Bambu's PETG Basic black in A2 reports 161616, and the external holder, in vir_slot only,
+    // has PETG with no colour set.
+    private const string H2SReport = """
+        {
+          "ams": {
+            "ams_exist_bits": "1",
+            "tray_exist_bits": "2",
+            "ams": [
+              {
+                "id": "0",
+                "tray": [
+                  { "id": "0", "state": 0 },
+                  { "id": "1", "tray_type": "PETG", "tray_color": "161616FF", "tray_info_idx": "GFG00", "state": 11 },
+                  { "id": "2", "state": 0 },
+                  { "id": "3", "state": 0 }
+                ]
+              }
+            ]
+          },
+          "vir_slot": [{ "id": "255", "tray_type": "PETG", "tray_color": "00000000", "tray_info_idx": "GFG00" }]
+        }
+        """;
+
+    [Fact]
+    public void A_spool_of_the_right_type_in_a_near_colour_prints_with_a_warning()
+    {
+        var plate = Plate(new BambuPlateFilament(1, "PETG", "000000"));
+        var loaded = Loaded(H2SReport);
+
+        Assert.True(BambuFilamentMatcher.TryMatch(plate, loaded, out var mapping, out _));
+
+        Assert.Equal([1], mapping.AmsMapping);
+        Assert.Equal(
+            [new PlateFilament("PETG", "000000", "AMS A2") { Warning = "The colour does not match: AMS A2 is #161616, the file asks for #000000." }],
+            BambuFilamentMatcher.Describe(plate, loaded, mapping));
+    }
+
+    [Fact]
+    public void Of_spools_of_the_right_type_the_nearest_colour_is_used()
+    {
+        var twoReds = FullReport.Replace("FFFFFFFF", "FF3333FF");
+
+        Assert.True(BambuFilamentMatcher.TryMatch(Plate(new BambuPlateFilament(1, "PLA", "EE0000")), Loaded(twoReds), out var mapping, out _));
+
+        Assert.Equal([3], mapping.AmsMapping);
+    }
+
+    [Fact]
+    public void The_external_spool_in_the_exact_colour_is_used_before_an_AMS_tray_in_another()
+    {
+        var loaded = Loaded("""
+            {
+              "ams": { "ams": [ { "id": "0", "tray": [ { "id": "0", "tray_type": "PLA", "tray_color": "000000FF" } ] } ] },
+              "vt_tray": { "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }
+            }
+            """);
+
+        Assert.True(BambuFilamentMatcher.TryMatch(Plate(new BambuPlateFilament(1, "PLA", "FFFFFF")), loaded, out var mapping, out _));
+
+        Assert.False(mapping.UseAms);
+    }
+
+    [Fact]
+    public void An_external_spool_reported_only_in_vir_slot_is_seen_and_an_unset_colour_is_no_colour()
+    {
+        Assert.Equal(new BambuTray(254, "PETG", ""), Loaded(H2SReport).ExternalSpool);
+    }
+
+    [Fact]
+    public void A_printer_with_an_external_holder_per_nozzle_offers_neither()
+    {
+        // Recorded from an H2D.
+        var loaded = Loaded("""
+            { "vir_slot": [{ "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }, { "id": "255", "tray_type": "PLA", "tray_color": "00000000" }] }
+            """);
+
+        Assert.Null(loaded.ExternalSpool);
     }
 
     [Fact]
@@ -493,7 +601,7 @@ public class BambuPrintControlTests
     // ───────────────────────── Start options ─────────────────────────
 
     private static ProjectFileOptions Defaults() =>
-        ProjectFileOptions.FromSdCard("a.gcode.3mf", 1, new BambuFilamentMapping(false, []));
+        ProjectFileOptions.ForFile("Bambu Lab X1-Carbon", "a.gcode.3mf", 1, new BambuFilamentMapping(false, []));
 
     [Fact]
     public void The_offered_options_default_to_what_the_start_command_sends()

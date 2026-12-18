@@ -64,6 +64,12 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // The report's gcode_file, which on some models names the job's .3mf. Written by the MQTT thread.
     private volatile string? _jobFile;
 
+    // The model, from the printer's get_version answer; null until it came.
+    private volatile string? _productName;
+
+    // The error the printer holds, from its last report: named when it refuses a command.
+    private long _printError;
+
     // The files of the last listing by name, replaced as a whole on each listing.
     private volatile IReadOnlyDictionary<string, FtpListItem> _listed = new Dictionary<string, FtpListItem>();
 
@@ -484,8 +490,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     }
 
     /// <summary>
-    /// Prints a plate of a .3mf from the SD card's root. Each of the plate's filaments needs a loaded spool of the same
-    /// type and colour; otherwise, or when the choices do not fit the file, nothing is sent and the reason is thrown.
+    /// Prints a plate of a .3mf from the storage's root. Each of the plate's filaments needs a loaded spool of the same
+    /// type; otherwise, or when the choices do not fit the file, nothing is sent and the reason is thrown.
     /// </summary>
     public async Task StartPrintAsync(string fileName, PrintStartChoices choices, CancellationToken cancellationToken)
     {
@@ -503,7 +509,13 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             throw new ValidationException("fileName", problem);
         }
 
-        if (!BambuStartOptions.TryApply(ProjectFileOptions.FromSdCard(name, plate.Index, filaments), choices.Options, out var options, out var optionProblem))
+        // The model decides how the file is named in the start command; the printer says it soon after connecting.
+        if (_productName is not { } productName)
+        {
+            throw new ValidationException("printer", "OctaGrid does not know this printer's model yet. Try again in a few seconds.");
+        }
+
+        if (!BambuStartOptions.TryApply(ProjectFileOptions.ForFile(productName, name, plate.Index, filaments), choices.Options, out var options, out var optionProblem))
         {
             throw new ValidationException("options", optionProblem);
         }
@@ -643,7 +655,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             {
                 _logger.LogWarning("Bambu printer {PrinterId} refused the {Command} command: {Result} ({Reason})",
                     PrinterId, command.Name, answer.Result, answer.Reason);
-                throw new ValidationException("printer", answer.RefusalMessage(action));
+                throw new ValidationException("printer", answer.RefusalMessage(action, Interlocked.Read(ref _printError)));
             }
 
             _logger.LogDebug("Bambu printer {PrinterId} accepted the {Command} command", PrinterId, command.Name);
@@ -837,6 +849,12 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         using var document = JsonDocument.Parse(e.ApplicationMessage.Payload);
         var root = document.RootElement;
+        if (root.TryGetProperty("info", out var info) && BambuModel.TryReadProductName(info, out var productName))
+        {
+            _productName = productName;
+            return;
+        }
+
         // Answers to "system" commands, such as switching a light, come in their own object.
         if (root.TryGetProperty("system", out var system) && system.ValueKind == JsonValueKind.Object)
         {
@@ -864,6 +882,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         _loaded = mapper.LoadedFilaments;
         _jobFile = mapper.JobFile;
+        Interlocked.Exchange(ref _printError, mapper.PrintError);
         _replies.TryComplete(print);
 
         firstReport.TrySetResult();
@@ -912,6 +931,16 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 .Build();
 
             await client.PublishAsync(message, cancellationToken).ConfigureAwait(false);
+
+            if (_productName is null)
+            {
+                var version = new MqttApplicationMessageBuilder()
+                    .WithTopic(BambuTopics.Request(serial))
+                    .WithPayload(Payload.GetVersion().Json)
+                    .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce)
+                    .Build();
+                await client.PublishAsync(version, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException or OperationCanceledException)
         {

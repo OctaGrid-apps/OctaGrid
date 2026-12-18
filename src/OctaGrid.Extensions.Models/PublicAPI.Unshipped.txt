@@ -102,3 +102,5 @@ OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException.UnconfirmedCom
 const OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException.Uri = "/errors/unconfirmed-command" -> string!
 override OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException.Title.get -> string!
 override OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException.TypeUri.get -> string!
+OctaGrid.Extensions.Models.PlateFilament.Warning.get -> string?
+OctaGrid.Extensions.Models.PlateFilament.Warning.init -> void

@@ -32,11 +32,13 @@ internal sealed record ProjectFileOptions
     /// </summary>
     public IReadOnlyList<int>? AmsMapping { get; init; }
 
-    /// <summary>Prints a plate of a file in the SD card's root, with the given spools and the default options.</summary>
-    public static ProjectFileOptions FromSdCard(string fileName, int plate, BambuFilamentMapping filaments) => new()
+    /// <summary>
+    /// Prints a plate of a file in the storage's root on the model named, with the given spools and the default options.
+    /// </summary>
+    public static ProjectFileOptions ForFile(string productName, string fileName, int plate, BambuFilamentMapping filaments) => new()
     {
         Param = $"Metadata/plate_{plate}.gcode",
-        Url = $"file:///sdcard/{fileName}",
+        Url = BambuModel.FileUrl(productName, fileName),
         SubtaskName = JobName(fileName),
         UseAms = filaments.UseAms,
         AmsMapping = filaments.AmsMapping,
