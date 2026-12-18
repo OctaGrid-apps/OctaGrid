@@ -26,7 +26,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 
 | Protocol | Firmware / Ecosystem | Connection Type |
 |---|---|---|
-| **Bambu Lab MQTT** | Bambu Lab (X1, P1, A1 series) | Local Network (MQTT + FTPS) |
+| **Bambu Lab MQTT** | Bambu Lab (X1, P1, A1 series) | Local Network (MQTT + FTPS); a printer that gets a new IP address is found again by its serial number |
 | **Moonraker** | Klipper | Local Network (WebSocket JSON-RPC + HTTP) |
 
 ---
