@@ -367,7 +367,17 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
 
         try
         {
-            var info = await _updateService.CheckForUpdatesAsync(cancellationToken);
+            AppUpdateInfo info;
+            bool preReleases;
+            // The pre-release choice can change while a check runs, and the check that change asks for cannot start
+            // while this one does: look again until a result matches the choice the switch shows.
+            do
+            {
+                preReleases = ReceivesPreReleases();
+                info = await _updateService.CheckForUpdatesAsync(cancellationToken);
+            }
+            while (ReceivesPreReleases() != preReleases);
+
             // Settings shows the result from ApplicationState's change notification: by the time this returns, an
             // automatic check may have reported a newer one.
             await _appState.ApplyUpdateCheckAsync(info, cancellationToken);
@@ -654,7 +664,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     // older stable version: the app stays on its version until a newer stable one ships.
     partial void OnReceivePreReleaseUpdatesChanged(bool value)
     {
-        if (_appSettings.ClientSettings.ReceivesPreReleaseUpdates(_updateService.IsPreReleaseInstalled) == value)
+        if (ReceivesPreReleases() == value)
         {
             return;
         }
@@ -670,7 +680,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         _ = SavePreReleaseChoiceAndCheckAsync(value);
     }
 
-    // The check reads the choice from the settings, so it starts only once the choice is saved.
+    private bool ReceivesPreReleases() => _appSettings.ClientSettings.ReceivesPreReleaseUpdates(_updateService.IsPreReleaseInstalled);
+
+    // The check reads the choice from the settings, so it starts only once the choice is saved. A check already
+    // running looks again for the new choice itself (CheckForUpdates).
     private async Task SavePreReleaseChoiceAndCheckAsync(bool value)
     {
         if (await TrySaveAsync(s => s with { ReceivePreReleaseUpdates = value }, "Updates")

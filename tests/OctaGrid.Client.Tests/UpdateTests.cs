@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
@@ -91,6 +92,58 @@ public class UpdateTests
 
         viewModel.ApplyUpdateCancelCommand.Execute(null);
         await update;
+    }
+
+    /// <summary>Holds each check until the test answers it.</summary>
+    private sealed class HeldChecksService : IUpdateService
+    {
+        private readonly Channel<TaskCompletionSource<AppUpdateInfo>> _checks = System.Threading.Channels.Channel.CreateUnbounded<TaskCompletionSource<AppUpdateInfo>>();
+
+        public UpdateChannel Channel => UpdateChannel.Velopack;
+
+        public bool IsUpdateSupported => true;
+
+        public bool SupportsPreReleaseUpdates => true;
+
+        public ValueTask<TaskCompletionSource<AppUpdateInfo>> NextCheckAsync() => _checks.Reader.ReadAsync(TestContext.Current.CancellationToken);
+
+        public Task<AppUpdateInfo> CheckForUpdatesAsync(CancellationToken cancellationToken)
+        {
+            var check = new TaskCompletionSource<AppUpdateInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _checks.Writer.TryWrite(check);
+            return check.Task.WaitAsync(cancellationToken);
+        }
+
+        public Task DownloadAndApplyUpdateAsync(AppUpdateInfo updateInfo, Action<int>? progressCallback, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task OpenStoreListingAsync() => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_check_running_when_the_pre_release_choice_changes_looks_again_and_shows_only_the_new_result()
+    {
+        var settings = new InMemorySettingsStore();
+        var state = new ApplicationState(settings);
+        var service = new HeldChecksService();
+        var viewModel = new SettingsViewModel(settings, state, service);
+
+        var check = viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+        var first = await service.NextCheckAsync();
+
+        viewModel.ReceivePreReleaseUpdates = true;
+        first.SetResult(new AppUpdateInfo(true, "1.0.0", "1.1.0", null, null));
+
+        var next = service.NextCheckAsync().AsTask();
+        Assert.Same(next, await Task.WhenAny(next, check));
+        var second = await next;
+        Assert.Null(state.AvailableUpdate);
+        second.SetResult(new AppUpdateInfo(true, "1.0.0", "1.2.0-beta.1", null, null));
+        await check;
+
+        Assert.Equal("1.2.0-beta.1", state.AvailableUpdate?.TargetVersion);
+        Assert.Equal("1.2.0-beta.1", viewModel.AvailableUpdate?.TargetVersion);
+        Assert.True(settings.ClientSettings.ReceivePreReleaseUpdates);
     }
 
     [Theory]
