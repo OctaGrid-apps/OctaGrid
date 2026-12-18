@@ -200,11 +200,16 @@
                                                 <TextBlock
                                                     VerticalAlignment="Bottom"
                                                     Classes="small secondary"
-                                                    IsVisible="{Binding Item.HasElapsedTime}">
+                                                    IsVisible="{Binding Item.HasReportedElapsedTime}">
                                                     <Run Text="{Binding Item.PrintTime, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
                                                     <Run Text="/" />
                                                     <Run Text="{Binding Item.PrintTimeTotal, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
                                                 </TextBlock>
+                                                <TextBlock
+                                                    VerticalAlignment="Bottom"
+                                                    Classes="small secondary"
+                                                    IsVisible="{Binding Item.HasOnlyRunningFor}"
+                                                    Text="{Binding Item.RunningFor, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
                                                 <TextBlock
                                                     VerticalAlignment="Bottom"
                                                     Classes="small secondary"
