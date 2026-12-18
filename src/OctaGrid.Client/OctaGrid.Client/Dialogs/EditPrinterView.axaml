@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:conv="using:OctaGrid.Client.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
@@ -16,98 +17,146 @@
         Width="400"
         RowDefinitions="*,Auto"
         RowSpacing="{DynamicResource Gap.Form}">
-        <StackPanel Classes="form">
-            <StackPanel Classes="field">
-                <Label Content="Printer Name" Target="printerName" />
-                <TextBox x:Name="printerName" Text="{Binding Item.Name}" />
-            </StackPanel>
-
-            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{DynamicResource Gap.IconLabel}">
-                <Label
-                    VerticalAlignment="Center"
-                    Content="Connector:"
-                    Target="connectionProtocol" />
-                <ComboBox
-                    x:Name="connectionProtocol"
-                    Grid.Column="1"
-                    HorizontalAlignment="Stretch"
-                    DisplayMemberBinding="{Binding DisplayName}"
-                    ItemsSource="{Binding Connectors}"
-                    SelectedValue="{Binding Item.ConnectorId}"
-                    SelectedValueBinding="{Binding Id}" />
-            </Grid>
-
-            <TextBlock
-                Classes="small secondary"
-                IsVisible="{Binding !Item.Fields.Count}"
-                Text="This connector is not available. Its saved settings are kept; turn it on under Settings &gt; Extensions to change them."
-                TextWrapping="Wrap" />
-
-            <ItemsControl ItemsSource="{Binding Item.Fields}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Classes="form" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:SettingFieldViewModel">
-                        <StackPanel Classes="field">
-                            <TextBlock Classes="small" Text="{Binding Label}" />
-                            <TextBox IsVisible="{Binding IsTextInput}" Text="{Binding Value}" />
-                            <TextBox
-                                IsVisible="{Binding IsSecretInput}"
-                                PasswordChar="•"
-                                PlaceholderText="{Binding SecretPlaceholder}"
-                                Text="{Binding Value}" />
-                            <Button
-                                HorizontalAlignment="Left"
-                                Classes="small"
-                                Command="{Binding ToggleRemoveSavedValueCommand}"
-                                Content="{Binding RemoveSavedValueLabel}"
-                                IsVisible="{Binding CanRemoveSavedValue}" />
-                            <ToggleSwitch
-                                IsChecked="{Binding BoolValue}"
-                                IsVisible="{Binding IsToggle}"
-                                OffContent="No"
-                                OnContent="Yes" />
-                            <ComboBox
-                                HorizontalAlignment="Stretch"
-                                IsVisible="{Binding IsChoice}"
-                                ItemsSource="{Binding Choices}"
-                                SelectedItem="{Binding Value}" />
-                            <TextBlock
-                                Classes="caption secondary"
-                                IsVisible="{Binding HasHelp}"
-                                Text="{Binding Help}"
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                Classes="caption"
-                                Foreground="{DynamicResource SystemErrorTextColor}"
-                                IsVisible="{Binding HasError}"
-                                Text="{Binding Error}" />
+        <ScrollViewer Padding="{DynamicResource Padding.ScrollGutter}">
+            <StackPanel Classes="form">
+                <StackPanel Classes="field" IsVisible="{Binding CanDiscoverPrinters}">
+                    <Button HorizontalAlignment="Left" Command="{Binding DiscoverPrintersCommand}">
+                        <StackPanel Classes="inline">
+                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Search20Regular}" />
+                            <TextBlock VerticalAlignment="Center" Text="Find printers on the network" />
                         </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                    </Button>
+                    <ProgressBar
+                        AutomationProperties.Name="Looking for printers"
+                        IsIndeterminate="True"
+                        IsVisible="{Binding IsDiscovering}" />
+                    <TextBox
+                        AutomationProperties.Name="Filter the printers found"
+                        IsVisible="{Binding CanFilterDiscoveredPrinters}"
+                        PlaceholderText="Filter by name, model or address"
+                        Text="{Binding DiscoveryFilter}" />
+                    <CheckBox
+                        Content="Hide added printers"
+                        IsChecked="{Binding HideAddedPrinters}"
+                        IsVisible="{Binding HasAddedPrinters}" />
+                    <TextBlock
+                        Classes="caption secondary"
+                        IsVisible="{Binding HasDiscoveryMessage}"
+                        Text="{Binding DiscoveryMessage}"
+                        TextWrapping="Wrap" />
+                    <ListBox
+                        MaxHeight="{DynamicResource Height.DiscoveredPrinters}"
+                        AutomationProperties.Name="Printers found on the network"
+                        IsVisible="{Binding HasDiscoveredPrinters}"
+                        ItemsSource="{Binding DiscoveredPrinters}"
+                        SelectedItem="{Binding SelectedDiscoveredPrinter}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DiscoveredPrinterItem">
+                                <StackPanel>
+                                    <TextBlock Classes="body" Text="{Binding Name}" />
+                                    <TextBlock Classes="caption secondary" Text="{Binding Detail}" />
+                                    <TextBlock
+                                        Classes="caption secondary"
+                                        IsVisible="{Binding IsAdded}"
+                                        Text="{Binding AddedNote}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
 
-            <ToggleSwitch
-                IsChecked="{Binding Item.IsEnabled}"
-                OffContent="Disabled"
-                OnContent="Enabled" />
+                <StackPanel Classes="field">
+                    <Label Content="Printer Name" Target="printerName" />
+                    <TextBox x:Name="printerName" Text="{Binding Item.Name}" />
+                </StackPanel>
 
-            <StackPanel Classes="field">
-                <Button
-                    HorizontalAlignment="Left"
-                    Command="{Binding TestConnectionCommand}"
-                    Content="Test connection" />
+                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{DynamicResource Gap.IconLabel}">
+                    <Label
+                        VerticalAlignment="Center"
+                        Content="Connector:"
+                        Target="connectionProtocol" />
+                    <ComboBox
+                        x:Name="connectionProtocol"
+                        Grid.Column="1"
+                        HorizontalAlignment="Stretch"
+                        DisplayMemberBinding="{Binding DisplayName}"
+                        ItemsSource="{Binding Connectors}"
+                        SelectedValue="{Binding Item.ConnectorId}"
+                        SelectedValueBinding="{Binding Id}" />
+                </Grid>
+
                 <TextBlock
-                    Classes="small"
-                    Foreground="{Binding TestResultStateKey, Converter={x:Static conv:StateBrushConverter.Foreground}}"
-                    IsVisible="{Binding HasTestResult}"
-                    Text="{Binding TestResultMessage}"
+                    Classes="small secondary"
+                    IsVisible="{Binding !Item.Fields.Count}"
+                    Text="This connector is not available. Its saved settings are kept; turn it on under Settings &gt; Extensions to change them."
                     TextWrapping="Wrap" />
+
+                <ItemsControl ItemsSource="{Binding Item.Fields}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Classes="form" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SettingFieldViewModel">
+                            <StackPanel Classes="field">
+                                <TextBlock Classes="small" Text="{Binding Label}" />
+                                <TextBox IsVisible="{Binding IsTextInput}" Text="{Binding Value}" />
+                                <TextBox
+                                    IsVisible="{Binding IsSecretInput}"
+                                    PasswordChar="•"
+                                    PlaceholderText="{Binding SecretPlaceholder}"
+                                    Text="{Binding Value}" />
+                                <Button
+                                    HorizontalAlignment="Left"
+                                    Classes="small"
+                                    Command="{Binding ToggleRemoveSavedValueCommand}"
+                                    Content="{Binding RemoveSavedValueLabel}"
+                                    IsVisible="{Binding CanRemoveSavedValue}" />
+                                <ToggleSwitch
+                                    IsChecked="{Binding BoolValue}"
+                                    IsVisible="{Binding IsToggle}"
+                                    OffContent="No"
+                                    OnContent="Yes" />
+                                <ComboBox
+                                    HorizontalAlignment="Stretch"
+                                    IsVisible="{Binding IsChoice}"
+                                    ItemsSource="{Binding Choices}"
+                                    SelectedItem="{Binding Value}" />
+                                <TextBlock
+                                    Classes="caption secondary"
+                                    IsVisible="{Binding HasHelp}"
+                                    Text="{Binding Help}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    Classes="caption"
+                                    Foreground="{DynamicResource SystemErrorTextColor}"
+                                    IsVisible="{Binding HasError}"
+                                    Text="{Binding Error}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ToggleSwitch
+                    IsChecked="{Binding Item.IsEnabled}"
+                    OffContent="Disabled"
+                    OnContent="Enabled" />
+
+                <StackPanel Classes="field">
+                    <Button
+                        HorizontalAlignment="Left"
+                        Command="{Binding TestConnectionCommand}"
+                        Content="Test connection" />
+                    <TextBlock
+                        Classes="small"
+                        Foreground="{Binding TestResultStateKey, Converter={x:Static conv:StateBrushConverter.Foreground}}"
+                        IsVisible="{Binding HasTestResult}"
+                        Text="{Binding TestResultMessage}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
             </StackPanel>
-        </StackPanel>
+        </ScrollViewer>
 
         <StackPanel
             Grid.Row="1"

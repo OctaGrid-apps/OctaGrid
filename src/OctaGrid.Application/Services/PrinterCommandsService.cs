@@ -216,6 +216,26 @@ public sealed class PrinterCommandsService
         return (await _link.SendAsync(target.Value, new TestConnectionRequest(connectorId, settings), cancellationToken)).Result;
     }
 
+    /// <summary>
+    /// The printers found on the network of the agent a new printer would be created with: <paramref name="agentId"/>,
+    /// or else the only agent of <paramref name="workspaceId"/>. The user must be allowed to add printers with it.
+    /// </summary>
+    public async Task<IReadOnlyList<DiscoveredPrinter>> DiscoverPrinters(
+        Guid userId, Guid workspaceId, Guid? agentId, CancellationToken cancellationToken)
+    {
+        if (agentId is null)
+        {
+            await _access.Require(userId, workspaceId, Permission.ManagePrinters, cancellationToken);
+        }
+
+        var target = agentId
+            ?? (await _routing.AgentForNewPrinter(workspaceId, requested: null, cancellationToken))?.Id
+            ?? throw new ValidationException(nameof(agentId), "Choose the agent that looks for printers.");
+        await _access.RequireForAgent(userId, target, Permission.ManagePrinters, cancellationToken);
+
+        return (await _link.SendAsync(target, new DiscoverPrintersRequest(), cancellationToken)).Printers;
+    }
+
     public async Task UploadFile(Guid userId, Guid printerId, Stream content, string fileName, CancellationToken cancellationToken)
     {
         var agentId = await AgentOf(userId, printerId, Permission.ManageFiles, cancellationToken);

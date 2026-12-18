@@ -168,5 +168,15 @@ public interface IPrinterCommandsClient
         Guid? agentId,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The printers found on the network for a new printer to be created from. The agent scans for a few seconds,
+    /// so this takes that long.
+    /// </summary>
+    /// <param name="workspaceId">The workspace a new printer is created in.</param>
+    /// <param name="agentId">
+    /// The agent that will run a new printer, and so looks on its network; null for the workspace's only agent.
+    /// </param>
+    Task<IReadOnlyList<DiscoveredPrinter>> DiscoverPrintersAsync(Guid workspaceId, Guid? agentId, CancellationToken cancellationToken);
+
     Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken);
 }

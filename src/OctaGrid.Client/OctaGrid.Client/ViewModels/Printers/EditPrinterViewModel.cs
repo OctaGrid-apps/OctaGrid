@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -6,6 +7,7 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Client.ViewModels;
 
@@ -13,16 +15,32 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
 {
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly ILogger<EditPrinterViewModel> _logger;
+    private readonly IReadOnlyList<PrinterListItem> _existing;
     private readonly Guid _workspaceId;
+
+    // Above this many found printers, a filter box is offered.
+    internal const int FilterThreshold = 8;
+
+    // Everything the last search found; DiscoveredPrinters is what of it is listed.
+    private IReadOnlyList<DiscoveredPrinterItem> _found = [];
+    private bool _searchFailed;
+
+    // Set while the list is rebuilt, so putting the chosen printer back does not fill the form in again.
+    private bool _relisting;
+
+    // The name last filled in from a found printer, so choosing another one replaces it but not a name the user typed.
+    private string? _suggestedName;
 
     public EditPrinterViewModel(
         PrinterViewModel printer,
         Guid workspaceId,
         IPrinterCommandsClient printerCommands,
         ConnectorCatalog? connectors = null,
-        ILogger<EditPrinterViewModel>? logger = null)
+        ILogger<EditPrinterViewModel>? logger = null,
+        IReadOnlyList<PrinterListItem>? existingPrinters = null)
     {
         Item = printer;
+        _existing = existingPrinters ?? [];
         _workspaceId = workspaceId;
         _printerCommands = printerCommands;
         _logger = logger ?? NullLogger<EditPrinterViewModel>.Instance;
@@ -55,6 +73,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     public partial PrinterViewModel Item { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDiscoverPrinters))]
     public partial IReadOnlyList<ConnectorDescriptor> Connectors { get; set; }
 
     [ObservableProperty]
@@ -70,6 +89,187 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     public partial bool TestSucceeded { get; set; }
 
     public bool CanTestPritnerConnection() => Item.CanTestConnection();
+
+    /// <summary>True when one of the connectors can look for printers on the network.</summary>
+    public bool CanDiscoverPrinters => Connectors.Any(c => c.Capabilities.HasFlag(ConnectorCapabilities.Discovery));
+
+    /// <summary>The printers the last search found that <see cref="HideAddedPrinters"/> and <see cref="DiscoveryFilter"/> let through.</summary>
+    public ObservableCollection<DiscoveredPrinterItem> DiscoveredPrinters { get; } = [];
+
+    public bool HasDiscoveredPrinters => DiscoveredPrinters.Count > 0;
+
+    public bool HasDiscoveryMessage => !string.IsNullOrWhiteSpace(DiscoveryMessage);
+
+    /// <summary>True when the last search found printers that are already saved, so hiding them is offered.</summary>
+    public bool HasAddedPrinters => _found.Any(p => p.IsAdded);
+
+    /// <summary>True when the last search found so many printers that the list is easier to filter than to scroll.</summary>
+    public bool CanFilterDiscoveredPrinters => _found.Count > FilterThreshold;
+
+    [ObservableProperty]
+    public partial bool IsDiscovering { get; set; }
+
+    /// <summary>Why the list shows no printers: none were found, all of them are hidden, or the search failed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDiscoveryMessage))]
+    public partial string? DiscoveryMessage { get; set; }
+
+    /// <summary>Leaves out the found printers that are already saved. On by default: they are rarely the ones looked for.</summary>
+    [ObservableProperty]
+    public partial bool HideAddedPrinters { get; set; } = true;
+
+    /// <summary>Text a found printer's name, model or address must contain to be listed.</summary>
+    [ObservableProperty]
+    public partial string? DiscoveryFilter { get; set; }
+
+    /// <summary>The found printer the form was filled in from.</summary>
+    [ObservableProperty]
+    public partial DiscoveredPrinterItem? SelectedDiscoveredPrinter { get; set; }
+
+    partial void OnHideAddedPrintersChanged(bool value) => ShowFound();
+
+    partial void OnDiscoveryFilterChanged(string? value) => ShowFound();
+
+    partial void OnSelectedDiscoveredPrinterChanged(DiscoveredPrinterItem? value)
+    {
+        if (value is not null && !_relisting)
+        {
+            UseDiscoveredPrinter(value.Printer);
+        }
+    }
+
+    /// <summary>Fills in the connector, its settings and, unless the user named the printer, the name.</summary>
+    private void UseDiscoveredPrinter(DiscoveredPrinter printer)
+    {
+        Item.ConnectorId = printer.ConnectorId;
+        Item.UseSuggestedSettings(printer.SuggestedSettings);
+        if (string.IsNullOrWhiteSpace(Item.Name) || Item.Name == _suggestedName)
+        {
+            Item.Name = printer.Name;
+            _suggestedName = printer.Name;
+        }
+    }
+
+    /// <summary>
+    /// The saved printer a found one already is, among those of the same connector. Settings that name the printer
+    /// itself, such as a serial number, decide: a printer that moved to a new address is still the same one, and one
+    /// that took over another's old address is not. Only when the two share none of those does the address decide.
+    /// The printer being edited is not counted.
+    /// </summary>
+    private PrinterListItem? SavedAs(DiscoveredPrinter printer)
+    {
+        var suggested = printer.SuggestedSettings.Where(s => !string.IsNullOrWhiteSpace(s.Value)).ToList();
+        var identity = suggested.Where(s => !SameText(s.Value, printer.Address)).ToList();
+        var address = suggested.Where(s => SameText(s.Value, printer.Address)).ToList();
+        return _existing.FirstOrDefault(saved =>
+        {
+            if (saved.Id == Item.Id || !string.Equals(saved.ConnectorId, printer.ConnectorId, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var shared = identity.Where(s => HasValue(saved, s.Key)).ToList();
+            return shared.Count > 0
+                ? shared.All(s => SameText(saved.Settings[s.Key], s.Value))
+                : address.Any(s => HasValue(saved, s.Key) && SameText(saved.Settings[s.Key], s.Value));
+        });
+
+        static bool HasValue(PrinterListItem saved, string key) =>
+            saved.Settings.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value);
+
+        static bool SameText(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool Matches(DiscoveredPrinterItem item) =>
+        string.IsNullOrWhiteSpace(DiscoveryFilter)
+        || item.Name.Contains(DiscoveryFilter.Trim(), StringComparison.CurrentCultureIgnoreCase)
+        || item.Detail.Contains(DiscoveryFilter.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    /// <summary>Lists the found printers that are not hidden or filtered out, and says why when none is left.</summary>
+    private void ShowFound()
+    {
+        var selected = SelectedDiscoveredPrinter;
+        _relisting = true;
+        try
+        {
+            DiscoveredPrinters.Clear();
+            foreach (var item in _found.Where(p => !(HideAddedPrinters && p.IsAdded) && Matches(p)))
+            {
+                DiscoveredPrinters.Add(item);
+            }
+
+            // The form keeps what the user changed after choosing, and what the chosen printer filled in even when it
+            // is no longer listed.
+            SelectedDiscoveredPrinter = selected is not null && DiscoveredPrinters.Contains(selected) ? selected : null;
+        }
+        finally
+        {
+            _relisting = false;
+        }
+        OnPropertyChanged(nameof(HasDiscoveredPrinters));
+        OnPropertyChanged(nameof(HasAddedPrinters));
+        OnPropertyChanged(nameof(CanFilterDiscoveredPrinters));
+
+        if (_searchFailed || IsDiscovering)
+        {
+            return;
+        }
+
+        var added = _found.Count(p => p.IsAdded);
+        DiscoveryMessage = _found.Count == 0
+            ? "No printers found. Check that they are turned on and on the same network as this computer."
+            : DiscoveredPrinters.Count > 0
+                ? null
+                : !string.IsNullOrWhiteSpace(DiscoveryFilter)
+                    ? $"No printer found matches \u201c{DiscoveryFilter.Trim()}\u201d."
+                    : added == 1
+                        ? "The printer found is already added."
+                        : $"All {added} printers found are already added.";
+    }
+
+    [RelayCommand]
+    private async Task DiscoverPrinters(CancellationToken cancellationToken)
+    {
+        IsDiscovering = true;
+        _searchFailed = false;
+        DiscoveryMessage = null;
+        _found = [];
+        DiscoveryFilter = null;
+        ShowFound();
+        try
+        {
+            var found = await _printerCommands.DiscoverPrintersAsync(_workspaceId, agentId: null, cancellationToken);
+            _found = found
+                .Select(printer => (Printer: printer, Connector: Connectors.FirstOrDefault(c => string.Equals(c.Id, printer.ConnectorId, StringComparison.OrdinalIgnoreCase))))
+                .Where(p => p.Connector is not null)
+                .Select(p => new DiscoveredPrinterItem(p.Printer, p.Connector!.DisplayName, SavedAs(p.Printer)?.Name))
+                .ToList();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Dialog closed mid-search: nothing to show.
+        }
+        catch (AppException ex)
+        {
+            _searchFailed = true;
+            DiscoveryMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Looking for printers on the network failed");
+            _searchFailed = true;
+            DiscoveryMessage = "Looking for printers failed. See the log for details.";
+        }
+        finally
+        {
+            IsDiscovering = false;
+        }
+
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            ShowFound();
+        }
+    }
 
     [RelayCommand]
     private void Cancel()
@@ -95,6 +295,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     private void Cleanup()
     {
         TestConnectionCommand.Cancel();
+        DiscoverPrintersCommand.Cancel();
         if (Item is not null)
         {
             Item.ErrorsChanged -= OnItemErrorsChanged;

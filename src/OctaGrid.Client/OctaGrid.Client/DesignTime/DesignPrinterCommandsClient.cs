@@ -135,6 +135,15 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task<ConnectionTestResult> TestConnectionAsync(Guid workspaceId, string connectorId, IReadOnlyDictionary<string, string> settings, Guid? printerId, Guid? agentId, CancellationToken cancellationToken) =>
         Task.FromResult(new ConnectionTestResult(true, null));
 
+    public Task<IReadOnlyList<DiscoveredPrinter>> DiscoverPrintersAsync(Guid workspaceId, Guid? agentId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DiscoveredPrinter>>(
+        [
+            new DiscoveredPrinter("octagrid.bambu-mqtt", "Workshop H2D", "192.168.1.115", "O1D",
+                new Dictionary<string, string> { ["url"] = "192.168.1.115", ["serialNumber"] = "0948DB5C0700060" }),
+            new DiscoveredPrinter("octagrid.bambu-mqtt", "3DP-22E-748", "192.168.1.102", "N7",
+                new Dictionary<string, string> { ["url"] = "192.168.1.102", ["serialNumber"] = "22E8BJ620700748" }),
+        ]);
+
     public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 }
