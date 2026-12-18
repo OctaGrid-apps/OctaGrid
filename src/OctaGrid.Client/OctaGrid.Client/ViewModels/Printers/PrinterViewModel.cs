@@ -92,6 +92,21 @@ public partial class PrinterViewModel : ViewModelValidatorBase
         return all;
     }
 
+    /// <summary>
+    /// Fills in the fields a found printer suggests values for. Secrets are never suggested, so what the user typed in
+    /// them stays.
+    /// </summary>
+    public void UseSuggestedSettings(IReadOnlyDictionary<string, string> settings)
+    {
+        foreach (var field in Fields)
+        {
+            if (!field.IsSecret && settings.TryGetValue(field.Key, out var value))
+            {
+                field.Value = value;
+            }
+        }
+    }
+
     /// <summary>Checks the name, the connector and every field, showing what is wrong.</summary>
     /// <returns>True when the printer can be saved.</returns>
     public bool ValidateAll()

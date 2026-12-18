@@ -17,6 +17,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 - **Local-First Architecture**: Runs fully locally with an embedded in-process agent and SQLite database—no cloud connection required.
 - **File Management & G-code Preview**: Browse, upload, delete, and inspect files on your printers with embedded thumbnail generation.
 - **File Library**: Keep G-code and 3MF files on your computer, organized in folders, with search and drag and drop. Send a file to a printer from the library with "Send to printer" (Moonraker takes G-code, Bambu Lab takes 3MF).
+- **Find Printers on the Network**: When adding a printer, **Find printers on the network** lists the Bambu Lab printers on your network and fills in the connector, address, serial number and name of the one you choose; you add the access code. Printers you already added are hidden until you untick **Hide added printers**, and a long list can be filtered by name, model or address.
 - **Modern Fluent Design**: Native Windows 11 Mica backdrop support, Dark/Light themes, and responsive navigation.
 - **Runs in the Background**: Starts when you sign in to Windows and stays in the notification area when you close the window, so your printers are monitored all the time. While the window is hidden, Windows notifications tell you when a print finishes, fails or pauses, or the printer reports a problem. Both are on by default and can be turned off in **Settings > Background**. The portable copy does not start at sign-in.
 

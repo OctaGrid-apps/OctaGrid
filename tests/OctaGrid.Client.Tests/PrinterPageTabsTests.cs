@@ -236,6 +236,11 @@ public class PrinterPageTabsTests
         public Task StopPrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         /// <summary>Answers connection tests; unset, a test is not expected.</summary>
+        public Func<CancellationToken, Task<IReadOnlyList<DiscoveredPrinter>>>? Discover { get; set; }
+
+        public Task<IReadOnlyList<DiscoveredPrinter>> DiscoverPrintersAsync(Guid workspaceId, Guid? agentId, CancellationToken cancellationToken) =>
+            Discover?.Invoke(cancellationToken) ?? throw new NotSupportedException();
+
         public Func<CancellationToken, Task<ConnectionTestResult>>? ConnectionTest { get; set; }
 
         public Task<ConnectionTestResult> TestConnectionAsync(Guid workspaceId, string connectorId, IReadOnlyDictionary<string, string> settings, Guid? printerId, Guid? agentId, CancellationToken cancellationToken) =>

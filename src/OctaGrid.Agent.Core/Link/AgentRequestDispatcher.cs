@@ -178,6 +178,8 @@ public sealed class AgentRequestDispatcher : IDisposable
 
             case GetConnectorsRequest:
                 return new ConnectorsReply(_worker.ConnectorDescriptors);
+            case DiscoverPrintersRequest:
+                return new DiscoveredPrintersReply(await _worker.DiscoverPrintersAsync(ct));
             case GetExtensionsRequest:
                 return new ExtensionsReply(_worker.GetExtensions());
             case SetExtensionEnabledRequest r:

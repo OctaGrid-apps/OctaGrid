@@ -390,13 +390,16 @@ public sealed class ExtensionManager
     }
 
     /// <summary>Descriptors of the connectors that are currently enabled.</summary>
-    public IReadOnlyList<ConnectorDescriptor> EnabledDescriptors
+    public IReadOnlyList<ConnectorDescriptor> EnabledDescriptors => EnabledConnectors.Select(c => c.Descriptor).ToList();
+
+    /// <summary>The connectors that are currently enabled.</summary>
+    public IReadOnlyList<IConnector> EnabledConnectors
     {
         get
         {
             lock (_gate)
             {
-                return _registry.Connectors.Where(c => !IsOff(c.Descriptor.Id)).Select(c => c.Descriptor).ToList();
+                return _registry.Connectors.Where(c => !IsOff(c.Descriptor.Id)).ToList();
             }
         }
     }

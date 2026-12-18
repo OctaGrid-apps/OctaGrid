@@ -56,7 +56,7 @@ public sealed class AgentMessageSetTests
             "extensions.get", "extensions.install", "extensions.set-enabled", "extensions.uninstall",
             "files.delete", "files.details", "files.download", "files.list", "files.store", "files.thumbnail",
             "print.details", "print.pause", "print.picture", "print.plan", "print.resume", "print.start", "print.stop",
-            "profiles.apply", "telemetry.backfill", "telemetry.watch", "upload.abort", "upload.begin", "upload.chunk",
+            "printers.discover", "profiles.apply", "telemetry.backfill", "telemetry.watch", "upload.abort", "upload.begin", "upload.chunk",
         ];
 
         Assert.Equal(expected, WireNames(typeof(AgentRequest)).Values.Order(StringComparer.Ordinal));
@@ -67,7 +67,7 @@ public sealed class AgentMessageSetTests
     {
         string[] expected =
         [
-            "ack", "actions", "backfill", "connection-test", "connectors", "console", "dev-folder", "download-chunk", "download-started", "events",
+            "ack", "actions", "backfill", "connection-test", "connectors", "console", "dev-folder", "discovered-printers", "download-chunk", "download-started", "events",
             "extension-change", "extensions", "files", "print-details", "print-plan", "thumbnail", "upload-started",
         ];
 

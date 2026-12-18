@@ -106,6 +106,11 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
             (printers, userId) => printers.TestConnection(userId, workspaceId, connectorId, settings, printerId, agentId, cancellationToken),
             cancellationToken);
 
+    public Task<IReadOnlyList<DiscoveredPrinter>> DiscoverPrintersAsync(Guid workspaceId, Guid? agentId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService, IReadOnlyList<DiscoveredPrinter>>(
+            (printers, userId) => printers.DiscoverPrinters(userId, workspaceId, agentId, cancellationToken),
+            cancellationToken);
+
     public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService>((printers, userId) => printers.UploadFile(userId, printerId, stream, fileName, cancellationToken), cancellationToken);
 }

@@ -21,6 +21,15 @@ public class AgentWorker : IAsyncDisposable
     // by as long as it heats, levels and calibrates.
     private static readonly TimeSpan PlatePictureLead = TimeSpan.FromHours(1);
 
+    // How long the connectors scan the network. Bambu Lab printers announce themselves every few seconds.
+    internal static readonly TimeSpan DiscoveryTime = TimeSpan.FromSeconds(6);
+
+    // An extension's scan is stopped this long after its time is up, in case it does not stop by itself.
+    private static readonly TimeSpan DiscoveryGrace = TimeSpan.FromSeconds(2);
+
+    // What one connector's scan may add to the answer.
+    internal const int MaxDiscoveredPerConnector = 100;
+
     private readonly SemaphoreSlim _applyGate = new(1, 1);
     private readonly string _connectorDataRoot;
     private readonly PrinterConsoleLog _console;
@@ -419,6 +428,60 @@ public class AgentWorker : IAsyncDisposable
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The printers the enabled connectors find on the network in <see cref="DiscoveryTime"/>. A connector whose scan
+    /// fails or overruns adds what it found until then, and a found printer is always attributed to the connector that
+    /// found it.
+    /// </summary>
+    public async Task<IReadOnlyList<DiscoveredPrinter>> DiscoverPrintersAsync(CancellationToken cancellationToken)
+    {
+        var scans = _extensions.EnabledConnectors
+            .Where(c => c is IPrinterDiscovery)
+            .Select(c => ScanAsync(c, cancellationToken))
+            .ToList();
+        var found = (await Task.WhenAll(scans)).SelectMany(p => p).ToList();
+        _logger.LogInformation("Found {PrinterCount} printer(s) on the network with {ConnectorCount} connector(s)", found.Count, scans.Count);
+        return found;
+    }
+
+    private async Task<IReadOnlyList<DiscoveredPrinter>> ScanAsync(IConnector connector, CancellationToken cancellationToken)
+    {
+        var connectorId = connector.Descriptor.Id;
+        var found = new List<DiscoveredPrinter>();
+        using var overrun = new CancellationTokenSource(DiscoveryTime + DiscoveryGrace, _time);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(overrun.Token, cancellationToken);
+        try
+        {
+            var options = new DiscoveryOptions(DiscoveryTime, []);
+            await foreach (var printer in ((IPrinterDiscovery)connector).ScanAsync(options, stop.Token).WithCancellation(stop.Token))
+            {
+                if (printer is null || string.IsNullOrWhiteSpace(printer.Name) || string.IsNullOrWhiteSpace(printer.Address)
+                    || printer.SuggestedSettings is null)
+                {
+                    // An extension's nullable annotations are not enforced, and the client would fail on the whole answer.
+                    _logger.LogWarning("The network scan of connector '{ConnectorId}' found a printer without a name, address or settings", connectorId);
+                    continue;
+                }
+
+                found.Add(printer with { ConnectorId = connectorId });
+                if (found.Count == MaxDiscoveredPerConnector)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("The network scan of connector '{ConnectorId}' did not stop when its time was up", connectorId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "The network scan of connector '{ConnectorId}' failed", connectorId);
+        }
+
+        return found;
     }
 
     /// <summary>Removes an installed extension. Printers that use it stop their session.</summary>

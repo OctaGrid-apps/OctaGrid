@@ -239,6 +239,7 @@ internal sealed class RecordingAgentLink : IAgentLink
             GetPrintJobPictureRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobDetailsRequest r => new PrintJobDetailsReply(JobDetails.GetValueOrDefault(r.FileName)),
             GetConnectorsRequest => new ConnectorsReply(Connectors.ToList()),
+            DiscoverPrintersRequest => new DiscoveredPrintersReply([]),
             GetExtensionsRequest => new ExtensionsReply([]),
             GetDeveloperFolderRequest => new DeveloperFolderReply(null),
             // Each printer as running, so a test can tell an answer from the agent apart from the offline fallback.

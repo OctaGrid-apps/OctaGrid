@@ -80,6 +80,8 @@ public sealed class RoleEnforcementTests : IDisposable
         ["connection.test-new"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, null, s.AgentId, None)),
         ["connection.test-new-default-agent"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, null, null, None)),
         ["connectors.list"] = (Permission.View, (s, u) => s.Commands.GetConnectors(u, s.AgentId, None)),
+        ["printers.discover"] = (Permission.ManagePrinters, (s, u) => s.Commands.DiscoverPrinters(u, s.WorkspaceId, s.AgentId, None)),
+        ["printers.discover-default-agent"] = (Permission.ManagePrinters, (s, u) => s.Commands.DiscoverPrinters(u, s.WorkspaceId, null, None)),
 
         ["history.list"] = (Permission.View, (s, u) => s.History.GetHistory(u, s.WorkspaceId, new GetPrintHistoryQuery(), None)),
         ["history.statistics"] = (Permission.View, (s, u) => s.History.GetStatistics(u, s.WorkspaceId, new GetPrintStatisticsQuery(), None)),

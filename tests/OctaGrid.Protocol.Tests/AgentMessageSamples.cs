@@ -92,6 +92,7 @@ internal static class AgentMessageSamples
         },
         new TestConnectionRequest("acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5" }),
         new GetConnectorsRequest(),
+        new DiscoverPrintersRequest(),
         new GetExtensionsRequest(),
         new SetExtensionEnabledRequest("acme.printer", false),
         new InstallExtensionRequest(UploadId),
@@ -128,6 +129,10 @@ internal static class AgentMessageSamples
             new PrinterEventPage([new PrinterEvent(7, At, PrinterSeverity.Warning, "connection.failed", "No answer")], 7, true, StreamId)),
         new ConnectionTestReply(ConnectionTestResult.Fail("Timed out")),
         new ConnectorsReply([Connector]),
+        new DiscoveredPrintersReply(
+        [
+            new DiscoveredPrinter("acme.printer", "Workshop", "10.0.0.5", "X-200", new Dictionary<string, string> { ["url"] = "10.0.0.5", ["serial"] = "A1B2" }),
+        ]),
         new ExtensionsReply(
         [
             new ExtensionInfo(
