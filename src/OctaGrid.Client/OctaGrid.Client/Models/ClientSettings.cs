@@ -93,9 +93,9 @@ public sealed record ClientSettings
     public bool LaunchAtStartup { get; init; } = true;
 
     /// <summary>
-    /// When the last update check found the app up to date; null before one did. Automatic checks wait
-    /// <c>UpdateChecks.Interval</c> after it, also across restarts. A check that found an update is not recorded, so the
-    /// next start checks again and offers it.
+    /// When the last update check found the app up to date; null before one did, or after a check found an update (so
+    /// the next start checks again and offers it). Automatic checks wait <c>UpdateChecks.Interval</c> after it, also
+    /// across restarts.
     /// </summary>
     public DateTimeOffset? LastUpToDateCheck { get; init; }
 

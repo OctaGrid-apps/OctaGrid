@@ -7,9 +7,10 @@ using OctaGrid.Client.Models;
 namespace OctaGrid.Client.Services;
 
 /// <summary>
-/// Looks for an app update while the app runs: at start when the last check is older than <see cref="Interval" />,
-/// then every <see cref="Interval" />, since the app may run for weeks. The time of the last check that found the app
-/// up to date is kept in the settings (<see cref="ClientSettings.LastUpToDateCheck" />), so restarts do not check again.
+/// Looks for an app update while the app runs, since it may run for weeks: <see cref="Interval" /> after the last check
+/// that found the app up to date, and <see cref="RetryDelay" /> after a check that failed; none while an update is on
+/// offer. The time of the last up-to-date check is kept in the settings (<see cref="ClientSettings.LastUpToDateCheck" />),
+/// so a restart does not check again before it is due.
 /// </summary>
 public sealed class UpdateChecks : IClientRuntime
 {
