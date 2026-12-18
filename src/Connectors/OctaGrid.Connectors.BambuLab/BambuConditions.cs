@@ -22,6 +22,9 @@ internal sealed class BambuConditions
     private IReadOnlyList<string> _hmsCodes = [];
     private long _printError;
 
+    /// <summary>How far the printer's clock is off; <see cref="TimeSpan.Zero"/> when it is right or not known.</summary>
+    public TimeSpan ClockOffset { get; set; }
+
     /// <summary>Applies the <c>hms</c> list and <c>print_error</c> of a report. Absent fields keep their value.</summary>
     public void Apply(JsonElement print)
     {
@@ -50,6 +53,11 @@ internal sealed class BambuConditions
         else if (state == UniversalPrinterState.Failed)
         {
             conditions.Add(new PrinterCondition("print.failed", PrinterSeverity.Info, "The printer no longer reports why this print stopped."));
+        }
+
+        if (BambuClock.Condition(ClockOffset) is { } clock)
+        {
+            conditions.Add(clock);
         }
 
         foreach (var code in _hmsCodes)

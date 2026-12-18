@@ -73,6 +73,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // -1 until the first report, then 0 (no card) or 1. Written by the MQTT thread.
     private int _sdCard = -1;
 
+    // How far the printer's clock is off, in ticks, as the last upload showed. Kept across sessions: a reconnect does
+    // not set the clock.
+    private long _clockOffsetTicks;
+
     public MqttClient(PrinterProfile profile, ILogger<MqttClient>? logger = null, BambuDiscovery? discovery = null)
     {
         _profile = profile;
@@ -103,9 +107,20 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private string? KnownSerial =>
         _profile.Settings.GetValueOrDefault("serialNumber") is { Length: > 0 } configured ? configured : _learnedSerial;
 
-    public Task DeleteFileAsync(string fileName, CancellationToken cancellationToken)
+    public async Task DeleteFileAsync(string fileName, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        if (_ftp is null)
+        {
+            throw new NotFoundException("The printer's LAN access code is not configured.");
+        }
+
+        if (HasNoSdCard)
+        {
+            throw new StorageUnavailableException(NoSdCardMessage);
+        }
+
+        _logger.LogInformation("Deleting '{FileName}' on Bambu printer {PrinterId}", fileName, PrinterId);
+        await BambuUpload.DeleteAsync(_ftp, client => new BambuFtpCard(client), fileName, _logger, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -646,8 +661,29 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         var started = Stopwatch.GetTimestamp();
         _logger.LogInformation("Uploading '{FileName}' to Bambu printer {PrinterId}", fileName, PrinterId);
         await BambuUpload.RunAsync(_ftp, client => new BambuFtpCard(client), content, fileName, _logger, cancellationToken);
+        var written = DateTimeOffset.UtcNow;
         _logger.LogInformation("Uploaded '{FileName}' to Bambu printer {PrinterId} in {ElapsedMs}ms",
             fileName, PrinterId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+
+        await CheckClockAsync(_ftp, "/" + fileName, written, cancellationToken);
+    }
+
+    // Never fails the upload: the file has arrived, and the clock is only worth a warning.
+    private async Task CheckClockAsync(BambuFtpPool<AsyncFtpClient> pool, string path, DateTimeOffset written, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var stamped = await pool.RunAsync(ftp => ftp.GetModifiedTime(path, cancellationToken), cancellationToken);
+            var offset = BambuClock.Offset(stamped, written);
+            if (Interlocked.Exchange(ref _clockOffsetTicks, offset.Ticks) != offset.Ticks && offset != TimeSpan.Zero)
+            {
+                _logger.LogWarning("The clock of Bambu printer {PrinterId} is off by {ClockOffset}", PrinterId, offset);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Could not read the time of the file uploaded to Bambu printer {PrinterId}", PrinterId);
+        }
     }
 
     public async Task DownloadFileAsync(string fileName, Stream destination, CancellationToken cancellationToken)
@@ -804,6 +840,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             ActionsChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        mapper.ClockOffset = TimeSpan.FromTicks(Interlocked.Read(ref _clockOffsetTicks));
         var changed = mapper.Apply(print);
         if (mapper.HasSdCard is { } hasSdCard)
         {
