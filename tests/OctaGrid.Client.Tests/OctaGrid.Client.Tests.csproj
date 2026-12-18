@@ -17,6 +17,9 @@
     <ProjectReference Include="..\..\src\OctaGrid.Client\OctaGrid.Client\OctaGrid.Client.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\ManualTimeProvider.cs" Link="Shared\ManualTimeProvider.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

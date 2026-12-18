@@ -368,7 +368,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var info = await _updateService.CheckForUpdatesAsync(cancellationToken);
-            _appState.AvailableUpdate = info;
+            _appState.ApplyUpdateCheck(info);
             ApplyUpdateInfo(info);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

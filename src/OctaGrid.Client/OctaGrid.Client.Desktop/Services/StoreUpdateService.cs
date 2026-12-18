@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Avalonia.Controls.ApplicationLifetimes;
 using Microsoft.Extensions.Logging;
@@ -30,6 +31,10 @@ public sealed class StoreUpdateService : IUpdateService
 
     public bool IsUpdateSupported => true;
 
+    // Without a product ID (it is set for release packages only) a sideloaded package cannot be checked at all: the
+    // Store query needs a Store license and the Display Catalog needs the ID. The manual check still reports that.
+    public bool ChecksAutomatically => _product is not null;
+
     public async Task<AppUpdateInfo> CheckForUpdatesAsync(CancellationToken cancellationToken)
     {
         var currentPackageVersion = PackageEnvironment.GetCurrentPackageVersion();
@@ -37,6 +42,7 @@ public sealed class StoreUpdateService : IUpdateService
 
         _logger.LogInformation("Checking for Microsoft Store updates (current version: {Version})", currentVersion);
 
+        Exception storeQueryFailure;
         try
         {
             var storeContext = StoreContext.GetDefault();
@@ -64,70 +70,72 @@ public sealed class StoreUpdateService : IUpdateService
         {
             // StoreContext throws on sideloaded/dev builds without a Store license (0x803F6107)
             _logger.LogWarning(ex, "StoreContext query failed (likely sideloaded/dev build). Falling back to Display Catalog check");
+            storeQueryFailure = ex;
         }
 
         if (_product is null)
         {
-            _logger.LogWarning("Microsoft Store product ID is not configured; skipping Display Catalog check");
-            return new AppUpdateInfo(false, currentVersion, currentVersion, null, null);
+            // Thrown, not reported as up to date: a check that could not be made must not hold off the next one.
+            _logger.LogWarning("Microsoft Store product ID is not configured; the Display Catalog cannot be checked");
+            ExceptionDispatchInfo.Throw(storeQueryFailure);
         }
 
         try
         {
             using var response = await HttpClient.GetAsync(_product.CatalogUri, cancellationToken);
-            if (response.IsSuccessStatusCode)
+            response.EnsureSuccessStatusCode();
+            using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+
+            Version? latestStoreVersion = null;
+            string? latestPackageFullName = null;
+
+            if (doc.RootElement.TryGetProperty("Product", out var product) &&
+                product.TryGetProperty("DisplaySkuAvailabilities", out var skus))
             {
-                using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-
-                Version? latestStoreVersion = null;
-                string? latestPackageFullName = null;
-
-                if (doc.RootElement.TryGetProperty("Product", out var product) &&
-                    product.TryGetProperty("DisplaySkuAvailabilities", out var skus))
+                foreach (var skuItem in skus.EnumerateArray())
                 {
-                    foreach (var skuItem in skus.EnumerateArray())
+                    if (skuItem.TryGetProperty("Sku", out var sku) &&
+                        sku.TryGetProperty("Properties", out var props) &&
+                        props.TryGetProperty("Packages", out var packages))
                     {
-                        if (skuItem.TryGetProperty("Sku", out var sku) &&
-                            sku.TryGetProperty("Properties", out var props) &&
-                            props.TryGetProperty("Packages", out var packages))
+                        foreach (var pkg in packages.EnumerateArray())
                         {
-                            foreach (var pkg in packages.EnumerateArray())
+                            var pkgVersion = ExtractPackageVersion(pkg, out var pkgFullName);
+                            if (pkgVersion is not null)
                             {
-                                var pkgVersion = ExtractPackageVersion(pkg, out var pkgFullName);
-                                if (pkgVersion is not null)
+                                if (latestStoreVersion is null || pkgVersion > latestStoreVersion)
                                 {
-                                    if (latestStoreVersion is null || pkgVersion > latestStoreVersion)
-                                    {
-                                        latestStoreVersion = pkgVersion;
-                                        latestPackageFullName = pkgFullName;
-                                    }
+                                    latestStoreVersion = pkgVersion;
+                                    latestPackageFullName = pkgFullName;
                                 }
                             }
                         }
                     }
                 }
-
-                if (latestStoreVersion is not null)
-                {
-                    var targetVersionStr = latestStoreVersion.ToString();
-                    var isNewer = IsNewerVersion(currentVersion, targetVersionStr);
-
-                    return new AppUpdateInfo(
-                        isNewer,
-                        currentVersion,
-                        targetVersionStr,
-                        $"A new version ({targetVersionStr}) is available in the Microsoft Store.",
-                        latestPackageFullName);
-                }
             }
+
+            if (latestStoreVersion is null)
+            {
+                throw new HttpRequestException("The Microsoft Store catalog lists no package version for the app.");
+            }
+
+            var targetVersionStr = latestStoreVersion.ToString();
+            var isNewer = IsNewerVersion(currentVersion, targetVersionStr);
+
+            return new AppUpdateInfo(
+                isNewer,
+                currentVersion,
+                targetVersionStr,
+                $"A new version ({targetVersionStr}) is available in the Microsoft Store.",
+                latestPackageFullName);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // Thrown, not reported as up to date: a check that could not be made must not hold off the next one.
             _logger.LogError(ex, "Display Catalog fallback check failed");
+            throw;
         }
-
-        return new AppUpdateInfo(false, currentVersion, currentVersion, null, null);
     }
 
     public async Task DownloadAndApplyUpdateAsync(AppUpdateInfo updateInfo, Action<int>? progressCallback, CancellationToken cancellationToken)

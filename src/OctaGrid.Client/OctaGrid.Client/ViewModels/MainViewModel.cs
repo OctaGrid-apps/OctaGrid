@@ -20,15 +20,12 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     private bool _isLibraryAvailable;
     private readonly ILogger<MainViewModel> _logger;
     private readonly INotificationService _notifications;
-    private readonly IUpdateService _updateService;
     private readonly IWorkspacesClient _workspacesClient;
-    private bool _hasCheckedForUpdates;
 
     public MainViewModel(
         IWorkspacesClient workspacesClient,
         IDashboardsClient dashboardsClient,
         ILibraryClient libraryClient,
-        IUpdateService updateService,
         IAppSettingsStore appSettings,
         ApplicationState appState,
         INotificationService notifications,
@@ -52,7 +49,6 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         SettingsPage = settingsPage;
         _workspacesClient = workspacesClient;
         _dashboardsClient = dashboardsClient;
-        _updateService = updateService;
         _appSettings = appSettings;
         AppStateService = appState;
         _logger = logger ?? NullLogger<MainViewModel>.Instance;
@@ -136,35 +132,6 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The page shown under "Workspaces" (Remote mode).</summary>
     public WorkspaceListViewModel WorkspacesPage { get; }
 
-    private async Task CheckForUpdatesOnStartupAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            _logger.LogInformation("Checking for updates on app startup...");
-            var updateInfo = await _updateService.CheckForUpdatesAsync(cancellationToken);
-            // Started from LoadData, which runs on the UI thread (the view and UI-thread messages call it), so this continues there.
-            AppStateService.AvailableUpdate = updateInfo;
-            IsUpdateAvailable = updateInfo.IsUpdateAvailable;
-
-            if (updateInfo.IsUpdateAvailable)
-            {
-                _logger.LogInformation("Startup update check: new version {TargetVersion} is available", updateInfo.TargetVersion);
-            }
-            else
-            {
-                _logger.LogDebug("Startup update check: application is up to date ({CurrentVersion})", updateInfo.CurrentVersion);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            _logger.LogDebug("Startup update check was cancelled");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Background startup update check encountered an error");
-        }
-    }
-
     private async Task CreateDefaultEntities(CancellationToken cancellationToken)
     {
         const string DefaultWorkspaceName = "Default";
@@ -224,19 +191,6 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
                 if (accepted)
                 {
                     _appSettings.Update(s => s with { IsSafetyDisclaimerAccepted = true });
-                }
-            }
-
-            if (!_hasCheckedForUpdates)
-            {
-                _hasCheckedForUpdates = true;
-                if (_updateService.CheckOnStartup)
-                {
-                    _ = CheckForUpdatesOnStartupAsync(cancellationToken);
-                }
-                else
-                {
-                    _logger.LogDebug("Skipping the startup update check for this build");
                 }
             }
         }

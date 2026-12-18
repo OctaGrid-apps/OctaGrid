@@ -92,6 +92,13 @@ public sealed record ClientSettings
     /// </summary>
     public bool LaunchAtStartup { get; init; } = true;
 
+    /// <summary>
+    /// When the last update check found the app up to date; null before one did, or after a check found an update (so
+    /// the next start checks again and offers it). Automatic checks wait <c>UpdateChecks.Interval</c> after it, also
+    /// across restarts.
+    /// </summary>
+    public DateTimeOffset? LastUpToDateCheck { get; init; }
+
     /// <summary>The user's choice about pre-release updates, or, before they choose, whether the installed version is one.</summary>
     public bool ReceivesPreReleaseUpdates(bool preReleaseInstalled) => ReceivePreReleaseUpdates ?? preReleaseInstalled;
 }

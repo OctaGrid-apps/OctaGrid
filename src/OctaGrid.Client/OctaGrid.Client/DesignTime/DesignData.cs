@@ -42,7 +42,7 @@ internal static class DesignData
         new(Client, new DesignOctaGridClient { HasPrinters = false }, State, PrinterCommands, Images, Settings, Notifications);
 
     public static MainViewModel Main => new(
-        Client, Client, LibraryClient, Updates, Settings, State, Notifications,
+        Client, Client, LibraryClient, Settings, State, Notifications,
         Dashboards, Printers, Library, History, Agents, Workspaces, SettingsPage);
 
     public static LibraryViewModel Library => new(LibraryClient, State, Images, Notifications);

@@ -47,7 +47,7 @@ public sealed class VelopackUpdateService : IUpdateService
 
     // A run from the IDE or a copied build folder is not installed by Velopack, so there is nothing to update. Velopack's
     // own portable zip is, and updates like an install.
-    public bool CheckOnStartup => IsUpdateSupported;
+    public bool ChecksAutomatically => IsUpdateSupported;
 
     public bool InstallsUpdateOnExit => true;
 
