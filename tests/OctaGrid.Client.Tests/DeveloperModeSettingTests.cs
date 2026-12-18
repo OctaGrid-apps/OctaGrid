@@ -62,7 +62,7 @@ public class DeveloperModeSettingTests
     }
 
     [Fact]
-    public async Task A_switch_an_earlier_failed_save_turned_back_while_the_question_was_open_follows_the_answer()
+    public async Task An_earlier_save_that_fails_while_the_question_is_open_leaves_the_switch_to_the_answer()
     {
         await HeadlessUi.RunAsync(async () =>
         {
@@ -81,10 +81,13 @@ public class DeveloperModeSettingTests
             firstSave.SetException(new IOException("Disk full."));
             await store.Idle();
             Dispatcher.UIThread.RunJobs();
-            Assert.False(viewModel.IsDeveloperMode);
+            Assert.True(viewModel.IsDeveloperMode);
 
             Answer(window, true);
-            (await store.NextSaveAsync()).SetResult();
+            var secondSave = await store.NextSaveAsync();
+            Assert.True(store.ClientSettings.IsDeveloperMode);
+            Assert.True(viewModel.IsDeveloperMode);
+            secondSave.SetResult();
             await store.Idle();
             Dispatcher.UIThread.RunJobs();
 

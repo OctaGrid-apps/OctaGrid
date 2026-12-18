@@ -25,6 +25,11 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     private readonly IUpdateService _updateService;
     private readonly IStartupLaunch _startupLaunch;
 
+    // Set while the question that turns the mode on is open. ClientSettings does not hold that request yet, so a save
+    // that ends meanwhile leaves the switch alone and the answer decides it.
+    private bool _askingExpertMode;
+    private bool _askingDeveloperMode;
+
     public SettingsViewModel(
         IAppSettingsStore appSettingsStore,
         ApplicationState appState,
@@ -502,6 +507,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     private async Task ConfirmExpertModeAsync()
     {
         var agreed = false;
+        _askingExpertMode = true;
         try
         {
             var confirm = new ConfirmViewModel(
@@ -514,15 +520,22 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         {
             _logger.LogError(ex, "Could not ask whether to turn Expert mode on");
         }
+        finally
+        {
+            _askingExpertMode = false;
+        }
 
         if (agreed && await TrySaveAsync(s => s with { IsExpertMode = true }, "Expert mode"))
         {
             _logger.LogInformation("Expert mode turned on");
         }
 
-        // Whatever the answer and the save, the switch shows what the store holds now. That keeps a choice made while
-        // this one was saving, and covers a switch an earlier failed save turned back while this question was open.
-        IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
+        // Whatever the answer and the save, the switch shows what the store holds now, which keeps a choice made while
+        // this one was saving; unless the question has been asked again meanwhile.
+        if (!_askingExpertMode)
+        {
+            IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
+        }
     }
 
     partial void OnIsDebugLoggingChanged(bool value)
@@ -571,7 +584,11 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         if (!saved)
         {
             // What the store holds now, which keeps a choice made after this one while it was saving.
-            IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
+            if (!_askingDeveloperMode)
+            {
+                IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
+            }
+
             IsDebugLogging = _appSettings.ClientSettings.IsDebugLogging;
             return;
         }
@@ -583,6 +600,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     private async Task ConfirmDeveloperModeAsync()
     {
         var agreed = false;
+        _askingDeveloperMode = true;
         try
         {
             var confirm = new ConfirmViewModel(
@@ -595,6 +613,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         {
             _logger.LogError(ex, "Could not ask whether to turn Developer mode on");
         }
+        finally
+        {
+            _askingDeveloperMode = false;
+        }
 
         if (agreed && await TrySaveAsync(s => s with { IsDeveloperMode = true }, "Developer mode"))
         {
@@ -603,7 +625,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         // As for Expert mode: the switch shows what the store holds now, whatever the answer and the save.
-        IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
+        if (!_askingDeveloperMode)
+        {
+            IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
+        }
     }
 
     // Clears the developer folder on every agent that has one, which also covers a folder given on the command line,
