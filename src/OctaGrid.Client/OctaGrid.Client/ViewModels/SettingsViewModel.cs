@@ -519,11 +519,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         {
             _logger.LogInformation("Expert mode turned on");
         }
-        else
-        {
-            // What the store holds now, which keeps a choice made after this one while it was saving.
-            IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
-        }
+
+        // Whatever the answer and the save, the switch shows what the store holds now. That keeps a choice made while
+        // this one was saving, and covers a switch an earlier failed save turned back while this question was open.
+        IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
     }
 
     partial void OnIsDebugLoggingChanged(bool value)
@@ -602,10 +601,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             _logger.LogInformation("Developer mode turned on");
             OnPropertyChanged(nameof(ShowDebugLogging));
         }
-        else
-        {
-            IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
-        }
+
+        // As for Expert mode: the switch shows what the store holds now, whatever the answer and the save.
+        IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
     }
 
     // Clears the developer folder on every agent that has one, which also covers a folder given on the command line,

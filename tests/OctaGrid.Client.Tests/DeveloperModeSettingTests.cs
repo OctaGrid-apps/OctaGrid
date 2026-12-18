@@ -1,3 +1,7 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
+using OctaGrid.Client.Controls.Dialogs;
 using OctaGrid.Client.DesignTime;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
@@ -55,5 +59,42 @@ public class DeveloperModeSettingTests
         Assert.False(store.ClientSettings.IsDebugLogging);
         Assert.Null(store.ClientSettings.DeveloperExtensionsFolder);
         Assert.Null(await extensions.GetDeveloperFolderAsync(DesignOctaGridClient.DesignAgentId, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_switch_an_earlier_failed_save_turned_back_while_the_question_was_open_follows_the_answer()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var store = new HeldSettingsStore(new ClientSettings { Mode = ClientMode.Local });
+            var viewModel = new SettingsViewModel(store, new ApplicationState(store), new NullUpdateService());
+            var window = new Window();
+            window.SetValue(DialogManager.RegisterProperty, viewModel);
+            window.Show();
+
+            viewModel.IsDeveloperMode = true;
+            Answer(window, true);
+            var firstSave = await store.NextSaveAsync();
+
+            viewModel.IsDeveloperMode = false;
+            viewModel.IsDeveloperMode = true;
+            firstSave.SetException(new IOException("Disk full."));
+            await store.Idle();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(viewModel.IsDeveloperMode);
+
+            Answer(window, true);
+            (await store.NextSaveAsync()).SetResult();
+            await store.Idle();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(store.ClientSettings.IsDeveloperMode);
+            Assert.True(viewModel.IsDeveloperMode);
+            window.Close();
+        });
+
+        // Answers the question that is open: there is one at a time.
+        static void Answer(Window window, bool agreed) =>
+            OverlayLayer.GetOverlayLayer(window)!.Children.OfType<OverlayDialog>().Single().Close(agreed);
     }
 }
