@@ -7,7 +7,7 @@ using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.Storag
 
 namespace OctaGrid.Connectors.BambuLab;
 
-/// <summary>What an upload does on the printer's SD card; paths are in the card's root.</summary>
+/// <summary>What an upload or a delete does on the printer's SD card; paths are in the card's root.</summary>
 internal interface IBambuCard
 {
     Task DeleteIfExistsAsync(string path, CancellationToken cancellationToken);
@@ -57,6 +57,7 @@ internal sealed class BambuFtpCard : IBambuCard
 /// <summary>
 /// Uploads a file to the card's root, the only place a print can be started from. It is sent under a name nothing
 /// can print and renamed once all of it arrived, so a failed or cancelled upload leaves no file that looks printable.
+/// Also deletes such files.
 /// </summary>
 internal static class BambuUpload
 {
@@ -123,6 +124,59 @@ internal static class BambuUpload
             throw new StorageUnavailableException(IsCardFull(ex)
                 ? $"\"{fileName}\" could not be uploaded because the printer's SD card is full."
                 : $"\"{fileName}\" could not be uploaded. Check that the printer is on and its SD card has free space, then try again.");
+        }
+    }
+
+    /// <exception cref="ValidationException">The name is not a .3mf file in the card's root.</exception>
+    /// <exception cref="NotFoundException">The card has no such file.</exception>
+    /// <exception cref="StorageUnavailableException">The file could not be deleted.</exception>
+    public static async Task DeleteAsync<TClient>(
+        BambuFtpPool<TClient> pool,
+        Func<TClient, IBambuCard> card,
+        string fileName,
+        ILogger logger,
+        CancellationToken cancellationToken)
+        where TClient : class
+    {
+        var name = fileName?.Trim() ?? string.Empty;
+        if (name.Length == 0
+            || name.IndexOfAny(['/', '\\']) >= 0
+            || name.Any(char.IsControl)
+            || !name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationException("fileName", "Only .3mf files on the printer's SD card can be deleted.");
+        }
+
+        var path = "/" + name;
+        var attempted = false;
+        bool found;
+        try
+        {
+            found = await pool.RunAsync(async client =>
+            {
+                var sd = card(client);
+
+                // The pool runs this again on a new connection when a kept one was lost, perhaps after the file was
+                // already deleted; a file missing then is one this delete removed.
+                if (!await sd.ExistsAsync(path, cancellationToken))
+                {
+                    return attempted;
+                }
+
+                attempted = true;
+                await sd.DeleteIfExistsAsync(path, cancellationToken);
+                return true;
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not AppException)
+        {
+            logger.LogWarning(ex, "Failed to delete '{FileName}' from the printer's SD card", name);
+            throw new StorageUnavailableException($"\"{name}\" could not be deleted. Check that the printer is on, then try again.");
+        }
+
+        if (!found)
+        {
+            throw new NotFoundException($"\"{name}\" is not on the printer's SD card.");
         }
     }
 

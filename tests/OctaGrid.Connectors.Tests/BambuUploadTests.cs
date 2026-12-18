@@ -35,6 +35,45 @@ public class BambuUploadTests
     private string Stored(string path = "/" + Name) => Encoding.UTF8.GetString(_files[path]);
 
     [Fact]
+    public async Task Deleting_removes_the_file_from_the_cards_root()
+    {
+        _files["/" + Name] = "old"u8.ToArray();
+        _files["/other.gcode.3mf"] = "keep"u8.ToArray();
+
+        await BambuUpload.DeleteAsync(Pool(), card => card, Name, NullLogger.Instance, Token);
+
+        Assert.Equal(["/other.gcode.3mf"], _files.Keys);
+    }
+
+    [Fact]
+    public async Task Deleting_a_file_the_card_does_not_have_fails_as_not_found()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() => BambuUpload.DeleteAsync(Pool(), card => card, Name, NullLogger.Instance, Token));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("cache/part.gcode.3mf")]
+    [InlineData("..\\part.gcode.3mf")]
+    public async Task Only_a_file_in_the_cards_root_can_be_deleted(string name)
+    {
+        _files["/" + Name] = "old"u8.ToArray();
+
+        await Assert.ThrowsAsync<ValidationException>(() => BambuUpload.DeleteAsync(Pool(), card => card, name, NullLogger.Instance, Token));
+        Assert.Single(_files);
+    }
+
+    [Fact]
+    public async Task A_delete_the_card_refuses_fails_as_storage_unavailable()
+    {
+        _files["/" + Name] = "old"u8.ToArray();
+        _setUp = card => card.RefusesDelete = true;
+
+        await Assert.ThrowsAsync<StorageUnavailableException>(() => BambuUpload.DeleteAsync(Pool(), card => card, Name, NullLogger.Instance, Token));
+        Assert.Single(_files);
+    }
+
+    [Fact]
     public async Task The_file_gets_its_name_only_once_all_of_it_arrived()
     {
         _files["/" + Name] = "old"u8.ToArray();
@@ -175,8 +214,15 @@ public class BambuUploadTests
         /// <summary>The first renames to a path that fail.</summary>
         public (string Path, int Count) RefusedRenamesInto { get; set; }
 
+        public bool RefusesDelete { get; set; }
+
         public Task DeleteIfExistsAsync(string path, CancellationToken cancellationToken)
         {
+            if (RefusesDelete)
+            {
+                throw new IOException("The delete was refused.");
+            }
+
             _files.Remove(path);
             return Task.CompletedTask;
         }
