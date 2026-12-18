@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Avalonia.Controls.ApplicationLifetimes;
 using Microsoft.Extensions.Logging;
@@ -30,6 +31,10 @@ public sealed class StoreUpdateService : IUpdateService
 
     public bool IsUpdateSupported => true;
 
+    // Without a product ID (it is set for release packages only) a sideloaded package cannot be checked at all: the
+    // Store query needs a Store license and the Display Catalog needs the ID. The manual check still reports that.
+    public bool ChecksAutomatically => _product is not null;
+
     public async Task<AppUpdateInfo> CheckForUpdatesAsync(CancellationToken cancellationToken)
     {
         var currentPackageVersion = PackageEnvironment.GetCurrentPackageVersion();
@@ -37,6 +42,7 @@ public sealed class StoreUpdateService : IUpdateService
 
         _logger.LogInformation("Checking for Microsoft Store updates (current version: {Version})", currentVersion);
 
+        Exception storeQueryFailure;
         try
         {
             var storeContext = StoreContext.GetDefault();
@@ -64,12 +70,14 @@ public sealed class StoreUpdateService : IUpdateService
         {
             // StoreContext throws on sideloaded/dev builds without a Store license (0x803F6107)
             _logger.LogWarning(ex, "StoreContext query failed (likely sideloaded/dev build). Falling back to Display Catalog check");
+            storeQueryFailure = ex;
         }
 
         if (_product is null)
         {
-            _logger.LogWarning("Microsoft Store product ID is not configured; skipping Display Catalog check");
-            return new AppUpdateInfo(false, currentVersion, currentVersion, null, null);
+            // Thrown, not reported as up to date: a check that could not be made must not hold off the next one.
+            _logger.LogWarning("Microsoft Store product ID is not configured; the Display Catalog cannot be checked");
+            ExceptionDispatchInfo.Throw(storeQueryFailure);
         }
 
         try
