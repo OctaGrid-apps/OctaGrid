@@ -146,7 +146,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         Files = new ObservableCollection<PrintMetadataListItem>(FileSortOption.Sort(Files, f => f.Metadata, value.Order));
         if (_settings is not null && _settings.ClientSettings.FileSortOrder != value.Order)
         {
-            _settings.Update(s => s with { FileSortOrder = value.Order });
+            _settings.StartUpdate(s => s with { FileSortOrder = value.Order }, _logger);
         }
     }
 

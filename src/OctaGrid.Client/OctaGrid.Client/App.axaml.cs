@@ -186,11 +186,11 @@ public partial class App : Application
             var settingsStore = services.GetRequiredService<IAppSettingsStore>();
 
             // Local mode is the only mode until Remote mode exists; this also overrides a settings file that names another.
-            settingsStore.Update(s => s with
+            settingsStore.StartUpdate(s => s with
             {
                 Mode = ClientMode.Local,
                 AskToSelectClientMode = false
-            });
+            }, logger);
 
             var settings = settingsStore.ClientSettings;
             logger.LogInformation("Client settings loaded: Mode={Mode}", settings.Mode);
@@ -416,7 +416,7 @@ public partial class App : Application
             if (!settingsStore.ClientSettings.TrayNoticeShown)
             {
                 notifications.Show("OctaGrid is still running", "It keeps monitoring your printers. Open or exit it from its icon in the notification area.");
-                settingsStore.Update(s => s with { TrayNoticeShown = true });
+                settingsStore.StartUpdate(s => s with { TrayNoticeShown = true }, Logger);
             }
 
             // Velopack installs a downloaded update when the app exits. With the window in the tray the app may not

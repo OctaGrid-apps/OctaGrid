@@ -44,7 +44,7 @@ public sealed class AgentExtensionsTests
         TwoAgents();
         _extensions.Installed[OfficeAgent].Add(Extension("acme.dev") with { Source = ExtensionSource.Development });
         await _extensions.SetDeveloperFolderAsync(OfficeAgent, "/home/pi/ext", CancellationToken.None);
-        _settings.Update(s => s with { IsDeveloperMode = true });
+        await _settings.UpdateAsync(s => s with { IsDeveloperMode = true }, TestContext.Current.CancellationToken);
         var notifications = new InfoNotifications();
         var settingsPage = new SettingsViewModel(_settings, new ApplicationState(_settings), new NullUpdateService(),
             extensionsClient: _extensions, notifications: notifications, agentDirectory: new AgentDirectory(_agents, _agents));
@@ -102,7 +102,9 @@ public sealed class AgentExtensionsTests
     public async Task The_dialog_starts_on_the_agent_developer_mode_was_turned_on_for()
     {
         TwoAgents();
-        _settings.Update(s => s with { DeveloperExtensionsFolder = "/home/pi/ext", DeveloperExtensionsAgentId = OfficeAgent });
+        await _settings.UpdateAsync(
+            s => s with { DeveloperExtensionsFolder = "/home/pi/ext", DeveloperExtensionsAgentId = OfficeAgent },
+            TestContext.Current.CancellationToken);
         var viewModel = NewViewModel();
 
         await viewModel.LoadCommand.ExecuteAsync(null);

@@ -8,6 +8,7 @@ namespace OctaGrid.Client.Services;
 /// </summary>
 public class InMemorySettingsStore : IAppSettingsStore
 {
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private ClientSettings _clientSettings;
     private ClientSettings _startupSettings;
 
@@ -25,31 +26,38 @@ public class InMemorySettingsStore : IAppSettingsStore
     /// <summary>The settings as they were when the application started.</summary>
     public virtual ClientSettings StartupSettings => _startupSettings;
 
-    /// <summary>
-    /// Applies a change. Nothing happens (and no event is raised) when the result equals the current settings.
-    /// When saving fails the exception propagates and the current settings stay as they were.
-    /// </summary>
-    public void Update(Func<ClientSettings, ClientSettings> update)
+    public async Task UpdateAsync(Func<ClientSettings, ClientSettings> update, CancellationToken cancellationToken = default)
     {
-        var current = ClientSettings;
-        var updated = update(current);
-        if (updated == current)
+        // An uncontended gate and a completed PersistAsync leave nothing to wait for, so this store applies a change
+        // before UpdateAsync returns, and its callers and tests see it at once.
+        await _gate.WaitAsync(cancellationToken);
+        try
         {
-            return;
-        }
+            var current = ClientSettings;
+            var updated = update(current);
+            if (updated == current)
+            {
+                return;
+            }
 
-        Persist(updated);
-        _clientSettings = updated;
-        SettingsChanged?.Invoke(this, updated);
+            await PersistAsync(updated, cancellationToken);
+            _clientSettings = updated;
+
+            // Raised inside the gate, so handlers hear of changes in the order they were applied. A handler that
+            // starts another update does not block: that update waits for this one to finish.
+            SettingsChanged?.Invoke(this, updated);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <summary>
     /// Called before a change is applied; stores that keep settings elsewhere save them here.
     /// Throwing rejects the change.
     /// </summary>
-    protected virtual void Persist(ClientSettings settings)
-    {
-    }
+    protected virtual Task PersistAsync(ClientSettings settings, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Sets both the current and the startup settings, for stores that load them from somewhere.</summary>
     protected void Initialize(ClientSettings settings)

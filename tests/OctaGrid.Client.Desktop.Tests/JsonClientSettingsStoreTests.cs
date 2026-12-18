@@ -21,6 +21,8 @@ public sealed class JsonClientSettingsStoreTests : IDisposable
         }
     }
 
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private JsonClientSettingsStore NewStore() => new(settingsFilePath: SettingsPath);
 
     [Fact]
@@ -33,9 +35,9 @@ public sealed class JsonClientSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Updates_are_saved_and_read_by_the_next_store()
+    public async Task Updates_are_saved_and_read_by_the_next_store()
     {
-        NewStore().Update(s => s with { ElementTheme = ElementTheme.Dark, AskToSelectClientMode = true, Mode = ClientMode.Local });
+        await NewStore().UpdateAsync(s => s with { ElementTheme = ElementTheme.Dark, AskToSelectClientMode = true, Mode = ClientMode.Local }, Token);
 
         var next = NewStore();
 
@@ -45,12 +47,12 @@ public sealed class JsonClientSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Dashboard_filters_survive_a_restart_and_old_files_without_them_load()
+    public async Task Dashboard_filters_survive_a_restart_and_old_files_without_them_load()
     {
         File.WriteAllText(SettingsPath, "{}");
         Assert.Null(NewStore().ClientSettings.DashboardStatusFilter);
 
-        NewStore().Update(s => s with { DashboardStatusFilter = UniversalPrinterState.Printing, DashboardConnectorFilter = "bambu" });
+        await NewStore().UpdateAsync(s => s with { DashboardStatusFilter = UniversalPrinterState.Printing, DashboardConnectorFilter = "bambu" }, Token);
 
         var next = NewStore();
         Assert.Equal(UniversalPrinterState.Printing, next.ClientSettings.DashboardStatusFilter);
@@ -58,34 +60,34 @@ public sealed class JsonClientSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Startup_settings_are_the_saved_ones_and_do_not_follow_later_updates()
+    public async Task Startup_settings_are_the_saved_ones_and_do_not_follow_later_updates()
     {
-        NewStore().Update(s => s with { ElementTheme = ElementTheme.Light });
+        await NewStore().UpdateAsync(s => s with { ElementTheme = ElementTheme.Light }, Token);
         var store = NewStore();
 
-        store.Update(s => s with { ElementTheme = ElementTheme.Dark });
+        await store.UpdateAsync(s => s with { ElementTheme = ElementTheme.Dark }, Token);
 
         Assert.Equal(ElementTheme.Light, store.StartupSettings.ElementTheme);
         Assert.Equal(ElementTheme.Dark, store.ClientSettings.ElementTheme);
     }
 
     [Fact]
-    public void The_event_is_raised_after_the_file_is_saved()
+    public async Task The_event_is_raised_after_the_file_is_saved()
     {
         var store = NewStore();
         string? textWhenRaised = null;
         store.SettingsChanged += (_, _) => textWhenRaised = File.ReadAllText(SettingsPath);
 
-        store.Update(s => s with { AskToSelectClientMode = true });
+        await store.UpdateAsync(s => s with { AskToSelectClientMode = true }, Token);
 
         Assert.NotNull(textWhenRaised);
         Assert.Contains("askToSelectClientMode", textWhenRaised);
     }
 
     [Fact]
-    public void A_failed_save_keeps_the_previous_file_and_settings()
+    public async Task A_failed_save_keeps_the_previous_file_and_settings()
     {
-        NewStore().Update(s => s with { ElementTheme = ElementTheme.Light });
+        await NewStore().UpdateAsync(s => s with { ElementTheme = ElementTheme.Light }, Token);
         var previousText = File.ReadAllText(SettingsPath);
         var store = NewStore();
         _ = store.ClientSettings;
@@ -94,7 +96,7 @@ public sealed class JsonClientSettingsStoreTests : IDisposable
 
         using (new FileStream(SettingsPath, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.ThrowsAny<Exception>(() => store.Update(s => s with { ElementTheme = ElementTheme.Dark }));
+            await Assert.ThrowsAnyAsync<Exception>(() => store.UpdateAsync(s => s with { ElementTheme = ElementTheme.Dark }, Token));
         }
 
         Assert.Equal(ElementTheme.Light, store.ClientSettings.ElementTheme);
@@ -105,7 +107,7 @@ public sealed class JsonClientSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void An_update_that_changes_nothing_does_not_touch_the_file()
+    public async Task An_update_that_changes_nothing_does_not_touch_the_file()
     {
         var store = NewStore();
         _ = store.ClientSettings;
@@ -113,7 +115,7 @@ public sealed class JsonClientSettingsStoreTests : IDisposable
         var raised = 0;
         store.SettingsChanged += (_, _) => raised++;
 
-        store.Update(s => s);
+        await store.UpdateAsync(s => s, Token);
 
         Assert.Equal(0, raised);
         Assert.Equal(before, File.GetLastWriteTimeUtc(SettingsPath));

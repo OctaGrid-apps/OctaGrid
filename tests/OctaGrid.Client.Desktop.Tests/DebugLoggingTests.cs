@@ -11,17 +11,17 @@ namespace OctaGrid.Client.Desktop.Tests;
 public class DebugLoggingTests
 {
     [Fact]
-    public void The_log_level_is_Debug_only_while_developer_mode_and_debug_logging_are_both_on()
+    public async Task The_log_level_is_Debug_only_while_developer_mode_and_debug_logging_are_both_on()
     {
         var store = new InMemorySettingsStore(new ClientSettings { IsDebugLogging = true });
 
         DesktopLogging.FollowSettings(store);
         Assert.Equal(LogEventLevel.Information, DesktopLogging.LevelSwitch.MinimumLevel);
 
-        store.Update(s => s with { IsDeveloperMode = true });
+        await store.UpdateAsync(s => s with { IsDeveloperMode = true }, TestContext.Current.CancellationToken);
         Assert.Equal(LogEventLevel.Debug, DesktopLogging.LevelSwitch.MinimumLevel);
 
-        store.Update(s => s with { IsDebugLogging = false });
+        await store.UpdateAsync(s => s with { IsDebugLogging = false }, TestContext.Current.CancellationToken);
         Assert.Equal(LogEventLevel.Information, DesktopLogging.LevelSwitch.MinimumLevel);
     }
 

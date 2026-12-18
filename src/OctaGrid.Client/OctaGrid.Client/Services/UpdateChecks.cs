@@ -25,7 +25,7 @@ public sealed class UpdateChecks : IClientRuntime
     private static readonly TimeSpan LongestWait = TimeSpan.FromHours(1);
 
     private readonly ApplicationState _appState;
-    private readonly Func<Action, Task> _onUiThread;
+    private readonly Func<Func<Task>, Task> _onUiThread;
     private readonly ILogger<UpdateChecks> _logger;
     private readonly IAppSettingsStore _settings;
     private readonly TimeProvider _time;
@@ -37,9 +37,9 @@ public sealed class UpdateChecks : IClientRuntime
         IAppSettingsStore settings,
         TimeProvider? time = null,
         ILogger<UpdateChecks>? logger = null,
-        Func<Action, Task>? onUiThread = null)
+        Func<Func<Task>, Task>? onUiThread = null)
     {
-        _onUiThread = onUiThread ?? (action => Dispatcher.UIThread.InvokeAsync(action).GetTask());
+        _onUiThread = onUiThread ?? (work => Dispatcher.UIThread.InvokeAsync(work));
         _updateService = updateService;
         _appState = appState;
         _settings = settings;
@@ -72,7 +72,7 @@ public sealed class UpdateChecks : IClientRuntime
         }
     }
 
-    private void Apply(AppUpdateInfo info, bool preReleases)
+    private async Task ApplyAsync(AppUpdateInfo info, bool preReleases, CancellationToken cancellationToken)
     {
         // Settings may have offered an update while this check ran, and the user may be downloading it; and a result
         // looked up for a pre-release choice the user has since changed is not one they asked for.
@@ -82,7 +82,7 @@ public sealed class UpdateChecks : IClientRuntime
             return;
         }
 
-        _appState.ApplyUpdateCheck(info);
+        await _appState.ApplyUpdateCheckAsync(info, cancellationToken);
         if (info.IsUpdateAvailable)
         {
             _logger.LogInformation("Version {TargetVersion} is available", info.TargetVersion);
@@ -123,7 +123,7 @@ public sealed class UpdateChecks : IClientRuntime
             // as ClientRuntimeHost waits for its runtimes. The abandoned check only reads, so leaving it is harmless.
             var info = await _updateService.CheckForUpdatesAsync(cancellationToken).WaitAsync(cancellationToken);
             // On the UI thread, which views bind on and where Settings changes the offer, so nothing changes it in between.
-            await _onUiThread(() => Apply(info, preReleases));
+            await _onUiThread(() => ApplyAsync(info, preReleases, cancellationToken));
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

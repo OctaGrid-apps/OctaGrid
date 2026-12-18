@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
@@ -37,13 +39,19 @@ public partial class TemperatureSeriesViewModel : ViewModelBase
 /// </summary>
 public partial class TemperatureChartViewModel : ViewModelBase
 {
+    private readonly ILogger<TemperatureChartViewModel> _logger;
     private readonly IAppSettingsStore _settings;
     private IReadOnlyList<ChartSensor>? _sensors;
 
-    public TemperatureChartViewModel(TemperatureHistory history, IAppSettingsStore settings, IReadOnlyList<ChartSensor>? sensors = null)
+    public TemperatureChartViewModel(
+        TemperatureHistory history,
+        IAppSettingsStore settings,
+        IReadOnlyList<ChartSensor>? sensors = null,
+        ILogger<TemperatureChartViewModel>? logger = null)
     {
         History = history;
         _settings = settings;
+        _logger = logger ?? NullLogger<TemperatureChartViewModel>.Instance;
         Describe(sensors ?? []);
     }
 
@@ -113,9 +121,12 @@ public partial class TemperatureChartViewModel : ViewModelBase
 
         // Only this key changes, so the choices made for other printers' sensors stay as the user left them.
         var key = series.Key;
-        _settings.Update(s => series.Sensor.ShownByDefault
-            ? s with { HiddenChartSeries = Toggled(s.HiddenChartSeries, key, include: !series.IsVisible) }
-            : s with { ShownChartSeries = Toggled(s.ShownChartSeries, key, include: series.IsVisible) });
+        var visible = series.IsVisible;
+        _settings.StartUpdate(
+            s => series.Sensor.ShownByDefault
+                ? s with { HiddenChartSeries = Toggled(s.HiddenChartSeries, key, include: !visible) }
+                : s with { ShownChartSeries = Toggled(s.ShownChartSeries, key, include: visible) },
+            _logger);
     }
 
     private static List<string> Toggled(IReadOnlyList<string> keys, string key, bool include) =>

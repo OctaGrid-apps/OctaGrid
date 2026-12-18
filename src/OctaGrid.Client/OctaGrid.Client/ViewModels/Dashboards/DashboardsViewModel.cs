@@ -434,7 +434,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         }
 
         ApplyFilter();
-        _settings.Update(s => s with { DashboardConnectorFilter = value.ConnectorId });
+        _settings.StartUpdate(s => s with { DashboardConnectorFilter = value.ConnectorId }, _logger);
     }
 
     partial void OnSelectedDashboardChanged(DashboardResponse? oldValue, DashboardResponse? newValue)
@@ -469,7 +469,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         }
 
         ApplyFilter();
-        _settings.Update(s => s with { DashboardStatusFilter = SelectedStatus });
+        _settings.StartUpdate(s => s with { DashboardStatusFilter = SelectedStatus }, _logger);
     }
 
     [RelayCommand(CanExecute = nameof(IsDashboardSelected))]

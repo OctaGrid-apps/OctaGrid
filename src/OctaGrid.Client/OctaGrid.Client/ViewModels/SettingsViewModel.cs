@@ -368,7 +368,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var info = await _updateService.CheckForUpdatesAsync(cancellationToken);
-            _appState.ApplyUpdateCheck(info);
+            await _appState.ApplyUpdateCheckAsync(info, cancellationToken);
             ApplyUpdateInfo(info);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -436,7 +436,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     partial void OnAskClientModeOnAppStartChanged(bool value)
     {
         _logger.LogInformation("Setting AskToSelectClientMode changed to {Value}", value);
-        _appSettings.Update(s => s with { AskToSelectClientMode = value });
+        _appSettings.StartUpdate(s => s with { AskToSelectClientMode = value }, _logger);
     }
 
     partial void OnIsUpdatingChanged(bool value)
@@ -455,7 +455,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting ClientMode changed to {Mode}", value.Value);
-        _appSettings.Update(s => s with { Mode = value.Value });
+        _appSettings.StartUpdate(s => s with { Mode = value.Value }, _logger);
     }
 
     partial void OnSelectedAppElementThemeChanged(Option<ElementTheme>? value)
@@ -466,7 +466,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting ElementTheme changed to {Theme}", value.Value);
-        _appSettings.Update(s => s with { ElementTheme = value.Value });
+        _appSettings.StartUpdate(s => s with { ElementTheme = value.Value }, _logger);
     }
 
     // Turning it off needs no question. Turning it on shows what it does first, and the switch goes back if the user declines:
@@ -481,7 +481,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         if (!value)
         {
             _logger.LogInformation("Expert mode turned off");
-            _appSettings.Update(s => s with { IsExpertMode = false });
+            _appSettings.StartUpdate(s => s with { IsExpertMode = false }, _logger);
             return;
         }
 
@@ -504,10 +504,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             _logger.LogError(ex, "Could not ask whether to turn Expert mode on");
         }
 
-        if (agreed)
+        if (agreed && await TrySaveAsync(s => s with { IsExpertMode = true }, "Expert mode"))
         {
             _logger.LogInformation("Expert mode turned on");
-            _appSettings.Update(s => s with { IsExpertMode = true });
         }
         else
         {
@@ -523,7 +522,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting IsDebugLogging changed to {Value}", value);
-        _appSettings.Update(s => s with { IsDebugLogging = value });
+        _appSettings.StartUpdate(s => s with { IsDebugLogging = value }, _logger);
     }
 
     // Like Expert mode: turning it on asks first, turning it off does not.
@@ -537,13 +536,13 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         if (!value)
         {
             _logger.LogInformation("Developer mode turned off");
-            _appSettings.Update(s => s with
+            _appSettings.StartUpdate(s => s with
             {
                 IsDeveloperMode = false,
                 IsDebugLogging = false,
                 DeveloperExtensionsFolder = null,
                 DeveloperExtensionsAgentId = null,
-            });
+            }, _logger);
             IsDebugLogging = false;
             UnloadDeveloperExtensionsCommand.Execute(null);
             return;
@@ -568,10 +567,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
             _logger.LogError(ex, "Could not ask whether to turn Developer mode on");
         }
 
-        if (agreed)
+        if (agreed && await TrySaveAsync(s => s with { IsDeveloperMode = true }, "Developer mode"))
         {
             _logger.LogInformation("Developer mode turned on");
-            _appSettings.Update(s => s with { IsDeveloperMode = true });
             OnPropertyChanged(nameof(ShowDebugLogging));
         }
         else
@@ -644,7 +642,6 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting ReceivePreReleaseUpdates changed to {Value}", value);
-        _appSettings.Update(s => s with { ReceivePreReleaseUpdates = value });
 
         // The update found before may be one the new choice excludes; forget it even if the next check fails.
         _appState.AvailableUpdate = null;
@@ -652,9 +649,17 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         UpdateStatus = UpdateStatus.Idle;
         UpdateStatusText = "Check for updates";
 
-        if (_updateService.IsUpdateSupported && CheckForUpdatesCommand.CanExecute(null))
+        _ = SavePreReleaseChoiceAndCheckAsync(value);
+    }
+
+    // The check reads the choice from the settings, so it starts only once the choice is saved.
+    private async Task SavePreReleaseChoiceAndCheckAsync(bool value)
+    {
+        if (await TrySaveAsync(s => s with { ReceivePreReleaseUpdates = value }, "Updates")
+            && _updateService.IsUpdateSupported
+            && CheckForUpdatesCommand.CanExecute(null))
         {
-            _ = CheckForUpdatesCommand.ExecuteAsync(null);
+            await CheckForUpdatesCommand.ExecuteAsync(null);
         }
     }
 
@@ -666,7 +671,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting TransparencyEffects changed to {Value}", value);
-        _appSettings.Update(s => s with { TransparencyEffects = value });
+        _appSettings.StartUpdate(s => s with { TransparencyEffects = value }, _logger);
     }
 
     partial void OnCloseToTrayChanged(bool value)
@@ -677,7 +682,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting CloseToTray changed to {Value}", value);
-        _appSettings.Update(s => s with { CloseToTray = value });
+        _appSettings.StartUpdate(s => s with { CloseToTray = value }, _logger);
     }
 
     partial void OnLaunchAtStartupChanged(bool value)
@@ -688,7 +693,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting LaunchAtStartup changed to {Value}", value);
-        _appSettings.Update(s => s with { LaunchAtStartup = value });
+        _appSettings.StartUpdate(s => s with { LaunchAtStartup = value }, _logger);
         _ = ApplyLaunchAtStartupAsync(value, CancellationToken.None);
     }
 
@@ -781,7 +786,23 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         var accepted = await this.ShowOverlayDialogAsync("Safety Warning & Disclaimer", disclaimerViewModel);
         if (accepted && !_appSettings.ClientSettings.IsSafetyDisclaimerAccepted)
         {
-            _appSettings.Update(s => s with { IsSafetyDisclaimerAccepted = true });
+            await TrySaveAsync(s => s with { IsSafetyDisclaimerAccepted = true }, "Safety Warning & Disclaimer");
+        }
+    }
+
+    // For a change the user just confirmed in a dialog: they are told when it could not be kept.
+    private async Task<bool> TrySaveAsync(Func<ClientSettings, ClientSettings> update, string title)
+    {
+        try
+        {
+            await _appSettings.UpdateAsync(update);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not save the client settings");
+            _notifications?.ShowError(title, "Could not save the setting. Try again.");
+            return false;
         }
     }
 }

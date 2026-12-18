@@ -43,7 +43,7 @@ public partial class ApplicationState : ObservableObject
     /// (<see cref="ClientSettings.LastUpToDateCheck" />), so every check holds off the automatic ones; when it found an
     /// update it forgets that time, so the next start checks again and offers the update.
     /// </summary>
-    public void ApplyUpdateCheck(AppUpdateInfo info)
+    public async Task ApplyUpdateCheckAsync(AppUpdateInfo info, CancellationToken cancellationToken)
     {
         if (Equals(AvailableUpdate, info))
         {
@@ -56,7 +56,9 @@ public partial class ApplicationState : ObservableObject
             AvailableUpdate = info;
         }
 
-        _settingsStore.Update(s => s with { LastUpToDateCheck = info.IsUpdateAvailable ? null : _time.GetUtcNow() });
+        await _settingsStore.UpdateAsync(
+            s => s with { LastUpToDateCheck = info.IsUpdateAvailable ? null : _time.GetUtcNow() },
+            cancellationToken);
     }
 
     partial void OnSelectedWorkspaceChanged(Workspace? value)
@@ -64,7 +66,7 @@ public partial class ApplicationState : ObservableObject
         if (value is not null)
         {
             _logger.LogInformation("Active workspace changed to '{WorkspaceName}' ({WorkspaceId})", value.Name, value.Id);
-            _settingsStore.Update(s => s with { DefaultWorkspace = value.Id });
+            _settingsStore.StartUpdate(s => s with { DefaultWorkspace = value.Id }, _logger);
         }
     }
 }

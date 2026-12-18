@@ -100,7 +100,7 @@ public sealed class UpdateChecksTests
         await RunAsync(service, settings, async () =>
         {
             Assert.Equal(TimeSpan.Zero, await WaitBeforeNextCheckAsync());
-            state.ApplyUpdateCheck(NewVersion);
+            await state.ApplyUpdateCheckAsync(NewVersion, TestContext.Current.CancellationToken);
             service.Gate.SetResult();
 
             Assert.IsType<Wait>(await NextStepAsync());
@@ -119,7 +119,7 @@ public sealed class UpdateChecksTests
         await RunAsync(service, settings, async () =>
         {
             Assert.Equal(TimeSpan.Zero, await WaitBeforeNextCheckAsync());
-            settings.Update(s => s with { ReceivePreReleaseUpdates = true });
+            await settings.UpdateAsync(s => s with { ReceivePreReleaseUpdates = true }, TestContext.Current.CancellationToken);
             service.Gate.SetResult();
 
             Assert.IsType<Check>(await NextStepAsync());
@@ -129,13 +129,13 @@ public sealed class UpdateChecksTests
     }
 
     [Fact]
-    public void A_result_equal_to_the_shown_one_is_still_reported()
+    public async Task A_result_equal_to_the_shown_one_is_still_reported()
     {
         var state = new ApplicationState(new InMemorySettingsStore()) { AvailableUpdate = UpToDate };
         var reported = 0;
         state.PropertyChanged += (_, e) => reported += e.PropertyName == nameof(ApplicationState.AvailableUpdate) ? 1 : 0;
 
-        state.ApplyUpdateCheck(UpToDate with { });
+        await state.ApplyUpdateCheckAsync(UpToDate with { }, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, reported);
     }
@@ -165,11 +165,7 @@ public sealed class UpdateChecksTests
 
     // Applies results on the calling thread: the headless UI thread runs jobs only while a test dispatches to it.
     private UpdateChecks NewChecks(FakeUpdateService service, ApplicationState state, InMemorySettingsStore settings) =>
-        new(service, state, settings, _clock, onUiThread: action =>
-        {
-            action();
-            return Task.CompletedTask;
-        });
+        new(service, state, settings, _clock, onUiThread: work => work());
 
     // A check's result is applied before the wait that follows it starts, so state read after that wait was seen is settled.
     private ValueTask<Step> NextStepAsync() => _steps.Reader.ReadAsync(TestContext.Current.CancellationToken);
