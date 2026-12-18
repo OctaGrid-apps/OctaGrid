@@ -22,6 +22,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly ConnectorCatalog? _connectors;
+    private readonly IPrintHistoryClient? _printHistory;
     private readonly ApplicationState _appState;
     private readonly IDashboardsClient _dashboardsClient;
     private readonly IByteArrayImageCache _imageCache;
@@ -52,8 +53,10 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         ITemperatureHistoryStore? temperatureHistories = null,
         WorkspacePermissions? permissions = null,
         PrinterWatcher? watcher = null,
-        ConnectorCatalog? connectors = null)
+        ConnectorCatalog? connectors = null,
+        IPrintHistoryClient? printHistory = null)
     {
+        _printHistory = printHistory;
         _connectors = connectors;
         _settings = settings;
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
@@ -307,7 +310,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                     ConnectorId = printer.ConnectorId,
                     AgentId = printer.AgentId,
                     IsConnectorAvailable = isAvailable,
-                }, _printerCommands, _imageCache, _loggerFactory, temperatureHistory: _temperatureHistories?.GetOrCreate(printer.Id), permissions: Permissions, watcher: _watcher, connectors: _connectors, settings: _settings, notifications: _notifications);
+                }, _printerCommands, _imageCache, _loggerFactory, temperatureHistory: _temperatureHistories?.GetOrCreate(printer.Id), permissions: Permissions, watcher: _watcher, connectors: _connectors, settings: _settings, notifications: _notifications, printHistory: _printHistory, workspaceId: workspaceId);
                 created.Item.PropertyChanged += OnPrinterPropertyChanged;
                 return created;
             }).ToList();

@@ -7,6 +7,8 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Messaging;
+using OctaGrid.Protocol.PrintHistory;
 
 namespace OctaGrid.Client.ViewModels;
 
@@ -15,12 +17,20 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     // How long a just-started file name is kept while the printer still reports an idle state.
     private static readonly TimeSpan StartGrace = TimeSpan.FromSeconds(30);
 
+    // The running job's time is shown to the second.
+    private static readonly TimeSpan RunningForTick = TimeSpan.FromSeconds(1);
+
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly ConnectorCatalog? _connectors;
     private readonly IByteArrayImageCache _imageCache;
     private readonly ILogger<PrinterDashboardCardViewModel> _logger;
     private readonly ILoggerFactory _loggerFactory;
     private readonly INotificationService? _notifications;
+    private readonly IPrintHistoryClient? _printHistory;
+    private readonly Guid _workspaceId;
+
+    // The timer ticks on a thread of its own; what it shows is changed on the thread that created the card.
+    private readonly SynchronizationContext? _uiContext;
 
     // Where the file lists keep the chosen sort order; without it they open newest first.
     private readonly IAppSettingsStore? _settings;
@@ -34,6 +44,12 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     private DateTimeOffset _startedAt;
     private string? _startedFileName;
 
+    // The start of the running job as the print history saw it, for a printer that does not report its elapsed time.
+    private bool _jobRunning;
+    private DateTimeOffset? _jobStart;
+    private int _jobStartRequest;
+    private ITimer? _runningForTimer;
+
     public PrinterDashboardCardViewModel(
         PrinterStatusWidget item,
         IPrinterCommandsClient printerCommands,
@@ -45,8 +61,13 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         PrinterWatcher? watcher = null,
         ConnectorCatalog? connectors = null,
         IAppSettingsStore? settings = null,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        IPrintHistoryClient? printHistory = null,
+        Guid workspaceId = default)
     {
+        _printHistory = printHistory;
+        _workspaceId = workspaceId;
+        _uiContext = SynchronizationContext.Current;
         _connectors = connectors;
         _settings = settings;
         _notifications = notifications;
@@ -61,6 +82,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         AskToStart = ShowStartDialogAsync;
 
         WeakReferenceMessenger.Default.Register<PrinterTelemetryData, Guid>(this, item.Id, HandlePrinterTelemetry);
+        WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
 
         // Registered first, so the state that watching returns reaches this card.
         _watch = watcher?.Watch(item.Id);
@@ -146,6 +168,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         Item.PrintTimeTotal = message.Value.PrintStatus.TotalDuration;
         Item.RemainingTime = message.Value.PrintStatus.RemainingTime;
         Item.State = message.Value.State;
+        FollowJobStart(message.Value);
 
         RefreshThumbnail();
 
@@ -160,7 +183,107 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     {
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _watch?.Dispose();
+        ForgetJobStart();
     }
+
+    /// <summary>
+    /// Shows how long ago the running job started, for a printer that reports only the time left (Bambu Lab). The start
+    /// comes from the print history, so it survives a restart of the app; a job the history did not see start shows none.
+    /// </summary>
+    private void FollowJobStart(PrinterTelemetry telemetry)
+    {
+        var reportsElapsed = telemetry.PrintStatus.PrintDuration > TimeSpan.Zero || telemetry.PrintStatus.TotalDuration > TimeSpan.Zero;
+        if (!IsJobRunning(telemetry.State) || reportsElapsed || _printHistory is null)
+        {
+            ForgetJobStart();
+            return;
+        }
+
+        if (!_jobRunning)
+        {
+            _jobRunning = true;
+            _ = LoadJobStartAsync();
+        }
+    }
+
+    // The history records a job after the printer reported it, so the first look can come too early; the job's start is
+    // announced as a change, and so is a next job that started without the printer going idle in between.
+    private void HandlePrintJobChanged(object recipient, PrintJobEntityChanged message)
+    {
+        if (_jobRunning && message.Value.WorkspaceId == _workspaceId && message.Value.Kind == ChangeKind.Upserted)
+        {
+            _ = LoadJobStartAsync();
+        }
+    }
+
+    private async Task LoadJobStartAsync()
+    {
+        var request = ++_jobStartRequest;
+        try
+        {
+            var page = await _printHistory!.GetHistoryAsync(
+                _workspaceId,
+                new GetPrintHistoryQuery { PrinterIds = [Item.Id], Limit = 1 },
+                CancellationToken.None);
+            if (request != _jobStartRequest)
+            {
+                return;
+            }
+
+            // A start only first seen while the job already ran would make the time too short, so it is not shown.
+            _jobStart = page.Jobs is [{ Outcome: null } job] && (job.StartObserved || job.StartedAtFromElapsed) ? job.StartedAt : null;
+            ShowRunningFor();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Failed to read the start of the running job on printer {PrinterId}", Item.Id);
+        }
+    }
+
+    private void ShowRunningFor()
+    {
+        if (_jobStart is not { } start)
+        {
+            StopRunningForTimer();
+            Item.RunningFor = null;
+            return;
+        }
+
+        var elapsed = _timeProvider.GetUtcNow() - start;
+        Item.RunningFor = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
+        _runningForTimer ??= _timeProvider.CreateTimer(_ => OnRunningForTick(), null, RunningForTick, RunningForTick);
+    }
+
+    private void OnRunningForTick()
+    {
+        if (_uiContext is null)
+        {
+            ShowRunningFor();
+        }
+        else
+        {
+            _uiContext.Post(_ => ShowRunningFor(), null);
+        }
+    }
+
+    private void ForgetJobStart()
+    {
+        _jobRunning = false;
+        _jobStart = null;
+        // An answer still on its way belongs to the job that ended.
+        _jobStartRequest++;
+        StopRunningForTimer();
+        Item.RunningFor = null;
+    }
+
+    private void StopRunningForTimer()
+    {
+        _runningForTimer?.Dispose();
+        _runningForTimer = null;
+    }
+
+    private static bool IsJobRunning(UniversalPrinterState state) =>
+        state is UniversalPrinterState.Preparing or UniversalPrinterState.Printing or UniversalPrinterState.Paused;
 
     [RelayCommand]
     private void OpenPage() => WeakReferenceMessenger.Default.Send(new OpenPrinterPageRequested(this));

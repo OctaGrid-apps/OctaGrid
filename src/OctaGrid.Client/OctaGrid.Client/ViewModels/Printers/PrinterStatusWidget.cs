@@ -99,7 +99,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged(nameof(PrintTime));
-                OnPropertyChanged(nameof(HasElapsedTime));
+                OnElapsedTimeChanged();
             }
         }
     }
@@ -108,7 +108,34 @@ public class PrinterStatusWidget : INotifyPropertyChanged
     /// True when the printer reports how long the job has run. Some (Bambu Lab) report only the time left, and a
     /// row of zeros would read as a job that has not started.
     /// </summary>
-    public bool HasElapsedTime => PrintTime > TimeSpan.Zero || PrintTimeTotal > TimeSpan.Zero;
+    public bool HasReportedElapsedTime => PrintTime > TimeSpan.Zero || PrintTimeTotal > TimeSpan.Zero;
+
+    /// <summary>
+    /// How long ago the running job started, as the print history saw it start, pauses included. Set only for a
+    /// printer that does not report its own elapsed time; null when the start was not seen.
+    /// </summary>
+    public TimeSpan? RunningFor
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged(nameof(RunningFor));
+                OnElapsedTimeChanged();
+            }
+        }
+    }
+
+    /// <summary>True when some elapsed time of the job is known: the printer's own, or else <see cref="RunningFor"/>.</summary>
+    public bool HasElapsedTime => HasReportedElapsedTime || RunningFor is not null;
+
+    /// <summary>The job's elapsed time to show in one figure: the printer's time spent printing, or else <see cref="RunningFor"/>.</summary>
+    public TimeSpan? ElapsedTime => HasReportedElapsedTime ? PrintTime : RunningFor;
+
+    /// <summary>True when only <see cref="RunningFor"/> is known, which the printer page shows instead of the printer's two times.</summary>
+    public bool HasOnlyRunningFor => !HasReportedElapsedTime && RunningFor is not null;
 
     /// <summary>The printer's estimate of the time left in the current job; null when it gives none.</summary>
     public TimeSpan? RemainingTime
@@ -134,9 +161,17 @@ public class PrinterStatusWidget : INotifyPropertyChanged
             {
                 field = value;
                 OnPropertyChanged(nameof(PrintTimeTotal));
-                OnPropertyChanged(nameof(HasElapsedTime));
+                OnElapsedTimeChanged();
             }
         }
+    }
+
+    private void OnElapsedTimeChanged()
+    {
+        OnPropertyChanged(nameof(HasReportedElapsedTime));
+        OnPropertyChanged(nameof(HasElapsedTime));
+        OnPropertyChanged(nameof(ElapsedTime));
+        OnPropertyChanged(nameof(HasOnlyRunningFor));
     }
 
     public double Progress
