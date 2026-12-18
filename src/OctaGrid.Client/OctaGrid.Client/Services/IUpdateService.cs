@@ -9,10 +9,10 @@ public interface IUpdateService
     bool IsUpdateSupported { get; }
 
     /// <summary>
-    /// Whether the app should look for an update by itself when it starts. Development builds turn this off so
+    /// Whether the app looks for an update by itself (<see cref="UpdateChecks" />). Development builds turn this off so
     /// repeated runs do not exhaust the GitHub API rate limit; the manual check in Settings still works.
     /// </summary>
-    bool CheckOnStartup => true;
+    bool ChecksAutomatically => true;
 
     /// <summary>Whether the user can choose to receive pre-release updates as well as stable ones.</summary>
     bool SupportsPreReleaseUpdates => false;

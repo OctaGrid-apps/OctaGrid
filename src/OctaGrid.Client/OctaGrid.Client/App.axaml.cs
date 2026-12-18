@@ -50,6 +50,7 @@ public partial class App : Application
             services.AddSingleton<WorkspacePermissions>();
             services.AddSingleton<PrintRepeatServices>();
             services.AddSingleton<ClientRuntimeHost>();
+            services.AddSingleton<IClientRuntime, UpdateChecks>();
             services.AddSingleton<IAppRestarter, AppRestarter>();
             services.AddSingleton<IReleaseNotesViewer, ReleaseNotesViewer>();
 

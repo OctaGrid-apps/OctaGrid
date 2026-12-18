@@ -9,10 +9,12 @@ public partial class ApplicationState : ObservableObject
 {
     private readonly ILogger<ApplicationState> _logger;
     private readonly IAppSettingsStore _settingsStore;
+    private readonly TimeProvider _time;
 
-    public ApplicationState(IAppSettingsStore settingsStore, ILogger<ApplicationState>? logger = null)
+    public ApplicationState(IAppSettingsStore settingsStore, ILogger<ApplicationState>? logger = null, TimeProvider? time = null)
     {
         _settingsStore = settingsStore;
+        _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<ApplicationState>.Instance;
     }
 
@@ -34,6 +36,20 @@ public partial class ApplicationState : ObservableObject
             throw new InvalidOperationException("No workspace selected.");
         }
         return SelectedWorkspace.Id;
+    }
+
+    /// <summary>
+    /// Shows the result of an update check and, when it found the app up to date, records when
+    /// (<see cref="ClientSettings.LastUpToDateCheck" />), so every check holds off the automatic ones.
+    /// </summary>
+    public void ApplyUpdateCheck(AppUpdateInfo info)
+    {
+        AvailableUpdate = info;
+        // Recorded here and not in a change handler of AvailableUpdate: a result equal to the last one changes nothing.
+        if (!info.IsUpdateAvailable)
+        {
+            _settingsStore.Update(s => s with { LastUpToDateCheck = _time.GetUtcNow() });
+        }
     }
 
     partial void OnSelectedWorkspaceChanged(Workspace? value)
