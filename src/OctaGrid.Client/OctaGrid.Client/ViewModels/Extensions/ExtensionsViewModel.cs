@@ -22,6 +22,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
     private readonly IAppSettingsStore? _settings;
     private bool _agentsLoaded;
     private bool _choosingAgent;
+    private int _runningChanges;
 
     public ExtensionsViewModel(
         IExtensionsClient client,
@@ -178,7 +179,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
     }
 
     // An install is cancelled by closing; the other changes cannot be, and their result has to be shown.
-    bool IDismissibleDialog.CanDismiss => !IsBusy || InstallCommand.IsRunning || LoadCommand.IsRunning;
+    bool IDismissibleDialog.CanDismiss => _runningChanges == 0 || InstallCommand.IsRunning;
 
     void IDismissibleDialog.Dismiss() => Close();
 
@@ -321,6 +322,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
         }
 
         IsBusy = true;
+        _runningChanges++;
         try
         {
             await work(agent.Id);
@@ -341,6 +343,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
                 await RefreshAsync();
             }
 
+            _runningChanges--;
             IsBusy = false;
         }
     }
@@ -353,6 +356,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
         }
 
         IsBusy = true;
+        _runningChanges++;
         try
         {
             await _client.SetExtensionEnabledAsync(agent.Id, item.Id, enabled, CancellationToken.None);
@@ -367,6 +371,7 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
         {
             // Always show what the agent actually did, also after a failure.
             await RefreshAsync();
+            _runningChanges--;
             IsBusy = false;
         }
     }

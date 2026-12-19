@@ -10,6 +10,7 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Printers;
 
@@ -159,23 +160,55 @@ public class DialogKeyboardTests
         return Task.CompletedTask;
     });
 
-    [Fact]
-    public Task Esc_waits_for_an_extension_change_that_closing_does_not_cancel() => HeadlessUi.RunAsync(() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Esc_waits_for_an_extension_change_that_closing_does_not_cancel(bool whileLoading) => HeadlessUi.RunAsync(() =>
     {
         using var page = new Page();
-        var agents = new AgentExtensionsTests.FakeAgents();
-        var extensions = new ExtensionsViewModel(
-            new AgentExtensionsTests.RecordingExtensionsClient(), new AgentDirectory(agents, agents), new PrinterPageTabsTests.RecordingNotifications());
+        var client = new AgentExtensionsTests.RecordingExtensionsClient();
+        var extensions = NewExtensions(client);
         var answer = page.Participant.ShowOverlayDialogAsync("Extensions", extensions);
         Page.Settle();
-        extensions.IsBusy = true;
+        var read = new TaskCompletionSource();
+        if (whileLoading)
+        {
+            client.ReadGate = read.Task;
+            _ = extensions.LoadCommand.ExecuteAsync(null);
+        }
+
+        var change = new TaskCompletionSource();
+        client.DeveloperFolderGate = change.Task;
+        _ = extensions.SetDeveloperFolderAsync("/ext");
 
         page.Press(Key.Escape);
         Assert.False(answer.IsCompleted);
 
-        extensions.IsBusy = false;
+        read.SetResult();
+        change.SetResult();
+        Page.Settle();
         page.Press(Key.Escape);
         Assert.True(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_closes_the_extensions_while_those_of_another_agent_load() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var client = new AgentExtensionsTests.RecordingExtensionsClient();
+        var extensions = NewExtensions(client);
+        var answer = page.Participant.ShowOverlayDialogAsync("Extensions", extensions);
+        Page.Settle();
+        var read = new TaskCompletionSource();
+        client.ReadGate = read.Task;
+        extensions.SelectedAgent = extensions.Agents[1];
+
+        page.Press(Key.Escape);
+
+        Assert.True(answer.IsCompleted);
+        read.SetResult();
+        Page.Settle();
         return Task.CompletedTask;
     });
 
@@ -236,6 +269,44 @@ public class DialogKeyboardTests
         page.Release(Key.Escape);
         page.Press(Key.Escape);
         Assert.True(lower.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Another_key_pressed_during_a_held_esc_does_not_let_it_close_a_second_dialog() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        _ = page.Participant.ShowOverlayDialogAsync("First", new ConfirmViewModel("One", "OK"));
+        _ = page.Participant.ShowOverlayDialogAsync("Second", new ConfirmViewModel("Two", "OK"));
+        Page.Settle();
+
+        page.Hold(Key.Escape);
+        page.Press(Key.LeftShift);
+        page.Hold(Key.Escape);
+        Assert.Single(page.Dialogs);
+
+        page.Release(Key.Escape);
+        page.Press(Key.Escape);
+        Assert.Empty(page.Dialogs);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_saved_choice_that_is_no_longer_offered_does_not_count_as_a_change() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var form = NewPrinterForm(model: "Legacy");
+        _ = page.Participant.ShowOverlayDialogAsync("Edit printer", form);
+        Page.Settle();
+        Assert.False(((IDismissibleDialog)form).HasUnsavedChanges);
+
+        var entry = new PrinterProfileEntry("Voron", "acme.printer", new Dictionary<string, string> { ["model"] = "Legacy" });
+        var file = new PrinterProfilesFile(PrinterProfilesFile.FormatName, 1, DateTimeOffset.UnixEpoch, [entry]);
+        var import = new ImportPrintersViewModel(file, [], [], _ => [Connector]);
+        _ = page.Participant.ShowOverlayDialogAsync("Import printers", import);
+        Page.Settle();
+        Assert.Contains(page.Dialogs[^1].GetVisualDescendants().OfType<ComboBox>(), box => box.IsEffectivelyVisible && box.Items.Contains("One"));
+        Assert.False(((IDismissibleDialog)import).HasUnsavedChanges);
         return Task.CompletedTask;
     });
 
@@ -451,6 +522,14 @@ public class DialogKeyboardTests
         return Task.CompletedTask;
     });
 
+    private static ExtensionsViewModel NewExtensions(AgentExtensionsTests.RecordingExtensionsClient client)
+    {
+        var agents = new AgentExtensionsTests.FakeAgents();
+        agents.Add(Guid.NewGuid(), "Workshop", new AgentResponse(Guid.NewGuid(), "Workshop PC", AgentLifecycleState.Active, null, 1));
+        agents.Add(Guid.NewGuid(), "Office", new AgentResponse(Guid.NewGuid(), "Office Pi", AgentLifecycleState.Active, null, 1));
+        return new ExtensionsViewModel(client, new AgentDirectory(agents, agents), new PrinterPageTabsTests.RecordingNotifications());
+    }
+
     private static UserActionEditorViewModel NewEditor() => new(Guid.NewGuid(), new PrinterPageTabsTests.FakeCommands());
 
     private static readonly ConnectorDescriptor Connector = new(
@@ -461,9 +540,14 @@ public class DialogKeyboardTests
                 new SettingField("code", "Code", SettingFieldType.Text, Secret: true),
             ]);
 
-    private static EditPrinterViewModel NewPrinterForm(string connectorId = "acme.printer")
+    private static EditPrinterViewModel NewPrinterForm(string connectorId = "acme.printer", string? model = null)
     {
         var printer = new Printer { Id = Guid.NewGuid(), Name = "Voron", ConnectorId = connectorId, Settings = new() { ["host"] = "10.0.0.1" } };
+        if (model is not null)
+        {
+            printer.Settings["model"] = model;
+        }
+
         var commands = new PrinterPageTabsTests.FakeCommands();
         commands.ConnectorList.Add(Connector);
         return new EditPrinterViewModel(new PrinterViewModel(printer), Guid.NewGuid(), commands, commands.Catalog());

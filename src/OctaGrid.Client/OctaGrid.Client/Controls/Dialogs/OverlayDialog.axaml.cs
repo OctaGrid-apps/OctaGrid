@@ -39,13 +39,8 @@ public partial class OverlayDialog : HeaderedContentControl
     // What had the focus when the dialog opened, or before the dialog that led to this one.
     private InputElement? _previousFocus;
 
-    // The key that is down in a window.
-    private static readonly AttachedProperty<Key> HeldKeyProperty =
-        AvaloniaProperty.RegisterAttached<OverlayDialog, TopLevel, Key>("HeldKey");
-
-    // A key that was down when a dialog opened or closed. Its repeats were not meant for what has the focus now.
-    private static readonly AttachedProperty<Key> IgnoredKeyProperty =
-        AvaloniaProperty.RegisterAttached<OverlayDialog, TopLevel, Key>("IgnoredKey");
+    private static readonly AttachedProperty<HeldKeys?> HeldKeysProperty =
+        AvaloniaProperty.RegisterAttached<OverlayDialog, TopLevel, HeldKeys?>("HeldKeys");
 
     // Where a closed dialog still has to return the focus to.
     private static readonly AttachedProperty<WeakReference<InputElement>?> PendingFocusProperty =
@@ -133,7 +128,7 @@ public partial class OverlayDialog : HeaderedContentControl
             ? PendingFocus(_topLevel)
             : _topLevel.FocusManager?.GetFocusedElement() as InputElement;
 
-        IgnoreHeldKey(_topLevel);
+        IgnoreHeldKeys(_topLevel);
         _topLevel.AddHandler(KeyDownEvent, OnTopLevelPreviewKeyDown, RoutingStrategies.Tunnel);
         _topLevel.AddHandler(KeyDownEvent, OnTopLevelKeyDown);
     }
@@ -151,7 +146,7 @@ public partial class OverlayDialog : HeaderedContentControl
         _topLevel = null;
         topLevel.RemoveHandler(KeyDownEvent, OnTopLevelPreviewKeyDown);
         topLevel.RemoveHandler(KeyDownEvent, OnTopLevelKeyDown);
-        IgnoreHeldKey(topLevel);
+        IgnoreHeldKeys(topLevel);
 
         if (_previousFocus is { } previous)
         {
@@ -183,30 +178,49 @@ public partial class OverlayDialog : HeaderedContentControl
     internal static void FollowHeldKeys()
     {
         KeyDownEvent.AddClassHandler<TopLevel>(OnWindowKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
-        KeyUpEvent.AddClassHandler<TopLevel>((window, _) => ForgetHeldKey(window), RoutingStrategies.Tunnel, handledEventsToo: true);
+        KeyUpEvent.AddClassHandler<TopLevel>(OnWindowKeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         // The key-up goes to the window that became active, such as a file picker.
-        WindowBase.IsActiveProperty.Changed.AddClassHandler<WindowBase>((window, _) => ForgetHeldKey(window));
+        WindowBase.IsActiveProperty.Changed.AddClassHandler<WindowBase>((window, _) => window.ClearValue(HeldKeysProperty));
     }
 
     private static void OnWindowKeyDown(TopLevel window, KeyEventArgs e)
     {
+        if (e.Key == Key.None)
+        {
+            return;
+        }
+
+        if (window.GetValue(HeldKeysProperty) is not { } keys)
+        {
+            keys = new HeldKeys();
+            window.SetValue(HeldKeysProperty, keys);
+        }
+
         // One press of Esc closes one thing: a dropdown, an edit or a dialog.
-        var repeatsEscape = e.Key == Key.Escape && window.GetValue(HeldKeyProperty) == Key.Escape;
-        window.SetValue(HeldKeyProperty, e.Key);
-        if (repeatsEscape || (e.Key != Key.None && e.Key == window.GetValue(IgnoredKeyProperty)))
+        var isRepeat = !keys.Down.Add(e.Key);
+        if ((isRepeat && e.Key == Key.Escape) || keys.Ignored.Contains(e.Key))
         {
             e.Handled = true;
         }
     }
 
-    private static void ForgetHeldKey(TopLevel window)
+    private static void OnWindowKeyUp(TopLevel window, KeyEventArgs e)
     {
-        window.ClearValue(HeldKeyProperty);
-        window.ClearValue(IgnoredKeyProperty);
+        if (window.GetValue(HeldKeysProperty) is { } keys)
+        {
+            keys.Down.Remove(e.Key);
+            keys.Ignored.Remove(e.Key);
+        }
     }
 
-    private static void IgnoreHeldKey(TopLevel window) => window.SetValue(IgnoredKeyProperty, window.GetValue(HeldKeyProperty));
+    private static void IgnoreHeldKeys(TopLevel window)
+    {
+        if (window.GetValue(HeldKeysProperty) is { } keys)
+        {
+            keys.Ignored.UnionWith(keys.Down);
+        }
+    }
 
     private static InputElement? PendingFocus(TopLevel window) =>
         window.GetValue(PendingFocusProperty) is { } pending && pending.TryGetTarget(out var element) ? element : null;
@@ -360,5 +374,15 @@ public partial class OverlayDialog : HeaderedContentControl
                 command.InternalCommandExecutor = Close;
             }
         }
+    }
+
+    private sealed class HeldKeys
+    {
+        public HashSet<Key> Down { get; } = [];
+
+        /// <summary>
+        /// Keys that were down when a dialog opened or closed. Their repeats were not meant for what has the focus now.
+        /// </summary>
+        public HashSet<Key> Ignored { get; } = [];
     }
 }
