@@ -17,12 +17,12 @@ namespace OctaGrid.Client.Tests;
 [Collection(UiCollection.Name)]
 public class PrinterCardTileRowTests
 {
-    private static (Window Window, ScrollViewer Row, IReadOnlyList<TemperatureTile> Tiles) Show(int nozzles)
+    private static (Window Window, ScrollViewer Row, IReadOnlyList<TemperatureTile> Tiles) Show(int nozzles, int? active = null)
     {
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Toolchanger", State = UniversalPrinterState.Idle };
         item.ShowTemperatures(MainTemperatures.Of(new PrinterTelemetry(item.Id)
         {
-            Tools = [.. Enumerable.Range(0, nozzles).Select(i => new PrinterTool($"t{i}", i))],
+            Tools = [.. Enumerable.Range(0, nozzles).Select(i => new PrinterTool($"t{i}", i) { IsActive = i == active })],
             Temperatures =
             [
                 .. Enumerable.Range(0, nozzles).Select(i => new TemperatureSensor($"n{i}", TemperatureRole.Nozzle, 30) { ToolId = $"t{i}" }),
@@ -49,6 +49,22 @@ public class PrinterCardTileRowTests
             Assert.Equal(2, tiles.Count);
             Assert.Equal(row.Viewport.Width, row.Extent.Width, precision: 0);
             Assert.True(tiles[0].Bounds.Width > row.Viewport.Width / 3, $"tile is {tiles[0].Bounds.Width} of {row.Viewport.Width}");
+            window.Close();
+        });
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Two_hotends_and_a_bed_fit_without_scrolling_whichever_is_active(int active)
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, row, tiles) = Show(nozzles: 2, active);
+
+            Assert.Equal(3, tiles.Count);
+            Assert.True(row.Extent.Width <= row.Viewport.Width, $"extent {row.Extent.Width}, viewport {row.Viewport.Width}");
+            Assert.All(tiles, t => Assert.Equal(tiles[0].Bounds.Width, t.Bounds.Width, precision: 0));
             window.Close();
         });
     }

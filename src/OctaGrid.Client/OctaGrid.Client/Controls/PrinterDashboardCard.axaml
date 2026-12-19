@@ -141,14 +141,14 @@
                     Value="{Binding Item.Progress}" />
             </Grid>
             <!--
-                One tile per nozzle, then the bed, filling the card's width. Three fit side by side; with more the row
-                scrolls sideways.
+                One tile per nozzle, then the bed, filling the card's width. Up to three share it equally, whatever their
+                content measures; with more the row scrolls sideways.
             -->
             <ScrollViewer
                 x:Name="TemperatureCarousel"
-                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="{Binding Item.Temperatures.Count, Converter={x:Static controls:PrinterDashboardCard.TileRowScrollBar}}"
                 VerticalScrollBarVisibility="Disabled">
-                <ItemsControl MinWidth="{Binding $parent[ScrollViewer].Bounds.Width}" ItemsSource="{Binding Item.Temperatures}">
+                <ItemsControl ItemsSource="{Binding Item.Temperatures}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <UniformGrid ColumnSpacing="{DynamicResource Gap.CardContent}" Rows="1" />
