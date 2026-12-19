@@ -63,6 +63,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         Files.IsOffline = IsPrinterOffline;
 
         Item.PropertyChanged += OnItemPropertyChanged;
+        Item.UnseenConditionAppeared += OnUnseenConditionAppeared;
         Card.PropertyChanged += OnCardPropertyChanged;
         Files.PropertyChanged += OnFilesPropertyChanged;
         PrinterEvents.PropertyChanged += OnEventsPropertyChanged;
@@ -142,6 +143,7 @@ public partial class PrinterPageViewModel : ViewModelBase
 
         _stopped = true;
         Item.PropertyChanged -= OnItemPropertyChanged;
+        Item.UnseenConditionAppeared -= OnUnseenConditionAppeared;
         Card.PropertyChanged -= OnCardPropertyChanged;
         Files.PropertyChanged -= OnFilesPropertyChanged;
         PrinterEvents.PropertyChanged -= OnEventsPropertyChanged;
@@ -156,8 +158,6 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     partial void OnSelectedTabIndexChanged(int value)
     {
-        MarkShownEventsSeen();
-
         switch ((PrinterPageTab)value)
         {
             case PrinterPageTab.Files:
@@ -169,6 +169,10 @@ public partial class PrinterPageViewModel : ViewModelBase
                 // Once is enough: the list keeps itself up to date from the live events.
                 _eventsRequested = true;
                 _ = PrinterEvents.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                break;
+
+            case PrinterPageTab.Events when Item.UnseenSeverity is not null:
+                CatchUpShownEvents();
                 break;
 
             case PrinterPageTab.History when History is not null && !_historyRequested && !_stopped:
@@ -189,6 +193,18 @@ public partial class PrinterPageViewModel : ViewModelBase
         if (e.PropertyName == nameof(PrinterEventsViewModel.IsLoading))
         {
             MarkShownEventsSeen();
+        }
+    }
+
+    private void OnUnseenConditionAppeared(object? sender, EventArgs e) => CatchUpShownEvents();
+
+    // A condition can arrive before its event. The agent records the event first, so reading again brings it, and the dot
+    // goes once that is done.
+    private void CatchUpShownEvents()
+    {
+        if (!_stopped && SelectedTabIndex == (int)PrinterPageTab.Events)
+        {
+            _ = PrinterEvents.CatchUpAsync();
         }
     }
 
@@ -304,11 +320,6 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PrinterStatusWidget.UnseenSeverity) && Item.UnseenSeverity is not null)
-        {
-            MarkShownEventsSeen();
-        }
-
         if (e.PropertyName is nameof(PrinterStatusWidget.State))
         {
             PrinterActions.State = Item.State;

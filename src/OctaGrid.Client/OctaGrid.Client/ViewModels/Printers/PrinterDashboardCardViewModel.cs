@@ -324,6 +324,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     {
         var events = CreateEventsViewModel();
         events.PropertyChanged += OnEventsPropertyChanged;
+        Item.UnseenConditionAppeared += OnUnseenConditionAppeared;
         try
         {
             await ShowEventsDialog(events);
@@ -331,27 +332,20 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         finally
         {
             events.PropertyChanged -= OnEventsPropertyChanged;
-        }
-
-        // The open dialog listed what happened meanwhile.
-        MarkSeen();
-
-        void OnEventsPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(PrinterEventsViewModel.IsLoading))
-            {
-                MarkSeen();
-            }
+            Item.UnseenConditionAppeared -= OnUnseenConditionAppeared;
         }
 
         // Events that failed to load were not shown, so the dot stays.
-        void MarkSeen()
+        void OnEventsPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (events.IsUpToDate)
+            if (e.PropertyName == nameof(PrinterEventsViewModel.IsLoading) && events.IsUpToDate)
             {
                 Item.MarkConditionsSeen();
             }
         }
+
+        // The condition can arrive before its event. The agent records the event first, so reading again brings it.
+        void OnUnseenConditionAppeared(object? sender, EventArgs e) => _ = events.CatchUpAsync();
     }
 
     [RelayCommand]

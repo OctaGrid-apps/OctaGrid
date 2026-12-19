@@ -237,11 +237,23 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// A snapshot brought a warning or error that the user has not been shown. Raised once per snapshot, also when
+    /// <see cref="UnseenSeverity"/> stays the same.
+    /// </summary>
+    public event EventHandler? UnseenConditionAppeared;
+
     /// <summary>Takes what the latest snapshot says is wrong with the printer.</summary>
     public void SetConditions(IReadOnlyList<PrinterCondition> conditions)
     {
+        var before = _reported;
         _reported = conditions;
         RefreshUnseen();
+
+        if (conditions.Any(c => IsUnseen(c) && !before.Contains(c)))
+        {
+            UnseenConditionAppeared?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>
@@ -295,8 +307,11 @@ public class PrinterStatusWidget : INotifyPropertyChanged
 
     private void RefreshUnseen() =>
         UnseenSeverity = _reported
-            .Where(c => c.Severity >= PrinterSeverity.Warning && !_seen.Contains(c))
+            .Where(IsUnseen)
             .Max(c => (PrinterSeverity?)c.Severity);
+
+    private bool IsUnseen(PrinterCondition condition) =>
+        condition.Severity >= PrinterSeverity.Warning && !_seen.Contains(condition);
 
     public byte[] ThumbnailData
     {

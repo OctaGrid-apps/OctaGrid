@@ -225,6 +225,89 @@ public class ConditionSeverityColourTests
     }
 
     [Fact]
+    public async Task A_condition_that_appears_on_the_open_events_tab_is_new_until_the_events_were_read_again()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var (page, commands, item) = PrinterPageTabsTests.Create();
+            page.SelectedTabIndex = (int)PrinterPageTab.Events;
+            var requests = commands.EventRequests;
+            var answer = new TaskCompletionSource();
+            commands.EventsGate = answer.Task;
+
+            item.SetConditions([Condition(PrinterSeverity.Warning, 1)]);
+            Assert.Equal(PrinterSeverity.Warning, item.UnseenSeverity);
+            Assert.Equal(requests + 1, commands.EventRequests);
+
+            // As serious as the first, and reported after the running request was sent: it needs a request of its own.
+            item.SetConditions([Condition(PrinterSeverity.Warning, 1), new PrinterCondition("other", PrinterSeverity.Warning, "Look there")]);
+            answer.SetResult();
+            await WaitUntilLoadedAsync(page.PrinterEvents);
+
+            Assert.Equal(requests + 2, commands.EventRequests);
+            Assert.Null(item.UnseenSeverity);
+
+            // The same conditions again, as every snapshot repeats them, ask for nothing.
+            item.SetConditions([Condition(PrinterSeverity.Warning, 1), new PrinterCondition("other", PrinterSeverity.Warning, "Look there")]);
+            Assert.Equal(requests + 2, commands.EventRequests);
+            page.Stop();
+        });
+    }
+
+    [Fact]
+    public async Task Coming_back_to_the_events_tab_reads_the_events_again_before_the_dot_goes()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var (page, commands, item) = PrinterPageTabsTests.Create();
+            page.SelectedTabIndex = (int)PrinterPageTab.Events;
+            page.SelectedTabIndex = (int)PrinterPageTab.Overview;
+            item.SetConditions([Condition(PrinterSeverity.Error, 1)]);
+            var answer = new TaskCompletionSource();
+            commands.EventsGate = answer.Task;
+
+            page.SelectedTabIndex = (int)PrinterPageTab.Events;
+            Assert.Equal(PrinterSeverity.Error, item.UnseenSeverity);
+
+            answer.SetResult();
+            await WaitUntilLoadedAsync(page.PrinterEvents);
+            Assert.Null(item.UnseenSeverity);
+            page.Stop();
+        });
+    }
+
+    [Fact]
+    public async Task Closing_the_dialog_before_a_new_condition_is_listed_keeps_the_dot()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var (page, commands, item) = PrinterPageTabsTests.Create();
+            page.Stop();
+            var answer = new TaskCompletionSource();
+            page.Card.ShowEventsDialog = async events =>
+            {
+                await events.LoadCommand.ExecuteAsync(null);
+                commands.EventsGate = answer.Task;
+                item.SetConditions([Condition(PrinterSeverity.Error, 1)]);
+                events.Stop();
+            };
+
+            await page.Card.ShowEventsCommand.ExecuteAsync(null);
+            answer.SetResult();
+
+            Assert.Equal(PrinterSeverity.Error, item.UnseenSeverity);
+        });
+    }
+
+    private static async Task WaitUntilLoadedAsync(PrinterEventsViewModel events)
+    {
+        while (events.IsLoading)
+        {
+            await Task.Yield();
+        }
+    }
+
+    [Fact]
     public async Task Event_messages_line_up_whatever_their_severity()
     {
         await HeadlessUi.RunAsync(async () =>

@@ -106,6 +106,13 @@ public abstract partial class LiveLogViewModel<TEntry, TItem> : ViewModelBase
         StopListening();
     }
 
+    /// <summary>
+    /// Asks the agent for what it recorded since the last load; when a load is running, it asks once more after it. Does
+    /// nothing when the list was never loaded, because the first load brings everything.
+    /// </summary>
+    internal Task CatchUpAsync() =>
+        !_closed && (IsLoaded || IsLoading) ? LoadAsync(_lifetime.Token) : Task.CompletedTask;
+
     /// <summary>Asks the agent for a page: what came after <paramref name="afterSequence"/>, or the newest when it is null.</summary>
     protected abstract Task<LogSlice<TEntry>> FetchAsync(long? afterSequence, int limit, CancellationToken cancellationToken);
 
