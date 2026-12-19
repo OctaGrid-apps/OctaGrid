@@ -4,6 +4,7 @@ using OctaGrid.Connectors.BambuLab;
 using OctaGrid.PrintFiles;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Connectors.Tests;
 
@@ -76,6 +77,51 @@ public class BambuPrintControlTests
         var answer = await reply;
         Assert.False(answer.Succeeded);
         Assert.Equal("busy", answer.Reason);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_command_without_an_answer_fails_only_when_it_needs_one(bool required)
+    {
+        var time = new ManualTimeProvider();
+        var waiting = BambuCommandReplies.WaitAsync(
+            new BambuCommandReplies().Expect(Payload.Home()), TimeSpan.FromSeconds(10), required, time, TestContext.Current.CancellationToken);
+
+        time.Advance(TimeSpan.FromSeconds(9));
+        Assert.False(waiting.IsCompleted);
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        if (required)
+        {
+            var failure = await Assert.ThrowsAsync<UnconfirmedCommandException>(() => waiting);
+            Assert.Contains("within 10 seconds", failure.Message);
+        }
+        else
+        {
+            Assert.Null(await waiting);
+        }
+    }
+
+    [Fact]
+    public async Task A_connection_lost_before_a_required_answer_leaves_the_command_unconfirmed()
+    {
+        var replies = new BambuCommandReplies();
+        var waiting = BambuCommandReplies.WaitAsync(
+            replies.Expect(Payload.Home()), TimeSpan.FromSeconds(10), required: true, new ManualTimeProvider(), TestContext.Current.CancellationToken);
+
+        replies.FailAll(new NotFoundException("The printer is not connected."));
+
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => waiting);
+    }
+
+    [Fact]
+    public void The_lines_of_an_action_go_to_the_printer_in_one_command()
+    {
+        var print = JsonDocument.Parse(Payload.GcodeLines(["G28", "M140 S60"]).Json).RootElement.GetProperty("print");
+
+        Assert.Equal("gcode_line", print.GetProperty("command").GetString());
+        Assert.Equal("G28\nM140 S60\n", print.GetProperty("param").GetString());
     }
 
     [Theory]

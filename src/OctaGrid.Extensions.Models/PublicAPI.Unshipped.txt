@@ -28,6 +28,8 @@ OctaGrid.Extensions.Models.PrinterActionDescriptor.Id.get -> string!
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Id.init -> void
 OctaGrid.Extensions.Models.PrinterActionDescriptor.IsOn.get -> bool?
 OctaGrid.Extensions.Models.PrinterActionDescriptor.IsOn.init -> void
+OctaGrid.Extensions.Models.PrinterActionDescriptor.IsPinnedByDefault.get -> bool
+OctaGrid.Extensions.Models.PrinterActionDescriptor.IsPinnedByDefault.init -> void
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Kind.get -> OctaGrid.Extensions.Models.PrinterActionKind
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Kind.init -> void
 OctaGrid.Extensions.Models.PrinterActionDescriptor.Name.get -> string!
@@ -94,3 +96,9 @@ static OctaGrid.Extensions.Models.PrinterActionRules.IsIconName(string? icon) ->
 static OctaGrid.Extensions.Models.PrinterActionRules.Validate(OctaGrid.Extensions.Models.PrinterActionDescriptor! action, OctaGrid.Extensions.Models.PrinterActionRun! run) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static OctaGrid.Extensions.Models.PrinterActionRun.operator !=(OctaGrid.Extensions.Models.PrinterActionRun? left, OctaGrid.Extensions.Models.PrinterActionRun? right) -> bool
 static OctaGrid.Extensions.Models.PrinterActionRun.operator ==(OctaGrid.Extensions.Models.PrinterActionRun? left, OctaGrid.Extensions.Models.PrinterActionRun? right) -> bool
+OctaGrid.Extensions.Models.ConnectorCapabilities.UserActions = 256 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException
+OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException.UnconfirmedCommandException(string! detail) -> void
+const OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException.Uri = "/errors/unconfirmed-command" -> string!
+override OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException.TypeUri.get -> string!

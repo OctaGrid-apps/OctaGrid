@@ -5,7 +5,7 @@ namespace OctaGrid.Protocol.Printers;
 /// <summary>
 /// A printer action a user wrote: lines of G-code, with <c>{name}</c> placeholders for its parameters. It is saved with
 /// the printer and pushed to the printer's agent, which offers it next to the connector's actions and sends the lines
-/// through the printer's console. <see cref="UserPrinterActionRules" /> decides what it may contain.
+/// to the printer as its connector allows. <see cref="UserPrinterActionRules" /> decides what it may contain.
 /// </summary>
 /// <param name="Id">The action's id; <see cref="Guid.Empty" /> for one that is not saved yet.</param>
 /// <param name="Name">The name shown on its button.</param>

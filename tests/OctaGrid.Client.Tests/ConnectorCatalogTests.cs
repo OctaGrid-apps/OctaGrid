@@ -170,6 +170,10 @@ public sealed class ConnectorCatalogTests
 
         public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SavePrinterActionOverrideAsync(Guid printerId, PrinterActionOverride change, CancellationToken cancellationToken) => throw new NotSupportedException();

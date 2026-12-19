@@ -236,6 +236,8 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
 
     // ---- Actions ----
 
+    public event EventHandler? ActionsChanged;
+
     public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken)
     {
         bool lightOn;
@@ -281,6 +283,7 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
                 }
 
                 _console?.WriteLine(_lightOn ? "// Light on" : "// Light off");
+                ActionsChanged?.Invoke(this, EventArgs.Empty);
                 break;
             case HelloAction:
                 _console?.WriteLine("Hello from the sample extension!");

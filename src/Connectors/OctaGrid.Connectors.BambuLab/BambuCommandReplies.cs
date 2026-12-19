@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
+using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Connectors.BambuLab;
 
@@ -22,6 +23,36 @@ internal sealed class BambuCommandReplies
 
     /// <summary>Stops waiting for the answer to <paramref name="command"/>.</summary>
     public void Forget(BambuCommand command) => _pending.TryRemove(Key(command.Name, command.SequenceId), out _);
+
+    /// <summary>Waits for the answer <see cref="Expect"/> promised to a command that was sent, for at most <paramref name="timeout"/>.</summary>
+    /// <param name="reply">The promised answer.</param>
+    /// <param name="timeout">How long to wait.</param>
+    /// <param name="required">Whether it is an error when the printer does not answer.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The answer, or null when there was none in time and it is not required.</returns>
+    /// <exception cref="UnconfirmedCommandException">The answer is required, and there was none in time or the connection ended first.</exception>
+    /// <exception cref="NotFoundException">The connection ended first and the answer is not required.</exception>
+    public static async Task<BambuCommandReply?> WaitAsync(
+        Task<BambuCommandReply> reply, TimeSpan timeout, bool required, TimeProvider time, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await reply.WaitAsync(timeout, time, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return required
+                ? throw new UnconfirmedCommandException(
+                    $"The printer did not answer within {timeout.TotalSeconds:0} seconds, so it may or may not run. Check the printer before you try again.")
+                : null;
+        }
+        catch (NotFoundException) when (required)
+        {
+            throw new UnconfirmedCommandException(
+                "The connection to the printer was lost before it answered, so it may or may not run. Check the printer before you try again.");
+        }
+    }
 
     /// <summary>Completes the command that the "print" object of a report answers, if it answers one.</summary>
     public bool TryComplete(JsonElement print)

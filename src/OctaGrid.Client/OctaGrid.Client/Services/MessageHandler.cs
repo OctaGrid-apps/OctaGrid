@@ -77,6 +77,11 @@ internal sealed class MessageHandler : IClientMessageHandler
         PostTo(new PrinterConsoleData(recorded), recorded.PrinterId);
     }
 
+    public void Handle(PrinterActionsChanged changed)
+    {
+        PostTo(new PrinterActionsChangedData(changed), changed.PrinterId);
+    }
+
     public void Handle(AgentConnectorsChanged changed)
     {
         Dispatcher.UIThread.Post(() => WeakReferenceMessenger.Default.Send(new AgentConnectorsChangedMessage(changed.AgentId)));

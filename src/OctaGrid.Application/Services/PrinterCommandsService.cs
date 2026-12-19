@@ -109,6 +109,7 @@ public sealed class PrinterCommandsService
     /// <exception cref="ForbiddenException">The user may not run the action.</exception>
     /// <exception cref="ValidationException">The values do not fit the action.</exception>
     /// <exception cref="ActionUnavailableException">The printer is not in one of the action's states.</exception>
+    /// <exception cref="UnconfirmedCommandException">The printer did not say whether it took the action.</exception>
     /// <exception cref="NotFoundException">The printer is not connected, or has no such action.</exception>
     public async Task RunAction(Guid userId, Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
     {

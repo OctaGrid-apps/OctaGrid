@@ -267,7 +267,7 @@
                                             Classes="icon"
                                             IsChecked="{Binding PrinterActions.IsEditing}"
                                             IsVisible="{Binding PrinterActions.CanArrange}"
-                                            ToolTip.Tip="Arrange actions: drag one to move it, right-click to hide or show it again. Hidden actions are listed, and none runs.">
+                                            ToolTip.Tip="Arrange actions: drag one to move it, right-click to pin it to the dashboard, hide it or show it again. Hidden actions are listed, and none runs.">
                                             <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
                                         </ToggleButton>
                                         <Button
@@ -281,6 +281,16 @@
                                                 <TextBlock Text="New action" />
                                             </StackPanel>
                                         </Button>
+                                        <!--  In the place of New action, as quiet as the console's hint  -->
+                                        <iconify:IconifyPathIcon
+                                            x:Name="ActionsExpertModeHint"
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="Adding your own actions needs Expert mode (Settings, Advanced)"
+                                            Foreground="{DynamicResource Brush.TextSecondary}"
+                                            Icon="{x:Static iconify:Fluent.ErrorCircleHint20Regular}"
+                                            IsVisible="{Binding PrinterActions.ShowExpertModeHint}"
+                                            ToolTip.Tip="Adding your own actions needs Expert mode (Settings &gt; Advanced)" />
                                     </Grid>
                                     <ProgressBar IsIndeterminate="True" IsVisible="{Binding PrinterActions.IsLoading}" />
                                     <TextBlock
@@ -304,7 +314,7 @@
                                         IsVisible="{Binding PrinterActions.AllHidden}"
                                         Text="Every action of this printer is hidden."
                                         TextWrapping="Wrap" />
-                                    <!--  One group per origin: the connector's own, found on the printer (macros), written by users  -->
+                                    <!--  The pinned actions, then one group per origin: the connector's own, found on the printer (macros), written by users  -->
                                     <ItemsControl
                                         x:Name="ActionGroups"
                                         ClipToBounds="False"
@@ -318,7 +328,13 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:PrinterActionGroupViewModel">
                                                 <StackPanel Spacing="{DynamicResource Gap.Inline}">
-                                                    <TextBlock Classes="small secondary" Text="{Binding Title}" />
+                                                    <StackPanel Classes="inline">
+                                                        <TextBlock Classes="small secondary" Text="{Binding Title}" />
+                                                        <TextBlock
+                                                            Classes="caption secondary"
+                                                            IsVisible="{Binding HasPinnedNotice}"
+                                                            Text="{Binding PinnedNotice}" />
+                                                    </StackPanel>
                                                     <StackPanel Classes="inline" IsVisible="{Binding HasSetupNotice}">
                                                         <Ellipse Classes="setup-dot" />
                                                         <TextBlock Classes="caption secondary" Text="{Binding SetupNotice}" />
@@ -331,7 +347,7 @@
                                                         </ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:PrinterActionItemViewModel">
-                                                                <!--  Right-click for what the user may change: edit or delete their own action, customize the printer's, hide or show any  -->
+                                                                <!--  Right-click for what the user may change: edit or delete their own action, customize the printer's, pin, hide or show any  -->
                                                                 <!--  In edit mode the whole action is a handle to drag it by (PrinterPageView.axaml.cs), so its button takes no clicks  -->
                                                                 <Panel
                                                                     Background="Transparent"
@@ -375,6 +391,24 @@
                                                                                 </MenuItem.Icon>
                                                                             </MenuItem>
                                                                             <Separator IsVisible="{Binding HasMenuSeparator}" />
+                                                                            <MenuItem
+                                                                                Command="{Binding Owner.PinActionCommand, FallbackValue={x:Null}}"
+                                                                                CommandParameter="{Binding}"
+                                                                                Header="Pin to dashboard"
+                                                                                IsVisible="{Binding CanPin}">
+                                                                                <MenuItem.Icon>
+                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Pin20Regular}" />
+                                                                                </MenuItem.Icon>
+                                                                            </MenuItem>
+                                                                            <MenuItem
+                                                                                Command="{Binding Owner.UnpinActionCommand, FallbackValue={x:Null}}"
+                                                                                CommandParameter="{Binding}"
+                                                                                Header="Unpin from dashboard"
+                                                                                IsVisible="{Binding CanUnpin}">
+                                                                                <MenuItem.Icon>
+                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.PinOff20Regular}" />
+                                                                                </MenuItem.Icon>
+                                                                            </MenuItem>
                                                                             <MenuItem
                                                                                 Command="{Binding Owner.HideActionCommand, FallbackValue={x:Null}}"
                                                                                 CommandParameter="{Binding}"

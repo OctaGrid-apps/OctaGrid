@@ -46,4 +46,11 @@ public enum ConnectorCapabilities
     /// <see cref="Files"/>, so the user can see which files there are.
     /// </summary>
     FileDownload = 128,
+
+    /// <summary>
+    /// Run the actions users write for a printer, which are lines of G-code. A connector that declares
+    /// <see cref="ConsoleCommands"/> runs them through its console and need not declare this; declare it when the printer
+    /// takes G-code but reports no console.
+    /// </summary>
+    UserActions = 256,
 }

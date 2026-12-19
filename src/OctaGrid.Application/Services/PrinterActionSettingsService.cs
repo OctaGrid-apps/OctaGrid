@@ -12,11 +12,11 @@ namespace OctaGrid.Application.Services;
 
 /// <summary>
 /// How a printer's actions are set up: the actions users write for it, G-code its agent offers next to the connector's
-/// actions; what users changed about the connector's actions; their order; and which of them are hidden. Reading and
+/// actions; what users changed about the connector's actions; their order; and which of them are hidden or pinned. Reading and
 /// changing its own actions needs <see cref="Permission.SendCommands"/>, because they are G-code; who may run one is
 /// decided by its danger, like any other action. Changing a connector's action needs it too, because a change can let
-/// more users run it or let it run in more printer states. Ordering and hiding actions changes only what everyone sees,
-/// so it needs <see cref="Permission.ManagePrinters"/>. A saved change reaches the agent through the outbox, with the
+/// more users run it or let it run in more printer states. Ordering, hiding and pinning actions changes only what everyone
+/// sees, so it needs <see cref="Permission.ManagePrinters"/>. A saved change reaches the agent through the outbox, with the
 /// printer's profile.
 /// </summary>
 public sealed class PrinterActionSettingsService
@@ -109,6 +109,35 @@ public sealed class PrinterActionSettingsService
         await _context.SaveChangesAsync(cancellationToken);
 
         _logger.LogInformation("Action {ActionId} of printer {PrinterId} hidden: {Hidden}, by user {UserId}", actionId, printerId, hidden, userId);
+    }
+
+    /// <summary>Which of the printer's actions users pinned, in their order, and which pinned by default they unpinned.</summary>
+    /// <exception cref="NotFoundException">There is no such printer.</exception>
+    /// <exception cref="ForbiddenException">The user may not see the printer.</exception>
+    public async Task<PrinterActionPins> Pinned(Guid userId, Guid printerId, CancellationToken cancellationToken)
+    {
+        var printer = await Load(userId, printerId, track: false, cancellationToken, Permission.View);
+        return new PrinterActionPins { Pinned = printer.PinnedActionIds.ToList(), Unpinned = printer.UnpinnedActionIds.ToList() };
+    }
+
+    /// <summary>Saves what is pinned and unpinned for everyone, in place of what was saved before.</summary>
+    /// <exception cref="ValidationException">The pins have an id that is not an action id, one twice, or too many.</exception>
+    /// <exception cref="NotFoundException">There is no such printer.</exception>
+    /// <exception cref="ForbiddenException">The user may not manage the printer.</exception>
+    public async Task SetPinned(Guid userId, Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pins);
+        var printer = await Load(userId, printerId, track: true, cancellationToken, Permission.ManagePrinters);
+
+        var failures = pins.Validate();
+        if (failures.Count > 0)
+        {
+            throw new ValidationException("pins", failures[0]);
+        }
+
+        printer.PinActions(pins.Pinned, pins.Unpinned);
+        await _context.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Pinned {Count} actions of printer {PrinterId} by user {UserId}", pins.Pinned.Count, printerId, userId);
     }
 
     /// <summary>What users changed about the printer's actions, one entry per changed action.</summary>

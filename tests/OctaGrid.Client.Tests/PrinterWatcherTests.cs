@@ -207,6 +207,10 @@ public class PrinterWatcherTests
         {
         }
 
+        public void Handle(PrinterActionsChanged changed)
+        {
+        }
+
         public void Handle(AgentConnectorsChanged changed)
         {
         }

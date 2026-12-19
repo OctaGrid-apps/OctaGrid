@@ -78,6 +78,16 @@ internal sealed class PrinterConfiguration : EntityConfiguration<Printer>
             .HasColumnName(nameof(Printer.HiddenActionIds))
             .IsRequired()
             .HasConversion(ListJson<string>.Converter, ListJson<string>.Comparer);
+        builder.Ignore(p => p.PinnedActionIds);
+        builder.Property<List<string>>("_pinnedActionIds")
+            .HasColumnName(nameof(Printer.PinnedActionIds))
+            .IsRequired()
+            .HasConversion(ListJson<string>.Converter, ListJson<string>.Comparer);
+        builder.Ignore(p => p.UnpinnedActionIds);
+        builder.Property<List<string>>("_unpinnedActionIds")
+            .HasColumnName(nameof(Printer.UnpinnedActionIds))
+            .IsRequired()
+            .HasConversion(ListJson<string>.Converter, ListJson<string>.Comparer);
         builder.Ignore(p => p.ActionCustomizations);
         builder.Property<List<PrinterActionCustomization>>("_actionCustomizations")
             .HasColumnName(nameof(Printer.ActionCustomizations))

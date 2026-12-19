@@ -299,10 +299,12 @@ they set up:
   A change records the revision it was made for; once the printer offers the action with another one, the change's
   danger and states no longer apply (its name, icon and colour still do), and the action needs setup again.
   A change saved while the action had no revision counts as made for other code once the action has one.
-- **`IPrinterActions.ActionsChanged`:** raise it once your list is complete and whenever it changes. The agent then
-  tells the backend the action ids, only when they differ from the last ones it sent (and again on the first push of the
-  printers' settings after the agent starts). What users changed about an action the printer leaves out (customized, hidden or ordered) is
-  forgotten once the printer has been online on 30 days without it; days on which the printer is off do not count.
+- **`IPrinterActions.ActionsChanged`:** raise it once your list is complete, whenever it changes, and whenever a toggle's `IsOn`
+  changes, also when something other than OctaGrid switched it. Open pages and dashboard cards then read the list again,
+  so do not raise it for every report of the printer, nor from inside `GetActionsAsync`. The agent also tells the backend the action ids, only when they
+  differ from the last ones it sent (and again on the first push of the printers' settings after the agent starts). What users changed about an action the printer leaves out (customized,
+  hidden, pinned or ordered) is forgotten once the printer has been online on 30 days without it; days on which the
+  printer is off do not count.
 
 The Moonraker connector offers each Klipper macro this way, with no states, a revision hashed from its template (each
 line trimmed, empty lines left out, so reformatting alone does not change it), and `ActionsChanged` raised after each
@@ -314,17 +316,19 @@ refuses a temperature above a heater's `max_temp`, and its reason reaches the us
 
 The Bambu Lab connector offers a **Chamber light** toggle, which runs in any state. It switches every chamber light the
 printer lists in its `lights_report` (`chamber_light`, and `chamber_light2` on the H2 models), as Bambu Studio does, and
-shows the first one's state.
+shows the first one's state. It is pinned by default.
 
 The printer's page lists the actions the user may run on its Overview tab, grouped by where they come from: the
 connector's own (**Printer**), found on the printer (**Macros**, `Discovered`) and written by users (**Custom**). An
-action outside its states stays there, disabled, and says when it can run. A user who may manage the printer arranges the
-actions in edit mode (the card's edit button): every action is listed, hidden ones too, none runs, and an action is
-dragged to another place in its group. Hiding an action for everyone and showing it again are in its right-click
-menu. Hiding is saved with the printer by the action's id, so keep ids stable; it only changes what
-the page lists, and the agent still runs a hidden action. `Medium` and `High` actions are confirmed first; show what the
-action does in `Description`, because the confirmation repeats it. An action with a `Color` has its icon, name and
-border drawn in it.
+action outside its states stays there, disabled, and says when it can run. A user who may manage the printer arranges
+the actions in edit mode (the card's edit button): every action is listed, hidden ones too, none runs, and an action is
+dragged to another place in its group. Hiding an action for everyone and showing it again are in its right-click menu,
+and so is pinning it: pinned actions are listed first, under **Pinned**, and the first four that are not hidden are icon
+buttons on the printer's dashboard card, named in their tooltip, so give an action an `Icon`. Set `IsPinnedByDefault`
+on the one or two actions people use most, and they are pinned without anyone doing it; what users pin comes before the
+defaults, and a default a user unpins stays unpinned on that printer. Pins and hiding are saved with the printer by the action's id, so keep ids stable; hiding only changes what the app lists, and the agent still runs a
+hidden action. `Medium` and `High` actions are confirmed first; show what the action does in `Description`, because the
+confirmation repeats it. An action with a `Color` has its icon, name and border drawn in it.
 
 With Expert mode on, a user who may send commands also customizes one of your actions for a printer from its
 right-click menu: its name, description, icon, colour, danger and states (`PrinterActionOverride`). Any danger may be
@@ -352,8 +356,9 @@ action; the agent checks the values again.
 #### The printer's own actions
 
 Besides a connector's actions, users can write actions of their own for a printer whose connector takes console
-commands (`IConsoleInput`). With Expert mode on, a user who may send commands adds them on the printer's page under
-**Actions > New action**. Such an action is lines of G-code, with `{key}` where a parameter's value goes:
+commands (`IConsoleInput`) or runs them itself (`IUserActions`, declared as `ConnectorCapabilities.UserActions`). With Expert
+mode on, a user who may send commands adds them on the printer's page under **Actions > New action**; with it off, an
+icon in that place says that Expert mode is needed. Such an action is lines of G-code, with `{key}` where a parameter's value goes:
 
 ```gcode
 M140 S{bed}
@@ -362,8 +367,12 @@ M104 S{nozzle}
 
 It is saved with the printer and pushed to its agent with the printer's profile (`ApplyPrinterProfilesRequest.ActionSettings`),
 and the agent lists it as `PrinterActionSource.UserDefined`. The agent fills it in and sends it line by line through
-`IConsoleInput`, so the connector needs nothing more. `UserPrinterActionRules` decides what such an action may hold, and
-both the backend and the agent check it:
+`IConsoleInput`, so such a connector needs nothing more. Implement `IUserActions` when the printer takes G-code but
+reports no console, or when it can take an action's lines together: `RunGcodeAsync` then gets all of them in one call.
+The Bambu Lab connector does, and sends them as one `gcode_line` command, so a lost connection cannot cut an action short
+between two lines. When a printer does not answer, or the connection ends first, throw `UnconfirmedCommandException`: the user is told that the action
+may have run. Firmware with Bambu's authorization control refuses it unless Developer Mode is on.
+`UserPrinterActionRules` decides what such an action may hold, and both the backend and the agent check it:
 
 - at most 50 commands, each one line of at most 256 characters once filled in;
 - at most 8 parameters: numbers with a smallest and a largest value, choices, or text; braces only around a parameter key;
@@ -378,7 +387,7 @@ offers `PLA` and `PETG` as its `material`, each with its own temperatures, and t
 choice of the parameter holds the same numbers (at most 8, no larger than 1,000,000), and the G-code may use only those,
 never the choice's own name, so a name may hold any text without braces, `:` or `,` (at most 32 characters).
 
-Edit, delete and hide are in the action's right-click menu.
+Edit, delete, pin and hide are in the action's right-click menu.
 
 Each run is recorded with the printer's events, with the name of the user who ran it.
 

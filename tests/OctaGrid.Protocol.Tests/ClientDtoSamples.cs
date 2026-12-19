@@ -163,6 +163,7 @@ internal static class ClientDtoSamples
             ChoiceValues = [new UserPrinterActionChoice("material", "PLA", new Dictionary<string, double> { ["temp"] = 210.5 })],
         },
         new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["nozzle"] = 240, ["bed"] = 80 }),
+        new PrinterActionPins { Pinned = ["macro:PURGE"], Unpinned = ["light"] },
         new PrinterActionOverride("macro:HOME_LAZY")
         {
             Name = "Home", Description = "Homes the axes that are not homed", Icon = "home", Color = "4C9AFF",

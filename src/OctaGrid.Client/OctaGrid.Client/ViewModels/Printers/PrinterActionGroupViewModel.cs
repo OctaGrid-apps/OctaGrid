@@ -2,19 +2,26 @@ using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.ViewModels;
 
-/// <summary>The actions of one origin on a printer's Actions card, under a heading that says where they come from.</summary>
+/// <summary>
+/// The pinned actions on a printer's Actions card, or those of one origin under a heading that says where they come from.
+/// </summary>
 public sealed class PrinterActionGroupViewModel
 {
-    public PrinterActionGroupViewModel(PrinterActionSource source, IReadOnlyList<PrinterActionItemViewModel> items)
+    /// <param name="source">Where the actions come from; null for the pinned ones, which come from anywhere.</param>
+    /// <param name="items">The actions, in the order they are shown.</param>
+    public PrinterActionGroupViewModel(PrinterActionSource? source, IReadOnlyList<PrinterActionItemViewModel> items)
     {
         Source = source;
         Items = items;
     }
 
-    public PrinterActionSource Source { get; }
+    public PrinterActionSource? Source { get; }
+
+    public bool IsPinned => Source is null;
 
     public string Title => Source switch
     {
+        null => "Pinned",
         PrinterActionSource.Discovered => "Macros",
         PrinterActionSource.UserDefined => "Custom",
         _ => "Printer",
@@ -39,4 +46,12 @@ public sealed class PrinterActionGroupViewModel
     }
 
     public bool HasSetupNotice => SetupNotice is not null;
+
+    /// <summary>Says that the dashboard card does not show every pinned action; null while it does.</summary>
+    public string? PinnedNotice =>
+        IsPinned && Items.Count(i => !i.IsHidden) > PrinterActionsViewModel.MaxDashboardActions
+            ? $"The dashboard shows the first {PrinterActionsViewModel.MaxDashboardActions}."
+            : null;
+
+    public bool HasPinnedNotice => PinnedNotice is not null;
 }

@@ -20,6 +20,9 @@ public interface IClientMessageHandler
     /// <summary>A printer wrote a new line to its console. May be called from any thread.</summary>
     void Handle(PrinterConsoleLineRecorded recorded);
 
+    /// <summary>A printer's actions, or the state of its toggles, changed. May be called from any thread.</summary>
+    void Handle(PrinterActionsChanged changed);
+
     /// <summary>The connectors an agent offers changed. May be called from any thread.</summary>
     void Handle(AgentConnectorsChanged changed);
 }

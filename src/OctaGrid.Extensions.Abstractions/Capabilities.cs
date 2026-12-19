@@ -158,15 +158,38 @@ public interface IPrinterActions
 
     /// <summary>
     /// Raise when the list <see cref="GetActionsAsync"/> returns has changed, once it is complete (a connector that reads
-    /// macros from the printer: after each read). The host then reads the list and tells the backend the action ids, so
-    /// that what users changed about an action that is gone is forgotten after a while. Raising it when nothing changed
-    /// costs nothing; a list that never changes need not raise it.
+    /// macros from the printer: after each read), and when a toggle's <see cref="PrinterActionDescriptor.IsOn"/> has changed,
+    /// also when something other than the app switched it. Apps that show the printer's actions then read the list
+    /// again, so do not raise it for every report of the printer, nor while <see cref="GetActionsAsync"/> builds the list,
+    /// which would have them read it without end. The host also tells the backend the action ids, so that
+    /// what users changed about an action that is gone is forgotten after a while. A list that never changes need not
+    /// raise it.
     /// </summary>
     event EventHandler? ActionsChanged
     {
         add { }
         remove { }
     }
+}
+
+/// <summary>
+/// Optional capability: run the actions users write for a printer, which are lines of G-code. Declare
+/// <see cref="ConnectorCapabilities.UserActions"/>. A session with <see cref="IConsoleInput"/> needs this only to take an
+/// action's lines together: without it the host sends them one by one through the console. The host checks every action
+/// first: it has one the user saved, the values fit its parameters, and the printer is in one of its states.
+/// </summary>
+public interface IUserActions
+{
+    /// <summary>
+    /// Runs one action's G-code. Return when the printer has accepted it. When the printer rejects it, or cannot be
+    /// reached, throw an exception whose message tells the user what went wrong; when it does not answer, so that nobody
+    /// knows, throw <see cref="OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException"/>.
+    /// </summary>
+    /// <param name="commands">
+    /// The commands in order, at least one, each a single line of plain text that <see cref="ConsoleCommandRules"/> accepts.
+    /// </param>
+    /// <param name="cancellationToken">Stops waiting for the printer. What it already accepted runs to its end.</param>
+    Task RunGcodeAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken);
 }
 
 /// <summary>

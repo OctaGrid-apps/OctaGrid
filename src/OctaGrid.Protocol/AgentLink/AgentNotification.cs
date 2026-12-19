@@ -15,6 +15,7 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonDerivedType(typeof(ConnectorsChanged), "connectors-changed")]
 [JsonDerivedType(typeof(PrinterStateChanged), "printer-state")]
 [JsonDerivedType(typeof(PrinterActionsOffered), "printer-actions-offered")]
+[JsonDerivedType(typeof(PrinterActionsChanged), "printer-actions-changed")]
 public abstract record AgentNotification
 {
     /// <summary>The stream the notification travels on. Not sent: it follows from the notification's type.</summary>

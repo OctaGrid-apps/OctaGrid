@@ -99,6 +99,12 @@ public sealed record PrinterActionDescriptor(
     /// <summary>For a toggle: whether it is on now; null when it is not known, and for a button.</summary>
     public bool? IsOn { get; init; }
 
+    /// <summary>
+    /// Whether the action is pinned unless a user unpins it. Pinned actions come first on the printer's page, and the first
+    /// few are buttons on its dashboard card, so set it only on what people use often. Actions users pinned come before it.
+    /// </summary>
+    public bool IsPinnedByDefault { get; init; }
+
     /// <summary>Where the action comes from.</summary>
     public PrinterActionSource Source { get; init; } = PrinterActionSource.BuiltIn;
 }

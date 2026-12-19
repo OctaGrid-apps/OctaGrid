@@ -22,6 +22,18 @@ internal sealed class BambuActions
     private string[] _lights = [];
     private bool _lightOn;
 
+    /// <summary>Whether the chamber light was on in the last report that said so.</summary>
+    public bool IsLightOn
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _lightOn;
+            }
+        }
+    }
+
     /// <summary>Takes what a report's "print" object says about the chamber lights.</summary>
     /// <returns>True when the list of actions changed, not just the state of one.</returns>
     public bool ApplyReport(JsonElement print)
@@ -67,6 +79,7 @@ internal sealed class BambuActions
                 {
                     Icon = PrinterActionIcons.Light,
                     IsOn = _lightOn,
+                    IsPinnedByDefault = true,
                 },
             ];
         }

@@ -45,6 +45,8 @@ public class BambuActionsTests
         Assert.Equal(PrinterActionKind.Toggle, light.Kind);
         Assert.Equal(PrinterActionDanger.Low, light.Danger);
         Assert.True(light.IsOn);
+        Assert.True(actions.IsLightOn);
+        Assert.True(light.IsPinnedByDefault);
 
         Assert.False(actions.ApplyReport(Json(X1cLightOff)));
         Assert.False(Action(actions, BambuActions.ChamberLight).IsOn);

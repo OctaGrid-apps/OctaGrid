@@ -43,6 +43,7 @@ public sealed record AgentError(
         NotFoundException.Uri => new NotFoundException(Detail),
         ForbiddenException.Uri => new ForbiddenException(Detail),
         ActionUnavailableException.Uri => new ActionUnavailableException(Detail),
+        UnconfirmedCommandException.Uri => new UnconfirmedCommandException(Detail),
         _ => new AgentRequestException(this),
     };
 }

@@ -53,6 +53,22 @@ public sealed class Printer : Entity
     /// </summary>
     public IReadOnlyList<string> HiddenActionIds => _hiddenActionIds;
 
+    /// <summary>The most actions one printer can have pinned.</summary>
+    public const int MaxPinnedActions = 200;
+
+    private List<string> _pinnedActionIds = [];
+    private List<string> _unpinnedActionIds = [];
+
+    /// <summary>
+    /// The ids of the actions users pinned, the printer's own and its connector's, in the order users put them. The ones its
+    /// connector pins by default are pinned too, unless they are in <see cref="UnpinnedActionIds"/>. An id the printer no
+    /// longer offers is harmless; it is forgotten like any change of a missing action (<see cref="CountMissingActionsDay"/>).
+    /// </summary>
+    public IReadOnlyList<string> PinnedActionIds => _pinnedActionIds;
+
+    /// <summary>The ids of the actions the printer's connector pins by default that users unpinned.</summary>
+    public IReadOnlyList<string> UnpinnedActionIds => _unpinnedActionIds;
+
     /// <summary>The most actions of one printer users may change.</summary>
     public const int MaxActionCustomizations = 200;
 
@@ -230,7 +246,7 @@ public sealed class Printer : Entity
         return action;
     }
 
-    /// <summary>Removes an action the printer has, with its place among the hidden, changed and ordered ones; the others keep their order.</summary>
+    /// <summary>Removes an action the printer has, with its place among the hidden, pinned, changed and ordered ones; the others keep their order.</summary>
     /// <param name="id">The action's id.</param>
     /// <param name="actionId">The id under which the agent offers it, as hidden.</param>
     /// <exception cref="NotFoundException">The printer has no action with that id.</exception>
@@ -239,6 +255,8 @@ public sealed class Printer : Entity
         var action = _userActions.Find(a => a.Id == id) ?? throw new NotFoundException("The action was not found.");
         _userActions.Remove(action);
         _hiddenActionIds = _hiddenActionIds.Where(h => !string.Equals(h, actionId, StringComparison.Ordinal)).ToList();
+        _pinnedActionIds = _pinnedActionIds.Where(p => !string.Equals(p, actionId, StringComparison.Ordinal)).ToList();
+        _unpinnedActionIds = _unpinnedActionIds.Where(p => !string.Equals(p, actionId, StringComparison.Ordinal)).ToList();
         _actionCustomizations = _actionCustomizations.Where(c => !string.Equals(c.ActionId, actionId, StringComparison.Ordinal)).ToList();
         _actionOrder = _actionOrder.Where(o => !string.Equals(o, actionId, StringComparison.Ordinal)).ToList();
         for (var i = 0; i < _userActions.Count; i++)
@@ -279,6 +297,34 @@ public sealed class Printer : Entity
     }
 
     /// <summary>
+    /// Pins these actions, in this order, in place of the ones pinned before. The connector's defaults stay pinned except
+    /// those in <paramref name="unpinnedIds"/>. The caller has checked the ids.
+    /// </summary>
+    /// <param name="actionIds">The ids under which the printer offers the actions, first to last.</param>
+    /// <param name="unpinnedIds">The ids of the actions pinned by default that users unpinned.</param>
+    /// <exception cref="ValidationException">There are more than <see cref="MaxPinnedActions"/> of either.</exception>
+    public void PinActions(IReadOnlyList<string> actionIds, IReadOnlyList<string> unpinnedIds)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        ArgumentNullException.ThrowIfNull(unpinnedIds);
+        if (actionIds.Count > MaxPinnedActions || unpinnedIds.Count > MaxPinnedActions)
+        {
+            throw new ValidationException("actionIds", $"A printer can have at most {MaxPinnedActions} pinned and {MaxPinnedActions} unpinned actions.");
+        }
+
+        if (_pinnedActionIds.SequenceEqual(actionIds, StringComparer.Ordinal)
+            && _unpinnedActionIds.SequenceEqual(unpinnedIds, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        // New lists, so that EF sees the columns change.
+        _pinnedActionIds = [.. actionIds];
+        _unpinnedActionIds = [.. unpinnedIds];
+        RaiseChanged();
+    }
+
+    /// <summary>
     /// Saves what users changed about one of the printer's actions, replacing an earlier change of it. The caller has
     /// checked what it contains.
     /// </summary>
@@ -314,7 +360,8 @@ public sealed class Printer : Entity
     /// <summary>
     /// Puts the printer's actions in this order. The order lists every action the printer offers, so what users changed
     /// about an action it leaves out, and whether they hid it, belongs to an action that is gone (a renamed or removed
-    /// macro) and is forgotten; nothing else could reach it, as an action no longer listed cannot be opened.
+    /// macro) and is forgotten; nothing else could reach it, as an action no longer listed cannot be opened. Pins stay:
+    /// a printer that is off can offer fewer actions than it has.
     /// The caller has checked the ids.
     /// </summary>
     /// <param name="actionIds">Every action id the printer offers, first to last.</param>
@@ -346,7 +393,7 @@ public sealed class Printer : Entity
 
     /// <summary>
     /// On how many days the printer may be online without offering an action before what users changed about it (its
-    /// customization, whether it is hidden, its place in the order) is forgotten: a renamed or removed macro.
+    /// customization, whether it is hidden or pinned, its place in the order) is forgotten: a renamed or removed macro.
     /// </summary>
     public const int DaysBeforeMissingActionIsForgotten = 30;
 
@@ -414,13 +461,20 @@ public sealed class Printer : Entity
         // New lists, so that EF sees the columns change.
         _actionCustomizations = _actionCustomizations.Where(c => !forgotten.Contains(c.ActionId)).ToList();
         _hiddenActionIds = _hiddenActionIds.Where(h => !forgotten.Contains(h)).ToList();
+        _pinnedActionIds = _pinnedActionIds.Where(p => !forgotten.Contains(p)).ToList();
+        _unpinnedActionIds = _unpinnedActionIds.Where(p => !forgotten.Contains(p)).ToList();
         _actionOrder = _actionOrder.Where(o => !forgotten.Contains(o)).ToList();
         RaiseChanged();
         return true;
     }
 
     private IEnumerable<string> ChangedActionIds() =>
-        _actionCustomizations.Select(c => c.ActionId).Concat(_hiddenActionIds).Concat(_actionOrder).Distinct(StringComparer.Ordinal);
+        _actionCustomizations.Select(c => c.ActionId)
+            .Concat(_hiddenActionIds)
+            .Concat(_pinnedActionIds)
+            .Concat(_unpinnedActionIds)
+            .Concat(_actionOrder)
+            .Distinct(StringComparer.Ordinal);
 
     /// <summary>Stores the encrypted secrets, or none.</summary>
     public void StoreSecrets(string? protectedSecrets)

@@ -18,6 +18,11 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     // How long a just-started file name is kept while the printer still reports an idle state.
     private static readonly TimeSpan StartGrace = TimeSpan.FromSeconds(30);
 
+    // A printer can come online before its connector has read everything it offers (Klipper's macros), so pinned actions
+    // it did not list are asked for again a few times.
+    private const int PinnedActionsAttempts = 5;
+    private static readonly TimeSpan PinnedActionsRetry = TimeSpan.FromSeconds(2);
+
     // The running job's time is shown to the second.
     private static readonly TimeSpan RunningForTick = TimeSpan.FromSeconds(1);
 
@@ -50,6 +55,8 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     private DateTimeOffset? _jobStart;
     private int _jobStartRequest;
     private ITimer? _runningForTimer;
+    private int _pinnedActionsRequest;
+    private bool _detached;
 
     public PrinterDashboardCardViewModel(
         PrinterStatusWidget item,
@@ -85,6 +92,16 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
         WeakReferenceMessenger.Default.Register<PrinterTelemetryData, Guid>(this, item.Id, HandlePrinterTelemetry);
         WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
+        WeakReferenceMessenger.Default.Register<PrinterEntityUpsert>(this, HandlePrinterChanged);
+        WeakReferenceMessenger.Default.Register<PrinterActionsChangedData, Guid>(this, item.Id, (_, _) => OnActionsChanged());
+
+        PinnedActions = new PrinterActionsViewModel(
+            item.Id, printerCommands, Permissions, _loggerFactory.CreateLogger<PrinterActionsViewModel>(), notifications, timeProvider: _timeProvider)
+        {
+            PrinterName = () => Item.Name,
+            State = item.State,
+        };
+        RefreshPinnedActions();
 
         // Registered first, so the state that watching returns reaches this card.
         _watch = watcher?.Watch(item.Id);
@@ -122,9 +139,81 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     /// <summary>True when the printer's connector offers actions (a light, macros). Printers without them show no Actions card.</summary>
     internal bool SupportsActions => Supports(ConnectorCapabilities.Actions);
 
+    /// <summary>True when the printer's connector can run actions users write: it takes their G-code itself, or through its console.</summary>
+    internal bool SupportsUserActions => Supports(ConnectorCapabilities.UserActions) || SupportsConsoleCommands;
+
+    /// <summary>The printer's pinned actions, the first few of which the card shows.</summary>
+    public PrinterActionsViewModel PinnedActions { get; }
+
+    /// <summary>The pinned actions could not be read although the printer is online, and there are no earlier ones to show.</summary>
+    [ObservableProperty]
+    public partial bool HasPinnedActionsError { get; private set; }
+
+    /// <summary>
+    /// Reads the pinned actions again, after something that can change them: which are pinned, how they look, whether a
+    /// toggle is on.
+    /// </summary>
+    [RelayCommand]
+    internal void RefreshPinnedActions() => _ = LoadPinnedActionsAsync();
+
+    // A running load reads once more instead of being replaced, so a printer that reports often cannot keep it from ending.
+    private void OnActionsChanged()
+    {
+        if (PinnedActions.LoadCommand.IsRunning)
+        {
+            PinnedActions.Refresh();
+            return;
+        }
+
+        RefreshPinnedActions();
+    }
+
+    private async Task LoadPinnedActionsAsync()
+    {
+        var request = ++_pinnedActionsRequest;
+        HasPinnedActionsError = false;
+        if (_detached || !Item.IsConnectorAvailable || !(SupportsActions || SupportsUserActions))
+        {
+            return;
+        }
+
+        for (var attempt = 0; attempt < PinnedActionsAttempts; attempt++)
+        {
+            if (attempt > 0)
+            {
+                await Task.Delay(PinnedActionsRetry, _timeProvider);
+                if (_detached || request != _pinnedActionsRequest)
+                {
+                    return;
+                }
+            }
+
+            await PinnedActions.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+
+            // An offline printer is asked again once it is back.
+            if (request != _pinnedActionsRequest || IsOffline(Item.State) || (!PinnedActions.HasLoadError && !PinnedActions.IsMissingPinned))
+            {
+                return;
+            }
+        }
+
+        HasPinnedActionsError = PinnedActions is { HasLoadError: true, HasDashboardActions: false };
+    }
+
+    private static bool IsOffline(UniversalPrinterState state) =>
+        state is UniversalPrinterState.Offline or UniversalPrinterState.Connecting;
+
+    private void HandlePrinterChanged(object recipient, PrinterEntityUpsert message)
+    {
+        if (message.Value.EntityId == Item.Id)
+        {
+            RefreshPinnedActions();
+        }
+    }
+
     /// <summary>The actions of this printer, for the printer page. Loads nothing until asked.</summary>
     internal PrinterActionsViewModel CreateActionsViewModel() =>
-        new(Item.Id, _printerCommands, Permissions, _loggerFactory.CreateLogger<PrinterActionsViewModel>(), _notifications, SupportsConsoleCommands)
+        new(Item.Id, _printerCommands, Permissions, _loggerFactory.CreateLogger<PrinterActionsViewModel>(), _notifications, SupportsUserActions)
         {
             State = Item.State,
         };
@@ -173,7 +262,14 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         Item.PrintTime = message.Value.PrintStatus.PrintDuration;
         Item.PrintTimeTotal = message.Value.PrintStatus.TotalDuration;
         Item.RemainingTime = message.Value.PrintStatus.RemainingTime;
+        var wasOffline = IsOffline(Item.State);
         Item.State = message.Value.State;
+        PinnedActions.State = Item.State;
+        if (wasOffline && !IsOffline(Item.State))
+        {
+            RefreshPinnedActions();
+        }
+
         FollowJobStart(message.Value);
 
         RefreshThumbnail();
@@ -189,6 +285,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     {
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _watch?.Dispose();
+        _detached = true;
         ForgetJobStart();
     }
 

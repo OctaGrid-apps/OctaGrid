@@ -20,7 +20,7 @@ public sealed record ApplyPrinterProfilesRequest(IReadOnlyList<PrinterProfile> P
 
     /// <summary>
     /// What users set about the printers' actions, by printer id: the actions they wrote, which the agent offers next to
-    /// the connector's actions of a printer whose connector takes console commands, what they changed about the
+    /// the connector's actions of a printer whose connector can run them, what they changed about the
     /// connector's actions, and their order. The agent checks each with <see cref="UserPrinterActionRules"/> or
     /// <see cref="PrinterActionOverrideRules"/> again and skips what breaks them. A printer that is not listed has
     /// nothing set. Empty when sent by an older backend.

@@ -69,6 +69,8 @@ public sealed class RoleEnforcementTests : IDisposable
             await s.UserActions.Delete(u, s.PrinterId, (await s.UserActions.Save(u, s.PrinterId, Home, None)).Id, None)),
         ["action-visibility.list"] = (Permission.View, (s, u) => s.UserActions.Hidden(u, s.PrinterId, None)),
         ["action-visibility.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetHidden(u, s.PrinterId, "light", true, None)),
+        ["action-pins.list"] = (Permission.View, (s, u) => s.UserActions.Pinned(u, s.PrinterId, None)),
+        ["action-pins.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetPinned(u, s.PrinterId, new PrinterActionPins { Pinned = ["light"] }, None)),
         ["action-overrides.list"] = (Permission.View, (s, u) => s.UserActions.Overrides(u, s.PrinterId, None)),
         ["action-overrides.save"] = (Permission.SendCommands, (s, u) =>
             s.UserActions.SaveOverride(u, s.PrinterId, new PrinterActionOverride("light") { Danger = PrinterActionDanger.Low }, None)),

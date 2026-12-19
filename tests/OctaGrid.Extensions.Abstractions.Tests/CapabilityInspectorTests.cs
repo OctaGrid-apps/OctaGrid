@@ -22,6 +22,7 @@ public class CapabilityInspectorTests
         Assert.Equal(ConnectorCapabilities.Console, CapabilityInspector.Detect(new ConsoleSession()));
         Assert.Equal(ConnectorCapabilities.ConsoleCommands, CapabilityInspector.Detect(new ConsoleInputSession()));
         Assert.Equal(ConnectorCapabilities.FileDownload, CapabilityInspector.Detect(new DownloadSession()));
+        Assert.Equal(ConnectorCapabilities.UserActions, CapabilityInspector.Detect(new UserActionsSession()));
         Assert.Equal(
             ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands,
             CapabilityInspector.Detect(new ConsoleAndInputSession()));
@@ -134,6 +135,11 @@ public class CapabilityInspectorTests
         public void SetConsoleSink(IConsoleSink sink)
         {
         }
+    }
+
+    private sealed class UserActionsSession : BareSession, IUserActions
+    {
+        public Task RunGcodeAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private class ConsoleInputSession : BareSession, IConsoleInput

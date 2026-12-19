@@ -74,6 +74,12 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
     public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) =>
         _calls.Run<PrinterActionSettingsService>((actions, userId) => actions.SetHidden(userId, printerId, actionId, hidden, cancellationToken), cancellationToken);
 
+    public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterActionSettingsService, PrinterActionPins>((actions, userId) => actions.Pinned(userId, printerId, cancellationToken), cancellationToken);
+
+    public Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterActionSettingsService>((actions, userId) => actions.SetPinned(userId, printerId, pins, cancellationToken), cancellationToken);
+
     public Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.Run<PrinterActionSettingsService, IReadOnlyList<PrinterActionOverride>>((actions, userId) => actions.Overrides(userId, printerId, cancellationToken), cancellationToken);
 

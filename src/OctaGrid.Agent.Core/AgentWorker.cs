@@ -6,6 +6,7 @@ using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Agent.Core.Files;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.Extensions;
@@ -108,6 +109,13 @@ public class AgentWorker : IAsyncDisposable
     {
         add => _orchestrator.ActionsOffered += value;
         remove => _orchestrator.ActionsOffered -= value;
+    }
+
+    /// <summary>Raised when a printer's actions or the state of its toggles change. See <see cref="PrinterOrchestrator.ActionsChanged"/>.</summary>
+    public event Action<PrinterActionsChanged>? ActionsChanged
+    {
+        add => _orchestrator.ActionsChanged += value;
+        remove => _orchestrator.ActionsChanged -= value;
     }
 
     /// <summary>Descriptors of the enabled connectors, for clients.</summary>
@@ -370,12 +378,38 @@ public class AgentWorker : IAsyncDisposable
     public async Task RunPrinterActionAsync(
         Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, string? requestedBy, CancellationToken cancellationToken)
     {
-        var action = await _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken);
-        _events.Record(
+        try
+        {
+            var action = await _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken);
+            RecordRun(action.Name, string.Empty);
+        }
+        catch (UnconfirmedCommandException)
+        {
+            // The printer may well have run it, so the history says so.
+            RecordRun(await NameOfAsync(), ", but the printer did not confirm it");
+            throw;
+        }
+
+        async Task<string> NameOfAsync()
+        {
+            try
+            {
+                var actions = await _orchestrator.GetActionsAsync(printerId, cancellationToken);
+                return actions.FirstOrDefault(a => a.Id == run.ActionId)?.Name ?? run.ActionId;
+            }
+            catch (Exception ex)
+            {
+                // A printer that has just gone must not replace the failure the user has to hear about.
+                _logger.LogWarning(ex, "Could not read the name of action {ActionId} of printer {PrinterId}", run.ActionId, printerId);
+                return run.ActionId;
+            }
+        }
+
+        void RecordRun(string name, string outcome) => _events.Record(
             printerId,
             PrinterSeverity.Info,
             "action.run",
-            string.IsNullOrWhiteSpace(requestedBy) ? $"Ran {action.Name}." : $"{requestedBy} ran {action.Name}.");
+            string.IsNullOrWhiteSpace(requestedBy) ? $"Ran {name}{outcome}." : $"{requestedBy} ran {name}{outcome}.");
     }
 
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
