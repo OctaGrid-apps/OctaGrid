@@ -101,7 +101,8 @@ public sealed record PrinterActionDescriptor(
 
     /// <summary>
     /// Whether the action is pinned unless a user unpins it. Pinned actions come first on the printer's page, and the first
-    /// few are buttons on its dashboard card, so set it only on what people use often. Actions users pinned come before it.
+    /// few are buttons on its dashboard card, so set it only on what people use often. It keeps its place when
+    /// users pin more, until they move it.
     /// </summary>
     public bool IsPinnedByDefault { get; init; }
 

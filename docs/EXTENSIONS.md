@@ -325,9 +325,10 @@ the actions in edit mode (the card's edit button): every action is listed, hidde
 dragged to another place in its group. Hiding an action for everyone and showing it again are in its right-click menu,
 and so is pinning it: pinned actions are listed first, under **Pinned**, and the first four that are not hidden are icon
 buttons on the printer's dashboard card, named in their tooltip, so give an action an `Icon`. Set `IsPinnedByDefault`
-on the one or two actions people use most, and they are pinned without anyone doing it; what users pin comes before the
-defaults, and a default a user unpins stays unpinned on that printer. Pins and hiding are saved with the printer by the action's id, so keep ids stable; hiding only changes what the app lists, and the agent still runs a
-hidden action. `Medium` and `High` actions are confirmed first; show what the action does in `Description`, because the
+on the one or two actions people use most, and they are pinned without anyone doing it; a default keeps its place when
+users pin more, until they move it, and a default a user unpins stays unpinned on that printer. Pins and hiding are
+saved with the printer by the action's id, so keep ids stable; hiding only changes what the app lists, and the agent
+still runs a hidden action. `Medium` and `High` actions are confirmed first; show what the action does in `Description`, because the
 confirmation repeats it. An action with a `Color` has its icon, name and border drawn in it.
 
 With Expert mode on, a user who may send commands also customizes one of your actions for a printer from its

@@ -378,34 +378,21 @@ public class AgentWorker : IAsyncDisposable
     public async Task RunPrinterActionAsync(
         Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, string? requestedBy, CancellationToken cancellationToken)
     {
+        // Kept from before the send: the action can be renamed or deleted while the printer is waited for.
+        var name = run.ActionId;
         try
         {
-            var action = await _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken);
-            RecordRun(action.Name, string.Empty);
+            await _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken, action => name = action.Name);
+            RecordRun(string.Empty);
         }
         catch (UnconfirmedCommandException)
         {
             // The printer may well have run it, so the history says so.
-            RecordRun(await NameOfAsync(), ", but the printer did not confirm it");
+            RecordRun(", but the printer did not confirm it");
             throw;
         }
 
-        async Task<string> NameOfAsync()
-        {
-            try
-            {
-                var actions = await _orchestrator.GetActionsAsync(printerId, cancellationToken);
-                return actions.FirstOrDefault(a => a.Id == run.ActionId)?.Name ?? run.ActionId;
-            }
-            catch (Exception ex)
-            {
-                // A printer that has just gone must not replace the failure the user has to hear about.
-                _logger.LogWarning(ex, "Could not read the name of action {ActionId} of printer {PrinterId}", run.ActionId, printerId);
-                return run.ActionId;
-            }
-        }
-
-        void RecordRun(string name, string outcome) => _events.Record(
+        void RecordRun(string outcome) => _events.Record(
             printerId,
             PrinterSeverity.Info,
             "action.run",

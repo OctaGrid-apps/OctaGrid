@@ -294,6 +294,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     private int _savedChanges;
     private bool _changedWhileLoading;
     private bool _isQuietLoad;
+    private int _pinsRequest;
 
     /// <summary>A move or a pin is being saved; until then no other can start, since it has to start from the saved order.</summary>
     [ObservableProperty]
@@ -418,6 +419,44 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
         _isQuietLoad = true;
         _ = LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    /// <summary>Reads again which of the listed actions are pinned and hidden, without asking the printer's agent.</summary>
+    internal async Task RefreshPinsAsync()
+    {
+        if (LoadCommand.IsRunning)
+        {
+            _changedWhileLoading = true;
+            return;
+        }
+
+        var request = ++_pinsRequest;
+        var savedChanges = _savedChanges;
+        try
+        {
+            var saved = await _commands.GetPinnedPrinterActionsAsync(_printerId, CancellationToken.None);
+            var hidden = await _commands.GetHiddenPrinterActionsAsync(_printerId, CancellationToken.None);
+
+            // A newer request, load or save knows better than these answers.
+            if (request != _pinsRequest || savedChanges != _savedChanges || LoadCommand.IsRunning)
+            {
+                return;
+            }
+
+            _pinnedIds = [.. saved.Resolve(Actions.Select(a => a.Action))];
+            foreach (var item in Actions)
+            {
+                item.IsPinned = _pinnedIds.Contains(item.Action.Id);
+                item.IsHidden = hidden.Contains(item.Action.Id);
+            }
+
+            Regroup();
+        }
+        catch (Exception ex)
+        {
+            // Nobody asked for this read, and the list shown is still usable.
+            _logger.LogWarning(ex, "Failed to read the pinned actions of printer {PrinterId} again", _printerId);
+        }
     }
 
     // Keeps the buttons when at most a toggle switched, so that keyboard focus and a drag survive a refresh.

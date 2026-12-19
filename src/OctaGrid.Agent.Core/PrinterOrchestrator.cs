@@ -395,8 +395,8 @@ public class PrinterOrchestrator : IAsyncDisposable
     public void SetActionSettings(IReadOnlyDictionary<Guid, PrinterActionSettings> settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var before = _actionSettings;
-        _actionSettings = new Dictionary<Guid, PrinterActionSettings>(settings);
+        // In one step: of two pushes at once, each has to compare with what it replaced.
+        var before = Interlocked.Exchange(ref _actionSettings, new Dictionary<Guid, PrinterActionSettings>(settings));
 
         // Clients hear of a saved change before it reaches the agent, so what they read then can still be the old list.
         foreach (var printerId in _sessions.Keys)
@@ -451,12 +451,18 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// <param name="run">The action and its values.</param>
     /// <param name="maxDanger">The most dangerous action the user may run.</param>
     /// <param name="cancellationToken">Cancels the run, also between two lines of a user's action.</param>
+    /// <param name="onSending">Called with the action once it passed every check, just before it is sent.</param>
     /// <returns>The action that ran.</returns>
     /// <exception cref="NotFoundException">The printer has no running session, or no such action.</exception>
     /// <exception cref="ForbiddenException">The action is more dangerous than <paramref name="maxDanger"/>.</exception>
     /// <exception cref="ValidationException">The printer's connector has no actions and cannot run ones users wrote, or the values do not fit the action.</exception>
     /// <exception cref="ActionUnavailableException">The printer is not in one of the action's states.</exception>
-    public async Task<PrinterActionDescriptor> RunActionAsync(Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, CancellationToken cancellationToken)
+    public async Task<PrinterActionDescriptor> RunActionAsync(
+        Guid printerId,
+        PrinterActionRun run,
+        PrinterActionDanger maxDanger,
+        CancellationToken cancellationToken,
+        Action<PrinterActionDescriptor>? onSending = null)
     {
         if (!_sessions.TryGetValue(printerId, out var printer))
         {
@@ -510,6 +516,7 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         // The values are not logged: a parameter can hold anything the user typed.
         _logger.LogInformation("Running action {ActionId} on printer {PrinterId}", action.Id, printerId);
+        onSending?.Invoke(action);
         if (userAction is not null)
         {
             await RunUserActionAsync(printerId, printer.Session, UserPrinterActionRules.Render(userAction, run.Arguments), cancellationToken);

@@ -335,6 +335,47 @@ public class PinnedActionsTests
     }
 
     [Fact]
+    public void An_open_page_shows_what_someone_else_pinned_until_it_is_closed()
+    {
+        var (page, commands, item) = PrinterPageTabsTests.Create(ConnectorCapabilities.Actions);
+        page.Card.Detach();
+        commands.ActionList.AddRange([Action("a"), Action("b"), Action("c")]);
+        ActionsChanged(item.Id);
+
+        commands.Pinned.Add("b");
+        commands.Hidden.Add("c");
+        Saved(Guid.NewGuid());
+        Assert.Equal(["Printer: a b c"], GroupsOf(page.PrinterActions));
+        Saved(item.Id);
+        Assert.Equal(["Pinned: b", "Printer: a"], GroupsOf(page.PrinterActions));
+
+        page.Stop();
+        commands.Pinned.Add("a");
+        Saved(item.Id);
+        Assert.Equal(["Pinned: b", "Printer: a"], GroupsOf(page.PrinterActions));
+    }
+
+    [Fact]
+    public async Task A_moved_action_stays_in_place_while_the_agent_still_lists_the_old_order()
+    {
+        var (page, commands, item) = PrinterPageTabsTests.Create(ConnectorCapabilities.Actions);
+        page.Card.Detach();
+        commands.ActionList.AddRange([Action("a"), Action("b")]);
+        ActionsChanged(item.Id);
+        var actions = page.PrinterActions;
+        actions.IsEditing = true;
+        var shown = actions.Groups[0].Items;
+
+        await actions.DropActionCommand.ExecuteAsync(new PrinterActionDrop(shown[1], shown[0], After: false));
+        Saved(item.Id);
+
+        Assert.Equal(["Printer: b a"], GroupsOf(actions));
+    }
+
+    private static void Saved(Guid printerId) => WeakReferenceMessenger.Default.Send(
+        new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printerId, 1, ChangeKind.Upserted, Guid.NewGuid())));
+
+    [Fact]
     public async Task An_action_the_printer_did_not_confirm_is_a_warning_not_a_failure()
     {
         _commands.ActionList.Add(Action("home"));

@@ -144,12 +144,25 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         /// <summary>The printer takes commands without confirming them.</summary>
         public bool IsSilent { get; set; }
 
+        /// <summary>Runs while a command waits for its answer.</summary>
+        public Func<Task> WhileWaiting { get; set; } = () => Task.CompletedTask;
+
         // G-code is taken; anything else is refused, as a printer refuses a command it does not know.
-        public Task SendCommandAsync(string command, CancellationToken cancellationToken) =>
-            IsSilent ? throw new UnconfirmedCommandException("The printer did not answer.")
-            : command.StartsWith('G') || command.StartsWith('M')
-                ? Record($"command:{command}")
-                : throw new ValidationException("command", $"Unknown command \"{command}\".");
+        public async Task SendCommandAsync(string command, CancellationToken cancellationToken)
+        {
+            await WhileWaiting();
+            if (IsSilent)
+            {
+                throw new UnconfirmedCommandException("The printer did not answer.");
+            }
+
+            if (!command.StartsWith('G') && !command.StartsWith('M'))
+            {
+                throw new ValidationException("command", $"Unknown command \"{command}\".");
+            }
+
+            await Record($"command:{command}");
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -243,6 +256,25 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         var answer = await Send(RunPreheat("70"));
 
         Assert.Equal(UnconfirmedCommandException.Uri, answer.Error?.TypeUri);
+        var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
+        Assert.Contains(events, e => e is { Code: "action.run", Message: "Ada ran Preheat, but the printer did not confirm it." });
+    }
+
+    [Fact]
+    public async Task An_unconfirmed_run_is_recorded_under_the_name_it_was_sent_with()
+    {
+        var session = await StartPrinterWithUserActionAsync();
+        session.IsSilent = true;
+        session.WhileWaiting = () => Ask(new ApplyPrinterProfilesRequest([_printer])
+        {
+            ActionSettings = new Dictionary<Guid, PrinterActionSettings>
+            {
+                [_printer.PrinterId] = new() { UserActions = [Preheat with { Name = "Park" }] },
+            },
+        });
+
+        await Send(RunPreheat("70"));
+
         var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
         Assert.Contains(events, e => e is { Code: "action.run", Message: "Ada ran Preheat, but the printer did not confirm it." });
     }
