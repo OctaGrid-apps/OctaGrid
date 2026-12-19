@@ -275,10 +275,12 @@ public class PinnedActionsTests
         _commands.ActionList.Add(Action("a"));
         page.Refresh();
         older.SetException(new NotFoundException("The printer is not connected."));
+        Assert.True(page.IsLoading);
         newer.SetResult();
         await loading;
         await replaced.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
 
+        Assert.False(page.IsLoading);
         Assert.False(page.HasLoadError);
         Assert.Equal(["Printer: a"], GroupsOf(page));
     }

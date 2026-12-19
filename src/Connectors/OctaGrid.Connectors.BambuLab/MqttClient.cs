@@ -34,7 +34,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
     private const string NoSdCardMessage =
         "This printer has no SD card. Files in its internal storage can only be started from the printer's screen.";
-    private const string NotConnectedMessage = "The printer is not connected.";
+    private const string NotConnectedMessage = BambuCommandReplies.NotConnectedMessage;
 
     // Where the printer saves the files of prints sent from Bambu Studio, Bambu Handy or MakerWorld.
     private const string CacheFolder = "/cache";
@@ -615,10 +615,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             {
                 await client.PublishAsync(message, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException)
+            catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
             {
                 _logger.LogWarning(ex, "Failed to send the {Command} command to Bambu printer {PrinterId}", command.Name, PrinterId);
-                throw new NotFoundException(NotConnectedMessage);
+                throw BambuCommandReplies.SendFailure(ex, mustAnswer);
             }
 
             BambuCommandReply? answer;

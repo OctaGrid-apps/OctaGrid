@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using MQTTnet.Exceptions;
 using OctaGrid.Connectors.BambuLab;
 using OctaGrid.PrintFiles;
 using OctaGrid.Extensions.Models;
@@ -113,6 +114,27 @@ public class BambuPrintControlTests
         replies.FailAll(new NotFoundException("The printer is not connected."));
 
         await Assert.ThrowsAsync<UnconfirmedCommandException>(() => waiting);
+    }
+
+    [Fact]
+    public void A_send_that_breaks_is_unconfirmed_only_when_the_outcome_matters_and_something_may_have_been_sent()
+    {
+        var broken = new MqttCommunicationException("The connection was reset.");
+
+        Assert.IsType<UnconfirmedCommandException>(BambuCommandReplies.SendFailure(broken, required: true));
+        Assert.IsType<NotFoundException>(BambuCommandReplies.SendFailure(broken, required: false));
+        Assert.IsType<NotFoundException>(BambuCommandReplies.SendFailure(new MqttClientNotConnectedException(), required: true));
+    }
+
+    [Fact]
+    public void A_send_cancelled_by_the_connection_is_a_failure_and_one_cancelled_by_the_caller_is_not()
+    {
+        var aborted = new OperationCanceledException();
+
+        Assert.True(BambuCommandReplies.IsSendFailure(aborted, CancellationToken.None));
+        Assert.False(BambuCommandReplies.IsSendFailure(aborted, new CancellationToken(canceled: true)));
+        Assert.IsType<UnconfirmedCommandException>(BambuCommandReplies.SendFailure(aborted, required: true));
+        Assert.IsType<NotFoundException>(BambuCommandReplies.SendFailure(aborted, required: false));
     }
 
     [Fact]

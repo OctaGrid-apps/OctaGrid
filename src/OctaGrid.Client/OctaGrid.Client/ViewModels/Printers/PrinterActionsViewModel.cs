@@ -391,8 +391,12 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         }
         finally
         {
-            IsLoading = false;
-            OnPropertyChanged(nameof(IsEmpty));
+            // Only a newer load cancels this one, and it is still reading.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                IsLoading = false;
+                OnPropertyChanged(nameof(IsEmpty));
+            }
         }
 
         // The change was reported while a read failed, so nothing has shown it yet.

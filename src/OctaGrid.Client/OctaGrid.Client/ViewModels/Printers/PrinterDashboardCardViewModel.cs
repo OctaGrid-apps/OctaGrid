@@ -213,7 +213,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     /// <summary>The actions of this printer, for the printer page. Loads nothing until asked.</summary>
     internal PrinterActionsViewModel CreateActionsViewModel() =>
-        new(Item.Id, _printerCommands, Permissions, _loggerFactory.CreateLogger<PrinterActionsViewModel>(), _notifications, SupportsUserActions)
+        new(Item.Id, _printerCommands, Permissions, _loggerFactory.CreateLogger<PrinterActionsViewModel>(), _notifications, SupportsUserActions, _timeProvider)
         {
             State = Item.State,
         };
