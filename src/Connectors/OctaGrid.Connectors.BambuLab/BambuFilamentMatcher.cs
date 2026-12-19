@@ -14,9 +14,9 @@ internal sealed record BambuFilamentMapping(bool UseAms, IReadOnlyList<int> AmsM
 
 /// <summary>
 /// Matches a plate's filaments to the loaded spools. A spool of another type prints the wrong material, so a filament
-/// without a spool of its type stops the start. Colour only decides between spools of the right type, as in Bambu
-/// Studio: the exact colour, else the nearest one, which the start dialog warns about. Of equally good spools the
-/// lowest tray is used, and an AMS tray before the external spool.
+/// without a spool of its type stops the start. Colour only decides between spools of the right type: the exact colour,
+/// else the AMS tray with the nearest one, else the external spool. The start dialog warns about a colour that differs.
+/// Of equally good spools the lowest tray is used, and an AMS tray before the external spool.
 /// </summary>
 internal static class BambuFilamentMatcher
 {
@@ -114,8 +114,9 @@ internal static class BambuFilamentMatcher
     private static string Label(BambuTray spool, BambuLoadedFilaments loaded) =>
         spool == loaded.ExternalSpool ? ExternalSpoolLabel : TrayLabel(spool.TrayId);
 
-    // The spool of the filament's type with the nearest colour. The external spool is offered only to a plate with one
-    // filament: the start command feeds either the AMS or the external spool, never both.
+    // The best spool of the filament's type. The external spool is offered only to a plate with one
+    // filament: the start command feeds either the AMS or the external spool, never both. It goes before an AMS tray
+    // only in the exact colour, because its setting is typed in by hand and may be left from an earlier spool.
     private static BambuTray? Pick(BambuPlateFilament filament, BambuPlate plate, BambuLoadedFilaments loaded)
     {
         var spools = plate.Filaments.Count == 1 && loaded.ExternalSpool is { } external
@@ -123,8 +124,9 @@ internal static class BambuFilamentMatcher
             : loaded.AmsTrays;
         return spools
             .Where(s => filament.Type.Length > 0 && string.Equals(filament.Type, s.Type, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(s => Distance(filament.Color, s.Color))
+            .OrderBy(s => Distance(filament.Color, s.Color) != 0)
             .ThenBy(s => s == loaded.ExternalSpool)
+            .ThenBy(s => Distance(filament.Color, s.Color))
             .ThenBy(s => s.TrayId)
             .FirstOrDefault();
     }
@@ -136,6 +138,12 @@ internal static class BambuFilamentMatcher
         if (plate.Filaments.Count > 1)
         {
             problem = $"The plate uses {plate.Filaments.Count} filaments, and the printer has no AMS.";
+            return false;
+        }
+
+        if (loaded.HasSeveralExternalHolders)
+        {
+            problem = "OctaGrid cannot print from the external spools of a printer with two nozzles yet.";
             return false;
         }
 

@@ -52,7 +52,10 @@ internal static class AgentMessageSamples
     [
         new StartPrintRequest(PrinterId, "benchy.gcode")
         {
-            Choices = new PrintStartChoices(2, new Dictionary<string, string> { ["timelapse"] = "true" }),
+            Choices = new PrintStartChoices(2, new Dictionary<string, string> { ["timelapse"] = "true" })
+            {
+                ShownFilaments = [new PlateFilament("PLA", "FFFFFF", "AMS A1") { Warning = "The colour does not match." }],
+            },
         },
         new GetPrintStartPlanRequest(PrinterId, "benchy.gcode.3mf"),
         new PausePrintRequest(PrinterId),

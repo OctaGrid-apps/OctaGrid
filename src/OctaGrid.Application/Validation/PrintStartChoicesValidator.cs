@@ -12,6 +12,9 @@ public class PrintStartChoicesValidator : AbstractValidator<PrintStartChoices>
     /// <summary>The most start options one start may carry.</summary>
     public const int MaxOptions = 32;
 
+    /// <summary>The most shown filaments one start may carry.</summary>
+    public const int MaxShownFilaments = 256;
+
     public PrintStartChoicesValidator()
     {
         RuleFor(x => x.Plate)
@@ -25,5 +28,8 @@ public class PrintStartChoicesValidator : AbstractValidator<PrintStartChoices>
             .Must(o => o.Key.Length is > 0 and <= 64 && o.Value.Length <= 256)
             .WithMessage("A start option is too long.")
             .OverridePropertyName("options");
+        RuleFor(x => x.ShownFilaments)
+            .Must(f => f is null || f.Count <= MaxShownFilaments)
+            .WithMessage($"Send at most {MaxShownFilaments} filaments.");
     }
 }

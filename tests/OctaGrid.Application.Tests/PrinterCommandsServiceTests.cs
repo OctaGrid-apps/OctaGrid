@@ -92,6 +92,18 @@ public sealed class PrinterCommandsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Too_many_shown_filaments_are_refused()
+    {
+        var printer = await _fixture.CreatePrinter();
+        var choices = new PrintStartChoices(1) { ShownFilaments = [.. Enumerable.Repeat(new PlateFilament("PLA"), 257)] };
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<ValidationException>(() => NewService(context)
+            .StartPrint(_fixture.UserId, printer.Id, "benchy.gcode.3mf", choices, CancellationToken.None));
+        Assert.Empty(_fixture.Link.Sent);
+    }
+
+    [Fact]
     public async Task The_start_plan_is_asked_of_the_printers_agent()
     {
         var printer = await _fixture.CreatePrinter();

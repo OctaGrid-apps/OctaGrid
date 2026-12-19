@@ -48,4 +48,11 @@ public sealed record PlateFilament(string Type, string? Color = null, string? So
 /// <summary>What the user chose when starting a file.</summary>
 /// <param name="Plate">The plate to print, by <see cref="PrintPlate.Number"/>; null for the file's only plate.</param>
 /// <param name="Options">The start options by <see cref="SettingField.Key"/>; options left out keep their defaults.</param>
-public sealed record PrintStartChoices(int? Plate = null, IReadOnlyDictionary<string, string>? Options = null);
+public sealed record PrintStartChoices(int? Plate = null, IReadOnlyDictionary<string, string>? Options = null)
+{
+    /// <summary>
+    /// The plate's filaments as the plan showed them to the user, so a connector can refuse a start that would now
+    /// print from other spools. Null when the user was shown none.
+    /// </summary>
+    public IReadOnlyList<PlateFilament>? ShownFilaments { get; init; }
+}

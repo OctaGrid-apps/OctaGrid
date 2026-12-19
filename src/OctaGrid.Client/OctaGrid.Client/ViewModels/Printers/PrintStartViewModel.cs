@@ -164,7 +164,10 @@ public partial class PrintStartViewModel : ViewModelBase, IDialogParticipant<Pri
             ? new PrintStartChoices()
             : new PrintStartChoices(
                 SelectedPlate?.Number,
-                Options.ToDictionary(o => o.Key, o => o.Value, StringComparer.Ordinal));
+                Options.ToDictionary(o => o.Key, o => o.Value, StringComparer.Ordinal))
+            {
+                ShownFilaments = SelectedPlate?.Plate.Filaments,
+            };
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog(null);

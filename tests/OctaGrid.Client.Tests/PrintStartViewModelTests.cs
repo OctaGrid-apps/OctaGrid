@@ -60,6 +60,15 @@ public class PrintStartViewModelTests
     }
 
     [Fact]
+    public async Task The_choices_carry_the_filaments_the_user_was_shown()
+    {
+        var plan = DesignPrinterCommandsClient.DesignPlan("benchy.gcode.3mf");
+        var (start, _) = await LoadedAsync(plan);
+
+        Assert.Equal(plan.Plates[0].Filaments, start.Choices().ShownFilaments);
+    }
+
+    [Fact]
     public async Task A_printer_without_choices_only_needs_the_confirmation()
     {
         var (start, _) = await LoadedAsync(plan: null);

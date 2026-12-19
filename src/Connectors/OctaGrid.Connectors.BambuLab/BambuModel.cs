@@ -10,14 +10,14 @@ internal static class BambuModel
     // take ftp:///<name>, the file where FTP put it. The same split is used by the Home Assistant integration.
     private static readonly string[] SdCardModels = ["Bambu Lab X1", "Bambu Lab P1", "Bambu Lab A1"];
 
-    /// <summary>The printer's product name, such as "Bambu Lab H2S", from a <c>get_version</c> answer.</summary>
+    /// <summary>Reads the printer's product name, such as "Bambu Lab H2S". False when this is no <c>get_version</c> answer.</summary>
     /// <param name="info">The message's <c>info</c> object.</param>
-    /// <param name="productName">The name, when the answer has one.</param>
+    /// <param name="productName">The name, or empty when the answer does not give one.</param>
     public static bool TryReadProductName(JsonElement info, out string productName)
     {
         productName = string.Empty;
         if (info.ValueKind != JsonValueKind.Object
-            || !info.TryGetProperty("command", out var command) || command.GetString() != "get_version"
+            || !info.TryGetProperty("command", out var command) || command.ValueKind != JsonValueKind.String || command.GetString() != "get_version"
             || !info.TryGetProperty("module", out var modules) || modules.ValueKind != JsonValueKind.Array)
         {
             return false;
@@ -31,16 +31,19 @@ internal static class BambuModel
                 && product.GetString() is { Length: > 0 } text)
             {
                 productName = text;
-                return true;
+                break;
             }
         }
 
-        return false;
+        return true;
     }
 
-    /// <summary>The URL the start command gives for a file in the storage's root, for the model named.</summary>
+    /// <summary>
+    /// The URL the start command gives for a file in the storage's root, for the model named. An empty name, from
+    /// a printer that does not say its model, gets the SD card path.
+    /// </summary>
     public static string FileUrl(string productName, string fileName) =>
-        SdCardModels.Any(m => productName.StartsWith(m, StringComparison.OrdinalIgnoreCase))
+        productName.Length == 0 || SdCardModels.Any(m => productName.StartsWith(m, StringComparison.OrdinalIgnoreCase))
             ? $"file:///sdcard/{fileName}"
             : $"ftp:///{fileName}";
 }

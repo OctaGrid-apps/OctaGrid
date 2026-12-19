@@ -9,7 +9,7 @@ internal sealed record ProjectFileOptions
     /// <summary>Display name of the job.</summary>
     public string SubtaskName { get; init; } = "";
 
-    /// <summary>Full file URL, e.g. "file:///sdcard/model.3mf" or "ftp://model.3mf".</summary>
+    /// <summary>Full file URL, e.g. "file:///sdcard/model.3mf" or "ftp:///model.3mf".</summary>
     public required string Url { get; init; }
 
     /// <summary>Optional file name (not needed if <see cref="Url"/> contains the full path).</summary>

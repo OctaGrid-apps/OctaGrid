@@ -392,8 +392,18 @@ public class BambuPrintControlTests
     [InlineData("Bambu Lab P2S", "ftp:///a.gcode.3mf")]
     [InlineData("Bambu Lab H2S", "ftp:///a.gcode.3mf")]
     [InlineData("Bambu Lab H2D", "ftp:///a.gcode.3mf")]
+    [InlineData("", "file:///sdcard/a.gcode.3mf")]
     public void The_start_command_names_the_file_the_way_the_model_takes_it(string productName, string url) =>
         Assert.Equal(url, ProjectFileOptions.ForFile(productName, "a.gcode.3mf", 1, new BambuFilamentMapping(false, [])).Url);
+
+    [Fact]
+    public void A_version_answer_that_does_not_name_the_model_leaves_it_empty()
+    {
+        var info = Print("""{ "command": "get_version", "module": [ { "name": "ota", "sw_ver": "01.02.00.00" } ] }""");
+
+        Assert.True(BambuModel.TryReadProductName(info, out var productName));
+        Assert.Empty(productName);
+    }
 
     [Fact]
     public void The_model_is_read_from_the_version_answer()
@@ -506,6 +516,51 @@ public class BambuPrintControlTests
         Assert.True(BambuFilamentMatcher.TryMatch(Plate(new BambuPlateFilament(1, "PLA", "FFFFFF")), loaded, out var mapping, out _));
 
         Assert.False(mapping.UseAms);
+    }
+
+    [Fact]
+    public void An_AMS_tray_is_used_before_an_external_spool_that_is_only_nearer_in_colour()
+    {
+        var loaded = Loaded("""
+            {
+              "ams": { "ams": [ { "id": "0", "tray": [ { "id": "0", "tray_type": "PLA", "tray_color": "000000FF" } ] } ] },
+              "vt_tray": { "id": "254", "tray_type": "PLA", "tray_color": "FF3300FF" }
+            }
+            """);
+
+        Assert.True(BambuFilamentMatcher.TryMatch(Plate(new BambuPlateFilament(1, "PLA", "FF0000")), loaded, out var mapping, out _));
+
+        Assert.Equal([0], mapping.AmsMapping);
+    }
+
+    [Fact]
+    public void Without_an_AMS_a_printer_with_an_external_holder_per_nozzle_cannot_start()
+    {
+        // The holders as recorded from an H2D; the second report lists one holder only.
+        var loaded = Loaded(
+            """{ "ams": { "ams": [] }, "vir_slot": [{ "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }, { "id": "255", "tray_type": "PLA", "tray_color": "00000000" }] }""",
+            """{ "vir_slot": [{ "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }] }""");
+
+        Assert.Null(loaded.ExternalSpool);
+        Assert.False(BambuFilamentMatcher.TryMatch(Plate(new BambuPlateFilament(1, "PLA", "FFFFFF")), loaded, out _, out var problem));
+        Assert.Contains("two nozzles", problem);
+    }
+
+    [Fact]
+    public void The_filaments_shown_differ_once_another_spool_would_be_used()
+    {
+        var plate = Plate(new BambuPlateFilament(1, "PLA", "FFFFFF"));
+        IReadOnlyList<PlateFilament> Shown(string report)
+        {
+            var loaded = Loaded(report);
+            Assert.True(BambuFilamentMatcher.TryMatch(plate, loaded, out var mapping, out _));
+            return BambuFilamentMatcher.Describe(plate, loaded, mapping);
+        }
+
+        var before = Shown(FullReport);
+
+        Assert.Equal(before, Shown(FullReport));
+        Assert.NotEqual(before, Shown(FullReport.Replace("FFFFFFFF", "112233FF")));
     }
 
     [Fact]
