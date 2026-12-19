@@ -140,20 +140,6 @@
                     ShowProgressText="False"
                     Value="{Binding Item.Progress}" />
             </Grid>
-            <Border
-                Padding="{DynamicResource Padding.Chip}"
-                Background="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Background}}"
-                BorderBrush="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}"
-                BorderThickness="1"
-                CornerRadius="{DynamicResource RadiusSm}"
-                IsVisible="{Binding Item.ConditionMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <TextBlock Foreground="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}" Text="{Binding Item.ConditionMessage}">
-                    <ToolTip.Tip>
-                        <ListBox ItemsSource="{Binding Item.ConditionMessages}" />
-                    </ToolTip.Tip>
-                </TextBlock>
-            </Border>
-
             <!--
                 One tile per nozzle, then the bed, filling the card's width. Three fit side by side; with more the row
                 scrolls sideways.
@@ -179,15 +165,21 @@
             <Border BorderBrush="{DynamicResource CardBorderBrush}" Classes="divided">
                 <StackPanel HorizontalAlignment="Right" Classes="inline">
 
-                    <Button
-                        MinWidth="{DynamicResource Space10}"
-                        HorizontalContentAlignment="Center"
-                        AutomationProperties.Name="Show events"
-                        Classes="icon"
-                        Command="{Binding ShowEventsCommand}"
-                        ToolTip.Tip="Show events">
-                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.TextBulletListSquareClock20Regular}" />
-                    </Button>
+                    <Panel>
+                        <Button
+                            MinWidth="{DynamicResource Space10}"
+                            HorizontalContentAlignment="Center"
+                            AutomationProperties.Name="{Binding Item.ShowEventsLabel}"
+                            Classes="icon"
+                            Command="{Binding ShowEventsCommand}"
+                            ToolTip.Tip="{Binding Item.ShowEventsLabel}">
+                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.TextBulletListSquareClock20Regular}" />
+                        </Button>
+                        <Ellipse
+                            Classes="unseen-dot"
+                            Classes.severity-error="{Binding Item.HasUnseenError}"
+                            Classes.severity-warning="{Binding Item.HasUnseenWarning}" />
+                    </Panel>
 
                     <Button
                         MinWidth="{DynamicResource Space10}"

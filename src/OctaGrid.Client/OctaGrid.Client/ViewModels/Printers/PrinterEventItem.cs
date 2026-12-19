@@ -1,4 +1,5 @@
 using System.Globalization;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Messaging;
 
 namespace OctaGrid.Client.ViewModels;
@@ -12,6 +13,12 @@ public sealed class PrinterEventItem
     }
 
     public PrinterEvent Event { get; }
+
+    public bool IsError => Event.Severity >= PrinterSeverity.Error;
+
+    public bool IsInfo => Event.Severity <= PrinterSeverity.Info;
+
+    public bool IsWarning => Event.Severity == PrinterSeverity.Warning;
 
     public string Message => Event.Message;
 

@@ -65,6 +65,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         Item.PropertyChanged += OnItemPropertyChanged;
         Card.PropertyChanged += OnCardPropertyChanged;
         Files.PropertyChanged += OnFilesPropertyChanged;
+        PrinterEvents.PropertyChanged += OnEventsPropertyChanged;
         appSettings.SettingsChanged += OnSettingsChanged;
         appSettings.ChangeTakenBack += OnSettingsChanged;
 
@@ -143,6 +144,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         Item.PropertyChanged -= OnItemPropertyChanged;
         Card.PropertyChanged -= OnCardPropertyChanged;
         Files.PropertyChanged -= OnFilesPropertyChanged;
+        PrinterEvents.PropertyChanged -= OnEventsPropertyChanged;
         Files.StopLoadingThumbnails();
         Files.StopFollowingUpload();
         _appSettings.SettingsChanged -= OnSettingsChanged;
@@ -154,6 +156,8 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     partial void OnSelectedTabIndexChanged(int value)
     {
+        MarkShownEventsSeen();
+
         switch ((PrinterPageTab)value)
         {
             case PrinterPageTab.Files:
@@ -177,6 +181,23 @@ public partial class PrinterPageViewModel : ViewModelBase
                 _consoleRequested = true;
                 _ = PrinterConsole.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 break;
+        }
+    }
+
+    private void OnEventsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PrinterEventsViewModel.IsLoading))
+        {
+            MarkShownEventsSeen();
+        }
+    }
+
+    // Events that failed to load were not shown, so the dot stays: nothing else tells the user about them.
+    private void MarkShownEventsSeen()
+    {
+        if (!_stopped && SelectedTabIndex == (int)PrinterPageTab.Events && PrinterEvents.IsUpToDate)
+        {
+            Item.MarkConditionsSeen();
         }
     }
 
@@ -283,6 +304,11 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(PrinterStatusWidget.UnseenSeverity) && Item.UnseenSeverity is not null)
+        {
+            MarkShownEventsSeen();
+        }
+
         if (e.PropertyName is nameof(PrinterStatusWidget.State))
         {
             PrinterActions.State = Item.State;

@@ -143,26 +143,6 @@
                     </StackPanel>
                 </Grid>
 
-                <!--  Conditions  -->
-                <Border
-                    Padding="{DynamicResource Padding.Chip}"
-                    Background="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Background}}"
-                    BorderBrush="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}"
-                    BorderThickness="1"
-                    CornerRadius="{DynamicResource RadiusSm}"
-                    IsVisible="{Binding Item.ConditionMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <ItemsControl ItemsSource="{Binding Item.ConditionMessages}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <TextBlock
-                                    Foreground="{Binding $parent[ItemsControl].((vm:PrinterPageViewModel)DataContext).Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}"
-                                    Text="{Binding}"
-                                    TextWrapping="Wrap" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Border>
-
                 <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
                     <TabItem Header="Overview">
                         <StackPanel Spacing="{DynamicResource Gap.PageSection}">
@@ -608,7 +588,16 @@
                     </TabItem>
 
                     <!--  What happened to the printer  -->
-                    <TabItem Header="Events">
+                    <TabItem AutomationProperties.Name="{Binding Item.EventsLabel}" ToolTip.Tip="{Binding Item.EventsLabel}">
+                        <TabItem.Header>
+                            <Panel Classes="tab-header">
+                                <TextBlock Text="Events" />
+                                <Ellipse
+                                    Classes="unseen-dot"
+                                    Classes.severity-error="{Binding Item.HasUnseenError}"
+                                    Classes.severity-warning="{Binding Item.HasUnseenWarning}" />
+                            </Panel>
+                        </TabItem.Header>
                         <Border
                             Background="{DynamicResource CardBackground}"
                             BorderBrush="{DynamicResource CardBorderBrush}"

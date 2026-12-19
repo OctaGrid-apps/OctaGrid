@@ -180,11 +180,25 @@ public class PrinterPageTabsTests
             return Task.FromResult(new ConsolePage([], 0, false, Guid.NewGuid()));
         }
 
-        public Task<PrinterEventPage> GetPrinterEventsAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken)
+        public async Task<PrinterEventPage> GetPrinterEventsAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken)
         {
             EventRequests++;
-            return Task.FromResult(new PrinterEventPage([], 0, false, Guid.NewGuid()));
+            if (EventsFailure is not null)
+            {
+                throw EventsFailure;
+            }
+
+            await EventsGate;
+            cancellationToken.ThrowIfCancellationRequested();
+            return new PrinterEventPage([], 0, false, EventsHistoryId);
         }
+
+        public Exception? EventsFailure { get; set; }
+
+        /// <summary>The events are sent once this completes.</summary>
+        public Task EventsGate { get; set; } = Task.CompletedTask;
+
+        public Guid EventsHistoryId { get; } = Guid.NewGuid();
 
         public Exception? StartFailure { get; set; }
 

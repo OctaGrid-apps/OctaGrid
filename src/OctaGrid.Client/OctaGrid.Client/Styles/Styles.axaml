@@ -228,6 +228,28 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         <Setter Property="Margin" Value="{DynamicResource Margin.SetupDot}" />
     </Style>
 
+    <!--  Says that a warning or an error appeared since the user last looked; hidden without one.  -->
+    <Style Selector="Ellipse.unseen-dot">
+        <Setter Property="Width" Value="{DynamicResource Size.CornerDot}" />
+        <Setter Property="Height" Value="{DynamicResource Size.CornerDot}" />
+        <Setter Property="Margin" Value="{DynamicResource Margin.CornerDot}" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Panel.tab-header &gt; Ellipse.unseen-dot">
+        <Setter Property="Margin" Value="{DynamicResource Margin.TabDot}" />
+    </Style>
+    <Style Selector="Ellipse.unseen-dot.severity-error">
+        <Setter Property="Fill" Value="{DynamicResource Severity.Error.Foreground}" />
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Ellipse.unseen-dot.severity-warning">
+        <Setter Property="Fill" Value="{DynamicResource Severity.Warning.Foreground}" />
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+
     <!--  The chevron of a button that opens a picker.  -->
     <Style Selector=":is(PathIcon).dropdown-chevron">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -288,6 +310,20 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
     <Style Selector="Border.tile.warning :is(PathIcon).warning">
         <Setter Property="Foreground" Value="{DynamicResource SystemErrorTextColor}" />
         <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
+    <!--  The badge of a printer event, by how serious the event is.  -->
+    <Style Selector="controls|Badge.severity-error">
+        <Setter Property="Background" Value="{DynamicResource Severity.Error.Background}" />
+        <Setter Property="Foreground" Value="{DynamicResource Severity.Error.Foreground}" />
+    </Style>
+    <Style Selector="controls|Badge.severity-warning">
+        <Setter Property="Background" Value="{DynamicResource Severity.Warning.Background}" />
+        <Setter Property="Foreground" Value="{DynamicResource Severity.Warning.Foreground}" />
+    </Style>
+    <Style Selector="controls|Badge.severity-info">
+        <Setter Property="Background" Value="{DynamicResource Severity.Info.Background}" />
+        <Setter Property="Foreground" Value="{DynamicResource Severity.Info.Foreground}" />
     </Style>
 
     <!--  ═══════════════ CONTROLS ═══════════════  -->

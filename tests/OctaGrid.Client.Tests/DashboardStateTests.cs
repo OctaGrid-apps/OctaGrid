@@ -178,4 +178,22 @@ public class DashboardStateTests
 
         Assert.All(page.Printers, card => Assert.DoesNotContain(card, before));
     }
+
+    [Fact]
+    public async Task A_message_the_user_has_seen_is_not_new_again_after_a_refresh()
+    {
+        var (page, _) = Create();
+        await page.ShowCommand.ExecuteAsync(null);
+        PrinterCondition[] conditions =
+            [new PrinterCondition("filament.low", PrinterSeverity.Warning, "Low") { Since = DateTimeOffset.UnixEpoch }];
+        page.Printers[0].Item.SetConditions(conditions);
+        page.Printers[0].Item.MarkConditionsSeen();
+
+        await page.RefreshPrintersCommand.ExecuteAsync(null);
+        page.Printers[0].Item.SetConditions(conditions);
+        page.Printers[1].Item.SetConditions(conditions);
+
+        Assert.Null(page.Printers[0].Item.UnseenSeverity);
+        Assert.Equal(PrinterSeverity.Warning, page.Printers[1].Item.UnseenSeverity);
+    }
 }

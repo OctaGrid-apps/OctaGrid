@@ -84,6 +84,12 @@ public abstract partial class LiveLogViewModel<TEntry, TItem> : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial bool IsLoading { get; set; }
 
+    /// <summary>
+    /// True while the rows include everything the agent was last asked for. False after a load that failed, was cancelled
+    /// or only finished once the list was closed, because nobody saw what it would have added.
+    /// </summary>
+    internal bool IsUpToDate { get; private set; }
+
     /// <summary>The rows, newest first. Subclasses show them under the name that fits what they are.</summary>
     protected ObservableCollection<TItem> Items { get; } = [];
 
@@ -168,6 +174,7 @@ public abstract partial class LiveLogViewModel<TEntry, TItem> : ViewModelBase
             return;
         }
 
+        IsUpToDate = false;
         IsLoading = true;
         ErrorMessage = null;
         try
@@ -180,6 +187,7 @@ public abstract partial class LiveLogViewModel<TEntry, TItem> : ViewModelBase
             while (_reloadRequested);
 
             IsLoaded = true;
+            IsUpToDate = !_closed;
         }
         catch (OperationCanceledException)
         {

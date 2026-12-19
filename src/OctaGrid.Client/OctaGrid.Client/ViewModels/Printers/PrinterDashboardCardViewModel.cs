@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -80,6 +81,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggerFactory.CreateLogger<PrinterDashboardCardViewModel>();
         AskToStart = ShowStartDialogAsync;
+        ShowEventsDialog = events => this.ShowOverlayDialogAsync($"{Item.Name} events", events);
 
         WeakReferenceMessenger.Default.Register<PrinterTelemetryData, Guid>(this, item.Id, HandlePrinterTelemetry);
         WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
@@ -314,11 +316,42 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         }
     }
 
+    /// <summary>Shows the events until the user closes them. Replaced in tests, where no one closes a dialog.</summary>
+    internal Func<PrinterEventsViewModel, Task> ShowEventsDialog { get; set; }
+
     [RelayCommand]
     private async Task ShowEvents()
     {
         var events = CreateEventsViewModel();
-        await this.ShowOverlayDialogAsync($"{Item.Name} events", events);
+        events.PropertyChanged += OnEventsPropertyChanged;
+        try
+        {
+            await ShowEventsDialog(events);
+        }
+        finally
+        {
+            events.PropertyChanged -= OnEventsPropertyChanged;
+        }
+
+        // The open dialog listed what happened meanwhile.
+        MarkSeen();
+
+        void OnEventsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(PrinterEventsViewModel.IsLoading))
+            {
+                MarkSeen();
+            }
+        }
+
+        // Events that failed to load were not shown, so the dot stays.
+        void MarkSeen()
+        {
+            if (events.IsUpToDate)
+            {
+                Item.MarkConditionsSeen();
+            }
+        }
     }
 
     [RelayCommand]

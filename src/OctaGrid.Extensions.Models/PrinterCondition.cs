@@ -12,4 +12,11 @@ namespace OctaGrid.Extensions.Models;
 /// </param>
 /// <param name="Severity">How serious the condition is.</param>
 /// <param name="Message">A short sentence for the user.</param>
-public record PrinterCondition(string Code, PrinterSeverity Severity, string Message);
+public record PrinterCondition(string Code, PrinterSeverity Severity, string Message)
+{
+    /// <summary>
+    /// When the condition appeared or last changed its severity or message, or null when that is not known. The host
+    /// sets it on the snapshots it passes on; what a connector puts here is ignored.
+    /// </summary>
+    public DateTimeOffset? Since { get; init; }
+}

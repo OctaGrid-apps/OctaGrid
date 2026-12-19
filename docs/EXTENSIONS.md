@@ -195,7 +195,8 @@ left out is gone, and a sensor whose value is not known yet is listed with `Curr
 *right now*, each as a `PrinterCondition` with a stable `Code` (such as `connection.failed`), a `Severity` and a short
 `Message`. Every snapshot carries the complete set, so a problem that is over is simply left out; there is nothing to
 clear. Keep the same `Code` while the same problem lasts, and keep the list to a handful of entries. OctaGrid keeps at
-most 10 per snapshot (the most serious), cuts long text, and ignores entries without a code or message.
+most 10 per snapshot (the most serious), cuts long text, and ignores entries without a code or message. It sets `Since`
+(when the condition appeared or last changed) itself, so leave that out.
 
 **You do not write a history.** OctaGrid compares each snapshot with the previous one and records an event when the state
 changes and when a condition appears, changes or goes away. A client that connects later, or is closed and reopened,

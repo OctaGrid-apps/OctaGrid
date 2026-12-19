@@ -57,6 +57,8 @@ OctaGrid.Extensions.Models.PrinterActionSource
 OctaGrid.Extensions.Models.PrinterActionSource.BuiltIn = 0 -> OctaGrid.Extensions.Models.PrinterActionSource
 OctaGrid.Extensions.Models.PrinterActionSource.Discovered = 1 -> OctaGrid.Extensions.Models.PrinterActionSource
 OctaGrid.Extensions.Models.PrinterActionSource.UserDefined = 2 -> OctaGrid.Extensions.Models.PrinterActionSource
+OctaGrid.Extensions.Models.PrinterCondition.Since.get -> System.DateTimeOffset?
+OctaGrid.Extensions.Models.PrinterCondition.Since.init -> void
 OctaGrid.Extensions.Models.SettingField.Maximum.get -> double?
 OctaGrid.Extensions.Models.SettingField.Maximum.init -> void
 OctaGrid.Extensions.Models.SettingField.Minimum.get -> double?

@@ -101,6 +101,39 @@ public class EventRecordingTelemetrySinkTests
         Assert.Equal(["ok"], inner.Sent[1].Conditions.Select(c => c.Code));
     }
 
+    [Fact]
+    public void A_time_set_by_an_extension_is_replaced_and_does_not_make_the_condition_look_changed()
+    {
+        var inner = new FakeTelemetry();
+        var log = new PrinterEventLog(new SwitchableTimeProvider());
+        var sink = new EventRecordingTelemetrySink(inner, log);
+
+        for (var day = 1; day <= 3; day++)
+        {
+            sink.Send(new PrinterTelemetry(Printer)
+            {
+                Conditions = [new PrinterCondition("c", PrinterSeverity.Warning, "Careful") { Since = DateTimeOffset.MaxValue.AddDays(-day) }]
+            });
+        }
+
+        Assert.All(inner.Sent, s => Assert.Equal(DateTimeOffset.UnixEpoch, Assert.Single(s.Conditions).Since));
+        Assert.Single(log.Get(Printer, null, 10).Events);
+    }
+
+    [Fact]
+    public void When_recording_fails_a_time_set_by_an_extension_is_not_passed_on()
+    {
+        var inner = new FakeTelemetry();
+        var sink = new EventRecordingTelemetrySink(inner, new PrinterEventLog(new SwitchableTimeProvider { Broken = true }));
+
+        sink.Send(new PrinterTelemetry(Printer)
+        {
+            Conditions = [new PrinterCondition("c", PrinterSeverity.Warning, "Careful") { Since = DateTimeOffset.MaxValue }]
+        });
+
+        Assert.Null(Assert.Single(Assert.Single(inner.Sent).Conditions).Since);
+    }
+
     private sealed class SwitchableTimeProvider : TimeProvider
     {
         public bool Broken { get; set; }
