@@ -16,13 +16,14 @@ namespace OctaGrid.Client.ViewModels;
 /// <see cref="PrinterActionOverrideRules"/>, and shows what the backend refused. The result is the saved change (an empty
 /// one after a reset), or null when the user cancels.
 /// </summary>
-public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogParticipant<PrinterActionOverride?>
+public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogParticipant<PrinterActionOverride?>, IDismissibleDialog
 {
     private readonly PrinterActionDescriptor _action;
     private readonly IPrinterCommandsClient _commands;
     private readonly ILogger _logger;
     private readonly Guid _printerId;
     private readonly bool _shared;
+    private readonly IReadOnlyList<object?> _initial;
 
     public PrinterActionCustomizeViewModel(
         Guid printerId,
@@ -55,6 +56,7 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
         CanKeepStates = action.AvailableStates.Count > 0;
         KeepStates = CanKeepStates && safety?.AvailableStates is null;
         States = new ActionStatesViewModel(safety?.AvailableStates ?? action.AvailableStates);
+        _initial = Entered();
     }
 
     public string ActionId => _action.Id;
@@ -129,6 +131,9 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
             Revision = _action.Revision,
         };
 
+    private IReadOnlyList<object?> Entered() =>
+        [Name, Description, Icon, Color.Hex, SelectedDanger?.Danger, KeepStates, .. States.Selected.Cast<object?>()];
+
     private bool CanSave => !IsSaving;
 
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -181,4 +186,10 @@ public partial class PrinterActionCustomizeViewModel : ViewModelBase, IDialogPar
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog<PrinterActionOverride?>(null);
+
+    bool IDismissibleDialog.CanDismiss => !IsSaving;
+
+    bool IDismissibleDialog.HasUnsavedChanges => !Entered().SequenceEqual(_initial);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }

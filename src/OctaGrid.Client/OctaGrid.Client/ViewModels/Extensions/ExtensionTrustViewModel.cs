@@ -8,7 +8,7 @@ namespace OctaGrid.Client.ViewModels;
 /// Asks the user whether to run an extension they installed. It names the publisher and what the extension says it
 /// needs; nothing from the extension has been loaded at this point.
 /// </summary>
-public partial class ExtensionTrustViewModel(ExtensionInfo info) : ViewModelBase, IDialogParticipant<bool>
+public partial class ExtensionTrustViewModel(ExtensionInfo info) : ViewModelBase, IDialogParticipant<bool>, IDismissibleDialog
 {
     public string Name => info.Name;
 
@@ -25,4 +25,6 @@ public partial class ExtensionTrustViewModel(ExtensionInfo info) : ViewModelBase
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog(false);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }

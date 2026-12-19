@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Client.Contracts;
-using OctaGrid.Client.Controls.Dialogs;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
@@ -106,10 +105,11 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private async Task DeletePrinter(PrinterListItem printer, CancellationToken cancellationToken)
     {
-        var result = await this.ShowOverlayDialogAsync<DialogResult>("Delete printer",
-            $"Are you sure you want to delete '{printer.Name}' printer?",
-            DialogCommands.YesNo);
-        if (result == DialogResult.Yes)
+        var confirm = new ConfirmViewModel(
+            string.Empty,
+            "Delete printer",
+            $"Delete \"{printer.Name}\"? Its settings and saved credentials are removed. Its print history is kept. This cannot be undone.");
+        if (await this.ShowOverlayDialogAsync("Delete printer", confirm) == true)
         {
             try
             {

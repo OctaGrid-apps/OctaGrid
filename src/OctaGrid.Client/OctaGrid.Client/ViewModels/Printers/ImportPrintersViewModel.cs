@@ -108,11 +108,12 @@ public partial class ImportPrinterRowViewModel : ObservableObject
 /// Shows the printers of a profile file and lets the user choose the agent, which printers to import, rename those whose
 /// name is taken and fill in what the file lacks. The backend checks everything again when they are imported.
 /// </summary>
-public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant<ImportPrinterProfilesRequest>
+public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant<ImportPrinterProfilesRequest>, IDismissibleDialog
 {
     private readonly Func<Guid?, IReadOnlyList<ConnectorDescriptor>> _connectorsOf;
     private readonly HashSet<string> _existingNames;
     private readonly PrinterProfilesFile _file;
+    private readonly IReadOnlyList<object?> _initial;
 
     /// <param name="file">The file as the backend read it.</param>
     /// <param name="existingNames">The names of the printers already in the workspace.</param>
@@ -134,6 +135,8 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
         {
             Printers = BuildRows(null);
         }
+
+        _initial = Entered();
     }
 
     public IReadOnlyList<ImportAgentChoice> Agents { get; }
@@ -228,6 +231,16 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog(null);
+
+    bool IDismissibleDialog.HasUnsavedChanges => !Entered().SequenceEqual(_initial);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
+
+    private IReadOnlyList<object?> Entered() =>
+    [
+        SelectedAgent?.Id,
+        .. Printers.SelectMany(p => new object?[] { p.IsSelected, p.Name }.Concat(p.Fields.SelectMany(f => new object?[] { f.Key, f.Value }))),
+    ];
 
     private bool Validate(IReadOnlyList<ImportPrinterRowViewModel> chosen)
     {

@@ -8,7 +8,7 @@ namespace OctaGrid.Client.ViewModels;
 public sealed record LibraryFolderChoice(Guid FolderId, string Path);
 
 /// <summary>Asks which folder to move something to.</summary>
-public partial class FolderChoiceViewModel : ViewModelBase, IDialogParticipant<LibraryFolderChoice>
+public partial class FolderChoiceViewModel : ViewModelBase, IDialogParticipant<LibraryFolderChoice>, IDismissibleDialog
 {
     public FolderChoiceViewModel(IReadOnlyList<LibraryFolderChoice> folders)
     {
@@ -29,4 +29,6 @@ public partial class FolderChoiceViewModel : ViewModelBase, IDialogParticipant<L
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog(null);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }

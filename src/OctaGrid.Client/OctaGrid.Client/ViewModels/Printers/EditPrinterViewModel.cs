@@ -11,12 +11,13 @@ using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Client.ViewModels;
 
-public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Printer>
+public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Printer>, IDismissibleDialog
 {
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly ILogger<EditPrinterViewModel> _logger;
     private readonly IReadOnlyList<PrinterListItem> _existing;
     private readonly Guid _workspaceId;
+    private readonly IReadOnlyList<object?> _initial;
 
     // Above this many found printers, a filter box is offered.
     internal const int FilterThreshold = 8;
@@ -54,6 +55,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         Item.PropertyChanged += OnItemPropertyChanged;
         Item.ErrorsChanged += OnItemErrorsChanged;
         Item.FieldsChanged += OnItemFieldsChanged;
+        _initial = Entered();
     }
 
     private void OnItemFieldsChanged(object? sender, EventArgs e) => TestConnectionCommand.NotifyCanExecuteChanged();
@@ -87,6 +89,22 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TestResultStateKey))]
     public partial bool TestSucceeded { get; set; }
+
+    /// <summary>
+    /// The id of the chosen connector, spelled as the list has it. The list sets null when the printer's connector is not
+    /// available; the printer keeps its connector then.
+    /// </summary>
+    public string? SelectedConnectorId
+    {
+        get => Item.Connector?.Id ?? Item.ConnectorId;
+        set
+        {
+            if (value is not null && !string.Equals(value, Item.ConnectorId, StringComparison.OrdinalIgnoreCase))
+            {
+                Item.ConnectorId = value;
+            }
+        }
+    }
 
     public bool CanTestPritnerConnection() => Item.CanTestConnection();
 
@@ -279,6 +297,10 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         this.ReturnResultFromOverlayDialog(null);
     }
 
+    bool IDismissibleDialog.HasUnsavedChanges => !Entered().SequenceEqual(_initial);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
+
     [RelayCommand]
     private void Confirm()
     {
@@ -291,6 +313,13 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
             this.ReturnResultFromOverlayDialog(Item.ToPrinter());
         }
     }
+
+    // The form as typed, so a value that cannot be read yet also counts as a change.
+    private IReadOnlyList<object?> Entered() =>
+    [
+        Item.Name, Item.ConnectorId, Item.IsEnabled,
+        .. Item.Fields.SelectMany(f => new object?[] { f.Key, f.Value, f.IsSavedValueRemoved }),
+    ];
 
     private void Cleanup()
     {
@@ -308,6 +337,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     {
         if (e.PropertyName is nameof(Item.ConnectorId))
         {
+            OnPropertyChanged(nameof(SelectedConnectorId));
             OnPropertyChanged(nameof(CanTestPritnerConnection));
         }
     }

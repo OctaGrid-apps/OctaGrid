@@ -14,12 +14,7 @@
             <TextBox
                 x:Name="input"
                 AutomationProperties.Name="{Binding Label}"
-                Text="{Binding Text}">
-                <TextBox.KeyBindings>
-                    <KeyBinding Command="{Binding ConfirmCommand}" Gesture="Enter" />
-                    <KeyBinding Command="{Binding CancelCommand}" Gesture="Escape" />
-                </TextBox.KeyBindings>
-            </TextBox>
+                Text="{Binding Text}" />
         </StackPanel>
 
         <StackPanel
@@ -30,7 +25,8 @@
             <Button
                 Classes="primary"
                 Command="{Binding ConfirmCommand}"
-                Content="{Binding ConfirmText}" />
+                Content="{Binding ConfirmText}"
+                IsDefault="True" />
         </StackPanel>
     </Grid>
 </UserControl>

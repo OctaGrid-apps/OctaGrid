@@ -246,10 +246,17 @@ public sealed class AgentExtensionsTests
         /// <summary>Awaited by every install before it reads the package: an agent still busy with it.</summary>
         public Func<CancellationToken, Task>? InstallGate { get; set; }
 
-        public Task<IReadOnlyList<ExtensionInfo>> GetExtensionsAsync(Guid agentId, CancellationToken cancellationToken)
+        /// <summary>Awaited by every change of the developer folder: an agent still busy with it.</summary>
+        public Task DeveloperFolderGate { get; set; } = Task.CompletedTask;
+
+        /// <summary>Awaited by every read of the extensions: an agent that answers slowly.</summary>
+        public Task ReadGate { get; set; } = Task.CompletedTask;
+
+        public async Task<IReadOnlyList<ExtensionInfo>> GetExtensionsAsync(Guid agentId, CancellationToken cancellationToken)
         {
             Calls.Add(("get", agentId));
-            return Task.FromResult<IReadOnlyList<ExtensionInfo>>(Installed.GetValueOrDefault(agentId) ?? []);
+            await ReadGate;
+            return Installed.GetValueOrDefault(agentId) ?? [];
         }
 
         public Task SetExtensionEnabledAsync(Guid agentId, string extensionId, bool enabled, CancellationToken cancellationToken)
@@ -290,11 +297,12 @@ public sealed class AgentExtensionsTests
             return Task.FromResult(_developerFolders.GetValueOrDefault(agentId));
         }
 
-        public Task<ExtensionInstallResult> SetDeveloperFolderAsync(Guid agentId, string? folder, CancellationToken cancellationToken)
+        public async Task<ExtensionInstallResult> SetDeveloperFolderAsync(Guid agentId, string? folder, CancellationToken cancellationToken)
         {
             Calls.Add(("set-developer-folder", agentId));
+            await DeveloperFolderGate;
             _developerFolders[agentId] = folder;
-            return Task.FromResult(ExtensionInstallResult.Ok(null, "Developer mode changed."));
+            return ExtensionInstallResult.Ok(null, "Developer mode changed.");
         }
 
         public Task<ExtensionInstallResult> ReloadDeveloperExtensionsAsync(Guid agentId, CancellationToken cancellationToken)

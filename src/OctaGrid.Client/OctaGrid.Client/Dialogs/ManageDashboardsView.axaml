@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="OctaGrid.Client.Dialogs.ManageDashboardsView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -84,8 +84,11 @@
                                     IsVisible="{Binding IsEditing}">
                                     <TextBox
                                         VerticalAlignment="Center"
+                                        IsVisible="{Binding IsEditing}"
+                                        Loaded="OnNameBoxLoaded"
                                         MaxLength="100"
                                         PlaceholderText="Dashboard name"
+                                        PropertyChanged="OnNameBoxPropertyChanged"
                                         Text="{Binding EditName}">
                                         <TextBox.KeyBindings>
                                             <KeyBinding Command="{Binding SaveCommand}" Gesture="Enter" />

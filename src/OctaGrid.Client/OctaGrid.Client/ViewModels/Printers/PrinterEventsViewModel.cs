@@ -13,7 +13,7 @@ namespace OctaGrid.Client.ViewModels;
 /// The events of one printer: what the agent recorded, newest first, kept up to date while it is shown (in the history
 /// dialog and on the printer page). Loading, paging and live notices are in <see cref="LiveLogViewModel{TEntry, TItem}" />.
 /// </summary>
-public partial class PrinterEventsViewModel : LiveLogViewModel<PrinterEvent, PrinterEventItem>, IDialogParticipant<bool>
+public partial class PrinterEventsViewModel : LiveLogViewModel<PrinterEvent, PrinterEventItem>, IDialogParticipant<bool>, IDismissibleDialog
 {
     /// <summary>How many events one request asks for.</summary>
     internal const int PageSize = 100;
@@ -60,6 +60,8 @@ public partial class PrinterEventsViewModel : LiveLogViewModel<PrinterEvent, Pri
         Stop();
         this.ReturnResultFromOverlayDialog(true);
     }
+
+    void IDismissibleDialog.Dismiss() => Close();
 
     private void HandleRecorded(object recipient, PrinterEventData message) =>
         HandleLive(message.Value.HistoryId, message.Value.Event);
