@@ -1,11 +1,11 @@
-# PreToolUse (Edit|Write|Bash): pre-alpha DB policy - only the single InitialCreate migration
+# PreToolUse (Edit|Write|Bash|PowerShell): pre-alpha DB policy - only the single InitialCreate migration
 # (and the model snapshot) may be created or changed; never add further migrations.
 $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $ti = $data.tool_input
 
 function Deny($msg) { [Console]::Error.WriteLine($msg); exit 2 }
 
-if ($data.tool_name -eq 'Bash') {
+if ($data.tool_name -in 'Bash', 'PowerShell') {
     if ($ti.command -match 'migrations\s+add\s+(?<name>\S+)' -and $Matches['name'] -notmatch '^["'']?InitialCreate["'']?$') {
         Deny "Blocked: pre-alpha DB policy forbids new EF migrations. Delete and regenerate the single 'InitialCreate' migration and snapshot instead (see AGENTS.md)."
     }
