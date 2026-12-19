@@ -168,16 +168,20 @@ public class UpdateTests
         (await service.NextCheckAsync()).SetResult(new AppUpdateInfo(true, "1.0.0", "1.2.0-beta.1", null, null));
         await found.Task.WaitAsync(TestContext.Current.CancellationToken);
 
-        var switchedBack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Not downloaded while the choice that let it be offered may still be taken back.
+        Assert.False(viewModel.ApplyUpdateCommand.CanExecute(null));
+
+        // The offer is cleared after the switch goes back, so this waits for the offer.
+        var offerCleared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         viewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(SettingsViewModel.ReceivePreReleaseUpdates))
+            if (e.PropertyName == nameof(SettingsViewModel.AvailableUpdate) && viewModel.AvailableUpdate is null)
             {
-                switchedBack.TrySetResult();
+                offerCleared.TrySetResult();
             }
         };
         (await settings.NextSaveAsync()).SetException(new IOException("Disk full."));
-        await switchedBack.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await offerCleared.Task.WaitAsync(TestContext.Current.CancellationToken);
         await check;
 
         Assert.False(viewModel.ReceivePreReleaseUpdates);

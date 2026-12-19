@@ -62,6 +62,43 @@ public class DeveloperModeSettingTests
     }
 
     [Fact]
+    public async Task Turning_developer_mode_off_leaves_the_agents_alone_when_it_was_turned_on_again_while_saving()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var store = new HeldSettingsStore(new ClientSettings
+            {
+                Mode = ClientMode.Local,
+                IsDeveloperMode = true,
+                DeveloperExtensionsFolder = "C:/dev",
+                DeveloperExtensionsAgentId = DesignOctaGridClient.DesignAgentId,
+            });
+            var extensions = new DesignExtensionsClient();
+            await extensions.SetDeveloperFolderAsync(DesignOctaGridClient.DesignAgentId, "C:/dev", CancellationToken.None);
+            var agents = new DesignOctaGridClient();
+            var viewModel = new SettingsViewModel(store, new ApplicationState(store), new NullUpdateService(),
+                extensionsClient: extensions, agentDirectory: new AgentDirectory(agents, agents));
+            var window = new Window();
+            window.SetValue(DialogManager.RegisterProperty, viewModel);
+            window.Show();
+            await viewModel.LoadDataCommand.ExecuteAsync(null);
+
+            viewModel.IsDeveloperMode = false;
+            var turnOff = await store.NextSaveAsync();
+            viewModel.IsDeveloperMode = true;
+            Answer(window, true);
+            turnOff.SetResult();
+            (await store.NextSaveAsync()).SetResult();
+            await store.Idle();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(store.ClientSettings.IsDeveloperMode);
+            Assert.Equal("C:/dev", await extensions.GetDeveloperFolderAsync(DesignOctaGridClient.DesignAgentId, CancellationToken.None));
+            window.Close();
+        });
+    }
+
+    [Fact]
     public async Task An_earlier_save_that_fails_while_the_question_is_open_leaves_the_switch_to_the_answer()
     {
         await HeadlessUi.RunAsync(async () =>
@@ -96,8 +133,9 @@ public class DeveloperModeSettingTests
             window.Close();
         });
 
-        // Answers the question that is open: there is one at a time.
-        static void Answer(Window window, bool agreed) =>
-            OverlayLayer.GetOverlayLayer(window)!.Children.OfType<OverlayDialog>().Single().Close(agreed);
     }
+
+    // Answers the question that is open: there is one at a time.
+    private static void Answer(Window window, bool agreed) =>
+        OverlayLayer.GetOverlayLayer(window)!.Children.OfType<OverlayDialog>().Single().Close(agreed);
 }

@@ -7,8 +7,8 @@ public interface IAppSettingsStore
     event EventHandler<ClientSettings>? SettingsChanged;
 
     /// <summary>
-    /// Raised when a change whose save failed or was cancelled is taken back and that changes
-    /// <see cref="ClientSettings" />, with the settings as they are now. Code that copied a value from
+    /// Raised when a change whose save failed or was cancelled is taken back, with the settings as they are now, which
+    /// may equal those before if a later change set the same values. Code that copied a value from
     /// <see cref="ClientSettings" /> while the change was saving follows it back here.
     /// </summary>
     event EventHandler<ClientSettings>? ChangeTakenBack;
@@ -29,4 +29,10 @@ public interface IAppSettingsStore
     /// synchronization context.
     /// </summary>
     Task UpdateAsync(Func<ClientSettings, ClientSettings> update, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Completes once no change is waiting to be saved, whether the saves succeeded or not. Changes asked for while it
+    /// waits are waited for too.
+    /// </summary>
+    Task WhenSavedAsync(CancellationToken cancellationToken = default);
 }

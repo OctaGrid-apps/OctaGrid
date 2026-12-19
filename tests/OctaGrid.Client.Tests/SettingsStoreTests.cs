@@ -136,6 +136,40 @@ public class SettingsStoreTests
     }
 
     [Fact]
+    public async Task A_change_taken_back_is_announced_even_when_a_later_change_already_set_the_same_value()
+    {
+        var store = new HeldSettingsStore();
+        var takenBack = new List<ClientSettings>();
+        store.ChangeTakenBack += (_, settings) => takenBack.Add(settings);
+
+        var on = store.UpdateAsync(s => s with { IsExpertMode = true }, Token);
+        var off = store.UpdateAsync(s => s with { IsExpertMode = false }, Token);
+        (await store.NextSaveAsync()).SetException(new IOException("Disk full."));
+        await Assert.ThrowsAsync<IOException>(() => on);
+        await off;
+
+        Assert.Equal([new ClientSettings()], takenBack);
+    }
+
+    [Fact]
+    public async Task Waiting_for_the_saves_ends_once_every_change_asked_for_is_saved_or_failed()
+    {
+        var store = new HeldSettingsStore();
+        var first = store.UpdateAsync(s => s with { IsExpertMode = true }, Token);
+        var second = store.UpdateAsync(s => s with { CloseToTray = false }, Token);
+
+        var saved = store.WhenSavedAsync(Token);
+        (await store.NextSaveAsync()).SetException(new IOException("Disk full."));
+        await Assert.ThrowsAsync<IOException>(() => first);
+        Assert.False(saved.IsCompleted);
+
+        (await store.NextSaveAsync()).SetResult();
+        await second;
+        await saved.WaitAsync(Token);
+        Assert.False(store.ClientSettings.CloseToTray);
+    }
+
+    [Fact]
     public async Task Startup_settings_keep_the_values_from_launch()
     {
         var store = new InMemorySettingsStore();

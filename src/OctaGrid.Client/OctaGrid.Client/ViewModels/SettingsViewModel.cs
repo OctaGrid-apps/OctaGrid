@@ -30,6 +30,8 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     private bool _askingExpertMode;
     private bool _askingDeveloperMode;
 
+    private int _preReleaseSaves;
+
     public SettingsViewModel(
         IAppSettingsStore appSettingsStore,
         ApplicationState appState,
@@ -101,7 +103,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     [NotifyCanExecuteChangedFor(nameof(ShowReleaseNotesCommand))]
     public partial AppUpdateInfo? AvailableUpdate { get; set; }
 
-    public bool CanApplyUpdate => HasAvailableUpdate && !IsUpdating;
+    // An update found while the pre-release choice is saving is downloaded only once that choice is kept: a failed save
+    // takes the offer back, and a downloaded update would be installed on exit whatever the choice.
+    public bool CanApplyUpdate => HasAvailableUpdate && !IsUpdating && _preReleaseSaves == 0;
 
     /// <summary>
     /// The download can be cancelled until it finishes; after that the update is installed and the app restarts.
@@ -594,6 +598,13 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Developer mode turned off");
+
+        // Turned on again while this was saving: the folder an agent has now may be the one chosen since.
+        if (_appSettings.ClientSettings.IsDeveloperMode)
+        {
+            return;
+        }
+
         await UnloadDeveloperExtensionsCommand.ExecuteAsync(null);
     }
 
@@ -711,7 +722,18 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     // running looks again for the new choice itself (CheckForUpdates).
     private async Task SavePreReleaseChoiceAndCheckAsync(bool value)
     {
-        if (!await TrySaveAsync(s => s with { ReceivePreReleaseUpdates = value }, "Updates"))
+        SetPreReleaseSaves(_preReleaseSaves + 1);
+        bool saved;
+        try
+        {
+            saved = await TrySaveAsync(s => s with { ReceivePreReleaseUpdates = value }, "Updates");
+        }
+        finally
+        {
+            SetPreReleaseSaves(_preReleaseSaves - 1);
+        }
+
+        if (!saved)
         {
             // A check run while the choice was saving may have found an update the choice that is kept excludes.
             if (ReceivesPreReleases() != value)
@@ -731,6 +753,13 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         {
             await CheckForUpdatesCommand.ExecuteAsync(null);
         }
+    }
+
+    private void SetPreReleaseSaves(int count)
+    {
+        _preReleaseSaves = count;
+        OnPropertyChanged(nameof(CanApplyUpdate));
+        ApplyUpdateCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnTransparencyEffectsChanged(bool value)

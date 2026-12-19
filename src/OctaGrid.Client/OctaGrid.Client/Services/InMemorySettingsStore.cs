@@ -94,6 +94,15 @@ public class InMemorySettingsStore : IAppSettingsStore
         }
     }
 
+    public async Task WhenSavedAsync(CancellationToken cancellationToken = default)
+    {
+        while (HasUnsaved())
+        {
+            await _gate.WaitAsync(cancellationToken);
+            _gate.Release();
+        }
+    }
+
     /// <summary>
     /// Called before a change is applied; stores that keep settings elsewhere save them here.
     /// Throwing rejects the change.
@@ -111,13 +120,19 @@ public class InMemorySettingsStore : IAppSettingsStore
         }
     }
 
+    // Raised even when the settings come out the same: a later change may already have set them back, and code that
+    // copied the taken-back value before that change still has to follow.
     private void TakeBack(LinkedListNode<Func<ClientSettings, ClientSettings>> unsaved)
     {
-        var before = ClientSettings;
         var current = Forget(unsaved);
-        if (current != before)
+        ChangeTakenBack?.Invoke(this, current);
+    }
+
+    private bool HasUnsaved()
+    {
+        lock (_lock)
         {
-            ChangeTakenBack?.Invoke(this, current);
+            return _unsaved.Count > 0;
         }
     }
 
