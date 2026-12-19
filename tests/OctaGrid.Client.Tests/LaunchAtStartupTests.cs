@@ -50,6 +50,31 @@ public class LaunchAtStartupTests
     }
 
     [Fact]
+    public async Task A_change_that_could_not_be_saved_is_not_passed_to_Windows_and_the_switch_goes_back()
+    {
+        var launch = new FakeStartupLaunch();
+        var store = new HeldSettingsStore(new ClientSettings { LaunchAtStartup = true, Mode = ClientMode.Local });
+        var viewModel = new SettingsViewModel(store, new ApplicationState(store), new NullUpdateService(), startupLaunch: launch);
+        await viewModel.LoadDataCommand.ExecuteAsync(null);
+
+        var switchedBack = new TaskCompletionSource();
+        viewModel.LaunchAtStartup = false;
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.LaunchAtStartup) && viewModel.LaunchAtStartup)
+            {
+                switchedBack.TrySetResult();
+            }
+        };
+        (await store.NextSaveAsync()).SetException(new IOException("Disk full."));
+        await switchedBack.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(viewModel.LaunchAtStartup);
+        Assert.True(store.ClientSettings.LaunchAtStartup);
+        Assert.Equal([true], launch.Requests);
+    }
+
+    [Fact]
     public async Task A_start_the_user_turned_off_in_Windows_is_explained_and_the_setting_is_kept()
     {
         var launch = new FakeStartupLaunch { Answer = StartupLaunchState.DisabledByUser };

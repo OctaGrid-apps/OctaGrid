@@ -19,6 +19,9 @@ namespace OctaGrid.Client;
 
 public partial class App : Application
 {
+    // Bounded, so a save that hangs cannot keep the app from exiting.
+    private static readonly TimeSpan SettingsSaveTimeout = TimeSpan.FromSeconds(5);
+
     private readonly CancellationTokenSource _cts = new();
     private bool _exitRequested;
     private bool _stopping;
@@ -186,11 +189,11 @@ public partial class App : Application
             var settingsStore = services.GetRequiredService<IAppSettingsStore>();
 
             // Local mode is the only mode until Remote mode exists; this also overrides a settings file that names another.
-            settingsStore.Update(s => s with
+            settingsStore.StartUpdate(s => s with
             {
                 Mode = ClientMode.Local,
                 AskToSelectClientMode = false
-            });
+            }, logger);
 
             var settings = settingsStore.ClientSettings;
             logger.LogInformation("Client settings loaded: Mode={Mode}", settings.Mode);
@@ -213,7 +216,7 @@ public partial class App : Application
             // Closing the last window does not end the app; only desktop.Shutdown() does. With the window hidden in the
             // tray, the app keeps running and printers stay monitored.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var trayIcon = CreateTrayIcon(() => ShowMainWindow(desktop, mainWindow), () => _ = ExitAsync(desktop, runtimes), settings.CloseToTray);
+            var trayIcon = CreateTrayIcon(() => ShowMainWindow(desktop, mainWindow), () => _ = ExitAsync(desktop, runtimes, settingsStore), settings.CloseToTray);
             settingsStore.SettingsChanged += (_, changed) =>
             {
                 ApplyAppearance(mainWindow, changed);
@@ -407,7 +410,7 @@ public partial class App : Application
             e.Cancel = true;
             if (action == MainWindowCloseAction.ExitFirst)
             {
-                await ExitAsync(desktop, runtimes);
+                await ExitAsync(desktop, runtimes, settingsStore);
                 return;
             }
 
@@ -416,7 +419,7 @@ public partial class App : Application
             if (!settingsStore.ClientSettings.TrayNoticeShown)
             {
                 notifications.Show("OctaGrid is still running", "It keeps monitoring your printers. Open or exit it from its icon in the notification area.");
-                settingsStore.Update(s => s with { TrayNoticeShown = true });
+                settingsStore.StartUpdate(s => s with { TrayNoticeShown = true }, Logger);
             }
 
             // Velopack installs a downloaded update when the app exits. With the window in the tray the app may not
@@ -424,16 +427,16 @@ public partial class App : Application
             if (updates.RestartInBackgroundOnExit())
             {
                 Logger.LogInformation("Restarting in the background to install the downloaded update");
-                await ExitAsync(desktop, runtimes);
+                await ExitAsync(desktop, runtimes, settingsStore);
             }
         };
     }
 
     /// <summary>
-    /// Stops the client runtimes, then shuts the app down. A call made while the app is already stopping returns at
-    /// once.
+    /// Stops the client runtimes and lets the settings still being saved finish, then shuts the app down. A call made
+    /// while the app is already stopping returns at once.
     /// </summary>
-    private async Task ExitAsync(IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes)
+    private async Task ExitAsync(IClassicDesktopStyleApplicationLifetime desktop, ClientRuntimeHost runtimes, IAppSettingsStore settingsStore)
     {
         _exitRequested = true;
         if (_stopping)
@@ -445,6 +448,15 @@ public partial class App : Application
         Logger.LogInformation("Exiting: stopping client runtimes");
         await _cts.CancelAsync();
         await runtimes.StopAsync(ClientRuntimeHost.StopTimeout);
+        try
+        {
+            await settingsStore.WhenSavedAsync().WaitAsync(SettingsSaveTimeout);
+        }
+        catch (TimeoutException)
+        {
+            Logger.LogWarning("Exiting before the client settings finished saving");
+        }
+
         _stopped = true;
         desktop.Shutdown();
     }

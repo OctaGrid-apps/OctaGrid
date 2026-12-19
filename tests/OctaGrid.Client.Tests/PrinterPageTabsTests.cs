@@ -520,7 +520,7 @@ public class PrinterPageTabsTests
     }
 
     [Fact]
-    public void The_console_follows_Expert_mode_while_the_page_is_open_and_stops_following_when_it_closes()
+    public async Task The_console_follows_Expert_mode_while_the_page_is_open_and_stops_following_when_it_closes()
     {
         var store = new InMemorySettingsStore(new ClientSettings { IsExpertMode = true });
         var commands = new FakeCommands();
@@ -532,13 +532,32 @@ public class PrinterPageTabsTests
         Assert.True(page.PrinterConsole.IsExpertMode);
         Assert.True(page.PrinterConsole.CanSend);
 
-        store.Update(s => s with { IsExpertMode = false });
+        await store.UpdateAsync(s => s with { IsExpertMode = false }, TestContext.Current.CancellationToken);
         Assert.False(page.PrinterConsole.CanSend);
         Assert.True(page.PrinterConsole.ShowExpertModeHint);
 
         page.Stop();
-        store.Update(s => s with { IsExpertMode = true });
+        await store.UpdateAsync(s => s with { IsExpertMode = true }, TestContext.Current.CancellationToken);
         Assert.False(page.PrinterConsole.IsExpertMode);
+    }
+
+    [Fact]
+    public async Task A_page_opened_while_Expert_mode_was_saving_turns_it_off_again_when_the_save_fails()
+    {
+        var store = new HeldSettingsStore();
+        var saving = store.UpdateAsync(s => s with { IsExpertMode = true }, TestContext.Current.CancellationToken);
+        var commands = new FakeCommands();
+        commands.ConnectorList.Add(new ConnectorDescriptor(
+            ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands, []));
+        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId, AgentId = commands.AgentId };
+        var page = new PrinterPageViewModel(new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog()), () => { }, store);
+        Assert.True(page.PrinterConsole.CanSend);
+
+        (await store.NextSaveAsync()).SetException(new IOException("Disk full."));
+        await Assert.ThrowsAsync<IOException>(() => saving);
+
+        Assert.False(page.PrinterConsole.IsExpertMode);
+        Assert.False(page.PrinterActions.IsExpertMode);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
@@ -91,6 +92,101 @@ public class UpdateTests
 
         viewModel.ApplyUpdateCancelCommand.Execute(null);
         await update;
+    }
+
+    /// <summary>Holds each check until the test answers it.</summary>
+    private sealed class HeldChecksService : IUpdateService
+    {
+        private readonly Channel<TaskCompletionSource<AppUpdateInfo>> _checks = System.Threading.Channels.Channel.CreateUnbounded<TaskCompletionSource<AppUpdateInfo>>();
+
+        public UpdateChannel Channel => UpdateChannel.Velopack;
+
+        public bool IsUpdateSupported => true;
+
+        public bool SupportsPreReleaseUpdates => true;
+
+        public ValueTask<TaskCompletionSource<AppUpdateInfo>> NextCheckAsync() => _checks.Reader.ReadAsync(TestContext.Current.CancellationToken);
+
+        public Task<AppUpdateInfo> CheckForUpdatesAsync(CancellationToken cancellationToken)
+        {
+            var check = new TaskCompletionSource<AppUpdateInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _checks.Writer.TryWrite(check);
+            return check.Task.WaitAsync(cancellationToken);
+        }
+
+        public Task DownloadAndApplyUpdateAsync(AppUpdateInfo updateInfo, Action<int>? progressCallback, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task OpenStoreListingAsync() => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_check_running_when_the_pre_release_choice_changes_looks_again_and_shows_only_the_new_result()
+    {
+        var settings = new InMemorySettingsStore();
+        var state = new ApplicationState(settings);
+        var service = new HeldChecksService();
+        var viewModel = new SettingsViewModel(settings, state, service);
+
+        var check = viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+        var first = await service.NextCheckAsync();
+
+        viewModel.ReceivePreReleaseUpdates = true;
+        first.SetResult(new AppUpdateInfo(true, "1.0.0", "1.1.0", null, null));
+
+        var next = service.NextCheckAsync().AsTask();
+        Assert.Same(next, await Task.WhenAny(next, check));
+        var second = await next;
+        Assert.Null(state.AvailableUpdate);
+        second.SetResult(new AppUpdateInfo(true, "1.0.0", "1.2.0-beta.1", null, null));
+        await check;
+
+        Assert.Equal("1.2.0-beta.1", state.AvailableUpdate?.TargetVersion);
+        Assert.Equal("1.2.0-beta.1", viewModel.AvailableUpdate?.TargetVersion);
+        Assert.True(settings.ClientSettings.ReceivePreReleaseUpdates);
+    }
+
+    [Fact]
+    public async Task A_pre_release_choice_that_cannot_be_saved_goes_back_and_drops_the_update_found_for_it()
+    {
+        var settings = new HeldSettingsStore();
+        var state = new ApplicationState(settings);
+        var service = new HeldChecksService();
+        var viewModel = new SettingsViewModel(settings, state, service);
+
+        viewModel.ReceivePreReleaseUpdates = true;
+        var found = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        state.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ApplicationState.AvailableUpdate) && state.AvailableUpdate is not null)
+            {
+                found.TrySetResult();
+            }
+        };
+        // The check finds the update while the choice is still saving.
+        var check = viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+        (await service.NextCheckAsync()).SetResult(new AppUpdateInfo(true, "1.0.0", "1.2.0-beta.1", null, null));
+        await found.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        // Not downloaded while the choice that let it be offered may still be taken back.
+        Assert.False(viewModel.ApplyUpdateCommand.CanExecute(null));
+
+        // The offer is cleared after the switch goes back, so this waits for the offer.
+        var offerCleared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.AvailableUpdate) && viewModel.AvailableUpdate is null)
+            {
+                offerCleared.TrySetResult();
+            }
+        };
+        (await settings.NextSaveAsync()).SetException(new IOException("Disk full."));
+        await offerCleared.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await check;
+
+        Assert.False(viewModel.ReceivePreReleaseUpdates);
+        Assert.Null(state.AvailableUpdate);
+        Assert.Null(viewModel.AvailableUpdate);
     }
 
     [Theory]

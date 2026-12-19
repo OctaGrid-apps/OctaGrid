@@ -39,18 +39,25 @@ public class JsonClientSettingsStore : InMemorySettingsStore
         }
     }
 
-    // A load treats a damaged file as defaults, so the live file is only ever replaced by a complete one.
-    protected override void Persist(ClientSettings settings)
+    // A load treats a damaged file as defaults, so the live file is only ever replaced by a complete one. Write-through
+    // makes the write finish only once the file is on disk, without a blocking flush.
+    protected override async Task PersistAsync(ClientSettings settings, CancellationToken cancellationToken)
     {
         var temporaryPath = _settingsFilePath + ".tmp";
         try
         {
-            using (var fs = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            await using (var fs = new FileStream(
+                temporaryPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 4096,
+                FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
-                JsonSerializer.Serialize(fs, settings, JsonSerializerOptions.Web);
-                fs.Flush(flushToDisk: true);
+                await JsonSerializer.SerializeAsync(fs, settings, JsonSerializerOptions.Web, cancellationToken);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, _settingsFilePath, overwrite: true);
         }
         catch

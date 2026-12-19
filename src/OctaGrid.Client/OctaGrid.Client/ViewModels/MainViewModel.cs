@@ -190,7 +190,7 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
                 var accepted = await this.ShowOverlayDialogAsync("Safety Warning & Disclaimer", disclaimerViewModel);
                 if (accepted)
                 {
-                    _appSettings.Update(s => s with { IsSafetyDisclaimerAccepted = true });
+                    await _appSettings.UpdateAsync(s => s with { IsSafetyDisclaimerAccepted = true }, cancellationToken);
                 }
             }
         }

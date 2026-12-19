@@ -135,6 +135,10 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     internal PrinterEventsViewModel CreateEventsViewModel() =>
         new(Item.Id, Item.Name, _printerCommands, _loggerFactory.CreateLogger<PrinterEventsViewModel>());
 
+    /// <summary>The temperature chart of this printer, for the printer page.</summary>
+    internal TemperatureChartViewModel CreateTemperatureChartViewModel(IAppSettingsStore settings) =>
+        new(TemperatureHistory, settings, Sensors, _loggerFactory.CreateLogger<TemperatureChartViewModel>());
+
     /// <summary>The files on this printer, for the file dialog and for the printer page. Loads nothing until asked.</summary>
     internal FilePickerViewModel CreateFilesViewModel() =>
         new(Item.Id, _printerCommands, _imageCache, _loggerFactory.CreateLogger<FilePickerViewModel>(), Permissions, _settings, _notifications);

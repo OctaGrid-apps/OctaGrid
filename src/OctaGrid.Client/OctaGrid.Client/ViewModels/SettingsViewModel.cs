@@ -25,6 +25,13 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     private readonly IUpdateService _updateService;
     private readonly IStartupLaunch _startupLaunch;
 
+    // Set while the question that turns the mode on is open. ClientSettings does not hold that request yet, so a save
+    // that ends meanwhile leaves the switch alone and the answer decides it.
+    private bool _askingExpertMode;
+    private bool _askingDeveloperMode;
+
+    private int _preReleaseSaves;
+
     public SettingsViewModel(
         IAppSettingsStore appSettingsStore,
         ApplicationState appState,
@@ -96,7 +103,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     [NotifyCanExecuteChangedFor(nameof(ShowReleaseNotesCommand))]
     public partial AppUpdateInfo? AvailableUpdate { get; set; }
 
-    public bool CanApplyUpdate => HasAvailableUpdate && !IsUpdating;
+    // An update found while the pre-release choice is saving is downloaded only once that choice is kept: a failed save
+    // takes the offer back, and a downloaded update would be installed on exit whatever the choice.
+    public bool CanApplyUpdate => HasAvailableUpdate && !IsUpdating && _preReleaseSaves == 0;
 
     /// <summary>
     /// The download can be cancelled until it finishes; after that the update is installed and the app restarts.
@@ -367,9 +376,20 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
 
         try
         {
-            var info = await _updateService.CheckForUpdatesAsync(cancellationToken);
-            _appState.ApplyUpdateCheck(info);
-            ApplyUpdateInfo(info);
+            AppUpdateInfo info;
+            bool preReleases;
+            // The pre-release choice can change while a check runs, and the check that change asks for cannot start
+            // while this one does: look again until a result matches the choice the switch shows.
+            do
+            {
+                preReleases = ReceivesPreReleases();
+                info = await _updateService.CheckForUpdatesAsync(cancellationToken);
+            }
+            while (ReceivesPreReleases() != preReleases);
+
+            // Settings shows the result from ApplicationState's change notification: by the time this returns, an
+            // automatic check may have reported a newer one.
+            await _appState.ApplyUpdateCheckAsync(info, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -436,7 +456,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     partial void OnAskClientModeOnAppStartChanged(bool value)
     {
         _logger.LogInformation("Setting AskToSelectClientMode changed to {Value}", value);
-        _appSettings.Update(s => s with { AskToSelectClientMode = value });
+        _appSettings.StartUpdate(s => s with { AskToSelectClientMode = value }, _logger);
     }
 
     partial void OnIsUpdatingChanged(bool value)
@@ -455,7 +475,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting ClientMode changed to {Mode}", value.Value);
-        _appSettings.Update(s => s with { Mode = value.Value });
+        _appSettings.StartUpdate(s => s with { Mode = value.Value }, _logger);
     }
 
     partial void OnSelectedAppElementThemeChanged(Option<ElementTheme>? value)
@@ -466,7 +486,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting ElementTheme changed to {Theme}", value.Value);
-        _appSettings.Update(s => s with { ElementTheme = value.Value });
+        _appSettings.StartUpdate(s => s with { ElementTheme = value.Value }, _logger);
     }
 
     // Turning it off needs no question. Turning it on shows what it does first, and the switch goes back if the user declines:
@@ -481,7 +501,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         if (!value)
         {
             _logger.LogInformation("Expert mode turned off");
-            _appSettings.Update(s => s with { IsExpertMode = false });
+            _appSettings.StartUpdate(s => s with { IsExpertMode = false }, _logger);
             return;
         }
 
@@ -491,6 +511,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     private async Task ConfirmExpertModeAsync()
     {
         var agreed = false;
+        _askingExpertMode = true;
         try
         {
             var confirm = new ConfirmViewModel(
@@ -503,15 +524,21 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         {
             _logger.LogError(ex, "Could not ask whether to turn Expert mode on");
         }
+        finally
+        {
+            _askingExpertMode = false;
+        }
 
-        if (agreed)
+        if (agreed && await TrySaveAsync(s => s with { IsExpertMode = true }, "Expert mode"))
         {
             _logger.LogInformation("Expert mode turned on");
-            _appSettings.Update(s => s with { IsExpertMode = true });
         }
-        else
+
+        // Whatever the answer and the save, the switch shows what the store holds now, which keeps a choice made while
+        // this one was saving; unless the question has been asked again meanwhile.
+        if (!_askingExpertMode)
         {
-            IsExpertMode = false;
+            IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
         }
     }
 
@@ -523,7 +550,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting IsDebugLogging changed to {Value}", value);
-        _appSettings.Update(s => s with { IsDebugLogging = value });
+        _appSettings.StartUpdate(s => s with { IsDebugLogging = value }, _logger);
     }
 
     // Like Expert mode: turning it on asks first, turning it off does not.
@@ -536,25 +563,55 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
 
         if (!value)
         {
-            _logger.LogInformation("Developer mode turned off");
-            _appSettings.Update(s => s with
-            {
-                IsDeveloperMode = false,
-                IsDebugLogging = false,
-                DeveloperExtensionsFolder = null,
-                DeveloperExtensionsAgentId = null,
-            });
-            IsDebugLogging = false;
-            UnloadDeveloperExtensionsCommand.Execute(null);
+            _ = TurnDeveloperModeOffAsync();
             return;
         }
 
         _ = ConfirmDeveloperModeAsync();
     }
 
+    // The developer extensions are unloaded only once the saved setting no longer allows them, so a failed save never
+    // leaves them unloaded now but loaded again at the next start; the switch goes back on instead.
+    private async Task TurnDeveloperModeOffAsync()
+    {
+        // The change applies before the first wait, so the Debug logging switch below finds it already off.
+        var saving = TrySaveAsync(s => s with
+        {
+            IsDeveloperMode = false,
+            IsDebugLogging = false,
+            DeveloperExtensionsFolder = null,
+            DeveloperExtensionsAgentId = null,
+        }, "Developer mode");
+        IsDebugLogging = false;
+        var saved = await saving;
+        OnPropertyChanged(nameof(ShowDebugLogging));
+        if (!saved)
+        {
+            // What the store holds now, which keeps a choice made after this one while it was saving.
+            if (!_askingDeveloperMode)
+            {
+                IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
+            }
+
+            IsDebugLogging = _appSettings.ClientSettings.IsDebugLogging;
+            return;
+        }
+
+        _logger.LogInformation("Developer mode turned off");
+
+        // Turned on again while this was saving: the folder an agent has now may be the one chosen since.
+        if (_appSettings.ClientSettings.IsDeveloperMode)
+        {
+            return;
+        }
+
+        await UnloadDeveloperExtensionsCommand.ExecuteAsync(null);
+    }
+
     private async Task ConfirmDeveloperModeAsync()
     {
         var agreed = false;
+        _askingDeveloperMode = true;
         try
         {
             var confirm = new ConfirmViewModel(
@@ -567,16 +624,21 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         {
             _logger.LogError(ex, "Could not ask whether to turn Developer mode on");
         }
+        finally
+        {
+            _askingDeveloperMode = false;
+        }
 
-        if (agreed)
+        if (agreed && await TrySaveAsync(s => s with { IsDeveloperMode = true }, "Developer mode"))
         {
             _logger.LogInformation("Developer mode turned on");
-            _appSettings.Update(s => s with { IsDeveloperMode = true });
             OnPropertyChanged(nameof(ShowDebugLogging));
         }
-        else
+
+        // As for Expert mode: the switch shows what the store holds now, whatever the answer and the save.
+        if (!_askingDeveloperMode)
         {
-            IsDeveloperMode = false;
+            IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
         }
     }
 
@@ -638,13 +700,12 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     // older stable version: the app stays on its version until a newer stable one ships.
     partial void OnReceivePreReleaseUpdatesChanged(bool value)
     {
-        if (_appSettings.ClientSettings.ReceivesPreReleaseUpdates(_updateService.IsPreReleaseInstalled) == value)
+        if (ReceivesPreReleases() == value)
         {
             return;
         }
 
         _logger.LogInformation("Setting ReceivePreReleaseUpdates changed to {Value}", value);
-        _appSettings.Update(s => s with { ReceivePreReleaseUpdates = value });
 
         // The update found before may be one the new choice excludes; forget it even if the next check fails.
         _appState.AvailableUpdate = null;
@@ -652,10 +713,53 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         UpdateStatus = UpdateStatus.Idle;
         UpdateStatusText = "Check for updates";
 
-        if (_updateService.IsUpdateSupported && CheckForUpdatesCommand.CanExecute(null))
+        _ = SavePreReleaseChoiceAndCheckAsync(value);
+    }
+
+    private bool ReceivesPreReleases() => _appSettings.ClientSettings.ReceivesPreReleaseUpdates(_updateService.IsPreReleaseInstalled);
+
+    // The check reads the choice from the settings, so it starts only once the choice is saved. A check already
+    // running looks again for the new choice itself (CheckForUpdates).
+    private async Task SavePreReleaseChoiceAndCheckAsync(bool value)
+    {
+        SetPreReleaseSaves(_preReleaseSaves + 1);
+        bool saved;
+        try
         {
-            _ = CheckForUpdatesCommand.ExecuteAsync(null);
+            saved = await TrySaveAsync(s => s with { ReceivePreReleaseUpdates = value }, "Updates");
         }
+        finally
+        {
+            SetPreReleaseSaves(_preReleaseSaves - 1);
+        }
+
+        if (!saved)
+        {
+            // A check run while the choice was saving may have found an update the choice that is kept excludes.
+            if (ReceivesPreReleases() != value)
+            {
+                ReceivePreReleaseUpdates = ReceivesPreReleases();
+                _appState.AvailableUpdate = null;
+                AvailableUpdate = null;
+                UpdateStatus = UpdateStatus.Idle;
+                UpdateStatusText = "Check for updates";
+            }
+
+            return;
+        }
+
+        if (_updateService.IsUpdateSupported
+            && CheckForUpdatesCommand.CanExecute(null))
+        {
+            await CheckForUpdatesCommand.ExecuteAsync(null);
+        }
+    }
+
+    private void SetPreReleaseSaves(int count)
+    {
+        _preReleaseSaves = count;
+        OnPropertyChanged(nameof(CanApplyUpdate));
+        ApplyUpdateCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnTransparencyEffectsChanged(bool value)
@@ -666,7 +770,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting TransparencyEffects changed to {Value}", value);
-        _appSettings.Update(s => s with { TransparencyEffects = value });
+        _appSettings.StartUpdate(s => s with { TransparencyEffects = value }, _logger);
     }
 
     partial void OnCloseToTrayChanged(bool value)
@@ -677,7 +781,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting CloseToTray changed to {Value}", value);
-        _appSettings.Update(s => s with { CloseToTray = value });
+        _appSettings.StartUpdate(s => s with { CloseToTray = value }, _logger);
     }
 
     partial void OnLaunchAtStartupChanged(bool value)
@@ -688,8 +792,21 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         }
 
         _logger.LogInformation("Setting LaunchAtStartup changed to {Value}", value);
-        _appSettings.Update(s => s with { LaunchAtStartup = value });
-        _ = ApplyLaunchAtStartupAsync(value, CancellationToken.None);
+        _ = SaveAndApplyLaunchAtStartupAsync(value);
+    }
+
+    // Windows is asked only once the choice is saved: the app applies the saved choice again at every start, which
+    // would undo a change Windows took but the settings did not.
+    private async Task SaveAndApplyLaunchAtStartupAsync(bool enabled)
+    {
+        if (await TrySaveAsync(s => s with { LaunchAtStartup = enabled }, "Start with Windows"))
+        {
+            await ApplyLaunchAtStartupAsync(enabled, CancellationToken.None);
+        }
+        else
+        {
+            LaunchAtStartup = _appSettings.ClientSettings.LaunchAtStartup;
+        }
     }
 
     private async Task ApplyLaunchAtStartupAsync(bool enabled, CancellationToken cancellationToken)
@@ -781,7 +898,23 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         var accepted = await this.ShowOverlayDialogAsync("Safety Warning & Disclaimer", disclaimerViewModel);
         if (accepted && !_appSettings.ClientSettings.IsSafetyDisclaimerAccepted)
         {
-            _appSettings.Update(s => s with { IsSafetyDisclaimerAccepted = true });
+            await TrySaveAsync(s => s with { IsSafetyDisclaimerAccepted = true }, "Safety Warning & Disclaimer");
+        }
+    }
+
+    // For a change the user just confirmed in a dialog: they are told when it could not be kept.
+    private async Task<bool> TrySaveAsync(Func<ClientSettings, ClientSettings> update, string title)
+    {
+        try
+        {
+            await _appSettings.UpdateAsync(update);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not save the client settings");
+            _notifications?.ShowError(title, "Could not save the setting. Try again.");
+            return false;
         }
     }
 }

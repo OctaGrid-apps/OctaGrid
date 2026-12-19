@@ -102,11 +102,14 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
             if (result.Success)
             {
                 var on = !string.IsNullOrWhiteSpace(folder);
-                _settings?.Update(s => s with
+                if (_settings is not null)
                 {
-                    DeveloperExtensionsFolder = on ? folder : null,
-                    DeveloperExtensionsAgentId = on ? agentId : null,
-                });
+                    await _settings.UpdateAsync(s => s with
+                    {
+                        DeveloperExtensionsFolder = on ? folder : null,
+                        DeveloperExtensionsAgentId = on ? agentId : null,
+                    });
+                }
             }
 
             Report(result, "Developer folder");
