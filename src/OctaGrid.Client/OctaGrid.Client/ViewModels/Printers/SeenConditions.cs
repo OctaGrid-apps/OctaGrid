@@ -8,12 +8,13 @@ namespace OctaGrid.Client.ViewModels;
 /// </summary>
 public sealed class SeenConditions
 {
-    // One entry per code, so it stays small. The time tells a condition that came back or changed from the one seen; it is
-    // compared for equality only, because the agent's clock can be set back.
-    private readonly Dictionary<string, DateTimeOffset?> _since = new(StringComparer.Ordinal);
+    // One entry per code, so it stays small. The whole condition is compared: its time tells one that came back from the one
+    // seen, and the rest still tells a changed one when the agent could not set a time. The time is compared for equality
+    // only, because the agent's clock can be set back.
+    private readonly Dictionary<string, PrinterCondition> _seen = new(StringComparer.Ordinal);
 
-    public void Add(PrinterCondition condition) => _since[condition.Code] = condition.Since;
+    public void Add(PrinterCondition condition) => _seen[condition.Code] = condition;
 
     public bool Contains(PrinterCondition condition) =>
-        _since.TryGetValue(condition.Code, out var since) && since == condition.Since;
+        _seen.TryGetValue(condition.Code, out var seen) && seen == condition;
 }

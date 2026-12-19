@@ -131,6 +131,20 @@ public class PrinterStatusWidgetTests
     }
 
     [Fact]
+    public void A_seen_condition_without_a_time_is_new_again_only_when_it_changes()
+    {
+        var widget = new PrinterStatusWidget();
+        widget.SetConditions([new PrinterCondition("c", PrinterSeverity.Warning, "careful")]);
+        widget.MarkConditionsSeen();
+
+        widget.SetConditions([new PrinterCondition("c", PrinterSeverity.Warning, "careful")]);
+        Assert.Null(widget.UnseenSeverity);
+
+        widget.SetConditions([new PrinterCondition("c", PrinterSeverity.Error, "broken")]);
+        Assert.Equal(PrinterSeverity.Error, widget.UnseenSeverity);
+    }
+
+    [Fact]
     public void Xaml_can_create_it_for_the_previewer()
     {
         // XAML does not use a constructor whose parameters are optional, and the build does not notice.
