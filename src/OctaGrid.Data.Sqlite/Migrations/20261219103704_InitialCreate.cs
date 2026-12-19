@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261216204938_InitialCreate : Migration
+public partial class _20261219103704_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -238,6 +238,8 @@ public partial class _20261216204938_InitialCreate : Migration
                 ActionCustomizations = table.Column<string>(type: "TEXT", nullable: false),
                 ActionOrder = table.Column<string>(type: "TEXT", nullable: false),
                 HiddenActionIds = table.Column<string>(type: "TEXT", nullable: false),
+                PinnedActionIds = table.Column<string>(type: "TEXT", nullable: false),
+                UnpinnedActionIds = table.Column<string>(type: "TEXT", nullable: false),
                 CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)

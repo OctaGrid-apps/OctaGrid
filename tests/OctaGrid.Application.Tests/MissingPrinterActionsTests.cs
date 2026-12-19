@@ -41,7 +41,7 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
 
     private MissingPrinterActionsExpiry Expiry => _services.GetRequiredService<MissingPrinterActionsExpiry>();
 
-    /// <summary>A printer whose users changed two macros and hid a third, reported online.</summary>
+    /// <summary>A printer whose users changed two macros and hid, pinned and unpinned others, reported online.</summary>
     private async Task<Guid> PrinterWithChangedActions()
     {
         var printerId = (await _fixture.CreatePrinter()).Id;
@@ -51,6 +51,7 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
             printer.CustomizeAction(new PrinterActionCustomization("macro:OLD", "Old", null, null, null, null, [UniversalPrinterState.Idle]));
             printer.CustomizeAction(new PrinterActionCustomization("macro:KEPT", "Kept", null, null, null, null, [UniversalPrinterState.Idle]));
             printer.SetActionHidden("macro:GONE", true);
+            printer.PinActions(["macro:KEPT", "macro:GONE"], ["macro:OLD"]);
             await context.SaveChangesAsync();
         }
 
@@ -98,6 +99,8 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         var after = await Load(printerId);
         Assert.Equal(["macro:KEPT"], after.ActionCustomizations.Select(c => c.ActionId));
         Assert.Empty(after.HiddenActionIds);
+        Assert.Equal(["macro:KEPT"], after.PinnedActionIds);
+        Assert.Empty(after.UnpinnedActionIds);
         Assert.False(after.Status!.HasMissingActions);
     }
 

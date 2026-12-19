@@ -14,12 +14,13 @@ using OctaGrid.Extensions.Models;
 using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
 using NotFoundException =OctaGrid.Extensions.Models.Exceptions.NotFoundException;
 using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
+using UnconfirmedCommandException = OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException;
 using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationException;
 using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IPrinterActions
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IPrinterActions, IUserActions
 {
     private const int DefaultPort = 8883;
     private const string Username = "bblp";
@@ -33,7 +34,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
     private const string NoSdCardMessage =
         "This printer has no SD card. Files in its internal storage can only be started from the printer's screen.";
-    private const string NotConnectedMessage = "The printer is not connected.";
+    private const string NotConnectedMessage = BambuCommandReplies.NotConnectedMessage;
 
     // Where the printer saves the files of prints sent from Bambu Studio, Bambu Handy or MakerWorld.
     private const string CacheFolder = "/cache";
@@ -363,6 +364,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
+    // One message for the whole action, so a lost connection cannot cut it short between two lines.
+    public Task RunGcodeAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken) =>
+        SendAsync(Payload.GcodeLines(commands), "run the action", cancellationToken, mustAnswer: true);
+
     public Task PausePrintAsync(CancellationToken cancellationToken) =>
         SendAsync(Payload.Pause(), "pause the print", cancellationToken);
 
@@ -581,10 +586,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     /// <summary>
     /// Publishes a command and waits for the printer's answer. A refusal is thrown with the printer's reason. No answer
-    /// in time is logged and not thrown: not every firmware answers every command, and the next report shows whether
-    /// it took effect.
+    /// in time is logged and, unless <paramref name="mustAnswer"/>, not thrown: not every firmware answers every command,
+    /// and the next report shows whether it took effect. No report shows that for G-code a user wrote.
     /// </summary>
-    private async Task SendAsync(BambuCommand command, string action, CancellationToken cancellationToken)
+    private async Task SendAsync(BambuCommand command, string action, CancellationToken cancellationToken, bool mustAnswer = false)
     {
         if (_client is not { IsConnected: true } client || _serial is not { } serial)
         {
@@ -610,18 +615,24 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             {
                 await client.PublishAsync(message, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException)
+            catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
             {
                 _logger.LogWarning(ex, "Failed to send the {Command} command to Bambu printer {PrinterId}", command.Name, PrinterId);
-                throw new NotFoundException(NotConnectedMessage);
+                throw BambuCommandReplies.SendFailure(ex, mustAnswer);
             }
 
-            BambuCommandReply answer;
+            BambuCommandReply? answer;
             try
             {
-                answer = await reply.WaitAsync(ReplyTimeout, cancellationToken).ConfigureAwait(false);
+                answer = await BambuCommandReplies.WaitAsync(reply, ReplyTimeout, mustAnswer, TimeProvider.System, cancellationToken).ConfigureAwait(false);
             }
-            catch (TimeoutException)
+            catch (UnconfirmedCommandException ex)
+            {
+                _logger.LogWarning("Bambu printer {PrinterId} did not confirm the {Command} command: {Reason}", PrinterId, command.Name, ex.Message);
+                throw;
+            }
+
+            if (answer is null)
             {
                 _logger.LogWarning("Bambu printer {PrinterId} did not answer the {Command} command within {TimeoutSeconds}s",
                     PrinterId, command.Name, ReplyTimeout.TotalSeconds);
@@ -838,7 +849,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             return;
         }
 
-        if (_actions.ApplyReport(print))
+        var wasLightOn = _actions.IsLightOn;
+        if (_actions.ApplyReport(print) || _actions.IsLightOn != wasLightOn)
         {
             ActionsChanged?.Invoke(this, EventArgs.Empty);
         }

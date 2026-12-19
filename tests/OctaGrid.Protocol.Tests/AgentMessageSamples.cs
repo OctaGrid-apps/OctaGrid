@@ -150,6 +150,7 @@ internal static class AgentMessageSamples
             {
                 Icon = PrinterActionIcons.Light,
                 IsOn = true,
+                IsPinnedByDefault = true,
             },
             new PrinterActionDescriptor("PURGE", "Purge", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
             {
@@ -220,6 +221,7 @@ internal static class AgentMessageSamples
         new PrinterEventRecorded(PrinterId, StreamId, new PrinterEvent(8, At, PrinterSeverity.Warning, "state.changed", "State changed to Failed.") { State = UniversalPrinterState.Failed }),
         new PrinterConsoleLineRecorded(PrinterId, StreamId, new ConsoleLine(43, At, "T:210.5 /210.0")),
         new ConnectorsChanged([Connector]),
+        new PrinterActionsChanged(PrinterId),
         new PrinterActionsOffered(PrinterId, ["macro:HOME_LAZY", "macro:PURGE"]),
         new PrinterStateChanged(PrinterId, UniversalPrinterState.Printing, UniversalPrinterState.Failed, "benchy.gcode", At)
         {

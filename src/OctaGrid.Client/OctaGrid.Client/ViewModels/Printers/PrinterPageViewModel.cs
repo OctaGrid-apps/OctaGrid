@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
@@ -55,7 +56,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         PrinterConsole = card.CreateConsoleViewModel();
         PrinterActions = card.CreateActionsViewModel();
         PrinterActions.IsSharedWorkspace = appSettings.StartupSettings.Mode == ClientMode.Remote;
-        HasActions = card.SupportsActions || card.SupportsConsoleCommands;
+        HasActions = card.SupportsActions || card.SupportsUserActions;
         TemperatureChart = card.CreateTemperatureChartViewModel(appSettings);
         HasConsole = card.SupportsConsole;
         PrinterConsole.IsExpertMode = appSettings.ClientSettings.IsExpertMode;
@@ -74,6 +75,8 @@ public partial class PrinterPageViewModel : ViewModelBase
         // agent still lists the actions users wrote, which can be added and edited while it is off.
         if (HasActions && Item.IsConnectorAvailable)
         {
+            WeakReferenceMessenger.Default.Register<PrinterActionsChangedData, Guid>(this, Item.Id, (_, _) => PrinterActions.Refresh());
+            WeakReferenceMessenger.Default.Register<PrinterEntityUpsert>(this, OnPrinterSaved);
             LoadActions();
         }
     }
@@ -93,8 +96,8 @@ public partial class PrinterPageViewModel : ViewModelBase
     public bool HasConsole { get; }
 
     /// <summary>
-    /// Whether the Actions card is shown: the printer's connector offers actions, or takes console commands, which the
-    /// printer's own actions are sent as. Decided when the page opens.
+    /// Whether the Actions card is shown: the printer's connector offers actions, or can run the ones users write.
+    /// Decided when the page opens.
     /// </summary>
     public bool HasActions { get; }
 
@@ -142,6 +145,8 @@ public partial class PrinterPageViewModel : ViewModelBase
         }
 
         _stopped = true;
+        WeakReferenceMessenger.Default.Unregister<PrinterActionsChangedData, Guid>(this, Item.Id);
+        WeakReferenceMessenger.Default.Unregister<PrinterEntityUpsert>(this);
         Item.PropertyChanged -= OnItemPropertyChanged;
         Item.UnseenConditionAppeared -= OnUnseenConditionAppeared;
         Card.PropertyChanged -= OnCardPropertyChanged;
@@ -154,6 +159,9 @@ public partial class PrinterPageViewModel : ViewModelBase
         PrinterEvents.Stop();
         PrinterConsole.Stop();
         History?.Stop();
+
+        // What was done here (a pin, a customized action, a light switched on) shows on the card.
+        Card.RefreshPinnedActions();
     }
 
     partial void OnSelectedTabIndexChanged(int value)
@@ -287,6 +295,16 @@ public partial class PrinterPageViewModel : ViewModelBase
         catch (Exception)
         {
             _notifications?.ShowError("The file could not be deleted", "Something went wrong. Check the printer and try again.");
+        }
+    }
+
+    // Pins and hiding are kept by the backend, so the agent does not report a change that someone else made to them. The
+    // agent reports the rest once it has it, which is after this message: asked now, it could still list the old order.
+    private void OnPrinterSaved(object recipient, PrinterEntityUpsert message)
+    {
+        if (message.Value.EntityId == Item.Id)
+        {
+            _ = PrinterActions.RefreshPinsAsync();
         }
     }
 

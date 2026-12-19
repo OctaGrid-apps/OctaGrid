@@ -7,7 +7,7 @@ namespace OctaGrid.Protocol.AgentLink;
 public enum AgentNotificationChannel
 {
     /// <summary>
-    /// Rare reports that must all arrive, in order: recorded events, console lines, state changes, connector changes.
+    /// Rare reports that must all arrive, in order: recorded events, console lines, changes of state, actions and connectors.
     /// </summary>
     Events,
 

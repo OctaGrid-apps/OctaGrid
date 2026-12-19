@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
+using MQTTnet.Exceptions;
+using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Connectors.BambuLab;
 
@@ -10,6 +12,12 @@ namespace OctaGrid.Connectors.BambuLab;
 /// </summary>
 internal sealed class BambuCommandReplies
 {
+    /// <summary>What a command fails with when nothing was sent.</summary>
+    public const string NotConnectedMessage = "The printer is not connected.";
+
+    private const string ConnectionLostMessage =
+        "The connection to the printer was lost before it answered, so it may or may not run. Check the printer before you try again.";
+
     private readonly ConcurrentDictionary<string, TaskCompletionSource<BambuCommandReply>> _pending = new();
 
     /// <summary>Starts waiting for the answer to <paramref name="command"/>. Call before publishing it.</summary>
@@ -22,6 +30,52 @@ internal sealed class BambuCommandReplies
 
     /// <summary>Stops waiting for the answer to <paramref name="command"/>.</summary>
     public void Forget(BambuCommand command) => _pending.TryRemove(Key(command.Name, command.SequenceId), out _);
+
+    /// <summary>Waits for the answer <see cref="Expect"/> promised to a command that was sent, for at most <paramref name="timeout"/>.</summary>
+    /// <param name="reply">The promised answer.</param>
+    /// <param name="timeout">How long to wait.</param>
+    /// <param name="required">Whether it is an error when the printer does not answer.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The answer, or null when there was none in time and it is not required.</returns>
+    /// <exception cref="UnconfirmedCommandException">The answer is required, and there was none in time or the connection ended first.</exception>
+    /// <exception cref="NotFoundException">The connection ended first and the answer is not required.</exception>
+    public static async Task<BambuCommandReply?> WaitAsync(
+        Task<BambuCommandReply> reply, TimeSpan timeout, bool required, TimeProvider time, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await reply.WaitAsync(timeout, time, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return required
+                ? throw new UnconfirmedCommandException(
+                    $"The printer did not answer within {timeout.TotalSeconds:0} seconds, so it may or may not run. Check the printer before you try again.")
+                : null;
+        }
+        catch (NotFoundException) when (required)
+        {
+            throw new UnconfirmedCommandException(ConnectionLostMessage);
+        }
+    }
+
+    /// <summary>Whether sending a command failed because of the connection, and not because the caller cancelled it.</summary>
+    /// <param name="error">What the MQTT client threw.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    public static bool IsSendFailure(Exception error, CancellationToken cancellationToken) =>
+        // MQTTnet reports a socket that was closed while it sent as a cancellation.
+        error is MqttCommunicationException or ObjectDisposedException
+        || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+
+    /// <summary>What to throw when sending a command failed with <paramref name="error"/>.</summary>
+    /// <param name="error">The failure of the MQTT client.</param>
+    /// <param name="required">Whether the caller has to know if the printer took the command.</param>
+    public static AppException SendFailure(Exception error, bool required) =>
+        // A client that was not connected sent nothing; a connection that breaks while it sends may have delivered the command.
+        required && error is not MqttClientNotConnectedException
+            ? new UnconfirmedCommandException(ConnectionLostMessage)
+            : new NotFoundException(NotConnectedMessage);
 
     /// <summary>Completes the command that the "print" object of a report answers, if it answers one.</summary>
     public bool TryComplete(JsonElement print)

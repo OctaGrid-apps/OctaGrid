@@ -125,6 +125,28 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         Assert.All(offered, o => Assert.Equal(_printerId, o.PrinterId));
     }
 
+    [Fact]
+    public async Task A_changed_setting_of_a_printer_is_announced_once_the_agent_lists_it()
+    {
+        var orchestrator = await Start(_session);
+        var announced = new List<Guid>();
+        orchestrator.ActionsChanged += changed => announced.Add(changed.PrinterId);
+
+        orchestrator.SetActionSettings(Settings("drop"));
+        orchestrator.SetActionSettings(Settings("drop"));
+        Assert.Equal([_printerId], announced);
+
+        orchestrator.SetActionSettings(Settings("fire"));
+        Assert.Equal([_printerId, _printerId], announced);
+
+        // Each push holds the settings of every printer, so another one changes each time.
+        Dictionary<Guid, PrinterActionSettings> Settings(string icon) => new()
+        {
+            [_printerId] = new() { Overrides = [new PrinterActionOverride("purge") { Icon = icon }] },
+            [Guid.NewGuid()] = new() { Order = ["light"] },
+        };
+    }
+
     [Theory]
     [InlineData("old")]
     [InlineData(null)]
@@ -227,6 +249,29 @@ public sealed class PrinterActionsTests : IAsyncDisposable
             () => orchestrator.RunActionAsync(Guid.NewGuid(), new PrinterActionRun("light", NoValues, On: true), PrinterActionDanger.High, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(UniversalPrinterState.Idle, "60", true)]
+    [InlineData(UniversalPrinterState.Idle, "200", false)]
+    [InlineData(UniversalPrinterState.Printing, "60", false)]
+    public async Task A_users_action_reaches_a_printer_without_a_console_whole_once_it_is_checked(UniversalPrinterState state, string bed, bool runs)
+    {
+        var session = new GcodeSession();
+        var orchestrator = await Start(session, state);
+        var action = new UserPrinterAction(Guid.NewGuid(), "Preheat", "G28\nM140 S{bed}", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
+        {
+            Parameters = [new SettingField("bed", "Bed", SettingFieldType.Number) { Minimum = 0, Maximum = 110 }],
+        };
+        orchestrator.SetActionSettings(new Dictionary<Guid, PrinterActionSettings> { [_printerId] = new() { UserActions = [action] } });
+        var run = new PrinterActionRun(UserPrinterActionRules.ActionIdOf(action.Id), new Dictionary<string, string> { ["bed"] = bed });
+
+        Assert.Contains(await orchestrator.GetActionsAsync(_printerId, CancellationToken.None), a => a.Id == run.ActionId);
+        var failure = await Record.ExceptionAsync(() => orchestrator.RunActionAsync(_printerId, run, PrinterActionDanger.Medium, CancellationToken.None));
+
+        Assert.Equal(runs, failure is null);
+        Assert.Equal<IReadOnlyList<string>>(runs ? [["G28", "M140 S60"]] : [], session.Gcode);
+        Assert.Empty(session.Runs);
+    }
+
     [Fact]
     public async Task A_users_action_is_not_offered_by_a_printer_whose_connector_takes_no_commands()
     {
@@ -325,7 +370,23 @@ public sealed class PrinterActionsTests : IAsyncDisposable
             _printerId, new PrinterActionRun("power-off", NoValues), PrinterActionDanger.Low, CancellationToken.None));
     }
 
-    private sealed class ActionSession : IPrinterSession, IPrinterActions
+    private sealed class GcodeSession : ActionSession, IUserActions
+    {
+        public GcodeSession()
+            : base([Light])
+        {
+        }
+
+        public List<IReadOnlyList<string>> Gcode { get; } = [];
+
+        public Task RunGcodeAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken)
+        {
+            Gcode.Add(commands);
+            return Task.CompletedTask;
+        }
+    }
+
+    private class ActionSession : IPrinterSession, IPrinterActions
     {
         private IReadOnlyList<PrinterActionDescriptor> _actions;
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);

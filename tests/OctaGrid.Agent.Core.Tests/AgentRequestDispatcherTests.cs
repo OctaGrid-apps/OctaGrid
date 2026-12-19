@@ -73,7 +73,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     /// <summary>A session that keeps what is uploaded to it and can be told to refuse commands.</summary>
-    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput
+    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput, IPrinterActions
     {
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -132,11 +132,37 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             await destination.WriteAsync(content, cancellationToken);
         }
 
+        public event EventHandler? ActionsChanged;
+
+        public void RaiseActionsChanged() => ActionsChanged?.Invoke(this, EventArgs.Empty);
+
+        public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>([]);
+
+        public Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        /// <summary>The printer takes commands without confirming them.</summary>
+        public bool IsSilent { get; set; }
+
+        /// <summary>Runs while a command waits for its answer.</summary>
+        public Func<Task> WhileWaiting { get; set; } = () => Task.CompletedTask;
+
         // G-code is taken; anything else is refused, as a printer refuses a command it does not know.
-        public Task SendCommandAsync(string command, CancellationToken cancellationToken) =>
-            command.StartsWith('G') || command.StartsWith('M')
-                ? Record($"command:{command}")
-                : throw new ValidationException("command", $"Unknown command \"{command}\".");
+        public async Task SendCommandAsync(string command, CancellationToken cancellationToken)
+        {
+            await WhileWaiting();
+            if (IsSilent)
+            {
+                throw new UnconfirmedCommandException("The printer did not answer.");
+            }
+
+            if (!command.StartsWith('G') && !command.StartsWith('M'))
+            {
+                throw new ValidationException("command", $"Unknown command \"{command}\".");
+            }
+
+            await Record($"command:{command}");
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -219,6 +245,49 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         Assert.Equal(["command:M140 S70", "command:M190 S70"], session.Calls);
         var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
         Assert.Contains(events, e => e is { Code: "action.run", Message: "Ada ran Preheat." });
+    }
+
+    [Fact]
+    public async Task A_run_the_printer_did_not_confirm_fails_and_is_still_recorded()
+    {
+        var session = await StartPrinterWithUserActionAsync();
+        session.IsSilent = true;
+
+        var answer = await Send(RunPreheat("70"));
+
+        Assert.Equal(UnconfirmedCommandException.Uri, answer.Error?.TypeUri);
+        var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
+        Assert.Contains(events, e => e is { Code: "action.run", Message: "Ada ran Preheat, but the printer did not confirm it." });
+    }
+
+    [Fact]
+    public async Task An_unconfirmed_run_is_recorded_under_the_name_it_was_sent_with()
+    {
+        var session = await StartPrinterWithUserActionAsync();
+        session.IsSilent = true;
+        session.WhileWaiting = () => Ask(new ApplyPrinterProfilesRequest([_printer])
+        {
+            ActionSettings = new Dictionary<Guid, PrinterActionSettings>
+            {
+                [_printer.PrinterId] = new() { UserActions = [Preheat with { Name = "Park" }] },
+            },
+        });
+
+        await Send(RunPreheat("70"));
+
+        var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
+        Assert.Contains(events, e => e is { Code: "action.run", Message: "Ada ran Preheat, but the printer did not confirm it." });
+    }
+
+    [Fact]
+    public async Task Clients_are_told_each_time_a_connector_says_its_actions_changed()
+    {
+        var session = await StartPrinterAsync();
+
+        session.RaiseActionsChanged();
+        session.RaiseActionsChanged();
+
+        Assert.Equal([_printer.PrinterId, _printer.PrinterId], Notified<PrinterActionsChanged>().Select(c => c.PrinterId));
     }
 
     [Theory]

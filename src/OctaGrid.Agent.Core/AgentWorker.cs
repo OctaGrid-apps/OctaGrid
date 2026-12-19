@@ -6,6 +6,7 @@ using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Agent.Core.Files;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.Extensions;
@@ -108,6 +109,13 @@ public class AgentWorker : IAsyncDisposable
     {
         add => _orchestrator.ActionsOffered += value;
         remove => _orchestrator.ActionsOffered -= value;
+    }
+
+    /// <summary>Raised when a printer's actions or the state of its toggles change. See <see cref="PrinterOrchestrator.ActionsChanged"/>.</summary>
+    public event Action<PrinterActionsChanged>? ActionsChanged
+    {
+        add => _orchestrator.ActionsChanged += value;
+        remove => _orchestrator.ActionsChanged -= value;
     }
 
     /// <summary>Descriptors of the enabled connectors, for clients.</summary>
@@ -370,12 +378,25 @@ public class AgentWorker : IAsyncDisposable
     public async Task RunPrinterActionAsync(
         Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, string? requestedBy, CancellationToken cancellationToken)
     {
-        var action = await _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken);
-        _events.Record(
+        // Kept from before the send: the action can be renamed or deleted while the printer is waited for.
+        var name = run.ActionId;
+        try
+        {
+            await _orchestrator.RunActionAsync(printerId, run, maxDanger, cancellationToken, action => name = action.Name);
+            RecordRun(string.Empty);
+        }
+        catch (UnconfirmedCommandException)
+        {
+            // The printer may well have run it, so the history says so.
+            RecordRun(", but the printer did not confirm it");
+            throw;
+        }
+
+        void RecordRun(string outcome) => _events.Record(
             printerId,
             PrinterSeverity.Info,
             "action.run",
-            string.IsNullOrWhiteSpace(requestedBy) ? $"Ran {action.Name}." : $"{requestedBy} ran {action.Name}.");
+            string.IsNullOrWhiteSpace(requestedBy) ? $"Ran {name}{outcome}." : $"{requestedBy} ran {name}{outcome}.");
     }
 
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>

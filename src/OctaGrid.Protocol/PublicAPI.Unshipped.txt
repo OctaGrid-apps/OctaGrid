@@ -271,3 +271,31 @@ static OctaGrid.Protocol.AgentLink.Replies.DiscoveredPrintersReply.operator !=(O
 static OctaGrid.Protocol.AgentLink.Replies.DiscoveredPrintersReply.operator ==(OctaGrid.Protocol.AgentLink.Replies.DiscoveredPrintersReply? left, OctaGrid.Protocol.AgentLink.Replies.DiscoveredPrintersReply? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.DiscoverPrintersRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.DiscoverPrintersRequest? left, OctaGrid.Protocol.AgentLink.Requests.DiscoverPrintersRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.DiscoverPrintersRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.DiscoverPrintersRequest? left, OctaGrid.Protocol.AgentLink.Requests.DiscoverPrintersRequest? right) -> bool
+OctaGrid.Protocol.Messaging.PrinterActionsChanged
+OctaGrid.Protocol.Messaging.PrinterActionsChanged.Deconstruct(out System.Guid PrinterId) -> void
+OctaGrid.Protocol.Messaging.PrinterActionsChanged.Equals(OctaGrid.Protocol.Messaging.PrinterActionsChanged? other) -> bool
+OctaGrid.Protocol.Messaging.PrinterActionsChanged.PrinterActionsChanged(System.Guid PrinterId) -> void
+OctaGrid.Protocol.Messaging.PrinterActionsChanged.PrinterId.get -> System.Guid
+OctaGrid.Protocol.Messaging.PrinterActionsChanged.PrinterId.init -> void
+OctaGrid.Protocol.Printers.PrinterActionPins
+OctaGrid.Protocol.Printers.PrinterActionPins.<Clone>$() -> OctaGrid.Protocol.Printers.PrinterActionPins!
+OctaGrid.Protocol.Printers.PrinterActionPins.Equals(OctaGrid.Protocol.Printers.PrinterActionPins? other) -> bool
+OctaGrid.Protocol.Printers.PrinterActionPins.Pinned.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Protocol.Printers.PrinterActionPins.Pinned.init -> void
+OctaGrid.Protocol.Printers.PrinterActionPins.PrinterActionPins() -> void
+OctaGrid.Protocol.Printers.PrinterActionPins.Resolve(System.Collections.Generic.IEnumerable<OctaGrid.Extensions.Models.PrinterActionDescriptor!>! offered) -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Protocol.Printers.PrinterActionPins.Unpinned.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Protocol.Printers.PrinterActionPins.Unpinned.init -> void
+OctaGrid.Protocol.Printers.PrinterActionPins.Validate() -> System.Collections.Generic.IReadOnlyList<string!>!
+override OctaGrid.Protocol.Messaging.PrinterActionsChanged.<Clone>$() -> OctaGrid.Protocol.Messaging.PrinterActionsChanged!
+override OctaGrid.Protocol.Messaging.PrinterActionsChanged.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Messaging.PrinterActionsChanged.GetHashCode() -> int
+override OctaGrid.Protocol.Messaging.PrinterActionsChanged.ToString() -> string!
+override OctaGrid.Protocol.Printers.PrinterActionPins.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.PrinterActionPins.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.PrinterActionPins.ToString() -> string!
+override sealed OctaGrid.Protocol.Messaging.PrinterActionsChanged.Equals(OctaGrid.Protocol.AgentLink.AgentNotification? other) -> bool
+static OctaGrid.Protocol.Messaging.PrinterActionsChanged.operator !=(OctaGrid.Protocol.Messaging.PrinterActionsChanged? left, OctaGrid.Protocol.Messaging.PrinterActionsChanged? right) -> bool
+static OctaGrid.Protocol.Messaging.PrinterActionsChanged.operator ==(OctaGrid.Protocol.Messaging.PrinterActionsChanged? left, OctaGrid.Protocol.Messaging.PrinterActionsChanged? right) -> bool
+static OctaGrid.Protocol.Printers.PrinterActionPins.operator !=(OctaGrid.Protocol.Printers.PrinterActionPins? left, OctaGrid.Protocol.Printers.PrinterActionPins? right) -> bool
+static OctaGrid.Protocol.Printers.PrinterActionPins.operator ==(OctaGrid.Protocol.Printers.PrinterActionPins? left, OctaGrid.Protocol.Printers.PrinterActionPins? right) -> bool

@@ -13,31 +13,39 @@ using OctaGrid.Protocol.Printers;
 namespace OctaGrid.Client.ViewModels;
 
 /// <summary>
-/// What a printer can do on request (a light, a Klipper macro), for its page. Only the actions the user may run are
+/// What a printer can do on request (a light, a Klipper macro), for its page and its dashboard card. Only the actions the user may run are
 /// listed; the backend checks again. An action outside its printer states stays listed but disabled, and every action
 /// that can change what the printer does is confirmed first; one with parameters asks for its values in the same step.
 /// <para>
-/// With Expert mode on, a user who may send commands also writes the printer's own actions here (G-code the printer's
-/// console takes), when its connector takes console commands.
+/// With Expert mode on, a user who may send commands also writes the printer's own actions here (G-code), when
+/// its connector can run them.
 /// </para>
 /// <para>
 /// With Expert mode on, a user who may send commands also changes how the connector offers an action (its look, danger
 /// and states) from the action's context menu. The agent applies the change, so a changed danger decides who may run it.
 /// </para>
 /// <para>
-/// The actions are grouped by where they come from. A user who may manage the printer arranges them in edit mode
+/// The actions are grouped by where they come from, after the pinned ones, whose first few the printer's dashboard card
+/// shows too. A user who may manage the printer arranges them in edit mode
 /// (<see cref="IsEditing" />): hidden actions are listed too, marked, an action is dragged to another place in its group,
-/// and none runs. Hiding and showing again are in an action's context menu. Hiding only
+/// and none runs. Hiding, showing again, pinning and unpinning are in an action's context menu. Hiding only
 /// changes what is shown: the printer still runs a hidden action.
 /// </para>
 /// </summary>
 public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 {
+    /// <summary>How many pinned actions fit on the printer's dashboard card.</summary>
+    public const int MaxDashboardActions = 4;
+
+    // A printer accepts a command and queues it long before it is done, so the answer alone does not stop a double press.
+    private static readonly TimeSpan PauseAfterRun = TimeSpan.FromSeconds(2);
+
     private readonly IPrinterCommandsClient _commands;
     private readonly ILogger<PrinterActionsViewModel> _logger;
     private readonly INotificationService? _notifications;
     private readonly WorkspacePermissions _permissions;
     private readonly Guid _printerId;
+    private readonly TimeProvider _timeProvider;
     private UniversalPrinterState _state = UniversalPrinterState.Offline;
     private IReadOnlyDictionary<string, PrinterActionOverride> _overrides = new Dictionary<string, PrinterActionOverride>();
 
@@ -47,9 +55,11 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         WorkspacePermissions? permissions = null,
         ILogger<PrinterActionsViewModel>? logger = null,
         INotificationService? notifications = null,
-        bool supportsCommands = false)
+        bool supportsCommands = false,
+        TimeProvider? timeProvider = null)
     {
         _printerId = printerId;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         SupportsCommands = supportsCommands;
         _commands = commands;
         _permissions = permissions ?? WorkspacePermissions.Unrestricted;
@@ -76,16 +86,24 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     /// </summary>
     public bool IsSharedWorkspace { get; set; }
 
-    /// <summary>True when the printer's connector takes console commands, which its own actions are sent as.</summary>
+    /// <summary>
+    /// The printer's name, for questions asked where other printers are on screen; null where the page already says it.
+    /// </summary>
+    internal Func<string>? PrinterName { get; init; }
+
+    /// <summary>True when the printer's connector can run the printer's own actions, which are G-code.</summary>
     public bool SupportsCommands { get; }
 
     /// <summary>Whether the user turned Expert mode on; set by the page, which follows the setting.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditUserActions), nameof(CanCustomizeActions))]
+    [NotifyPropertyChangedFor(nameof(CanEditUserActions), nameof(CanCustomizeActions), nameof(ShowExpertModeHint))]
     public partial bool IsExpertMode { get; set; }
 
-    /// <summary>The user may write the printer's own actions here: Expert mode, the permission and a console that takes commands.</summary>
+    /// <summary>The user may write the printer's own actions here: Expert mode, the permission and a connector that can run them.</summary>
     public bool CanEditUserActions => SupportsCommands && IsExpertMode && _permissions.CanSendCommands;
+
+    /// <summary>The user could write the printer's own actions here if Expert mode were on.</summary>
+    public bool ShowExpertModeHint => SupportsCommands && !IsExpertMode && _permissions.CanSendCommands;
 
     /// <summary>The user may change the connector's actions here: Expert mode and the permission to send commands.</summary>
     public bool CanCustomizeActions => IsExpertMode && _permissions.CanSendCommands;
@@ -112,8 +130,19 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
     partial void OnIsEditingChanged(bool value) => Regroup();
 
-    /// <summary>The listed actions, grouped by where they come from; a group with nothing to list is left out.</summary>
+    /// <summary>
+    /// The listed actions: the pinned ones, then the others grouped by where they come from. A group with nothing to list
+    /// is left out.
+    /// </summary>
     public ObservableCollection<PrinterActionGroupViewModel> Groups { get; } = [];
+
+    /// <summary>The pinned actions the printer's dashboard card shows: the first few that are not hidden.</summary>
+    public ObservableCollection<PrinterActionItemViewModel> DashboardActions { get; } = [];
+
+    public bool HasDashboardActions => DashboardActions.Count > 0;
+
+    /// <summary>The printer did not list every pinned action, for example because it has not read its macros yet.</summary>
+    internal bool IsMissingPinned => _pinnedIds.Except(_listedIds, StringComparer.Ordinal).Any();
 
     /// <summary>How many of the listed actions are hidden.</summary>
     [ObservableProperty]
@@ -135,9 +164,24 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             item.IsEditing = editing;
         }
 
+        var pinned = Actions.Where(a => a.IsPinned).OrderBy(a => _pinnedIds.IndexOf(a.Action.Id)).ToList();
+        var shownPins = pinned.Where(a => editing || !a.IsHidden).ToList();
+        if (shownPins.Count > 0)
+        {
+            Groups.Add(new PrinterActionGroupViewModel(null, shownPins));
+        }
+
+        DashboardActions.Clear();
+        foreach (var item in pinned.Where(a => !a.IsHidden).Take(MaxDashboardActions))
+        {
+            DashboardActions.Add(item);
+        }
+
+        OnPropertyChanged(nameof(HasDashboardActions));
+
         foreach (var source in GroupOrder)
         {
-            var items = Actions.Where(a => a.Action.Source == source && (editing || !a.IsHidden)).ToList();
+            var items = Actions.Where(a => a.Action.Source == source && !a.IsPinned && (editing || !a.IsHidden)).ToList();
             if (items.Count > 0)
             {
                 Groups.Add(new PrinterActionGroupViewModel(source, items));
@@ -154,6 +198,61 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private Task UnhideAction(PrinterActionItemViewModel item) => SetHiddenAsync(item, false);
 
+    private bool CanChangePins => !IsMoving;
+
+    [RelayCommand(CanExecute = nameof(CanChangePins))]
+    private Task PinAction(PrinterActionItemViewModel item) =>
+        item.CanPin
+            ? SavePinsAsync(item, pins => pins.Contains(item.Action.Id) ? pins : [.. pins, item.Action.Id], "pinned")
+            : Task.CompletedTask;
+
+    [RelayCommand(CanExecute = nameof(CanChangePins))]
+    private Task UnpinAction(PrinterActionItemViewModel item) =>
+        item.CanUnpin
+            ? SavePinsAsync(item, pins => pins.Where(id => id != item.Action.Id).ToList(), "unpinned")
+            : Task.CompletedTask;
+
+    // The whole list is saved, so it starts from the saved pins: others may have pinned something since it was read.
+    private async Task SavePinsAsync(PrinterActionItemViewModel item, Func<IReadOnlyList<string>, IReadOnlyList<string>> change, string done)
+    {
+        if (IsMoving)
+        {
+            return;
+        }
+
+        IsMoving = true;
+        try
+        {
+            var saved = await _commands.GetPinnedPrinterActionsAsync(_printerId, CancellationToken.None);
+            var defaults = Actions.Select(a => a.Action).Where(a => a.IsPinnedByDefault).ToList();
+            var pins = change(saved.Resolve(defaults));
+            var unpinned = saved.Unpinned.Union(defaults.Select(a => a.Id), StringComparer.Ordinal).Except(pins, StringComparer.Ordinal).ToList();
+            await _commands.SetPinnedPrinterActionsAsync(
+                _printerId, new PrinterActionPins { Pinned = pins, Unpinned = unpinned }, CancellationToken.None);
+            _savedChanges++;
+            _pinnedIds = [.. pins];
+            foreach (var action in Actions)
+            {
+                action.IsPinned = _pinnedIds.Contains(action.Action.Id);
+            }
+
+            Regroup();
+        }
+        catch (AppException ex)
+        {
+            _notifications?.ShowError($"{item.Name} was not {done}", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to change the pinned actions of printer {PrinterId}", _printerId);
+            _notifications?.ShowError($"{item.Name} was not {done}", "Something went wrong. Try again.");
+        }
+        finally
+        {
+            IsMoving = false;
+        }
+    }
+
     private async Task SetHiddenAsync(PrinterActionItemViewModel item, bool hidden)
     {
         if (!item.CanChangeVisibility || item.IsHidden == hidden)
@@ -164,7 +263,9 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         try
         {
             await _commands.SetPrinterActionHiddenAsync(_printerId, item.Action.Id, hidden, CancellationToken.None);
+            _savedChanges++;
             item.IsHidden = hidden;
+            Shown(item).IsHidden = hidden;
             Regroup();
         }
         catch (AppException ex)
@@ -186,9 +287,18 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     // Every action the printer listed, also those the user may not run: a saved order lists them all.
     private List<string> _listedIds = [];
 
-    /// <summary>A move is being saved; the next waits for it, so that it starts from the saved order.</summary>
+    // The pinned actions in their order, also those the printer did not list or the user may not run.
+    private List<string> _pinnedIds = [];
+
+    // Counts the saved pins, hides and moves, so that a load that started before one does not show the state before it.
+    private int _savedChanges;
+    private bool _changedWhileLoading;
+    private bool _isQuietLoad;
+    private int _pinsRequest;
+
+    /// <summary>A move or a pin is being saved; until then no other can start, since it has to start from the saved order.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(DropActionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DropActionCommand), nameof(PinActionCommand), nameof(UnpinActionCommand))]
     public partial bool IsMoving { get; private set; }
 
     [ObservableProperty]
@@ -215,6 +325,11 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         get => _state;
         set
         {
+            if (_state == value)
+            {
+                return;
+            }
+
             _state = value;
             foreach (var item in Actions)
             {
@@ -226,38 +341,45 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private async Task Load(CancellationToken cancellationToken)
     {
-        IsLoading = true;
+        IsLoading = !_isQuietLoad;
+        _isQuietLoad = false;
         try
         {
-            var actions = await _commands.GetPrinterActionsAsync(_printerId, cancellationToken);
-            var hidden = (await _commands.GetHiddenPrinterActionsAsync(_printerId, cancellationToken)).ToHashSet(StringComparer.Ordinal);
-            _overrides = (await _commands.GetPrinterActionOverridesAsync(_printerId, cancellationToken))
-                .GroupBy(o => o.ActionId, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
-            _listedIds = actions.Select(a => a.Id).ToList();
-            Actions.Clear();
-            foreach (var action in actions.Where(MayRun))
+            do
             {
-                var item = new PrinterActionItemViewModel(action, RunAsync)
-                {
-                    Owner = this,
-                    CanEdit = CanEditUserActions && action.Source == PrinterActionSource.UserDefined,
-                    CanCustomize = CanCustomizeActions && action.Source != PrinterActionSource.UserDefined,
-                    IsCustomized = _overrides.ContainsKey(action.Id),
-                    IsSetupOutdated = _overrides.GetValueOrDefault(action.Id) is { } change
-                        && (change.Danger is not null || change.AvailableStates is not null)
-                        && PrinterActionOverrideRules.IsOutdated(action, change),
-                    CanChangeVisibility = _permissions.CanManagePrinters,
-                    IsHidden = hidden.Contains(action.Id),
-                };
-                Describe(item);
-                Actions.Add(item);
-            }
+                _changedWhileLoading = false;
+                var savedChanges = _savedChanges;
+                var pins = await _commands.GetPinnedPrinterActionsAsync(_printerId, cancellationToken);
+                var actions = await _commands.GetPrinterActionsAsync(_printerId, cancellationToken);
+                var hidden = (await _commands.GetHiddenPrinterActionsAsync(_printerId, cancellationToken)).ToHashSet(StringComparer.Ordinal);
+                var overrides = await _commands.GetPrinterActionOverridesAsync(_printerId, cancellationToken);
 
-            Regroup();
+                // A newer load cancels this one, whose answers may be older.
+                cancellationToken.ThrowIfCancellationRequested();
+                if (savedChanges != _savedChanges)
+                {
+                    _changedWhileLoading = true;
+                    continue;
+                }
+
+                _overrides = overrides
+                    .GroupBy(o => o.ActionId, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+                var pinnedIds = pins.Resolve(actions).ToList();
+                Show(
+                    actions.Select(a => a.Id).ToList(),
+                    pinnedIds,
+                    actions.Where(MayRun).Select(a => CreateItem(a, hidden.Contains(a.Id), pinnedIds.Contains(a.Id))).ToList());
+            }
+            while (_changedWhileLoading);
 
             LoadError = null;
             IsLoaded = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && cancellationToken.IsCancellationRequested)
+        {
+            // The newer load that replaced this one shows the result, and reads any change reported since.
+            return;
         }
         catch (AppException ex)
         {
@@ -270,9 +392,139 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         }
         finally
         {
-            IsLoading = false;
-            OnPropertyChanged(nameof(IsEmpty));
+            // Only a newer load cancels this one, and it is still reading.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                IsLoading = false;
+                OnPropertyChanged(nameof(IsEmpty));
+            }
         }
+
+        // The change was reported while a read failed, so nothing has shown it yet.
+        if (HasLoadError && _changedWhileLoading)
+        {
+            await Load(cancellationToken);
+        }
+    }
+
+    /// <summary>Reads the actions again in the background, after the printer said they changed.</summary>
+    internal void Refresh()
+    {
+        // A running load is not cancelled for it, since something may be waiting for that one; it reads once more.
+        if (LoadCommand.IsRunning)
+        {
+            _changedWhileLoading = true;
+            return;
+        }
+
+        _isQuietLoad = true;
+        _ = LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    /// <summary>Reads again which of the listed actions are pinned and hidden, without asking the printer's agent.</summary>
+    internal async Task RefreshPinsAsync()
+    {
+        if (LoadCommand.IsRunning)
+        {
+            _changedWhileLoading = true;
+            return;
+        }
+
+        var request = ++_pinsRequest;
+        var savedChanges = _savedChanges;
+        try
+        {
+            var saved = await _commands.GetPinnedPrinterActionsAsync(_printerId, CancellationToken.None);
+            var hidden = await _commands.GetHiddenPrinterActionsAsync(_printerId, CancellationToken.None);
+
+            // A newer request, load or save knows better than these answers.
+            if (request != _pinsRequest || savedChanges != _savedChanges || LoadCommand.IsRunning)
+            {
+                return;
+            }
+
+            _pinnedIds = [.. saved.Resolve(Actions.Select(a => a.Action))];
+            foreach (var item in Actions)
+            {
+                item.IsPinned = _pinnedIds.Contains(item.Action.Id);
+                item.IsHidden = hidden.Contains(item.Action.Id);
+            }
+
+            Regroup();
+        }
+        catch (Exception ex)
+        {
+            // Nobody asked for this read, and the list shown is still usable.
+            _logger.LogWarning(ex, "Failed to read the pinned actions of printer {PrinterId} again", _printerId);
+        }
+    }
+
+    // Keeps the buttons when at most a toggle switched, so that keyboard focus and a drag survive a refresh.
+    private void Show(List<string> listedIds, List<string> pinnedIds, List<PrinterActionItemViewModel> items)
+    {
+        var same = IsLoaded
+            && listedIds.SequenceEqual(_listedIds, StringComparer.Ordinal)
+            && pinnedIds.SequenceEqual(_pinnedIds, StringComparer.Ordinal)
+            && items.Count == Actions.Count
+            && items.Zip(Actions).All(pair => IsSameItem(pair.First, pair.Second));
+        _listedIds = listedIds;
+        _pinnedIds = pinnedIds;
+        if (same)
+        {
+            foreach (var (read, shown) in items.Zip(Actions))
+            {
+                shown.IsOn = read.IsOn;
+            }
+
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            var shown = Shown(item);
+            item.IsRunning = shown.IsRunning;
+            item.IsPaused = shown.IsPaused;
+        }
+
+        Actions.Clear();
+        foreach (var item in items)
+        {
+            Actions.Add(item);
+        }
+
+        Regroup();
+    }
+
+    private static bool IsSameItem(PrinterActionItemViewModel a, PrinterActionItemViewModel b) =>
+        LooksTheSame(a.Action, b.Action)
+        && (a.Action.Id, a.Action.Kind, a.Action.Source, a.Action.Revision, a.Action.IsPinnedByDefault)
+            == (b.Action.Id, b.Action.Kind, b.Action.Source, b.Action.Revision, b.Action.IsPinnedByDefault)
+        && a.Action.Parameters.Count == b.Action.Parameters.Count
+        && a.Action.Parameters.Zip(b.Action.Parameters).All(pair => IsSameParameter(pair.First, pair.Second))
+        && (a.IsHidden, a.IsPinned, a.CanEdit, a.CanCustomize, a.IsCustomized, a.IsSetupOutdated)
+            == (b.IsHidden, b.IsPinned, b.CanEdit, b.CanCustomize, b.IsCustomized, b.IsSetupOutdated);
+
+    // The record compares its choices by reference.
+    private static bool IsSameParameter(SettingField a, SettingField b) =>
+        a with { Choices = null } == b with { Choices = null } && (a.Choices ?? []).SequenceEqual(b.Choices ?? [], StringComparer.Ordinal);
+
+    private PrinterActionItemViewModel CreateItem(PrinterActionDescriptor action, bool hidden, bool pinned)
+    {
+        var item = new PrinterActionItemViewModel(action, RunAsync)
+        {
+            Owner = this,
+            CanEdit = CanEditUserActions && action.Source == PrinterActionSource.UserDefined,
+            CanCustomize = CanCustomizeActions && action.Source != PrinterActionSource.UserDefined,
+            IsCustomized = _overrides.ContainsKey(action.Id),
+            IsSetupOutdated = _overrides.GetValueOrDefault(action.Id) is { } change
+                && (change.Danger is not null || change.AvailableStates is not null)
+                && PrinterActionOverrideRules.IsOutdated(action, change),
+            CanChangeVisibility = _permissions.CanManagePrinters,
+            IsHidden = hidden,
+            IsPinned = pinned,
+        };
+        Describe(item);
+        return item;
     }
 
     private bool MayRun(PrinterActionDescriptor action) => _permissions.Has(PrinterActionPermissions.For(action.Danger));
@@ -334,6 +586,19 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             if (on is not null)
             {
                 item.IsOn = on;
+                Shown(item).IsOn = on;
+            }
+            else
+            {
+                _ = PauseAsync(item);
+            }
+        }
+        catch (UnconfirmedCommandException ex)
+        {
+            _notifications?.ShowWarning($"{action.Name} was not confirmed", ex.Message);
+            if (on is null)
+            {
+                _ = PauseAsync(item);
             }
         }
         catch (AppException ex)
@@ -348,8 +613,22 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         finally
         {
             item.IsRunning = false;
+            Shown(item).IsRunning = false;
         }
     }
+
+    private async Task PauseAsync(PrinterActionItemViewModel item)
+    {
+        item.IsPaused = true;
+        Shown(item).IsPaused = true;
+        await Task.Delay(PauseAfterRun, _timeProvider);
+        item.IsPaused = false;
+        Shown(item).IsPaused = false;
+    }
+
+    // The action as it is listed now: a load may have replaced its item since a command on it started.
+    private PrinterActionItemViewModel Shown(PrinterActionItemViewModel item) =>
+        Actions.FirstOrDefault(a => a.Action.Id == item.Action.Id) ?? item;
 
     [RelayCommand]
     private async Task NewUserAction()
@@ -469,8 +748,9 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     private List<PrinterActionItemViewModel> GroupOf(PrinterActionItemViewModel item) =>
         Groups.FirstOrDefault(g => g.Items.Contains(item))?.Items.ToList() ?? [];
 
-    // Puts the action at a place of its group as shown, and saves the whole order of every action the printer listed: an
-    // action the order does not list would follow the listed ones and jump, and its changes are forgotten.
+    // Puts the action at a place of its group as shown. A pinned one moves among the pins. Any other saves the whole order
+    // of every action the printer listed: an action the order does not list would follow the listed ones and jump, and
+    // its changes are forgotten.
     private async Task MoveAsync(PrinterActionItemViewModel item, int position)
     {
         var shown = GroupOf(item);
@@ -480,21 +760,23 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
-        // Taken out of the full order, it goes before the shown action now at that place, or after the group's last.
         var others = shown.Where(a => !ReferenceEquals(a, item)).ToList();
-        var order = _listedIds.Where(id => id != item.Action.Id).ToList();
-        var before = position < others.Count;
-        var anchor = order.IndexOf((before ? others[position] : others[^1]).Action.Id);
-        if (anchor < 0 || !_listedIds.Contains(item.Action.Id))
+        if (item.IsPinned)
+        {
+            await SavePinsAsync(item, pins => Place(pins, item, others, position) ?? pins, "moved");
+            return;
+        }
+
+        if (Place(_listedIds, item, others, position) is not { } order)
         {
             return;
         }
 
-        order.Insert(before ? anchor : anchor + 1, item.Action.Id);
         IsMoving = true;
         try
         {
             await _commands.SetPrinterActionOrderAsync(_printerId, order, CancellationToken.None);
+            _savedChanges++;
             _listedIds = order;
             var positions = order.Select((id, i) => (id, i)).ToDictionary(p => p.id, p => p.i, StringComparer.Ordinal);
             var arranged = Actions.OrderBy(x => positions.GetValueOrDefault(x.Action.Id, int.MaxValue)).ToList();
@@ -519,6 +801,23 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         {
             IsMoving = false;
         }
+    }
+
+    // Taken out of the full order, the action goes before the shown one now at that place, or after the group's last. Null
+    // when the order does not list them both.
+    private static List<string>? Place(
+        IReadOnlyList<string> ids, PrinterActionItemViewModel item, List<PrinterActionItemViewModel> others, int position)
+    {
+        var order = ids.Where(id => id != item.Action.Id).ToList();
+        var before = position < others.Count;
+        var anchor = order.IndexOf((before ? others[position] : others[^1]).Action.Id);
+        if (anchor < 0 || order.Count == ids.Count)
+        {
+            return null;
+        }
+
+        order.Insert(before ? anchor : anchor + 1, item.Action.Id);
+        return order;
     }
 
     private static bool SameChange(PrinterActionOverride change, PrinterActionOverride? saved) =>
@@ -568,12 +867,16 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         ? "This action is marked dangerous. It can damage the printer or the print, or hurt someone nearby. Run it only when that is safe."
         : "It can heat or move the printer. Make sure nothing is in the way.";
 
-    private static string ConfirmTitle(PrinterActionDescriptor action, bool? on) => on switch
+    private string ConfirmTitle(PrinterActionDescriptor action, bool? on)
     {
-        true => $"Turn on {action.Name}?",
-        false => $"Turn off {action.Name}?",
-        null => $"Run {action.Name}?",
-    };
+        var what = PrinterName is { } printer ? $"{action.Name} on {printer()}" : action.Name;
+        return on switch
+        {
+            true => $"Turn on {what}?",
+            false => $"Turn off {what}?",
+            null => $"Run {what}?",
+        };
+    }
 
     // A dangerous action's warning is shown as one, apart from what the action does; another's follows it as text.
     private static ConfirmViewModel Confirmation(PrinterActionDescriptor action, bool? on)

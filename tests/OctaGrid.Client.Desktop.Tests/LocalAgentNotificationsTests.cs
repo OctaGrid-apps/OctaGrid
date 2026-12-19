@@ -31,6 +31,24 @@ public sealed class LocalAgentNotificationsTests
         await running;
     }
 
+    [Fact]
+    public async Task Changed_actions_of_a_printer_are_handed_to_the_client()
+    {
+        var link = new FakeLink();
+        var handler = new FailingFirstHandler();
+        var notifications = new LocalAgentNotifications(link, handler);
+        using var listening = notifications.Start();
+        using var stopping = new CancellationTokenSource();
+        var running = notifications.RunAsync(listening, stopping.Token);
+        var changed = new PrinterActionsChanged(Guid.NewGuid());
+
+        link.Publish(new AgentNotificationEnvelope(Guid.NewGuid(), changed));
+
+        Assert.Equal(changed, await handler.ActionsChanged.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await stopping.CancelAsync();
+        await running;
+    }
+
     private sealed class FakeLink : IAgentLink
     {
         private readonly AgentNotificationFanOut _fanOut = new();
@@ -51,6 +69,10 @@ public sealed class LocalAgentNotificationsTests
         private int _changes;
 
         public TaskCompletionSource Second { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<PrinterActionsChanged> ActionsChanged { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Handle(PrinterActionsChanged changed) => ActionsChanged.TrySetResult(changed);
 
         public void Handle(AgentConnectorsChanged changed)
         {

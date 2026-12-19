@@ -26,7 +26,7 @@ public sealed class BambuLabConnector : IConnector, IPrinterDiscovery
         ConnectorVersion.Current(typeof(BambuLabConnector)),
         "OctaGrid",
         ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.FileDownload | ConnectorCapabilities.Thumbnails
-            | ConnectorCapabilities.Actions | ConnectorCapabilities.Discovery,
+            | ConnectorCapabilities.Actions | ConnectorCapabilities.UserActions | ConnectorCapabilities.Discovery,
         [
             new SettingField("url", "Printer address", SettingFieldType.Url,
                 Help: "IP address or host name of the printer on your network. If the printer gets a new IP address, it is found again by its serial number."),

@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216204938_InitialCreate";
+    public override string LastMigrationId => "20261219103704_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -746,6 +746,16 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT")
                     .HasColumnName("HiddenActionIds");
+
+                b.Property<string>("_pinnedActionIds")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("PinnedActionIds");
+
+                b.Property<string>("_unpinnedActionIds")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("UnpinnedActionIds");
 
                 b.HasKey("Id");
 

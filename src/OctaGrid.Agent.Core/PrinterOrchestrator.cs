@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Agent.Core.Connectors;
@@ -7,9 +8,10 @@ using OctaGrid.Agent.Core.Files;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Replies;
-
+using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Agent.Core;
@@ -385,13 +387,25 @@ public class PrinterOrchestrator : IAsyncDisposable
 
     /// <summary>
     /// Replaces what users set about the printers' actions, by printer. A printer that is not listed has nothing set.
-    /// The actions users wrote are offered only by printers whose connector takes console commands, and only those
-    /// <see cref="UserPrinterActionRules"/> accepts; a change <see cref="PrinterActionOverrideRules"/> refuses is skipped.
+    /// The actions users wrote are offered only by printers whose connector takes console commands or runs them itself
+    /// (<see cref="IUserActions"/>), and only those <see cref="UserPrinterActionRules"/> accepts; a change
+    /// <see cref="PrinterActionOverrideRules"/> refuses is skipped. Raises <see cref="ActionsChanged"/> for each running
+    /// printer whose settings differ from the ones it had.
     /// </summary>
     public void SetActionSettings(IReadOnlyDictionary<Guid, PrinterActionSettings> settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        _actionSettings = new Dictionary<Guid, PrinterActionSettings>(settings);
+        // In one step: of two pushes at once, each has to compare with what it replaced.
+        var before = Interlocked.Exchange(ref _actionSettings, new Dictionary<Guid, PrinterActionSettings>(settings));
+
+        // Clients hear of a saved change before it reaches the agent, so what they read then can still be the old list.
+        foreach (var printerId in _sessions.Keys)
+        {
+            if (!IsSame(before.GetValueOrDefault(printerId), settings.GetValueOrDefault(printerId)))
+            {
+                ActionsChanged?.Invoke(new PrinterActionsChanged(printerId));
+            }
+        }
 
         // The backend pushes settings when the agent connects, and a report sent before it was there is lost: the first
         // push sends the lists again. Later pushes follow saved changes, which do not change the connectors' lists.
@@ -430,19 +444,25 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// changed about it: the user may run
     /// one that dangerous, the values are the declared ones within their limits, and the printer is in one of the
     /// action's states. The state is checked once, here; what happens after the action started is up to the printer.
-    /// An action a user wrote is filled in by <see cref="UserPrinterActionRules.Render"/> and sent line by line through
-    /// the printer's console.
+    /// An action a user wrote is filled in by <see cref="UserPrinterActionRules.Render"/> and handed to the session whole
+    /// (<see cref="IUserActions"/>), or sent line by line through the printer's console.
     /// </summary>
     /// <param name="printerId">The printer.</param>
     /// <param name="run">The action and its values.</param>
     /// <param name="maxDanger">The most dangerous action the user may run.</param>
     /// <param name="cancellationToken">Cancels the run, also between two lines of a user's action.</param>
+    /// <param name="onSending">Called with the action once it passed every check, just before it is sent.</param>
     /// <returns>The action that ran.</returns>
     /// <exception cref="NotFoundException">The printer has no running session, or no such action.</exception>
     /// <exception cref="ForbiddenException">The action is more dangerous than <paramref name="maxDanger"/>.</exception>
-    /// <exception cref="ValidationException">The printer's connector has neither actions nor a console that takes commands, or the values do not fit the action.</exception>
+    /// <exception cref="ValidationException">The printer's connector has no actions and cannot run ones users wrote, or the values do not fit the action.</exception>
     /// <exception cref="ActionUnavailableException">The printer is not in one of the action's states.</exception>
-    public async Task<PrinterActionDescriptor> RunActionAsync(Guid printerId, PrinterActionRun run, PrinterActionDanger maxDanger, CancellationToken cancellationToken)
+    public async Task<PrinterActionDescriptor> RunActionAsync(
+        Guid printerId,
+        PrinterActionRun run,
+        PrinterActionDanger maxDanger,
+        CancellationToken cancellationToken,
+        Action<PrinterActionDescriptor>? onSending = null)
     {
         if (!_sessions.TryGetValue(printerId, out var printer))
         {
@@ -462,7 +482,7 @@ public class PrinterOrchestrator : IAsyncDisposable
                 .FirstOrDefault(a => string.Equals(a.Id, run.ActionId, StringComparison.Ordinal))
                 ?? throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
         }
-        else if (printer.Session is IConsoleInput)
+        else if (TakesUserActions(printer.Session))
         {
             throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
         }
@@ -496,15 +516,10 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         // The values are not logged: a parameter can hold anything the user typed.
         _logger.LogInformation("Running action {ActionId} on printer {PrinterId}", action.Id, printerId);
+        onSending?.Invoke(action);
         if (userAction is not null)
         {
-            var input = (IConsoleInput)printer.Session;
-            foreach (var command in UserPrinterActionRules.Render(userAction, run.Arguments))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                _console?.Echo(printerId, $"> {command}");
-                await input.SendCommandAsync(command, cancellationToken);
-            }
+            await RunUserActionAsync(printerId, printer.Session, UserPrinterActionRules.Render(userAction, run.Arguments), cancellationToken);
         }
         else
         {
@@ -512,6 +527,33 @@ public class PrinterOrchestrator : IAsyncDisposable
         }
 
         return action;
+    }
+
+    private static bool TakesUserActions(IPrinterSession session) => session is IUserActions or IConsoleInput;
+
+    private async Task RunUserActionAsync(Guid printerId, IPrinterSession session, IReadOnlyList<string> commands, CancellationToken cancellationToken)
+    {
+        if (session is IUserActions whole)
+        {
+            if (session is IConsoleOutput)
+            {
+                foreach (var command in commands)
+                {
+                    _console?.Echo(printerId, $"> {command}");
+                }
+            }
+
+            await whole.RunGcodeAsync(commands, cancellationToken);
+            return;
+        }
+
+        var input = (IConsoleInput)session;
+        foreach (var command in commands)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _console?.Echo(printerId, $"> {command}");
+            await input.SendCommandAsync(command, cancellationToken);
+        }
     }
 
     // The changes the backend pushed for the printer that pass the rules.
@@ -539,10 +581,10 @@ public class PrinterOrchestrator : IAsyncDisposable
             ? settings.Order
             : [];
 
-    // What the backend pushed for the printer, if its connector can send them and they pass the rules.
+    // What the backend pushed for the printer, if its connector can run them and they pass the rules.
     private IEnumerable<UserPrinterAction> UserActionsOf(Guid printerId, RunningPrinter printer)
     {
-        if (printer.Session is not IConsoleInput || !_actionSettings.TryGetValue(printerId, out var settings))
+        if (!TakesUserActions(printer.Session) || !_actionSettings.TryGetValue(printerId, out var settings))
         {
             return [];
         }
@@ -753,7 +795,11 @@ public class PrinterOrchestrator : IAsyncDisposable
         var state = new LastState();
         var actions = session as IPrinterActions;
         var sink = new StateKeepingSink(_telemetry, state, () => ReportActions(profile.PrinterId, actions, state, cameOnline: true, cts.Token));
-        EventHandler onActionsChanged = (_, _) => ReportActions(profile.PrinterId, actions, state, cameOnline: false, cts.Token);
+        EventHandler onActionsChanged = (_, _) =>
+        {
+            ActionsChanged?.Invoke(new PrinterActionsChanged(profile.PrinterId));
+            ReportActions(profile.PrinterId, actions, state, cameOnline: false, cts.Token);
+        };
         if (actions is not null)
         {
             actions.ActionsChanged += onActionsChanged;
@@ -795,6 +841,18 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// <see cref="SetActionSettings"/>. Raised on a thread pool thread.
     /// </summary>
     public event Action<PrinterActionsOffered>? ActionsOffered;
+
+    /// <summary>
+    /// Raised each time a printer's connector says its actions changed, also when only a toggle did, and when what users
+    /// set about them changed. Raised on the thread of whoever changed them, so handlers must return quickly.
+    /// </summary>
+    public event Action<PrinterActionsChanged>? ActionsChanged;
+
+    // The records hold lists, which they compare by reference.
+    private static bool IsSame(PrinterActionSettings? a, PrinterActionSettings? b) => Json(a) == Json(b);
+
+    private static string Json(PrinterActionSettings? settings) =>
+        JsonSerializer.Serialize(settings ?? new PrinterActionSettings(), ProtocolJson.Options);
 
     private void ReportActions(Guid printerId, IPrinterActions? actions, LastState state, bool cameOnline, CancellationToken cancellationToken)
     {

@@ -16,6 +16,9 @@
     <ProjectReference Include="..\..\src\Connectors\OctaGrid.Connectors.Moonraker\OctaGrid.Connectors.Moonraker.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\ManualTimeProvider.cs" Link="Shared\ManualTimeProvider.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

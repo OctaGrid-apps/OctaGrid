@@ -166,6 +166,83 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         Assert.Empty(await Service(context).Hidden(_fixture.UserId, printer.Id, None));
     }
 
+    [Fact]
+    public async Task Pinned_actions_keep_their_order_and_a_deleted_one_is_forgotten()
+    {
+        var printer = await _fixture.CreatePrinter();
+        Guid saved;
+        await using (var context = _fixture.NewContext())
+        {
+            var service = Service(context);
+            saved = (await service.Save(_fixture.UserId, printer.Id, Preheat, None)).Id;
+            await service.SetPinned(_fixture.UserId, printer.Id, Pins("macro:PURGE", UserPrinterActionRules.ActionIdOf(saved), "light"), None);
+            await service.SetPinned(_fixture.UserId, printer.Id, Pins("light", UserPrinterActionRules.ActionIdOf(saved), "macro:PURGE"), None);
+        }
+
+        await using (var context = _fixture.NewContext())
+        {
+            var service = Service(context);
+            Assert.Equal(["light", UserPrinterActionRules.ActionIdOf(saved), "macro:PURGE"], (await service.Pinned(_fixture.UserId, printer.Id, None)).Pinned);
+            await service.Delete(_fixture.UserId, printer.Id, saved, None);
+        }
+
+        await using (var check = _fixture.NewContext())
+        {
+            Assert.Equal(["light", "macro:PURGE"], (await Service(check).Pinned(_fixture.UserId, printer.Id, None)).Pinned);
+        }
+    }
+
+    [Fact]
+    public async Task An_order_keeps_the_pins_of_actions_it_leaves_out()
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+        await Service(context).SetPinned(_fixture.UserId, printer.Id, Pins("macro:PURGE"), None);
+
+        await Service(context).SetOrder(_fixture.UserId, printer.Id, ["light"], None);
+
+        Assert.Equal(["macro:PURGE"], (await Service(context).Pinned(_fixture.UserId, printer.Id, None)).Pinned);
+    }
+
+    [Fact]
+    public async Task Pins_are_action_ids_each_once_and_not_too_many()
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+        string[] tooMany = [.. Enumerable.Range(0, Data.Models.Printer.MaxPinnedActions + 1).Select(i => $"macro:{i}")];
+        PrinterActionPins[] refused =
+        [
+            Pins(" "), Pins("light", "light"), Pins(tooMany),
+            new() { Unpinned = [" "] }, new() { Unpinned = tooMany }, new() { Pinned = ["light"], Unpinned = ["light"] },
+        ];
+
+        foreach (var pins in refused)
+        {
+            await Assert.ThrowsAsync<ValidationException>(() => Service(context).SetPinned(_fixture.UserId, printer.Id, pins, None));
+        }
+
+        var saved = await Service(context).Pinned(_fixture.UserId, printer.Id, None);
+        Assert.Empty(saved.Pinned);
+        Assert.Empty(saved.Unpinned);
+    }
+
+    [Fact]
+    public async Task Unpinned_defaults_are_kept_apart_from_the_pins()
+    {
+        var printer = await _fixture.CreatePrinter();
+        await using (var context = _fixture.NewContext())
+        {
+            await Service(context).SetPinned(_fixture.UserId, printer.Id, new PrinterActionPins { Pinned = ["home"], Unpinned = ["light"] }, None);
+        }
+
+        await using var check = _fixture.NewContext();
+        var saved = await Service(check).Pinned(_fixture.UserId, printer.Id, None);
+        Assert.Equal(["home"], saved.Pinned);
+        Assert.Equal(["light"], saved.Unpinned);
+    }
+
+    private static PrinterActionPins Pins(params string[] pinned) => new() { Pinned = pinned };
+
     [Theory]
     [InlineData("")]
     [InlineData(" ")]

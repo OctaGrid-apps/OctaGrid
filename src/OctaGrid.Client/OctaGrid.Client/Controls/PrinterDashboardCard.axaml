@@ -163,51 +163,121 @@
             </ScrollViewer>
 
             <Border BorderBrush="{DynamicResource CardBorderBrush}" Classes="divided">
-                <StackPanel HorizontalAlignment="Right" Classes="inline">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                    <!--  The first pinned actions as icons; the printer page names them, pins them and orders them  -->
+                    <ItemsControl
+                        x:Name="PinnedActionButtons"
+                        services:DialogManager.Register="{Binding PinnedActions}"
+                        ItemsSource="{Binding PinnedActions.DashboardActions}">
+                        <ItemsControl.Styles>
+                            <!--  As on the printer page, a checked toggle keeps the theme's fill  -->
+                            <Style x:DataType="vm:PrinterActionItemViewModel" Selector=":is(Button).action-color:not(:checked)">
+                                <Setter Property="Foreground" Value="{Binding Color}" />
+                                <Setter Property="BorderBrush" Value="{Binding Color}" />
+                            </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Classes="inline" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PrinterActionItemViewModel">
+                                <Panel Classes="action-item">
+                                    <Button
+                                        MinWidth="{DynamicResource Space10}"
+                                        HorizontalContentAlignment="Center"
+                                        AutomationProperties.HelpText="{Binding ToolTip}"
+                                        AutomationProperties.Name="{Binding Name}"
+                                        Classes="icon"
+                                        Classes.action-color="{Binding HasColor}"
+                                        Command="{Binding RunCommand}"
+                                        IsVisible="{Binding IsButton}"
+                                        ToolTip.ShowOnDisabled="True"
+                                        ToolTip.Tip="{Binding IconToolTip}">
+                                        <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
+                                    </Button>
+                                    <ToggleButton
+                                        MinWidth="{DynamicResource Space10}"
+                                        VerticalAlignment="Stretch"
+                                        HorizontalContentAlignment="Center"
+                                        AutomationProperties.HelpText="{Binding ToolTip}"
+                                        AutomationProperties.Name="{Binding Name}"
+                                        Classes="icon"
+                                        Classes.action-color="{Binding HasColor}"
+                                        Command="{Binding ToggleCommand}"
+                                        IsChecked="{Binding IsOn, Mode=OneWay}"
+                                        IsVisible="{Binding IsToggle}"
+                                        ToolTip.ShowOnDisabled="True"
+                                        ToolTip.Tip="{Binding IconToolTip}">
+                                        <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
+                                    </ToggleButton>
+                                    <Ellipse Classes="setup-dot" IsVisible="{Binding NeedsSetup}" />
+                                </Panel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button
+                        MinWidth="{DynamicResource Space10}"
+                        HorizontalAlignment="Left"
+                        HorizontalContentAlignment="Center"
+                        AutomationProperties.Name="Read the pinned actions again"
+                        Classes="icon"
+                        Command="{Binding RefreshPinnedActionsCommand}"
+                        IsVisible="{Binding HasPinnedActionsError}"
+                        ToolTip.Tip="The pinned actions could not be read. Click to try again.">
+                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowClockwise20Regular}" />
+                    </Button>
+                    <Border
+                        Grid.Column="1"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1,0,0,0"
+                        IsVisible="{Binding PinnedActions.HasDashboardActions}" />
+                    <StackPanel Grid.Column="2" Classes="inline">
+                        <Panel>
+                            <Button
+                                MinWidth="{DynamicResource Space10}"
+                                HorizontalContentAlignment="Center"
+                                AutomationProperties.Name="{Binding Item.ShowEventsLabel}"
+                                Classes="icon"
+                                Command="{Binding ShowEventsCommand}"
+                                ToolTip.Tip="{Binding Item.ShowEventsLabel}">
+                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.TextBulletListSquareClock20Regular}" />
+                            </Button>
+                            <Ellipse
+                                Classes="unseen-dot"
+                                Classes.severity-error="{Binding Item.HasUnseenError}"
+                                Classes.severity-warning="{Binding Item.HasUnseenWarning}" />
+                        </Panel>
 
-                    <Panel>
                         <Button
                             MinWidth="{DynamicResource Space10}"
                             HorizontalContentAlignment="Center"
-                            AutomationProperties.Name="{Binding Item.ShowEventsLabel}"
+                            AutomationProperties.Name="Stop print"
                             Classes="icon"
-                            Command="{Binding ShowEventsCommand}"
-                            ToolTip.Tip="{Binding Item.ShowEventsLabel}">
-                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.TextBulletListSquareClock20Regular}" />
+                            Command="{Binding StopButtonClickedCommand}"
+                            IsEnabled="{Binding Item.CanStop}"
+                            IsVisible="{Binding Permissions.CanControlPrint}"
+                            ToolTip.Tip="Stop print">
+                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Stop20Regular}" />
                         </Button>
-                        <Ellipse
-                            Classes="unseen-dot"
-                            Classes.severity-error="{Binding Item.HasUnseenError}"
-                            Classes.severity-warning="{Binding Item.HasUnseenWarning}" />
-                    </Panel>
 
-                    <Button
-                        MinWidth="{DynamicResource Space10}"
-                        HorizontalContentAlignment="Center"
-                        AutomationProperties.Name="Stop print"
-                        Classes="icon"
-                        Command="{Binding StopButtonClickedCommand}"
-                        IsEnabled="{Binding Item.CanStop}"
-                        IsVisible="{Binding Permissions.CanControlPrint}"
-                        ToolTip.Tip="Stop print">
-                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Stop20Regular}" />
-                    </Button>
-
-                    <Button
-                        MinWidth="{DynamicResource Space10}"
-                        HorizontalContentAlignment="Center"
-                        AutomationProperties.Name="{Binding Item.StartPauseLabel}"
-                        Classes="icon"
-                        Command="{Binding StartPauseButtonClickedCommand}"
-                        IsEnabled="{Binding Item.CanStartPause}"
-                        IsVisible="{Binding Permissions.CanControlPrint}"
-                        ToolTip.Tip="{Binding Item.StartPauseLabel}">
-                        <PathIcon
-                            Classes="startPause"
-                            Classes.paused="{Binding Item.IsPaused}"
-                            Classes.printing="{Binding Item.IsPrinting}" />
-                    </Button>
-                </StackPanel>
+                        <Button
+                            MinWidth="{DynamicResource Space10}"
+                            HorizontalContentAlignment="Center"
+                            AutomationProperties.Name="{Binding Item.StartPauseLabel}"
+                            Classes="icon"
+                            Command="{Binding StartPauseButtonClickedCommand}"
+                            IsEnabled="{Binding Item.CanStartPause}"
+                            IsVisible="{Binding Permissions.CanControlPrint}"
+                            ToolTip.Tip="{Binding Item.StartPauseLabel}">
+                            <PathIcon
+                                Classes="startPause"
+                                Classes.paused="{Binding Item.IsPaused}"
+                                Classes.printing="{Binding Item.IsPrinting}" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
             </Border>
         </StackPanel>
     </Border>

@@ -9,8 +9,8 @@ using OctaGrid.Protocol.Messaging;
 namespace OctaGrid.Client.Local;
 
 /// <summary>
-/// Passes what the local agent reports on to the UI: telemetry, recorded events and console lines go to the
-/// client's message handler, and a changed connector list tells the client to read the agent's connectors again.
+/// Passes what the local agent reports on to the UI: telemetry, recorded events, console lines and changed
+/// actions go to the client's message handler, and a changed connector list tells the client to read the agent's connectors again.
 /// Telemetry and events are read from separate channels, so a burst of telemetry never delays an event.
 /// </summary>
 internal sealed class LocalAgentNotifications
@@ -72,6 +72,10 @@ internal sealed class LocalAgentNotifications
 
             case PrinterConsoleLineRecorded recorded:
                 _messageHandler.Handle(recorded);
+                break;
+
+            case PrinterActionsChanged changed:
+                _messageHandler.Handle(changed);
                 break;
 
             case ConnectorsChanged:

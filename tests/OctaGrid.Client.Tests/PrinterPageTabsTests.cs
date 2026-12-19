@@ -20,22 +20,33 @@ public class PrinterPageTabsTests
     {
         public List<PrinterActionDescriptor> ActionList { get; } = [];
 
-        public int ActionRequests { get; private set; }
+        public int ActionRequests { get; set; }
 
         public List<PrinterActionRun> Runs { get; } = [];
 
         public Exception? RunFailure { get; set; }
 
-        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
+        /// <summary>What the next answers wait for, so that a test can do something meanwhile.</summary>
+        public Task ListGate { get; set; } = Task.CompletedTask;
+
+        public Task RunGate { get; set; } = Task.CompletedTask;
+
+        public async Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
         {
             ActionRequests++;
-            return Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>(ActionList.ToList());
+            var answer = ActionList.ToList();
+            await ListGate;
+            return answer;
         }
 
-        public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
+        public async Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
         {
             Runs.Add(run);
-            return RunFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+            await RunGate;
+            if (RunFailure is { } failure)
+            {
+                throw failure;
+            }
         }
 
         public List<UserPrinterAction> UserActions { get; } = [];
@@ -82,6 +93,27 @@ public class PrinterPageTabsTests
                 Hidden.Remove(actionId);
             }
 
+            return Task.CompletedTask;
+        }
+
+        public List<string> Pinned { get; } = [];
+
+        public List<string> Unpinned { get; } = [];
+
+        public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+            Task.FromResult(new PrinterActionPins { Pinned = Pinned.ToList(), Unpinned = Unpinned.ToList() });
+
+        public Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken)
+        {
+            if (SaveFailure is { } failure)
+            {
+                return Task.FromException(failure);
+            }
+
+            Pinned.Clear();
+            Pinned.AddRange(pins.Pinned);
+            Unpinned.Clear();
+            Unpinned.AddRange(pins.Unpinned);
             return Task.CompletedTask;
         }
 
@@ -294,9 +326,9 @@ public class PrinterPageTabsTests
 
         public void ShowSuccess(string title, string message) => Successes.Add((title, message));
 
-        public void ShowWarning(string title, string message)
-        {
-        }
+        public List<(string Title, string Message)> Warnings { get; } = [];
+
+        public void ShowWarning(string title, string message) => Warnings.Add((title, message));
 
         /// <summary>The messages of the work run with progress shown.</summary>
         public List<string?> Progress { get; } = [];
@@ -324,6 +356,9 @@ public class PrinterPageTabsTests
             // No one answers a dialog in a headless test: the user confirms with the defaults.
             AskToStart = _ => Task.FromResult<PrintStartChoices?>(new PrintStartChoices()),
         };
+
+        // The card reads the actions too, for its pinned ones; the tests count what the page reads.
+        commands.ActionRequests = 0;
         return (new PrinterPageViewModel(card, () => { }, new InMemorySettingsStore(), notifications, history), commands, item);
     }
 
@@ -587,6 +622,26 @@ public class PrinterPageTabsTests
         Assert.False(page.PrinterConsole.SupportsCommands);
         Assert.False(page.PrinterConsole.CanSend);
         Assert.False(page.PrinterConsole.ShowExpertModeHint);
+    }
+
+    [Fact]
+    public void A_connector_that_runs_users_actions_without_a_console_lets_them_be_written()
+    {
+        var store = new InMemorySettingsStore(new ClientSettings { IsExpertMode = true });
+        var commands = new FakeCommands();
+        commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", ConnectorCapabilities.UserActions, []));
+        var item = new PrinterStatusWidget { Id = Guid.NewGuid(), ConnectorId = ConnectorId, AgentId = commands.AgentId };
+        var page = new PrinterPageViewModel(new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog()), () => { }, store);
+
+        Assert.True(page.HasActions);
+        Assert.True(page.PrinterActions.CanEditUserActions);
+        Assert.False(page.PrinterActions.ShowExpertModeHint);
+        Assert.False(page.HasConsole);
+
+        page.PrinterActions.IsExpertMode = false;
+
+        Assert.False(page.PrinterActions.CanEditUserActions);
+        Assert.True(page.PrinterActions.ShowExpertModeHint);
     }
 
     [Fact]

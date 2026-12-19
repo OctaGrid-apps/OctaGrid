@@ -67,6 +67,10 @@ public sealed class LocalModeCompositionTests
         {
         }
 
+        public void Handle(PrinterActionsChanged changed)
+        {
+        }
+
         public void Handle(AgentConnectorsChanged changed)
         {
         }

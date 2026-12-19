@@ -67,9 +67,9 @@ public partial class PrinterActionItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsCustomized { get; set; }
 
-    /// <summary>Whether this user may hide it from everyone, show it again, or move it (the permission to manage the printer).</summary>
+    /// <summary>Whether this user may hide it from everyone, show it again, pin it, or move it (the permission to manage the printer).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasMenu), nameof(CanHide), nameof(CanUnhide), nameof(HasMenuSeparator))]
+    [NotifyPropertyChangedFor(nameof(HasMenu), nameof(CanHide), nameof(CanUnhide), nameof(CanPin), nameof(CanUnpin), nameof(HasMenuSeparator))]
     public partial bool CanChangeVisibility { get; set; }
 
     /// <summary>
@@ -81,12 +81,21 @@ public partial class PrinterActionItemViewModel : ViewModelBase
 
     /// <summary>Hidden on this printer for everyone; listed only in edit mode.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanHide), nameof(CanUnhide))]
+    [NotifyPropertyChangedFor(nameof(CanHide), nameof(CanUnhide), nameof(CanPin))]
     public partial bool IsHidden { get; set; }
+
+    /// <summary>Pinned on this printer for everyone: listed first on its page, and on its dashboard card.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPin), nameof(CanUnpin))]
+    public partial bool IsPinned { get; set; }
 
     public bool CanHide => CanChangeVisibility && !IsHidden;
 
     public bool CanUnhide => CanChangeVisibility && IsHidden;
+
+    public bool CanPin => CanChangeVisibility && !IsPinned && !IsHidden;
+
+    public bool CanUnpin => CanChangeVisibility && IsPinned;
 
     /// <summary>Whether its context menu has anything for this user.</summary>
     public bool HasMenu => CanEdit || CanCustomize || CanChangeVisibility;
@@ -100,13 +109,13 @@ public partial class PrinterActionItemViewModel : ViewModelBase
 
     /// <summary>Whether the printer is in one of the action's states, so it may run now.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ToolTip))]
+    [NotifyPropertyChangedFor(nameof(ToolTip), nameof(IconToolTip))]
     [NotifyCanExecuteChangedFor(nameof(RunCommand), nameof(ToggleCommand))]
     public partial bool IsAvailable { get; set; }
 
     /// <summary>Why the action cannot run now; null while it can.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ToolTip))]
+    [NotifyPropertyChangedFor(nameof(ToolTip), nameof(IconToolTip))]
     public partial string? UnavailableReason { get; set; }
 
     /// <summary>While the action is being confirmed or sent; it cannot be started twice.</summary>
@@ -114,11 +123,19 @@ public partial class PrinterActionItemViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(RunCommand), nameof(ToggleCommand))]
     public partial bool IsRunning { get; set; }
 
+    /// <summary>For a moment after the action was sent, so that a double press does not send it twice.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RunCommand), nameof(ToggleCommand))]
+    public partial bool IsPaused { get; set; }
+
     /// <summary>What the action does and, while it cannot run, why not.</summary>
     public string ToolTip =>
         string.Join(Environment.NewLine, new[] { Description, UnavailableReason }.Where(t => !string.IsNullOrWhiteSpace(t)).DefaultIfEmpty(Name));
 
-    private bool CanRun => IsAvailable && !IsRunning;
+    /// <summary>For a button that shows only the icon: the action's name and, while it cannot run, why not.</summary>
+    public string IconToolTip => string.IsNullOrWhiteSpace(UnavailableReason) ? Name : $"{Name}{Environment.NewLine}{UnavailableReason}";
+
+    private bool CanRun => IsAvailable && !IsRunning && !IsPaused;
 
     // In edit mode a click (or a key) arranges rather than runs; the button stays enabled so it does not look unavailable.
     [RelayCommand(CanExecute = nameof(CanRun))]
