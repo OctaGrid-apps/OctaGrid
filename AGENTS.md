@@ -60,7 +60,7 @@ dotnet run --project src/OctaGrid.Client/OctaGrid.Client.Desktop/OctaGrid.Client
 dotnet tool restore                                         # dotnet-ef, xstyler (XAML formatter), nbgv, dotnet-outdated, vpk
 ```
 
-CI (`.github/workflows/ci.yml`) restores, builds Release and tests the solution on Windows, and validates the PR title. Before finishing a task, build and run the tests of every project you touched (plus dependents); for a bug fix or review finding, build and test the whole solution.
+CI (`.github/workflows/ci.yml`) restores, builds Release and tests the solution on Windows, and validates the PR title. Before finishing a task, build and run the tests of every project you touched (plus dependents); for a bug fix or review finding, build and test the whole solution. Off Windows, every whole-solution build or test, including those `CLAUDE.md` asks for, leaves out the `net*-windows` projects, which cannot build there (`.claude/hooks/stop-build.ps1` shows how to filter them); say in your summary that they were not built or tested.
 
 ## C# conventions
 
@@ -158,4 +158,4 @@ The hooks run with `pwsh` (PowerShell 7) on every platform; on Windows install i
 
 ## Known quirks
 
-- `OctaGrid.Client.Desktop` targets `net11.0-windows`; everything else targets `net11.0`.
+- `OctaGrid.Client.Desktop` and `OctaGrid.Client.Desktop.Tests` target `net11.0-windows*`; everything else targets `net11.0`.

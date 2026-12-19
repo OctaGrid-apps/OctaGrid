@@ -10,7 +10,7 @@ Working rules for Claude Code in this repository.
 - Find the root cause first. Fix the cause, not the symptom.
 - Run an impact analysis: find every caller and usage of the code you plan to change (methods, properties, events, bindings, DI registrations, XAML references). List which features depend on it.
 - If the change touches shared code, a public signature, or behavior used by more than one feature, stop and ask before editing.
-- If the code you will change has weak test coverage, first write characterization tests that lock in its current behavior, then make the fix.
+- If the code you will change has weak test coverage, first write characterization tests that lock in the current behavior the fix must preserve, not the defect. Cover the defect with a regression test that fails before the fix and passes after it.
 
 ### While editing
 - Keep the diff minimal and scoped to the finding. Do not refactor, rename, or reformat unrelated code.
