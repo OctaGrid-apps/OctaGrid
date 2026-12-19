@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using OctaGrid.Client.ViewModels;
@@ -9,6 +11,14 @@ namespace OctaGrid.Client.Controls;
 [ViewFor(typeof(PrinterDashboardCardViewModel))]
 public partial class PrinterDashboardCard : UserControl
 {
+    private const int TilesThatFit = 3;
+
+    /// <summary>The horizontal scroll bar of the temperature row, by its number of tiles.</summary>
+    // Disabled also makes the row measure its tiles within the card's width. A row that may scroll gives them unlimited
+    // width, so a tile a pixel wider than its share would bring up the scroll bar.
+    public static readonly FuncValueConverter<int, ScrollBarVisibility> TileRowScrollBar =
+        new(count => count > TilesThatFit ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
+
     public PrinterDashboardCard()
     {
         InitializeComponent();
