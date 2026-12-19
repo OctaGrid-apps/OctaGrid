@@ -13,7 +13,7 @@ namespace OctaGrid.Client.ViewModels;
 /// The extension management dialog: shows the extensions installed on one agent and turns them on or off. With more
 /// than one agent the user picks which one.
 /// </summary>
-public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<bool>
+public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<bool>, IDismissibleDialog
 {
     private readonly AgentDirectory _agents;
     private readonly IExtensionsClient _client;
@@ -176,6 +176,11 @@ public partial class ExtensionsViewModel : ViewModelBase, IDialogParticipant<boo
         InstallCommand.Cancel();
         this.ReturnResultFromOverlayDialog(true);
     }
+
+    // An install is cancelled by closing; the other changes cannot be, and their result has to be shown.
+    bool IDismissibleDialog.CanDismiss => !IsBusy || InstallCommand.IsRunning || LoadCommand.IsRunning;
+
+    void IDismissibleDialog.Dismiss() => Close();
 
     /// <summary>
     /// Installs a package the user picked on the selected agent. It is not run until approved. Closing the dialog

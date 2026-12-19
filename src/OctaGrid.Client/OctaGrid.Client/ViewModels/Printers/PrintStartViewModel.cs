@@ -15,7 +15,7 @@ namespace OctaGrid.Client.ViewModels;
 /// moves the printer, so nothing starts until the user confirms here. Printers whose connector offers no choices get
 /// only the confirmation.
 /// </summary>
-public partial class PrintStartViewModel : ViewModelBase, IDialogParticipant<PrintStartChoices>
+public partial class PrintStartViewModel : ViewModelBase, IDialogParticipant<PrintStartChoices>, IDismissibleDialog
 {
     private readonly IPrinterCommandsClient _commands;
     private readonly ILogger<PrintStartViewModel> _logger;
@@ -168,4 +168,6 @@ public partial class PrintStartViewModel : ViewModelBase, IDialogParticipant<Pri
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog(null);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }

@@ -5,7 +5,7 @@ using OctaGrid.Client.Services;
 namespace OctaGrid.Client.ViewModels;
 
 /// <summary>Asks for one line of text, such as a name. The result is null when the user cancels.</summary>
-public partial class TextPromptViewModel : ViewModelBase, IDialogParticipant<string>
+public partial class TextPromptViewModel : ViewModelBase, IDialogParticipant<string>, IDismissibleDialog
 {
     public TextPromptViewModel(string label, string confirmText, string text = "")
     {
@@ -29,4 +29,6 @@ public partial class TextPromptViewModel : ViewModelBase, IDialogParticipant<str
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog(null);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }

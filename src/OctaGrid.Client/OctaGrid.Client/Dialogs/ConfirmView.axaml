@@ -36,7 +36,7 @@
             Grid.Row="2"
             HorizontalAlignment="Right"
             Classes="inline">
-            <Button Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button Command="{Binding CancelCommand}" Content="{Binding CancelText}" />
             <Button
                 Classes="primary"
                 Classes.danger="{Binding HasWarning}"

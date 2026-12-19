@@ -11,7 +11,7 @@ using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Client.ViewModels;
 
-public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<PrintMetadata>
+public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<PrintMetadata>, IDismissibleDialog
 {
     // Matches the agent's limit of three FTPS connections per printer.
     private const int ThumbnailConcurrency = 3;
@@ -191,6 +191,8 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         StopLoadingThumbnails();
         this.ReturnResultFromOverlayDialog(null);
     }
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 
     [RelayCommand]
     private void Confirm()

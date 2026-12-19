@@ -17,13 +17,14 @@ namespace OctaGrid.Client.ViewModels;
 /// backend, which checks it with <see cref="UserPrinterActionRules"/>, and shows what the backend refused. The result is
 /// the saved action, or null when the user cancels.
 /// </summary>
-public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipant<UserPrinterAction?>
+public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipant<UserPrinterAction?>, IDismissibleDialog
 {
     private readonly IPrinterCommandsClient _commands;
     private readonly Guid _id;
     private readonly ILogger _logger;
     private readonly Guid _printerId;
     private readonly bool _shared;
+    private readonly IReadOnlyList<object?> _initial;
 
     public UserActionEditorViewModel(
         Guid printerId,
@@ -49,6 +50,8 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
             var values = action!.ChoiceValues.Where(c => c.ParameterKey == parameter.Key).ToList();
             Parameters.Add(UserActionParameterViewModel.From(parameter, values, Parameters.Remove));
         }
+
+        _initial = Entered();
     }
 
     public bool IsNew => _id == Guid.Empty;
@@ -117,6 +120,16 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
             ChoiceValues = Parameters.SelectMany(p => p.ToChoiceValues()).ToList(),
         };
 
+    // The form as typed, so a value that cannot be read yet also counts as a change.
+    private IReadOnlyList<object?> Entered() =>
+    [
+        Name, Description, Icon, Gcode, SelectedDanger?.Danger, Color.Hex, .. States.Selected.Cast<object?>(),
+        .. Parameters.SelectMany(p => new object?[]
+        {
+            p.Key, p.Label, p.Type, p.Minimum, p.Maximum, p.Choices, p.ChoicesHaveValues, p.NamedChoices, p.DefaultValue,
+        }),
+    ];
+
     private bool CanSave => !IsSaving;
 
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -167,6 +180,12 @@ public partial class UserActionEditorViewModel : ViewModelBase, IDialogParticipa
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog<UserPrinterAction?>(null);
+
+    bool IDismissibleDialog.CanDismiss => !IsSaving;
+
+    bool IDismissibleDialog.HasUnsavedChanges => !Entered().SequenceEqual(_initial);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }
 
 /// <summary>One exact printer state the action may run in.</summary>

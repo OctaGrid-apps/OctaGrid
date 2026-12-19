@@ -1,0 +1,519 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using OctaGrid.Client.Controls;
+using OctaGrid.Client.Controls.Dialogs;
+using OctaGrid.Client.DesignTime;
+using OctaGrid.Client.Models;
+using OctaGrid.Client.Services;
+using OctaGrid.Client.ViewModels;
+using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Dashboards;
+using OctaGrid.Protocol.Printers;
+
+namespace OctaGrid.Client.Tests;
+
+/// <summary>Dialogs opened from a page, with their real views, and driven with the keyboard only.</summary>
+[Collection(UiCollection.Name)]
+public class DialogKeyboardTests
+{
+    [Fact]
+    public Task Esc_closes_a_confirm_dialog_with_false() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var answer = page.Participant.ShowOverlayDialogAsync("Delete file", new ConfirmViewModel("Delete it?", "Delete"));
+        Page.Settle();
+
+        page.Press(Key.Escape);
+
+        Assert.True(answer.IsCompleted);
+        Assert.False(await answer);
+        Assert.Empty(page.Dialogs);
+    });
+
+    [Fact]
+    public Task Esc_closes_a_text_prompt_without_a_result() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var answer = page.Participant.ShowOverlayDialogAsync("Rename", new TextPromptViewModel("Name", "Rename", "old"));
+        Page.Settle();
+        Assert.IsType<TextBox>(page.Focused);
+
+        page.Press(Key.Escape);
+
+        Assert.True(answer.IsCompleted);
+        Assert.Null(await answer);
+    });
+
+    [Fact]
+    public Task Esc_does_not_close_the_safety_disclaimer_and_enter_does_not_accept_it() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var answer = page.Participant.ShowOverlayDialogAsync("Safety", new SafetyDisclaimerViewModel());
+        Page.Settle();
+
+        page.Press(Key.Escape);
+        page.Press(Key.Enter);
+
+        Assert.False(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_closes_an_unchanged_editor_at_once() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit action", NewEditor());
+        Page.Settle();
+
+        page.Press(Key.Escape);
+
+        Assert.True(answer.IsCompleted);
+        Assert.Null(await answer);
+    });
+
+    [Fact]
+    public Task Esc_in_a_changed_editor_asks_and_keeps_the_edits() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var editor = NewEditor();
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit action", editor);
+        Page.Settle();
+        editor.Gcode = "G28";
+
+        page.Press(Key.Escape);
+        Assert.Equal(2, page.Dialogs.Count);
+
+        // Esc answers the question with "Keep editing".
+        page.Press(Key.Escape);
+        Assert.Single(page.Dialogs);
+        Assert.False(answer.IsCompleted);
+        Assert.Equal("G28", editor.Gcode);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Discarding_closes_the_changed_editor() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var editor = NewEditor();
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit action", editor);
+        Page.Settle();
+        editor.Name = "Home";
+
+        page.Press(Key.Escape);
+        ((ConfirmViewModel)page.Dialogs[^1].Content!).ConfirmCommand.Execute(null);
+        Page.Settle();
+
+        Assert.True(answer.IsCompleted);
+        Assert.Null(await answer);
+        Assert.Empty(page.Dialogs);
+    });
+
+    [Fact]
+    public Task Opening_the_printer_form_does_not_count_as_a_change() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var form = NewPrinterForm();
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit printer", form);
+        Page.Settle();
+
+        page.Press(Key.Escape);
+
+        Assert.True(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_asks_before_it_drops_a_changed_printer_setting() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var form = NewPrinterForm();
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit printer", form);
+        Page.Settle();
+        form.Item.Fields[0].Value = "10.0.0.2";
+
+        page.Press(Key.Escape);
+
+        Assert.False(answer.IsCompleted);
+        Assert.Equal(2, page.Dialogs.Count);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_waits_while_a_dashboard_change_is_running() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var dashboards = new ManageDashboardsViewModel(new DesignOctaGridClient(), Guid.NewGuid(), []) { IsBusy = true };
+        var answer = page.Participant.ShowOverlayDialogAsync("Manage dashboards", dashboards);
+        Page.Settle();
+
+        page.Press(Key.Escape);
+        Assert.False(answer.IsCompleted);
+
+        dashboards.IsBusy = false;
+        page.Press(Key.Escape);
+        Assert.True(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_waits_for_an_extension_change_that_closing_does_not_cancel() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var agents = new AgentExtensionsTests.FakeAgents();
+        var extensions = new ExtensionsViewModel(
+            new AgentExtensionsTests.RecordingExtensionsClient(), new AgentDirectory(agents, agents), new PrinterPageTabsTests.RecordingNotifications());
+        var answer = page.Participant.ShowOverlayDialogAsync("Extensions", extensions);
+        Page.Settle();
+        extensions.IsBusy = true;
+
+        page.Press(Key.Escape);
+        Assert.False(answer.IsCompleted);
+
+        extensions.IsBusy = false;
+        page.Press(Key.Escape);
+        Assert.True(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_on_an_open_dropdown_closes_only_the_dropdown() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit printer", NewPrinterForm());
+        Page.Settle();
+        var box = page.Dialogs[0].GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible);
+        box.Focus();
+        box.IsDropDownOpen = true;
+        Page.Settle();
+
+        page.Press(Key.Escape);
+        Assert.False(box.IsDropDownOpen);
+        Assert.False(answer.IsCompleted);
+
+        page.Press(Key.Escape);
+        Assert.True(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_on_the_icon_flyout_closes_only_the_flyout() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit action", NewEditor());
+        Page.Settle();
+        var button = page.Dialogs[0].GetVisualDescendants().OfType<ActionIconPicker>().Single().GetVisualDescendants().OfType<Button>().First();
+        button.Focus();
+        page.Press(Key.Enter);
+        Assert.True(button.Flyout!.IsOpen);
+
+        page.Press(Key.Escape);
+        Assert.False(button.Flyout.IsOpen);
+        Assert.False(answer.IsCompleted);
+
+        page.Press(Key.Escape);
+        Assert.True(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_held_esc_closes_one_dialog_only() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var lower = page.Participant.ShowOverlayDialogAsync("First", new ConfirmViewModel("One", "OK"));
+        Page.Settle();
+        var upper = page.Participant.ShowOverlayDialogAsync("Second", new ConfirmViewModel("Two", "OK"));
+        Page.Settle();
+
+        page.Hold(Key.Escape);
+        page.Hold(Key.Escape);
+        Assert.True(upper.IsCompleted);
+        Assert.False(lower.IsCompleted);
+
+        page.Release(Key.Escape);
+        page.Press(Key.Escape);
+        Assert.True(lower.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_held_esc_does_not_answer_the_question_it_opened() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var editor = NewEditor();
+        _ = page.Participant.ShowOverlayDialogAsync("Edit action", editor);
+        Page.Settle();
+        editor.Name = "Home";
+
+        page.Hold(Key.Escape);
+        page.Hold(Key.Escape);
+
+        Assert.Equal(2, page.Dialogs.Count);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Tab_stays_in_the_dialog_also_after_the_focus_was_lost() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        _ = page.Participant.ShowOverlayDialogAsync("Delete file", new ConfirmViewModel("Delete it?", "Delete"));
+        Page.Settle();
+
+        for (var i = 0; i < 4; i++)
+        {
+            page.Press(Key.Tab);
+            Assert.Contains(page.Dialogs[0], page.Focused!.GetVisualAncestors());
+        }
+
+        page.Opener.Focus();
+        page.Press(Key.Tab);
+        Assert.Contains(page.Dialogs[0], page.Focused!.GetVisualAncestors());
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task The_focus_starts_on_cancel_and_returns_to_the_button_that_opened_the_dialog() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        _ = page.Participant.ShowOverlayDialogAsync("Delete file", new ConfirmViewModel("Delete it?", "Delete"));
+        Page.Settle();
+        Assert.Equal("Cancel", Assert.IsType<Button>(page.Focused).Content);
+
+        // As a command that runs until after its dialog closes does.
+        page.Opener.IsEnabled = false;
+        page.Press(Key.Escape);
+        page.Opener.IsEnabled = true;
+        Page.Settle();
+
+        Assert.Same(page.Opener, page.Focused);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Enter_right_after_choosing_delete_does_not_delete_the_printer() => HeadlessUi.RunAsync(async () =>
+    {
+        var printers = new DashboardFilterTests.FakePrintersClient();
+        var list = new PrinterListViewModel(
+            printers, new PrinterPageTabsTests.RecordingNotifications(), new ApplicationState(new InMemorySettingsStore()), new PrinterPageTabsTests.FakeCommands());
+        using var page = new Page(list);
+        var printer = new PrinterListItem(Guid.NewGuid(), "Voron", "acme.printer", "Acme", "10.0.0.1", new Dictionary<string, string>(), [], true, 1);
+
+        var deleting = list.DeletePrinterCommand.ExecuteAsync(printer);
+        Page.Settle();
+        page.Press(Key.Enter);
+        Assert.True(deleting.IsCompleted);
+        await deleting;
+
+        // The fake client throws for a delete, so ending without an error means that none was asked for.
+        Assert.Empty(page.Dialogs);
+    });
+
+    [Fact]
+    public Task Esc_closes_an_untouched_printer_form_whose_connector_is_not_available() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var form = NewPrinterForm("gone.printer");
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit printer", form);
+        Page.Settle();
+        Assert.Equal("gone.printer", form.Item.ConnectorId);
+
+        page.Press(Key.Escape);
+
+        Assert.True(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_asks_before_it_drops_what_was_typed_for_an_import() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var file = new PrinterProfilesFile(PrinterProfilesFile.FormatName, 1, DateTimeOffset.UnixEpoch, [new PrinterProfileEntry("Voron", "acme.printer", new Dictionary<string, string>())]);
+        var import = new ImportPrintersViewModel(file, [], [], _ => [Connector]);
+        var answer = page.Participant.ShowOverlayDialogAsync("Import printers", import);
+        Page.Settle();
+        Assert.False(((IDismissibleDialog)import).HasUnsavedChanges);
+        import.Printers[0].Name = "Voron 2";
+
+        page.Press(Key.Escape);
+
+        Assert.False(answer.IsCompleted);
+        Assert.Equal(2, page.Dialogs.Count);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task The_focus_returns_to_the_opener_after_two_dialogs_in_a_row() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        _ = OpenTwo();
+        page.Opener.IsEnabled = false;
+        Page.Settle();
+
+        page.Press(Key.Escape);
+        page.Press(Key.Escape);
+        page.Opener.IsEnabled = true;
+        Page.Settle();
+
+        Assert.Empty(page.Dialogs);
+        Assert.Same(page.Opener, page.Focused);
+        return Task.CompletedTask;
+
+        async Task OpenTwo()
+        {
+            await page.Participant.ShowOverlayDialogAsync("First", new ConfirmViewModel("One", "OK"));
+            await page.Participant.ShowOverlayDialogAsync("Second", new ConfirmViewModel("Two", "OK"));
+        }
+    });
+
+    [Fact]
+    public Task A_held_enter_does_not_answer_the_dialog_it_opened() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var opened = 0;
+        page.Opener.Click += (_, _) =>
+        {
+            opened++;
+            _ = page.Participant.ShowOverlayDialogAsync("Delete file", new ConfirmViewModel("Delete it?", "Delete"));
+        };
+
+        for (var i = 0; i < 4; i++)
+        {
+            page.Hold(Key.Enter);
+        }
+
+        Assert.Equal(1, opened);
+        Assert.Single(page.Dialogs);
+
+        page.Release(Key.Enter);
+        page.Press(Key.Enter);
+        Assert.Empty(page.Dialogs);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Esc_while_renaming_a_dashboard_cancels_only_the_rename() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var dashboards = new ManageDashboardsViewModel(
+            new DesignOctaGridClient(), Guid.NewGuid(), [new DashboardResponse(Guid.NewGuid(), "Main", DashboardType.List, true, 1)]);
+        var answer = page.Participant.ShowOverlayDialogAsync("Manage dashboards", dashboards);
+        Page.Settle();
+
+        dashboards.Items[0].RenameCommand.Execute(null);
+        Page.Settle();
+        Assert.IsType<TextBox>(page.Focused);
+
+        page.Press(Key.Escape);
+        Assert.False(dashboards.Items[0].IsEditing);
+        Assert.False(answer.IsCompleted);
+
+        page.Press(Key.Escape);
+        Assert.True(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_held_enter_does_not_submit_the_prompt_it_opened_but_a_new_press_does() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        page.Hold(Key.Enter);
+        var answer = page.Participant.ShowOverlayDialogAsync("Rename", new TextPromptViewModel("Name", "Rename", "old"));
+        Page.Settle();
+
+        page.Hold(Key.Enter);
+        Assert.False(answer.IsCompleted);
+
+        page.Release(Key.Enter);
+        page.Press(Key.Enter);
+        Assert.True(answer.IsCompleted);
+        Assert.Equal("old", await answer);
+    });
+
+    [Fact]
+    public Task A_held_esc_that_cancels_a_rename_leaves_the_dialog_open() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var dashboards = new ManageDashboardsViewModel(
+            new DesignOctaGridClient(), Guid.NewGuid(), [new DashboardResponse(Guid.NewGuid(), "Main", DashboardType.List, true, 1)]);
+        var answer = page.Participant.ShowOverlayDialogAsync("Manage dashboards", dashboards);
+        Page.Settle();
+        dashboards.Items[0].RenameCommand.Execute(null);
+        Page.Settle();
+
+        page.Hold(Key.Escape);
+        page.Hold(Key.Escape);
+
+        Assert.False(dashboards.Items[0].IsEditing);
+        Assert.False(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    private static UserActionEditorViewModel NewEditor() => new(Guid.NewGuid(), new PrinterPageTabsTests.FakeCommands());
+
+    private static readonly ConnectorDescriptor Connector = new(
+            "acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None,
+            [
+                new SettingField("host", "Address", SettingFieldType.Text),
+                new SettingField("model", "Model", SettingFieldType.Choice, Choices: ["One", "Two"]),
+                new SettingField("code", "Code", SettingFieldType.Text, Secret: true),
+            ]);
+
+    private static EditPrinterViewModel NewPrinterForm(string connectorId = "acme.printer")
+    {
+        var printer = new Printer { Id = Guid.NewGuid(), Name = "Voron", ConnectorId = connectorId, Settings = new() { ["host"] = "10.0.0.1" } };
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.ConnectorList.Add(Connector);
+        return new EditPrinterViewModel(new PrinterViewModel(printer), Guid.NewGuid(), commands, commands.Catalog());
+    }
+
+    private sealed class PageParticipant : IDialogParticipant;
+
+    private sealed class Page : IDisposable
+    {
+        private readonly Window _window;
+
+        public Page(IDialogParticipant? participant = null)
+        {
+            Participant = participant ?? new PageParticipant();
+            Opener = new Button { Content = "Open" };
+            Opener.SetValue(DialogManager.RegisterProperty, Participant);
+            _window = new Window { Content = new StackPanel { Children = { Opener, new TextBox() } }, Width = 1000, Height = 800 };
+            _window.Show();
+            Settle();
+            Opener.Focus();
+        }
+
+        public Button Opener { get; }
+
+        public IDialogParticipant Participant { get; }
+
+        public Control? Focused => _window.FocusManager!.GetFocusedElement() as Control;
+
+        public IReadOnlyList<OverlayDialog> Dialogs => _window.GetVisualDescendants().OfType<OverlayDialog>().ToList();
+
+        public static void Settle() => Dispatcher.UIThread.RunJobs();
+
+        public void Hold(Key key)
+        {
+            _window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+            Settle();
+        }
+
+        public void Release(Key key)
+        {
+            _window.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+            Settle();
+        }
+
+        public void Press(Key key)
+        {
+            Hold(key);
+            Release(key);
+        }
+
+        public void Dispose() => _window.Close();
+    }
+}

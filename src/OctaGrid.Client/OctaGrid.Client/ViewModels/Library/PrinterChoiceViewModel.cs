@@ -8,7 +8,7 @@ namespace OctaGrid.Client.ViewModels;
 public sealed record LibraryPrinterChoice(Guid PrinterId, string Name, string ConnectorName);
 
 /// <summary>Asks which printer to send a file to.</summary>
-public partial class PrinterChoiceViewModel : ViewModelBase, IDialogParticipant<LibraryPrinterChoice>
+public partial class PrinterChoiceViewModel : ViewModelBase, IDialogParticipant<LibraryPrinterChoice>, IDismissibleDialog
 {
     public PrinterChoiceViewModel(IReadOnlyList<LibraryPrinterChoice> printers)
     {
@@ -29,4 +29,6 @@ public partial class PrinterChoiceViewModel : ViewModelBase, IDialogParticipant<
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog(null);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }

@@ -30,7 +30,7 @@ public partial class ExportPrinterChoice : ObservableObject
 /// Asks which printers to export and whether their secrets go into the file. Secrets stay out unless the user turns them
 /// on, and turning them on shows what that means.
 /// </summary>
-public partial class ExportPrintersViewModel : ViewModelBase, IDialogParticipant<ExportPrinterProfilesRequest>
+public partial class ExportPrintersViewModel : ViewModelBase, IDialogParticipant<ExportPrinterProfilesRequest>, IDismissibleDialog
 {
     public ExportPrintersViewModel(IEnumerable<PrinterListItem> printers, WorkspacePermissions? permissions = null)
     {
@@ -81,4 +81,6 @@ public partial class ExportPrintersViewModel : ViewModelBase, IDialogParticipant
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog(null);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }

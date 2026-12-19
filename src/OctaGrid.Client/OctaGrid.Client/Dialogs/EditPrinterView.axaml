@@ -81,7 +81,7 @@
                         HorizontalAlignment="Stretch"
                         DisplayMemberBinding="{Binding DisplayName}"
                         ItemsSource="{Binding Connectors}"
-                        SelectedValue="{Binding Item.ConnectorId}"
+                        SelectedValue="{Binding SelectedConnectorId}"
                         SelectedValueBinding="{Binding Id}" />
                 </Grid>
 

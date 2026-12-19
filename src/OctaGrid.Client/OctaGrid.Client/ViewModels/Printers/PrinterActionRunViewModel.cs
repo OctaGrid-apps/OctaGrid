@@ -9,7 +9,7 @@ namespace OctaGrid.Client.ViewModels;
 /// Asks for the values of an action's parameters before it runs, and confirms the run in the same step. The values are
 /// checked with <see cref="PrinterActionRules"/>, as the agent checks them; the result is null when the user cancels.
 /// </summary>
-public partial class PrinterActionRunViewModel : ViewModelBase, IDialogParticipant<IReadOnlyDictionary<string, string>?>
+public partial class PrinterActionRunViewModel : ViewModelBase, IDialogParticipant<IReadOnlyDictionary<string, string>?>, IDismissibleDialog
 {
     public PrinterActionRunViewModel(PrinterActionDescriptor action, string? warning, bool isDangerous = false)
     {
@@ -86,4 +86,6 @@ public partial class PrinterActionRunViewModel : ViewModelBase, IDialogParticipa
 
     [RelayCommand]
     private void Cancel() => this.ReturnResultFromOverlayDialog<IReadOnlyDictionary<string, string>?>(null);
+
+    void IDismissibleDialog.Dismiss() => Cancel();
 }

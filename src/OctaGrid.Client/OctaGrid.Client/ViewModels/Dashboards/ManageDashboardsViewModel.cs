@@ -13,7 +13,7 @@ namespace OctaGrid.Client.ViewModels;
 /// The dashboard management dialog: lists the dashboards of a workspace and creates, renames, deletes them and picks
 /// the default one. The result is true when anything changed, so the page knows to reload.
 /// </summary>
-public partial class ManageDashboardsViewModel : ViewModelBase, IDialogParticipant<bool>
+public partial class ManageDashboardsViewModel : ViewModelBase, IDialogParticipant<bool>, IDismissibleDialog
 {
     private readonly IDashboardsClient _client;
     private readonly ILogger<ManageDashboardsViewModel> _logger;
@@ -107,6 +107,13 @@ public partial class ManageDashboardsViewModel : ViewModelBase, IDialogParticipa
 
     [RelayCommand]
     private void Close() => this.ReturnResultFromOverlayDialog(_changed);
+
+    // Closing during a change would report that nothing changed, and the page would not reload.
+    bool IDismissibleDialog.CanDismiss => !IsBusy;
+
+    bool IDismissibleDialog.HasUnsavedChanges => Items.Any(i => i.IsEditing && i.EditName != i.Name);
+
+    void IDismissibleDialog.Dismiss() => Close();
 
     private void Fill(IEnumerable<DashboardResponse> dashboards)
     {

@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using OctaGrid.Client.Controls.Dialogs;
 
 namespace OctaGrid.Client.Services;
 
@@ -23,10 +24,12 @@ public partial class DialogManager
     /// <summary>
     /// Static constructor that initializes the registration system.
     /// Sets up event listener for the RegisterProperty attached property.
+    /// Also starts following held keys: the first view registers here before any dialog can open.
     /// </summary>
     static DialogManager()
     {
         RegisterProperty.Changed.AddClassHandler<Visual>(RegisterChanged);
+        OverlayDialog.FollowHeldKeys();
     }
 
     /// <summary>
