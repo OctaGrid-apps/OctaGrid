@@ -161,8 +161,9 @@
     <SolidColorBrush x:Key="Chart.Palette.8" Color="#D64545" />
 
     <!--
-        Printer state badges. Dark: dim tinted fill, bright text. Light: pale tinted fill,
-        deep text of the same hue (>= 4.5:1 contrast), so the badge reads as a chip, not a grey slab.
+        Printer state badges (State.*), and how serious a condition or event is (Severity.*). Dark: dim tinted fill,
+        bright text. Light: pale tinted fill, deep text of the same hue (>= 4.5:1 contrast), so the badge reads as a
+        chip, not a grey slab.
     -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
@@ -198,6 +199,13 @@
 
             <SolidColorBrush x:Key="State.Connecting.Background" Color="#21293a" />
             <SolidColorBrush x:Key="State.Connecting.Foreground" Color="#7fb2ff" />
+
+            <SolidColorBrush x:Key="Severity.Error.Background" Color="#332426" />
+            <SolidColorBrush x:Key="Severity.Error.Foreground" Color="#ff8a8a" />
+            <SolidColorBrush x:Key="Severity.Warning.Background" Color="#322d21" />
+            <SolidColorBrush x:Key="Severity.Warning.Foreground" Color="#f5b83d" />
+            <SolidColorBrush x:Key="Severity.Info.Background" Color="#292d32" />
+            <SolidColorBrush x:Key="Severity.Info.Foreground" Color="#a9b8c8" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
@@ -233,6 +241,13 @@
 
             <SolidColorBrush x:Key="State.Connecting.Background" Color="#DCE8FB" />
             <SolidColorBrush x:Key="State.Connecting.Foreground" Color="#2457A6" />
+
+            <SolidColorBrush x:Key="Severity.Error.Background" Color="#F9D8D8" />
+            <SolidColorBrush x:Key="Severity.Error.Foreground" Color="#B02A2A" />
+            <SolidColorBrush x:Key="Severity.Warning.Background" Color="#FAE9C4" />
+            <SolidColorBrush x:Key="Severity.Warning.Foreground" Color="#8A5700" />
+            <SolidColorBrush x:Key="Severity.Info.Background" Color="#E2E6EB" />
+            <SolidColorBrush x:Key="Severity.Info.Foreground" Color="#46566A" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

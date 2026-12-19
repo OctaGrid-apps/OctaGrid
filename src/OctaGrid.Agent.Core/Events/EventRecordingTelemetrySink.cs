@@ -51,7 +51,7 @@ public sealed class EventRecordingTelemetrySink : ITelemetrySink
         try
         {
             // Recorded before it is passed on, so a client that reacts to the snapshot can already fetch the matching event.
-            _log.Observe(forward);
+            forward = _log.Observe(forward);
 
             // Recording works again, so the next failure of this printer is a new one worth a stack trace.
             if (!_failedPrinters.IsEmpty)

@@ -63,8 +63,10 @@ public partial class PrinterPageViewModel : ViewModelBase
         Files.IsOffline = IsPrinterOffline;
 
         Item.PropertyChanged += OnItemPropertyChanged;
+        Item.UnseenConditionAppeared += OnUnseenConditionAppeared;
         Card.PropertyChanged += OnCardPropertyChanged;
         Files.PropertyChanged += OnFilesPropertyChanged;
+        PrinterEvents.PropertyChanged += OnEventsPropertyChanged;
         appSettings.SettingsChanged += OnSettingsChanged;
         appSettings.ChangeTakenBack += OnSettingsChanged;
 
@@ -141,8 +143,10 @@ public partial class PrinterPageViewModel : ViewModelBase
 
         _stopped = true;
         Item.PropertyChanged -= OnItemPropertyChanged;
+        Item.UnseenConditionAppeared -= OnUnseenConditionAppeared;
         Card.PropertyChanged -= OnCardPropertyChanged;
         Files.PropertyChanged -= OnFilesPropertyChanged;
+        PrinterEvents.PropertyChanged -= OnEventsPropertyChanged;
         Files.StopLoadingThumbnails();
         Files.StopFollowingUpload();
         _appSettings.SettingsChanged -= OnSettingsChanged;
@@ -167,6 +171,10 @@ public partial class PrinterPageViewModel : ViewModelBase
                 _ = PrinterEvents.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 break;
 
+            case PrinterPageTab.Events when Item.UnseenSeverity is not null:
+                CatchUpShownEvents();
+                break;
+
             case PrinterPageTab.History when History is not null && !_historyRequested && !_stopped:
                 // Once is enough: the history reads itself again when a print job in the workspace changes.
                 _historyRequested = true;
@@ -177,6 +185,35 @@ public partial class PrinterPageViewModel : ViewModelBase
                 _consoleRequested = true;
                 _ = PrinterConsole.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 break;
+        }
+    }
+
+    private void OnEventsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PrinterEventsViewModel.IsLoading))
+        {
+            MarkShownEventsSeen();
+        }
+    }
+
+    private void OnUnseenConditionAppeared(object? sender, EventArgs e) => CatchUpShownEvents();
+
+    // A condition can arrive before its event. The agent records the event first, so reading again brings it, and the dot
+    // goes once that is done.
+    private void CatchUpShownEvents()
+    {
+        if (!_stopped && SelectedTabIndex == (int)PrinterPageTab.Events)
+        {
+            _ = PrinterEvents.CatchUpAsync();
+        }
+    }
+
+    // Events that failed to load were not shown, so the dot stays: nothing else tells the user about them.
+    private void MarkShownEventsSeen()
+    {
+        if (!_stopped && SelectedTabIndex == (int)PrinterPageTab.Events && PrinterEvents.IsUpToDate)
+        {
+            Item.MarkConditionsSeen();
         }
     }
 

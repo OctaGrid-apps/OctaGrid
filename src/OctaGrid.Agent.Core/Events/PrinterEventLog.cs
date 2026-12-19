@@ -103,23 +103,25 @@ public sealed class PrinterEventLog
     /// Takes the snapshot as <see cref="PrinterTelemetrySanitizer"/> returned it, so condition codes are already unique.
     /// </para>
     /// </summary>
-    public void Observe(PrinterTelemetry telemetry)
+    /// <returns>The snapshot with <see cref="PrinterCondition.Since"/> set on each condition.</returns>
+    public PrinterTelemetry Observe(PrinterTelemetry telemetry)
     {
         ArgumentNullException.ThrowIfNull(telemetry);
-        var clean = telemetry;
-        var offline = clean.State is UniversalPrinterState.Offline or UniversalPrinterState.Connecting;
+        var offline = telemetry.State is UniversalPrinterState.Offline or UniversalPrinterState.Connecting;
+        PrinterTelemetry clean;
         List<PrinterEvent> recorded;
         Guid historyId;
 
         lock (_gate)
         {
-            var journal = GetJournal(clean.PrinterId);
+            var journal = GetJournal(telemetry.PrinterId);
             historyId = journal.HistoryId;
+            clean = WithTimes(telemetry, journal.Conditions);
 
-            // Nearly every snapshot only moves a temperature, so say "nothing to record" without allocating.
+            // Nearly every snapshot only moves a temperature, so there is usually nothing to record.
             if (clean.State == journal.State && Covers(journal.Conditions, clean.Conditions, exact: !offline))
             {
-                return;
+                return clean;
             }
 
             recorded = [];
@@ -177,6 +179,7 @@ public sealed class PrinterEventLog
         }
 
         Raise(clean.PrinterId, historyId, recorded);
+        return clean;
     }
 
     /// <summary>
@@ -210,6 +213,27 @@ public sealed class PrinterEventLog
                 _journals.Remove(id);
             }
         }
+    }
+
+    // A known condition keeps its time, so it still equals what the journal holds and is not taken for a changed one.
+    private PrinterTelemetry WithTimes(PrinterTelemetry telemetry, Dictionary<string, PrinterCondition> known)
+    {
+        if (telemetry.Conditions.Count == 0)
+        {
+            return telemetry;
+        }
+
+        var timed = new PrinterCondition[telemetry.Conditions.Count];
+        DateTimeOffset? now = null;
+        for (var i = 0; i < timed.Length; i++)
+        {
+            var condition = telemetry.Conditions[i];
+            timed[i] = known.TryGetValue(condition.Code, out var existing) && existing == condition with { Since = existing.Since }
+                ? existing
+                : condition with { Since = now ??= _timeProvider.GetUtcNow() };
+        }
+
+        return telemetry with { Conditions = timed };
     }
 
     // Whether the snapshot's conditions are what the journal already knows: exactly, or (while offline) at most.

@@ -408,6 +408,58 @@ public class PrinterEventLogTests
     }
 
     [Fact]
+    public void A_condition_keeps_the_time_it_appeared_while_it_is_reported()
+    {
+        var (log, time) = Create();
+        var low = Condition("filament.low", "Low", PrinterSeverity.Warning);
+        var appeared = time.GetUtcNow();
+
+        var first = log.Observe(Snapshot(UniversalPrinterState.Printing, low));
+        time.Advance(TimeSpan.FromMinutes(5));
+        var later = log.Observe(Snapshot(UniversalPrinterState.Printing, low, Condition("door.open", "Door open")));
+
+        Assert.Equal(appeared, Assert.Single(first.Conditions).Since);
+        Assert.Equal([appeared, time.GetUtcNow()], later.Conditions.Select(c => c.Since));
+        Assert.Single(log.Get(Printer, null, 10).Events, e => e.Code == "filament.low");
+    }
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Offline)]
+    [InlineData(UniversalPrinterState.Connecting)]
+    public void A_condition_that_is_still_there_after_a_reconnect_keeps_its_time(UniversalPrinterState unseen)
+    {
+        var (log, time) = Create();
+        var low = Condition("filament.low", "Low", PrinterSeverity.Warning);
+        var appeared = time.GetUtcNow();
+        log.Observe(Snapshot(UniversalPrinterState.Printing, low));
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        log.Observe(Snapshot(unseen));
+        time.Advance(TimeSpan.FromMinutes(1));
+        var back = log.Observe(Snapshot(UniversalPrinterState.Printing, low));
+
+        Assert.Equal(appeared, Assert.Single(back.Conditions).Since);
+        Assert.Single(log.Get(Printer, null, 10).Events, e => e.Code == "filament.low");
+    }
+
+    [Fact]
+    public void A_condition_that_changes_or_comes_back_gets_a_new_time()
+    {
+        var (log, time) = Create();
+        log.Observe(Snapshot(UniversalPrinterState.Printing, Condition("c", "Low")));
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        var changed = log.Observe(Snapshot(UniversalPrinterState.Printing, Condition("c", "Empty")));
+        var changedAt = time.GetUtcNow();
+        log.Observe(Snapshot(UniversalPrinterState.Printing));
+        time.Advance(TimeSpan.FromMinutes(1));
+        var back = log.Observe(Snapshot(UniversalPrinterState.Printing, Condition("c", "Empty")));
+
+        Assert.Equal(changedAt, Assert.Single(changed.Conditions).Since);
+        Assert.Equal(time.GetUtcNow(), Assert.Single(back.Conditions).Since);
+    }
+
+    [Fact]
     public void Every_recorded_event_is_announced_with_its_printer_including_ones_derived_from_snapshots()
     {
         var (log, _) = Create();

@@ -862,7 +862,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
-    // The reason goes out as the one condition, which the card shows. The next report carries no
+    // The reason goes out as the one condition. The next report carries no
     // conditions, so it clears itself as soon as the printer is back.
     private void ReportOffline(ITelemetrySink telemetry, string reason) =>
         telemetry.Send(new PrinterTelemetry(PrinterId)

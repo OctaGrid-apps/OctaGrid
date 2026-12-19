@@ -86,6 +86,13 @@ internal static class DesignData
                 new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 59.8) { Target = 60 },
             ],
         }));
+        var now = DateTimeOffset.Now;
+        printer.SetConditions(
+        [
+            new PrinterCondition("filament.low", PrinterSeverity.Warning, "Filament is running low.") { Since = now.AddMinutes(-12) },
+            new PrinterCondition("fan.stopped", PrinterSeverity.Error, "The part cooling fan has stopped.") { Since = now.AddMinutes(-5) },
+            new PrinterCondition("firmware.update", PrinterSeverity.Info, "A firmware update is available.") { Since = now.AddMinutes(-1) },
+        ]);
         return printer;
     }
 

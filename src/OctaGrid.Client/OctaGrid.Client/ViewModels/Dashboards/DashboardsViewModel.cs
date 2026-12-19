@@ -34,6 +34,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     private readonly SemaphoreSlim _loading = new(1, 1);
     private readonly ITemperatureHistoryStore? _temperatureHistories;
     private readonly PrinterWatcher? _watcher;
+    private readonly Dictionary<Guid, SeenConditions> _seenConditions = [];
     private List<PrinterDashboardCardViewModel> _allPrinters = [];
     private bool _isStale = true;
     private bool _isUpdatingFilters;
@@ -303,7 +304,12 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                     card.Item.PropertyChanged -= OnPrinterPropertyChanged;
                 }
 
-                var created = new PrinterDashboardCardViewModel(new PrinterStatusWidget()
+                if (!_seenConditions.TryGetValue(printer.Id, out var seen))
+                {
+                    _seenConditions[printer.Id] = seen = new SeenConditions();
+                }
+
+                var created = new PrinterDashboardCardViewModel(new PrinterStatusWidget(seen)
                 {
                     Id = printer.Id,
                     Name = printer.Name,

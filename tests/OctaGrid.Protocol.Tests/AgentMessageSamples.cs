@@ -204,7 +204,7 @@ internal static class AgentMessageSamples
                 new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 60.1),
                 new TemperatureSensor("temperature_sensor mcu_temp", TemperatureRole.Board, 41.2) { Name = "MCU" },
             ],
-            Conditions = [new PrinterCondition("filament.low", PrinterSeverity.Warning, "Filament is running low")],
+            Conditions = [new PrinterCondition("filament.low", PrinterSeverity.Warning, "Filament is running low") { Since = At }],
             PrintStatus = new PrintStatus
             {
                 FileName = "benchy.gcode",

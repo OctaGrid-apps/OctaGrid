@@ -84,6 +84,12 @@ public abstract partial class LiveLogViewModel<TEntry, TItem> : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial bool IsLoading { get; set; }
 
+    /// <summary>
+    /// True while the rows include everything the agent was last asked for. False after a load that failed, was cancelled
+    /// or only finished once the list was closed, because nobody saw what it would have added.
+    /// </summary>
+    internal bool IsUpToDate { get; private set; }
+
     /// <summary>The rows, newest first. Subclasses show them under the name that fits what they are.</summary>
     protected ObservableCollection<TItem> Items { get; } = [];
 
@@ -99,6 +105,13 @@ public abstract partial class LiveLogViewModel<TEntry, TItem> : ViewModelBase
         _lifetime.Cancel();
         StopListening();
     }
+
+    /// <summary>
+    /// Asks the agent for what it recorded since the last load; when a load is running, it asks once more after it. Does
+    /// nothing when the list was never loaded, because the first load brings everything.
+    /// </summary>
+    internal Task CatchUpAsync() =>
+        !_closed && (IsLoaded || IsLoading) ? LoadAsync(_lifetime.Token) : Task.CompletedTask;
 
     /// <summary>Asks the agent for a page: what came after <paramref name="afterSequence"/>, or the newest when it is null.</summary>
     protected abstract Task<LogSlice<TEntry>> FetchAsync(long? afterSequence, int limit, CancellationToken cancellationToken);
@@ -168,6 +181,7 @@ public abstract partial class LiveLogViewModel<TEntry, TItem> : ViewModelBase
             return;
         }
 
+        IsUpToDate = false;
         IsLoading = true;
         ErrorMessage = null;
         try
@@ -180,6 +194,7 @@ public abstract partial class LiveLogViewModel<TEntry, TItem> : ViewModelBase
             while (_reloadRequested);
 
             IsLoaded = true;
+            IsUpToDate = !_closed;
         }
         catch (OperationCanceledException)
         {

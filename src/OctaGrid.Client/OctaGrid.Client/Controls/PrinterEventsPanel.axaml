@@ -28,7 +28,10 @@
             IsVisible="{Binding IsEmpty}"
             Text="Nothing has happened to this printer yet." />
 
-        <ItemsControl Classes="rows-card-content" ItemsSource="{Binding Events}">
+        <ItemsControl
+            Classes="rows-card-content"
+            Grid.IsSharedSizeScope="True"
+            ItemsSource="{Binding Events}">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                     <VirtualizingStackPanel />
@@ -36,8 +39,20 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PrinterEventItem">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{DynamicResource Gap.IconLabel}">
-                        <controls:Badge VerticalAlignment="Top" Content="{Binding SeverityText}" />
+                    <Grid ColumnSpacing="{DynamicResource Gap.IconLabel}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition
+                                Width="Auto"
+                                MinWidth="{DynamicResource Width.SeverityBadge}"
+                                SharedSizeGroup="EventSeverity" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <controls:Badge
+                            VerticalAlignment="Top"
+                            Classes.severity-error="{Binding IsError}"
+                            Classes.severity-info="{Binding IsInfo}"
+                            Classes.severity-warning="{Binding IsWarning}"
+                            Content="{Binding SeverityText}" />
                         <StackPanel Grid.Column="1" Classes="gap-0_5">
                             <TextBlock
                                 Classes="body"

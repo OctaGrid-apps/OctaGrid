@@ -155,6 +155,13 @@ Merge into App.axaml:
     <!--  The dot on an action that needs setup: small, and over its top-right corner  -->
     <x:Double x:Key="Size.SetupDot">8</x:Double>
     <Thickness x:Key="Margin.SetupDot">0,-3,-3,0</Thickness>
+    <!--  the narrowest severity column of the events list: shared sizes count only the rows on screen  -->
+    <x:Double x:Key="Width.SeverityBadge">72</x:Double>
+    <!--  The dot that says a button has something new behind it: on its top-right corner  -->
+    <x:Double x:Key="Size.CornerDot">10</x:Double>
+    <Thickness x:Key="Margin.CornerDot">0,-2,-2,0</Thickness>
+    <!--  puts the dot in the padding after a tab's text, so the tab does not change width  -->
+    <Thickness x:Key="Margin.TabDot">0,0,-12,0</Thickness>
     <!--  puts the drop line in the middle of the Gap.Inline after an item  -->
 
     <!--  ═══════════════ 2. SEMANTIC — MARGIN (use sparingly; prefer Gap.*) ═══════════════  -->

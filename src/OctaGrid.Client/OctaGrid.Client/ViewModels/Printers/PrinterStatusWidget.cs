@@ -7,6 +7,21 @@ namespace OctaGrid.Client.ViewModels;
 
 public class PrinterStatusWidget : INotifyPropertyChanged
 {
+    private IReadOnlyList<PrinterCondition> _reported = [];
+    private readonly SeenConditions _seen;
+
+    /// <summary>Starts with nothing seen. The XAML previewer needs it: XAML does not use optional parameters.</summary>
+    public PrinterStatusWidget()
+        : this(new SeenConditions())
+    {
+    }
+
+    /// <param name="seen">What the user has already been shown of this printer.</param>
+    public PrinterStatusWidget(SeenConditions seen)
+    {
+        _seen = seen;
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     // Completed/Cancelled/Failed are last-job results: the printer is ready, so a new print can start.
@@ -222,41 +237,81 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
-    /// <summary>What is wrong with the printer right now, most serious first.</summary>
-    public ObservableCollection<string> ConditionMessages
+    /// <summary>
+    /// A snapshot brought a warning or error that the user has not been shown. Raised once per snapshot, also when
+    /// <see cref="UnseenSeverity"/> stays the same.
+    /// </summary>
+    public event EventHandler? UnseenConditionAppeared;
+
+    /// <summary>Takes what the latest snapshot says is wrong with the printer.</summary>
+    public void SetConditions(IReadOnlyList<PrinterCondition> conditions)
+    {
+        var before = _reported;
+        _reported = conditions;
+        RefreshUnseen();
+
+        if (conditions.Any(c => IsUnseen(c) && !before.Contains(c)))
+        {
+            UnseenConditionAppeared?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// How serious the worst condition is that appeared since the user last looked (<see cref="MarkConditionsSeen" />), or
+    /// null when there is none. Information is left out: it needs no attention.
+    /// </summary>
+    public PrinterSeverity? UnseenSeverity
     {
         get;
-        set
+        private set
         {
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ConditionMessages));
-                OnPropertyChanged(nameof(ConditionMessage));
+                OnPropertyChanged(nameof(UnseenSeverity));
+                OnPropertyChanged(nameof(HasUnseenError));
+                OnPropertyChanged(nameof(HasUnseenWarning));
+                OnPropertyChanged(nameof(EventsLabel));
+                OnPropertyChanged(nameof(ShowEventsLabel));
             }
-        }
-    } = [];
-
-    /// <summary>
-    /// Shows the given conditions, most serious first. Snapshots arrive about once a second and almost always repeat
-    /// the same conditions, so the list is replaced (and bindings notified) only when the messages differ.
-    /// </summary>
-    public void SetConditions(IReadOnlyList<PrinterCondition> conditions)
-    {
-        if (conditions.Count == 0 && ConditionMessages.Count == 0)
-        {
-            return;
-        }
-
-        var messages = conditions.OrderByDescending(c => c.Severity).Select(c => c.Message).ToList();
-        if (!messages.SequenceEqual(ConditionMessages))
-        {
-            ConditionMessages = new ObservableCollection<string>(messages);
         }
     }
 
-    /// <summary>The most serious condition, or null when nothing is wrong.</summary>
-    public string? ConditionMessage => ConditionMessages.FirstOrDefault();
+    public bool HasUnseenError => UnseenSeverity >= PrinterSeverity.Error;
+
+    public bool HasUnseenWarning => UnseenSeverity == PrinterSeverity.Warning;
+
+    /// <summary>The name of the events tab, which also says what its coloured dot means.</summary>
+    public string EventsLabel => "Events" + UnseenHint;
+
+    /// <summary>The name of the button that opens the events, which also says what its coloured dot means.</summary>
+    public string ShowEventsLabel => "Show events" + UnseenHint;
+
+    private string UnseenHint => UnseenSeverity switch
+    {
+        >= PrinterSeverity.Error => " (new error)",
+        PrinterSeverity.Warning => " (new warning)",
+        _ => ""
+    };
+
+    /// <summary>Call when the user was shown the printer's events: what is wrong now is no longer new.</summary>
+    public void MarkConditionsSeen()
+    {
+        foreach (var condition in _reported)
+        {
+            _seen.Add(condition);
+        }
+
+        RefreshUnseen();
+    }
+
+    private void RefreshUnseen() =>
+        UnseenSeverity = _reported
+            .Where(IsUnseen)
+            .Max(c => (PrinterSeverity?)c.Severity);
+
+    private bool IsUnseen(PrinterCondition condition) =>
+        condition.Severity >= PrinterSeverity.Warning && !_seen.Contains(condition);
 
     public byte[] ThumbnailData
     {

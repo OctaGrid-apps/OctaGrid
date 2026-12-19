@@ -24,7 +24,8 @@ public sealed class PrinterTelemetrySanitizer
     /// Returns the snapshot held to the limits.
     /// <list type="bullet">
     /// <item>Conditions: at most <see cref="PrinterTelemetryLimits.MaxConditions"/> (the most serious kept), each with a
-    /// trimmed, length-limited code and message, one per code; entries without text are dropped.</item>
+    /// trimmed, length-limited code and message, one per code; entries without text are dropped, and
+    /// <see cref="PrinterCondition.Since"/> is cleared, because only the host sets it.</item>
     /// <item>Tools: entries without an id, with an id that is too long, or repeating an earlier id or index are dropped,
     /// as is a negative index; at most <see cref="PrinterTelemetryLimits.MaxTools"/>.</item>
     /// <item>Temperatures: entries without an id, with an id that is too long, or repeating an earlier id are dropped;
@@ -120,7 +121,7 @@ public sealed class PrinterTelemetrySanitizer
                 continue;
             }
 
-            cleaned.Add(condition with { Code = code, Message = Limit(condition.Message.Trim(), Limits.MaxMessageLength) });
+            cleaned.Add(condition with { Code = code, Message = Limit(condition.Message.Trim(), Limits.MaxMessageLength), Since = null });
             if (cleaned.Count == Limits.MaxConditions)
             {
                 break;
@@ -142,6 +143,7 @@ public sealed class PrinterTelemetrySanitizer
         {
             var condition = conditions[i];
             if (!IsUsable(condition)
+                || condition.Since is not null
                 || !IsTidy(condition.Code, Limits.MaxCodeLength)
                 || !IsTidy(condition.Message, Limits.MaxMessageLength))
             {
