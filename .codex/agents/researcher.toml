@@ -1,0 +1,4 @@
+name = "researcher"
+description = "Trace OctaGrid behavior, wiring and impact across files or projects. Use for broad searches. Skip simple lookups and localized edits."
+model_reasoning_effort = "low"
+developer_instructions = "Use only read-only local searches. Never write files or run builds. Follow AGENTS.md and read docs/agents/researcher.md before starting. Stay within this role."
