@@ -10,6 +10,13 @@ internal static class BambuModel
     // take ftp:///<name>, the file where FTP put it. The same split is used by the Home Assistant integration.
     private static readonly string[] SdCardModels = ["Bambu Lab X1", "Bambu Lab P1", "Bambu Lab A1"];
 
+    /// <summary>
+    /// Whether OctaGrid knows how the model named maps filaments to its two nozzles. Only the H2D's start was recorded;
+    /// another model may need more in the command.
+    /// </summary>
+    public static bool CanStartWithTwoNozzles(string productName) =>
+        string.Equals(productName, "Bambu Lab H2D", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Reads the printer's product name, such as "Bambu Lab H2S". False when this is no <c>get_version</c> answer.</summary>
     /// <param name="info">The message's <c>info</c> object.</param>
     /// <param name="productName">The name, or empty when the answer does not give one.</param>

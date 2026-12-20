@@ -28,9 +28,12 @@ internal sealed record ProjectFileOptions
 
     /// <summary>
     /// Filament -> AMS slot mapping, index = filament in the project, value = global tray id
-    /// (-1 = unused). Example: [0, -1, -1, -1]. Only used when <see cref="UseAms"/> is true.
+    /// (-1 = unused). Example: [0, -1, -1, -1]. Only used when <see cref="UseAms"/> or <see cref="PerNozzle"/> is true.
     /// </summary>
     public IReadOnlyList<int>? AmsMapping { get; init; }
+
+    /// <summary>Whether the printer has two nozzles, so the mapping can name external holders and is sent by unit and slot too.</summary>
+    public bool PerNozzle { get; init; }
 
     /// <summary>
     /// Prints a plate of a file in the storage's root on the model named, with the given spools and the default options.
@@ -42,6 +45,7 @@ internal sealed record ProjectFileOptions
         SubtaskName = JobName(fileName),
         UseAms = filaments.UseAms,
         AmsMapping = filaments.AmsMapping,
+        PerNozzle = filaments.PerNozzle,
     };
 
     /// <summary>

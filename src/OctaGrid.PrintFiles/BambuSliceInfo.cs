@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Xml.Linq;
 using OctaGrid.Extensions.Models;
 
@@ -8,7 +9,14 @@ namespace OctaGrid.PrintFiles;
 /// <param name="Id">The filament's number in the project, from 1. The start command maps filaments by it.</param>
 /// <param name="Type">The filament type, such as "PLA".</param>
 /// <param name="Color">The colour as six upper-case hex digits (RRGGBB), or empty when the file has none.</param>
-public sealed record BambuPlateFilament(int Id, string Type, string Color);
+public sealed record BambuPlateFilament(int Id, string Type, string Color)
+{
+    /// <summary>
+    /// The nozzle the filament is sliced for, as the printer numbers them: 0 is the right one, 1 the left. Null when
+    /// the file was sliced for one nozzle, or its project settings were not read.
+    /// </summary>
+    public int? Nozzle { get; init; }
+}
 
 /// <summary>A sliced plate of a .gcode.3mf.</summary>
 /// <param name="Index">The plate's number, from 1: its G-code is <c>Metadata/plate_&lt;Index&gt;.gcode</c>.</param>
@@ -37,6 +45,9 @@ public static class BambuSliceInfo
 {
     /// <summary>The entry of a .gcode.3mf that describes its sliced plates.</summary>
     public const string EntryName = "Metadata/slice_info.config";
+
+    /// <summary>The entry that holds the slicer's settings, as JSON. It says which extruder is which nozzle.</summary>
+    public const string ProjectSettingsEntryName = "Metadata/project_settings.config";
 
     private const string PlatePicturePrefix = "Metadata/plate_";
 
@@ -89,7 +100,13 @@ public static class BambuSliceInfo
 
     /// <summary>The sliced plates of the entry's content; none when it is not valid XML.</summary>
     public static IReadOnlyList<BambuPlate> ReadPlates(byte[] sliceInfo) =>
-        SafeXml.Load(sliceInfo) is { } document ? ReadPlates(document) : [];
+        ReadPlates(sliceInfo, null);
+
+    /// <summary>The sliced plates of the entry's content, each filament with its nozzle; none when it is not valid XML.</summary>
+    /// <param name="sliceInfo">The content of <see cref="EntryName"/>.</param>
+    /// <param name="projectSettings">The content of <see cref="ProjectSettingsEntryName"/>, or null when it was not read.</param>
+    public static IReadOnlyList<BambuPlate> ReadPlates(byte[] sliceInfo, byte[]? projectSettings) =>
+        SafeXml.Load(sliceInfo) is { } document ? ReadPlates(document, ReadNozzlesOfExtruders(projectSettings)) : [];
 
     /// <summary>The totals of the entry's content; all null when it is not valid XML.</summary>
     public static SliceSummary ReadSummary(byte[] sliceInfo)
@@ -126,10 +143,11 @@ public static class BambuSliceInfo
     }
 
     // The sliced plates in the order the file lists them. Plates without a valid index are skipped.
-    private static List<BambuPlate> ReadPlates(XDocument sliceInfo) =>
+    private static List<BambuPlate> ReadPlates(XDocument sliceInfo, IReadOnlyList<int> nozzlesOfExtruders) =>
         sliceInfo.Descendants("plate")
             .Select(plate => (Index: ParseInt(Metadata(plate, "index")), Plate: plate))
             .Where(p => p.Index > 0)
+            .Select(p => (p.Index, p.Plate, Extruders: ReadExtrudersOfFilaments(p.Plate)))
             .Select(p => new BambuPlate(
                 p.Index,
                 p.Plate.Elements("filament")
@@ -138,11 +156,67 @@ public static class BambuSliceInfo
                     .Select(f => new BambuPlateFilament(
                         f.Id,
                         ((string?)f.Filament.Attribute("type"))?.Trim() ?? string.Empty,
-                        HexColor.Normalize((string?)f.Filament.Attribute("color")) ?? string.Empty))
+                        HexColor.Normalize((string?)f.Filament.Attribute("color")) ?? string.Empty)
+                    {
+                        Nozzle = NozzleOf(f.Id, p.Extruders, nozzlesOfExtruders),
+                    })
                     .ToList(),
                 ParseDouble(Metadata(p.Plate, "prediction")),
                 ParseDouble(Metadata(p.Plate, "weight"))))
             .ToList();
+
+    // The extruder of each filament of the project, both counted from 1. The project settings have a list of their own,
+    // filament_map, which can differ from what the plate was sliced with.
+    // With a dynamic map no single nozzle can be relied on for a filament, so none is given.
+    private static int[] ReadExtrudersOfFilaments(XElement plate) =>
+        string.Equals(Metadata(plate, "enable_filament_dynamic_map"), "true", StringComparison.OrdinalIgnoreCase)
+            ? []
+            : Metadata(plate, "filament_maps")?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(ParseInt).ToArray() ?? [];
+
+    // A printer with one nozzle has nothing to choose, so its files give no nozzle.
+    private static int? NozzleOf(int filamentId, int[] extruders, IReadOnlyList<int> nozzlesOfExtruders) =>
+        nozzlesOfExtruders.Count > 1
+            && filamentId <= extruders.Length
+            && extruders[filamentId - 1] is var extruder && extruder >= 1 && extruder <= nozzlesOfExtruders.Count
+            ? nozzlesOfExtruders[extruder - 1]
+            : null;
+
+    // The nozzle of each of the slicer's extruders; empty when the settings do not say.
+    private static IReadOnlyList<int> ReadNozzlesOfExtruders(byte[]? projectSettings)
+    {
+        if (projectSettings is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(projectSettings);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("physical_extruder_map", out var map) || map.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            var nozzles = new List<int>();
+            foreach (var entry in map.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.String
+                    || !int.TryParse(entry.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var nozzle))
+                {
+                    return [];
+                }
+
+                nozzles.Add(nozzle);
+            }
+
+            return nozzles;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 
     private static string? Metadata(XElement plate, string key) =>
         plate.Elements("metadata").FirstOrDefault(m => (string?)m.Attribute("key") == key)?.Attribute("value")?.Value;

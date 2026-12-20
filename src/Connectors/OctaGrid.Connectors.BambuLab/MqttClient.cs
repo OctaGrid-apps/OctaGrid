@@ -474,10 +474,11 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     {
         // One read for the plates and their pictures: which plates have pictures is only known from the archive.
         var (name, plates, loaded, pictures) = await ReadPlatesAsync(fileName, BambuSliceInfo.IsPlatePicture, cancellationToken);
+        var productName = loaded.HasSeveralExternalHolders ? await GetProductNameAsync(cancellationToken) : string.Empty;
         var described = plates
             .Select(plate =>
             {
-                var matched = BambuFilamentMatcher.TryMatch(plate, loaded, out var mapping, out var problem);
+                var matched = BambuFilamentMatcher.TryMatch(productName, plate, loaded, out var mapping, out var problem);
                 return new PrintPlate(
                     plate.Index,
                     EstimatedTimeSeconds: plate.EstimatedTimeSeconds,
@@ -507,7 +508,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 ? plates[0]
                 : throw new ValidationException("plate", $"The file has {plates.Count} plates. Choose the one to print.");
 
-        if (!BambuFilamentMatcher.TryMatch(plate, loaded, out var filaments, out var problem))
+        if (!BambuFilamentMatcher.TryMatch(productName, plate, loaded, out var filaments, out var problem))
         {
             throw new ValidationException("fileName", problem);
         }
@@ -553,13 +554,17 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             throw new StorageUnavailableException(NoSdCardMessage);
         }
 
-        _ = KnownSpools();
+        var needsNozzles = KnownSpools().HasSeveralExternalHolders;
 
         var entries = await ReadEntriesAsync(
             name,
-            entry => string.Equals(entry, BambuSliceInfo.EntryName, StringComparison.OrdinalIgnoreCase) || alsoRead(entry),
+            entry => string.Equals(entry, BambuSliceInfo.EntryName, StringComparison.OrdinalIgnoreCase)
+                || (needsNozzles && string.Equals(entry, BambuSliceInfo.ProjectSettingsEntryName, StringComparison.OrdinalIgnoreCase))
+                || alsoRead(entry),
             cancellationToken);
-        var plates = entries.TryGetValue(BambuSliceInfo.EntryName, out var sliceInfo) ? BambuSliceInfo.ReadPlates(sliceInfo) : [];
+        var plates = entries.TryGetValue(BambuSliceInfo.EntryName, out var sliceInfo)
+            ? BambuSliceInfo.ReadPlates(sliceInfo, entries.GetValueOrDefault(BambuSliceInfo.ProjectSettingsEntryName))
+            : [];
         if (plates.Count == 0)
         {
             throw new ValidationException("fileName", "The file has no sliced plate. Slice it in Bambu Studio and export the sliced file.");

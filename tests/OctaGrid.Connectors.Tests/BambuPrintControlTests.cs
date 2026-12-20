@@ -534,7 +534,7 @@ public class BambuPrintControlTests
     }
 
     [Fact]
-    public void Without_an_AMS_a_printer_with_an_external_holder_per_nozzle_cannot_start()
+    public void Without_an_AMS_a_printer_with_two_nozzles_prints_from_the_holder_of_the_filaments_nozzle()
     {
         // The holders as recorded from an H2D; the second report lists one holder only.
         var loaded = Loaded(
@@ -542,8 +542,9 @@ public class BambuPrintControlTests
             """{ "vir_slot": [{ "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }] }""");
 
         Assert.Null(loaded.ExternalSpool);
-        Assert.False(BambuFilamentMatcher.TryMatch(Plate(new BambuPlateFilament(1, "PLA", "FFFFFF")), loaded, out _, out var problem));
-        Assert.Contains("two nozzles", problem);
+        Assert.True(BambuFilamentMatcher.TryMatch(Plate(OnNozzle(1, 1, "PLA", "FFFFFF")), loaded, out var mapping, out _));
+        Assert.False(mapping.UseAms);
+        Assert.Equal([254], mapping.AmsMapping);
     }
 
     [Fact]
@@ -580,21 +581,130 @@ public class BambuPrintControlTests
         Assert.Null(loaded.ExternalSpool);
     }
 
-    [Fact]
-    public void A_printer_with_two_nozzles_cannot_start_even_when_the_AMS_has_every_filament()
-    {
-        // Recorded from an H2D that printed filament 1 from the AMS and filament 2 from the left external holder.
-        var loaded = Loaded("""
-            {
-              "ams": { "ams_exist_bits": "1", "tray_exist_bits": "3", "ams": [ { "id": "0", "info": "1003", "tray": [
-                { "id": "0", "tray_type": "PLA", "tray_color": "161616FF" }, { "id": "1", "tray_type": "PETG", "tray_color": "161616FF" } ] } ] },
-              "vir_slot": [{ "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }, { "id": "255", "tray_type": "PLA", "tray_color": "00000000" }]
-            }
-            """);
-        var plate = Plate(new BambuPlateFilament(1, "PLA", "000000"), new BambuPlateFilament(2, "PLA", "FFFFFF"));
+    // Recorded from an H2D that printed filament 1 with the right nozzle from AMS slot 1, and filament 2 with the left
+    // nozzle from the external holder.
+    private const string H2DReport = """
+        {
+          "ams": { "ams_exist_bits": "1", "tray_exist_bits": "3", "ams": [ { "id": "0", "info": "1003", "tray": [
+            { "id": "0", "tray_type": "PLA", "tray_color": "161616FF" }, { "id": "1", "tray_type": "PETG", "tray_color": "161616FF" } ] } ] },
+          "vir_slot": [{ "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }, { "id": "255", "tray_type": "PLA", "tray_color": "00000000" }]
+        }
+        """;
 
-        Assert.False(BambuFilamentMatcher.TryMatch(plate, loaded, out _, out var problem));
-        Assert.Contains("two nozzles", problem);
+    private static BambuPlateFilament OnNozzle(int? nozzle, int id, string type, string color) => new(id, type, color) { Nozzle = nozzle };
+
+    [Fact]
+    public void With_two_nozzles_each_filament_prints_from_a_spool_of_its_own_nozzle()
+    {
+        var loaded = Loaded(H2DReport);
+        var plate = Plate(OnNozzle(0, 1, "PLA", "000000"), OnNozzle(1, 2, "PLA", "FFFFFF"));
+
+        Assert.True(BambuFilamentMatcher.TryMatch(plate, loaded, out var mapping, out _));
+
+        Assert.True(mapping.UseAms);
+        Assert.Equal([0, 254], mapping.AmsMapping);
+        Assert.Equal(["AMS A1", "External spool (left)"], BambuFilamentMatcher.Describe(plate, loaded, mapping).Select(f => f.Source));
+    }
+
+    [Fact]
+    public void With_two_nozzles_the_start_command_names_each_spool_as_the_printer_does()
+    {
+        var mapping = new BambuFilamentMapping(true, [0, 254]) { PerNozzle = true };
+
+        var print = JsonDocument.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile("Bambu Lab H2D", "a.gcode.3mf", 1, mapping)).Json)
+            .RootElement.GetProperty("print");
+
+        // Recorded from the H2D's answer to a start from its own screen.
+        Assert.Equal("[0,254]", print.GetProperty("ams_mapping").GetRawText());
+        Assert.Equal("""[{"ams_id":0,"slot_id":0},{"ams_id":254,"slot_id":0}]""", print.GetProperty("ams_mapping2").GetRawText());
+        Assert.True(print.GetProperty("use_ams").GetBoolean());
+        Assert.Equal("ftp:///a.gcode.3mf", print.GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public void With_two_nozzles_a_filament_the_plate_does_not_use_has_no_spool()
+    {
+        var plate = Plate(OnNozzle(0, 2, "PETG", "161616"));
+        Assert.True(BambuFilamentMatcher.TryMatch(plate, Loaded(H2DReport), out var mapping, out _));
+
+        var print = JsonDocument.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile("Bambu Lab H2D", "a.gcode.3mf", 1, mapping)).Json)
+            .RootElement.GetProperty("print");
+
+        Assert.Equal("[-1,1]", print.GetProperty("ams_mapping").GetRawText());
+        Assert.Equal("""[{"ams_id":255,"slot_id":255},{"ams_id":0,"slot_id":1}]""", print.GetProperty("ams_mapping2").GetRawText());
+    }
+
+    [Fact]
+    public void With_two_nozzles_a_spool_of_the_other_nozzle_is_never_used()
+    {
+        // The only PETG is in the AMS, which feeds the right nozzle.
+        Assert.False(BambuFilamentMatcher.TryMatch(Plate(OnNozzle(1, 1, "PETG", "161616")), Loaded(H2DReport), out _, out var problem));
+
+        Assert.Contains("left nozzle", problem);
+    }
+
+    [Fact]
+    public void With_two_nozzles_one_holder_does_not_feed_two_filaments()
+    {
+        var plate = Plate(OnNozzle(1, 1, "PLA", "000000"), OnNozzle(1, 2, "PLA", "FFFFFF"));
+
+        Assert.False(BambuFilamentMatcher.TryMatch(plate, Loaded(H2DReport), out _, out var problem));
+        Assert.Contains("2 filaments with the left nozzle", problem);
+    }
+
+    [Fact]
+    public void With_two_nozzles_a_file_that_does_not_name_them_cannot_start()
+    {
+        Assert.False(BambuFilamentMatcher.TryMatch(Plate(OnNozzle(null, 1, "PLA", "000000")), Loaded(H2DReport), out _, out var problem));
+
+        Assert.Contains("which nozzle", problem);
+    }
+
+    [Fact]
+    public void An_AMS_connected_to_no_nozzle_feeds_none()
+    {
+        var loaded = Loaded(H2DReport, """{ "ams": { "ams": [ { "id": "0", "info": "1E03" } ] } }""");
+
+        Assert.False(BambuFilamentMatcher.TryMatch(Plate(OnNozzle(0, 1, "PETG", "161616")), loaded, out _, out var problem));
+        Assert.Contains("right nozzle", problem);
+    }
+
+    [Fact]
+    public void An_AMS_that_was_detached_feeds_no_nozzle_until_it_reports_one()
+    {
+        var loaded = Loaded(
+            H2DReport,
+            """{ "ams": { "ams_exist_bits": "0" } }""",
+            """{ "ams": { "ams": [ { "id": "0", "tray": [ { "id": "0", "tray_type": "PLA", "tray_color": "161616FF" } ] } ] } }""");
+
+        Assert.Null(Assert.Single(loaded.AmsTrays).Nozzle);
+    }
+
+    [Theory]
+    [InlineData("Bambu Lab H2D", true)]
+    [InlineData("Bambu Lab H2C", false)]
+    [InlineData("", false)]
+    public void Of_the_printers_with_two_nozzles_only_the_H2D_starts(string productName, bool starts)
+    {
+        var plate = Plate(OnNozzle(0, 1, "PLA", "000000"), OnNozzle(1, 2, "PLA", "FFFFFF"));
+
+        Assert.Equal(starts, BambuFilamentMatcher.TryMatch(productName, plate, Loaded(H2DReport), out _, out _));
+    }
+
+    [Fact]
+    public void A_printer_with_one_nozzle_starts_whatever_its_model()
+    {
+        Assert.True(BambuFilamentMatcher.TryMatch("", Plate(new BambuPlateFilament(1, "PLA", "FFFFFF")), Loaded(FullReport), out _, out _));
+    }
+
+    [Fact]
+    public void A_report_of_one_holder_keeps_the_other()
+    {
+        var loaded = Loaded(H2DReport, """{ "vir_slot": [{ "id": "254", "tray_type": "PETG", "tray_color": "FF0000FF" }] }""");
+
+        Assert.Equal(
+            [new BambuTray(254, "PETG", "FF0000") { Nozzle = 1 }, new BambuTray(255, "PLA", "") { Nozzle = 0 }],
+            loaded.NozzleSpools);
     }
 
     [Fact]
