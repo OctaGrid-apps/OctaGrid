@@ -60,6 +60,32 @@ internal sealed class BambuCommandReplies
         }
     }
 
+    /// <summary>
+    /// Waits for <paramref name="answer"/>, which the printer gives without the result <see cref="TryComplete"/> looks
+    /// for, for at most <paramref name="timeout"/>.
+    /// </summary>
+    /// <param name="answer">Completes with the printer's answer.</param>
+    /// <param name="reply">What <see cref="Expect"/> returned for the command, which fails when the connection ends.</param>
+    /// <param name="timeout">How long to wait.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>Whether the answer came in time.</returns>
+    /// <exception cref="NotFoundException">The connection ended first.</exception>
+    public static async Task<bool> WaitForAsync(
+        Task answer, Task<BambuCommandReply> reply, TimeSpan timeout, TimeProvider time, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var first = await Task.WhenAny(answer, reply).WaitAsync(timeout, time, cancellationToken).ConfigureAwait(false);
+            await first.ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Whether sending a command failed because of the connection, and not because the caller cancelled it.</summary>
     /// <param name="error">What the MQTT client threw.</param>
     /// <param name="cancellationToken">The caller's token.</param>

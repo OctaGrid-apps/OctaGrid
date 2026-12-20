@@ -17,6 +17,13 @@ internal static class BambuModel
     public static bool CanStartWithTwoNozzles(string productName) =>
         string.Equals(productName, "Bambu Lab H2D", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Whether the reports so far tell how many nozzles the spools feed. A model that prints from the SD card has one.
+    /// </summary>
+    public static bool KnowsNozzles(string productName, BambuLoadedFilaments loaded) =>
+        PrintsFromSdCard(productName)
+        || (CanStartWithTwoNozzles(productName) ? loaded.HasSeveralExternalHolders : loaded.HoldersKnown);
+
     /// <summary>Reads the printer's product name, such as "Bambu Lab H2S". False when this is no <c>get_version</c> answer.</summary>
     /// <param name="info">The message's <c>info</c> object.</param>
     /// <param name="productName">The name, or empty when the answer does not give one.</param>

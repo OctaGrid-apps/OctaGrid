@@ -472,9 +472,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     /// </summary>
     public async Task<PrintStartPlan> GetStartPlanAsync(string fileName, CancellationToken cancellationToken)
     {
+        // As in StartPrintAsync, before the file is read: that checks the connection again.
+        var productName = await GetProductNameAsync(cancellationToken);
         // One read for the plates and their pictures: which plates have pictures is only known from the archive.
         var (name, plates, loaded, pictures) = await ReadPlatesAsync(fileName, BambuSliceInfo.IsPlatePicture, cancellationToken);
-        var productName = loaded.HasSeveralExternalHolders ? await GetProductNameAsync(cancellationToken) : string.Empty;
         var described = plates
             .Select(plate =>
             {
@@ -577,7 +578,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private BambuLoadedFilaments KnownSpools() =>
         _loaded is { Known: true } loaded
             ? loaded
-            : throw new ValidationException("fileName", "The printer has not reported its spools yet. Try again in a moment.");
+            : throw new ValidationException("fileName", BambuFilamentMatcher.SpoolsUnknownMessage);
 
     // Reads entries of a file in the card's root. A missing file is NotFound; any other failure means nothing was
     // sent, and the user can try again.
@@ -945,7 +946,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
             if (!_productName.Task.IsCompleted)
             {
-                await PublishVersionRequestAsync(client, serial, cancellationToken).ConfigureAwait(false);
+                await PublishVersionRequestAsync(client, serial, Payload.GetVersion(), cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException or OperationCanceledException)
@@ -963,30 +964,41 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     {
         if (!_productName.Task.IsCompleted && _client is { IsConnected: true } client && _serial is { } serial)
         {
+            var command = Payload.GetVersion();
+            var reply = _replies.Expect(command);
             try
             {
-                await PublishVersionRequestAsync(client, serial, cancellationToken).ConfigureAwait(false);
-                await _productName.Task.WaitAsync(VersionTimeout, cancellationToken).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                _logger.LogWarning("Bambu printer {PrinterId} did not say which model it is within {TimeoutSeconds}s", PrinterId, VersionTimeout.TotalSeconds);
+                // As in SendAsync: a session that ended before the line above does not fail the reply.
+                if (!ReferenceEquals(_client, client))
+                {
+                    throw new NotFoundException(NotConnectedMessage);
+                }
+
+                await PublishVersionRequestAsync(client, serial, command, cancellationToken).ConfigureAwait(false);
+                if (!await BambuCommandReplies.WaitForAsync(_productName.Task, reply, VersionTimeout, TimeProvider.System, cancellationToken).ConfigureAwait(false))
+                {
+                    _logger.LogWarning("Bambu printer {PrinterId} did not say which model it is within {TimeoutSeconds}s", PrinterId, VersionTimeout.TotalSeconds);
+                }
             }
             catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
             {
                 _logger.LogWarning(ex, "Failed to ask Bambu printer {PrinterId} which model it is", PrinterId);
                 throw BambuCommandReplies.SendFailure(ex, required: false);
             }
+            finally
+            {
+                _replies.Forget(command);
+            }
         }
 
         return _productName.Task.IsCompletedSuccessfully ? await _productName.Task.ConfigureAwait(false) : string.Empty;
     }
 
-    private static Task PublishVersionRequestAsync(IMqttClient client, string serial, CancellationToken cancellationToken) =>
+    private static Task PublishVersionRequestAsync(IMqttClient client, string serial, BambuCommand command, CancellationToken cancellationToken) =>
         client.PublishAsync(
             new MqttApplicationMessageBuilder()
                 .WithTopic(BambuTopics.Request(serial))
-                .WithPayload(Payload.GetVersion().Json)
+                .WithPayload(command.Json)
                 .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce)
                 .Build(),
             cancellationToken);

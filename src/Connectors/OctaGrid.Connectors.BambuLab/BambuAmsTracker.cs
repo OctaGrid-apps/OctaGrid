@@ -40,6 +40,12 @@ internal sealed record BambuLoadedFilaments(IReadOnlyList<BambuTray> AmsTrays, B
     /// </summary>
     public bool HasSeveralExternalHolders { get; init; }
 
+    /// <summary>
+    /// Whether a report has listed the external holders yet. Until then a printer with two nozzles cannot be told
+    /// apart from one with a single nozzle.
+    /// </summary>
+    public bool HoldersKnown { get; init; }
+
     /// <summary>The spools on the external holders of a printer with one per nozzle, when their types are set.</summary>
     public IReadOnlyList<BambuTray> NozzleSpools { get; init; } = [];
 
@@ -84,6 +90,7 @@ internal sealed class BambuAmsTracker
     // The nozzle each AMS unit feeds. A unit that is not connected to one is left out.
     private readonly Dictionary<int, int> _nozzleOfUnit = [];
     private bool _severalHolders;
+    private bool _holdersKnown;
     private bool _known;
 
     /// <summary>What is loaded now.</summary>
@@ -134,17 +141,23 @@ internal sealed class BambuAmsTracker
             }
         }
 
-        if (print.TryGetProperty("vt_tray", out var external) && external.ValueKind == JsonValueKind.Object
-            && TryReadSpool(external, out var spool))
+        if (print.TryGetProperty("vt_tray", out var external) && external.ValueKind == JsonValueKind.Object)
         {
-            _external = spool;
-            changed = true;
+            changed |= !_holdersKnown;
+            _holdersKnown = true;
+            if (TryReadSpool(external, out var spool))
+            {
+                _external = spool;
+                changed = true;
+            }
         }
 
         // The P2S and the H2 models report the external holder only here. A printer that listed several holders
         // still has them when a later report lists one: it may be the only one that changed.
         if (print.TryGetProperty("vir_slot", out var holders) && holders.ValueKind == JsonValueKind.Array)
         {
+            changed |= !_holdersKnown;
+            _holdersKnown = true;
             if (holders.GetArrayLength() > 1 && !_severalHolders)
             {
                 _severalHolders = true;
@@ -273,6 +286,7 @@ internal sealed class BambuAmsTracker
             HasAms = _units.Count > 0 || _htUnits.Count > 0,
             HasAmsHt = _htUnits.Count > 0,
             HasSeveralExternalHolders = _severalHolders,
+            HoldersKnown = _holdersKnown,
             NozzleSpools = _severalHolders
                 ? [.. _holders.Select(h => new BambuTray(h.Key, h.Value.Type, h.Value.Color) { Nozzle = h.Key == LeftHolderId ? 1 : 0 })]
                 : [],

@@ -117,6 +117,28 @@ public class BambuPrintControlTests
     }
 
     [Fact]
+    public async Task A_connection_lost_while_asking_for_the_model_is_not_a_printer_that_does_not_say_it()
+    {
+        var replies = new BambuCommandReplies();
+        var time = new ManualTimeProvider();
+        var model = new TaskCompletionSource<string>();
+        Task<bool> Ask() => BambuCommandReplies.WaitForAsync(
+            model.Task, replies.Expect(Payload.GetVersion()), TimeSpan.FromSeconds(5), time, TestContext.Current.CancellationToken);
+
+        var silent = Ask();
+        time.Advance(TimeSpan.FromSeconds(5));
+        Assert.False(await silent);
+
+        var lost = Ask();
+        replies.FailAll(new NotFoundException("The printer is not connected."));
+        await Assert.ThrowsAsync<NotFoundException>(() => lost);
+
+        var answered = Ask();
+        model.SetResult("Bambu Lab H2D");
+        Assert.True(await answered);
+    }
+
+    [Fact]
     public void A_send_that_breaks_is_unconfirmed_only_when_the_outcome_matters_and_something_may_have_been_sent()
     {
         var broken = new MqttCommunicationException("The connection was reset.");
@@ -695,6 +717,68 @@ public class BambuPrintControlTests
     public void A_printer_with_one_nozzle_starts_whatever_its_model()
     {
         Assert.True(BambuFilamentMatcher.TryMatch("", Plate(new BambuPlateFilament(1, "PLA", "FFFFFF")), Loaded(FullReport), out _, out _));
+    }
+
+    [Theory]
+    [InlineData("Bambu Lab H2D")]
+    [InlineData("Bambu Lab H2C")]
+    public void A_newer_printer_does_not_start_before_it_reported_its_external_holders(string productName)
+    {
+        // Until then a printer with two nozzles looks like one with a single nozzle.
+        var loaded = Loaded("""{ "ams": { "ams": [ { "id": "0", "info": "1003", "tray": [ { "id": "0", "tray_type": "PLA", "tray_color": "161616FF" } ] } ] } }""");
+
+        Assert.False(BambuFilamentMatcher.TryMatch(productName, Plate(OnNozzle(1, 1, "PLA", "161616")), loaded, out _, out var problem));
+        Assert.Equal("The printer has not reported its spools yet. Try again in a moment.", problem);
+    }
+
+    [Fact]
+    public void An_H2D_does_not_start_while_it_reported_only_one_holder()
+    {
+        var loaded = Loaded("""
+            {
+              "ams": { "ams": [ { "id": "0", "info": "1003", "tray": [ { "id": "0", "tray_type": "PLA", "tray_color": "161616FF" } ] } ] },
+              "vir_slot": [{ "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }]
+            }
+            """);
+
+        Assert.False(BambuFilamentMatcher.TryMatch("Bambu Lab H2D", Plate(OnNozzle(1, 1, "PLA", "161616")), loaded, out _, out _));
+        Assert.True(BambuFilamentMatcher.TryMatch("Bambu Lab H2S", Plate(OnNozzle(null, 1, "PLA", "161616")), loaded, out _, out _));
+    }
+
+    [Fact]
+    public void A_long_filament_list_is_not_read_again_for_each_filament()
+    {
+        // The list comes from the file, which can repeat a filament as often as it fits.
+        var filaments = new CountingList<BambuPlateFilament>(
+            [.. Enumerable.Range(0, 500).Select(i => OnNozzle(i % 2, 1, "PLA", "161616"))]);
+        var plate = Plate() with { Filaments = filaments };
+        var loaded = Loaded(H2DReport.Replace("PETG", "PLA"));
+
+        BambuFilamentMatcher.TryMatch(plate, loaded, out _, out _);
+        BambuFilamentMatcher.Describe(plate, loaded, mapping: null);
+
+        Assert.InRange(filaments.Enumerations, 1, 20);
+    }
+
+    private sealed class CountingList<T> : IReadOnlyList<T>
+    {
+        private readonly IReadOnlyList<T> _items;
+
+        public CountingList(IReadOnlyList<T> items) => _items = items;
+
+        public int Enumerations { get; private set; }
+
+        public int Count => _items.Count;
+
+        public T this[int index] => _items[index];
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            Enumerations++;
+            return _items.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     [Fact]

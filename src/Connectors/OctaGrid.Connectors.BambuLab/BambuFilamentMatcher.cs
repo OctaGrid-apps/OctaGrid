@@ -34,11 +34,14 @@ internal static class BambuFilamentMatcher
     // The command lists every filament up to the highest number, which comes from the file and is not trusted.
     private const int MaxFilamentId = 1000;
 
+    /// <summary>Why nothing can start while the reports have not said what is loaded.</summary>
+    public const string SpoolsUnknownMessage = "The printer has not reported its spools yet. Try again in a moment.";
+
     private const string ExternalSpoolLabel = "External spool";
 
     /// <summary>
     /// As <see cref="TryMatch(BambuPlate, BambuLoadedFilaments, out BambuFilamentMapping, out string)"/>, but refuses a
-    /// printer with two nozzles of a model whose start command is not known.
+    /// printer with two nozzles of a model whose start command is not known, and one whose nozzles are not known yet.
     /// </summary>
     public static bool TryMatch(
         string productName, BambuPlate plate, BambuLoadedFilaments loaded, out BambuFilamentMapping mapping, out string problem)
@@ -47,6 +50,13 @@ internal static class BambuFilamentMatcher
         {
             mapping = new BambuFilamentMapping(false, []);
             problem = "OctaGrid cannot start prints on this printer with two nozzles yet. Start this one from Bambu Studio or on the printer's screen.";
+            return false;
+        }
+
+        if (!BambuModel.KnowsNozzles(productName, loaded))
+        {
+            mapping = new BambuFilamentMapping(false, []);
+            problem = SpoolsUnknownMessage;
             return false;
         }
 
@@ -88,9 +98,10 @@ internal static class BambuFilamentMatcher
         var trays = new int[plate.Filaments.Max(f => f.Id)];
         Array.Fill(trays, -1);
         var missing = new List<BambuPlateFilament>();
+        var externals = OfferedExternals(plate, loaded);
         foreach (var filament in plate.Filaments)
         {
-            switch (Pick(filament, plate, loaded))
+            switch (Pick(filament, loaded, externals))
             {
                 case null:
                     missing.Add(filament);
@@ -128,16 +139,19 @@ internal static class BambuFilamentMatcher
     /// <paramref name="mapping"/> when the plate matched, else the spool it would match alone. A spool whose colour
     /// differs from the file's carries a warning.
     /// </summary>
-    public static IReadOnlyList<PlateFilament> Describe(BambuPlate plate, BambuLoadedFilaments loaded, BambuFilamentMapping? mapping) =>
-        plate.Filaments
+    public static IReadOnlyList<PlateFilament> Describe(BambuPlate plate, BambuLoadedFilaments loaded, BambuFilamentMapping? mapping)
+    {
+        var externals = OfferedExternals(plate, loaded);
+        return plate.Filaments
             .Select(f =>
             {
-                var spool = mapping is null ? Pick(f, plate, loaded) : SpoolOf(f, loaded, mapping);
+                var spool = mapping is null ? Pick(f, loaded, externals) : SpoolOf(f, loaded, mapping);
                 // Without an AMS the printer feeds the external spool, even one it reports nothing about.
                 var source = mapping is { UseAms: false, PerNozzle: false } ? ExternalSpoolLabel : spool is null ? null : Label(spool, loaded);
                 return new PlateFilament(f.Type, f.Color.Length > 0 ? f.Color : null, source) { Warning = ColourWarning(f, spool, source) };
             })
             .ToList();
+    }
 
     /// <summary>A tray as Bambu's own apps name it: the AMS unit's letter and the slot, such as "AMS A2".</summary>
     public static string TrayLabel(int trayId) => $"AMS {(char)('A' + trayId / 4)}{trayId % 4 + 1}";
@@ -160,14 +174,22 @@ internal static class BambuFilamentMatcher
 
     private static string NozzleName(int? nozzle) => nozzle == 0 ? "right" : "left";
 
-    // The best spool of the filament's type. On a printer with one nozzle the external spool is offered only to a plate
-    // with one filament: the start command feeds either the AMS or the external spool, never both. It goes before an AMS tray
-    // only in the exact colour, because its setting is typed in by hand and may be left from an earlier spool.
-    private static BambuTray? Pick(BambuPlateFilament filament, BambuPlate plate, BambuLoadedFilaments loaded)
+    // The external spools the plate can print from. On a printer with one nozzle that takes a plate with one filament: the
+    // start command feeds either the AMS or the external spool, never both. With two nozzles a holder has one spool, so it can
+    // feed its nozzle only when the plate uses that nozzle for a single filament. Worked out once per plate: the file decides
+    // how long the filament list is.
+    private static IReadOnlyList<BambuTray> OfferedExternals(BambuPlate plate, BambuLoadedFilaments loaded) =>
+        loaded.HasSeveralExternalHolders ? [.. loaded.NozzleSpools.Where(s => plate.Filaments.Count(f => f.Nozzle == s.Nozzle) == 1)]
+        : plate.Filaments.Count == 1 && loaded.ExternalSpool is { } external ? [external]
+        : [];
+
+    // The best spool of the filament's type. An external spool goes before an AMS tray only in the exact colour, because its
+    // setting is typed in by hand and may be left from an earlier spool.
+    private static BambuTray? Pick(BambuPlateFilament filament, BambuLoadedFilaments loaded, IReadOnlyList<BambuTray> externals)
     {
         var external = loaded.HasSeveralExternalHolders
-            ? NozzleSpoolFor(filament, plate, loaded)
-            : plate.Filaments.Count == 1 ? loaded.ExternalSpool : null;
+            ? externals.FirstOrDefault(s => s.Nozzle == filament.Nozzle)
+            : externals.FirstOrDefault();
         var trays = loaded.HasSeveralExternalHolders
             ? loaded.AmsTrays.Where(t => t.Nozzle is not null && t.Nozzle == filament.Nozzle)
             : loaded.AmsTrays;
@@ -179,12 +201,6 @@ internal static class BambuFilamentMatcher
             .ThenBy(s => s.TrayId)
             .FirstOrDefault();
     }
-
-    // A holder has one spool, so it can feed its nozzle only when the plate uses that nozzle for a single filament.
-    private static BambuTray? NozzleSpoolFor(BambuPlateFilament filament, BambuPlate plate, BambuLoadedFilaments loaded) =>
-        filament.Nozzle is { } nozzle && plate.Filaments.Count(f => f.Nozzle == nozzle) == 1
-            ? loaded.NozzleSpools.FirstOrDefault(s => s.Nozzle == nozzle)
-            : null;
 
     private static bool TryMatchPerNozzle(BambuPlate plate, BambuLoadedFilaments loaded, out BambuFilamentMapping mapping, out string problem)
     {
@@ -199,9 +215,10 @@ internal static class BambuFilamentMatcher
         var trays = new int[plate.Filaments.Max(f => f.Id)];
         Array.Fill(trays, -1);
         var usesAms = false;
+        var externals = OfferedExternals(plate, loaded);
         foreach (var filament in plate.Filaments)
         {
-            if (Pick(filament, plate, loaded) is not { } spool)
+            if (Pick(filament, loaded, externals) is not { } spool)
             {
                 var sharing = plate.Filaments.Count(f => f.Nozzle == filament.Nozzle);
                 problem = sharing == 1
