@@ -723,6 +723,56 @@ public class BambuPrintControlTests
         Assert.Empty(mapping.AmsMapping);
     }
 
+    private static JsonElement StartFromExternalSpool(string productName, int filamentId)
+    {
+        var plate = Plate(new BambuPlateFilament(filamentId, "PETG", "161616"));
+        var loaded = Loaded("""{ "ams": { "ams": [] }, "vir_slot": [{ "id": "255", "tray_type": "PETG", "tray_color": "161616FF" }] }""");
+        Assert.True(BambuFilamentMatcher.TryMatch(plate, loaded, out var mapping, out _));
+        return JsonDocument.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile(productName, "a.gcode.3mf", 1, mapping)).Json)
+            .RootElement.GetProperty("print");
+    }
+
+    [Theory]
+    [InlineData("Bambu Lab H2S")]
+    [InlineData("Bambu Lab P2S")]
+    public void A_start_from_the_external_spool_names_it_as_the_printer_does(string productName)
+    {
+        var print = StartFromExternalSpool(productName, 1);
+
+        // Recorded from an H2S's answer to a start from its own screen.
+        Assert.Equal("[255]", print.GetProperty("ams_mapping").GetRawText());
+        Assert.Equal("""[{"ams_id":255,"slot_id":0}]""", print.GetProperty("ams_mapping2").GetRawText());
+        Assert.False(print.GetProperty("use_ams").GetBoolean());
+    }
+
+    [Fact]
+    public void A_start_from_the_external_spool_keeps_the_filaments_place_in_the_project()
+    {
+        var print = StartFromExternalSpool("Bambu Lab H2S", 2);
+
+        Assert.Equal("[-1,255]", print.GetProperty("ams_mapping").GetRawText());
+        Assert.Equal("""[{"ams_id":255,"slot_id":255},{"ams_id":255,"slot_id":0}]""", print.GetProperty("ams_mapping2").GetRawText());
+    }
+
+    [Theory]
+    [InlineData("Bambu Lab X1-Carbon")]
+    [InlineData("")]
+    public void Other_models_start_from_the_external_spool_without_naming_it(string productName)
+    {
+        var print = StartFromExternalSpool(productName, 1);
+
+        Assert.Equal("", print.GetProperty("ams_mapping").GetString());
+        Assert.False(print.TryGetProperty("ams_mapping2", out _));
+    }
+
+    [Fact]
+    public void A_filament_number_no_slicer_writes_stops_the_start()
+    {
+        Assert.False(BambuFilamentMatcher.TryMatch(Plate(new BambuPlateFilament(int.MaxValue, "PLA", "FFFFFF")), Loaded(FullReport), out _, out var problem));
+
+        Assert.Contains("damaged", problem);
+    }
+
     [Fact]
     public void Without_an_AMS_one_filament_prints_from_the_external_spool()
     {

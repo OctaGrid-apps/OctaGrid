@@ -89,10 +89,10 @@ internal static class Payload
             b["layer_inspect"] = o.LayerInspect;
 
             b["use_ams"] = o.UseAms;
-            b["ams_mapping"] = (o.UseAms || o.PerNozzle) && o.AmsMapping is { Count: > 0 }
+            b["ams_mapping"] = (o.UseAms || o.NamesSpools) && o.AmsMapping is { Count: > 0 }
                 ? new JsonArray(o.AmsMapping.Select(i => (JsonNode)JsonValue.Create(i)).ToArray())
                 : (JsonNode)"";
-            if (o is { PerNozzle: true, AmsMapping: { } mapping })
+            if (o is { NamesSpools: true, AmsMapping: { } mapping })
             {
                 b["ams_mapping2"] = new JsonArray(mapping.Select(SpoolAddress).ToArray());
             }

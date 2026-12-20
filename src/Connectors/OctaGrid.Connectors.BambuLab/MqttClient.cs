@@ -527,7 +527,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         _logger.LogInformation(
             "Starting plate {Plate} of '{FileName}' on Bambu printer {PrinterId} (AMS: {UseAms}, trays: {AmsMapping}, levelling: {BedLevelling}, flow: {FlowCalibration}, vibration: {VibrationCalibration}, timelapse: {Timelapse})",
-            plate.Index, name, PrinterId, filaments.UseAms, string.Join(",", filaments.AmsMapping),
+            plate.Index, name, PrinterId, filaments.UseAms, string.Join(",", options.AmsMapping ?? []),
             options.BedLevelling, options.FlowCalibration, options.VibrationCalibration, options.Timelapse);
         await SendAsync(Payload.PrintProjectFile(options), "start the print", cancellationToken);
     }

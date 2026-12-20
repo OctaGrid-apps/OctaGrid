@@ -17,6 +17,9 @@ internal sealed record BambuFilamentMapping(bool UseAms, IReadOnlyList<int> AmsM
     /// print can feed from both the AMS and a holder.
     /// </summary>
     public bool PerNozzle { get; init; }
+
+    /// <summary>The number of the filament that prints from the external spool of a printer with one nozzle; 0 when none does.</summary>
+    public int ExternalFilamentId { get; init; }
 }
 
 /// <summary>
@@ -28,6 +31,9 @@ internal sealed record BambuFilamentMapping(bool UseAms, IReadOnlyList<int> AmsM
 /// </summary>
 internal static class BambuFilamentMatcher
 {
+    // The command lists every filament up to the highest number, which comes from the file and is not trusted.
+    private const int MaxFilamentId = 1000;
+
     private const string ExternalSpoolLabel = "External spool";
 
     /// <summary>
@@ -63,6 +69,12 @@ internal static class BambuFilamentMatcher
             return false;
         }
 
+        if (plate.Filaments.Any(f => f.Id > MaxFilamentId))
+        {
+            problem = "The file's filament list is damaged. Slice it again in Bambu Studio.";
+            return false;
+        }
+
         if (loaded.HasSeveralExternalHolders)
         {
             return TryMatchPerNozzle(plate, loaded, out mapping, out problem);
@@ -85,7 +97,7 @@ internal static class BambuFilamentMatcher
                     break;
                 case { } spool when spool == loaded.ExternalSpool:
                     // Only a plate with one filament is offered the external spool, and then it is the whole mapping.
-                    mapping = new BambuFilamentMapping(false, []);
+                    mapping = new BambuFilamentMapping(false, []) { ExternalFilamentId = filament.Id };
                     return true;
                 case { } tray:
                     trays[filament.Id - 1] = tray.TrayId;
@@ -229,6 +241,7 @@ internal static class BambuFilamentMatcher
             return false;
         }
 
+        mapping = new BambuFilamentMapping(false, []) { ExternalFilamentId = filament.Id };
         return true;
     }
 

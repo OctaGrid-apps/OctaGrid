@@ -46,11 +46,21 @@ internal static class BambuModel
     }
 
     /// <summary>
+    /// Whether the start command names the external spool of a printer with one nozzle, as an H2S does when it starts
+    /// a print itself. Models that print from the SD card, and a printer that does not say its model, do not get it:
+    /// no start of theirs was recorded.
+    /// </summary>
+    public static bool NamesExternalSpool(string productName) => !PrintsFromSdCard(productName);
+
+    private static bool PrintsFromSdCard(string productName) =>
+        productName.Length == 0 || SdCardModels.Any(m => productName.StartsWith(m, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// The URL the start command gives for a file in the storage's root, for the model named. An empty name, from
     /// a printer that does not say its model, gets the SD card path.
     /// </summary>
     public static string FileUrl(string productName, string fileName) =>
-        productName.Length == 0 || SdCardModels.Any(m => productName.StartsWith(m, StringComparison.OrdinalIgnoreCase))
+        PrintsFromSdCard(productName)
             ? $"file:///sdcard/{fileName}"
             : $"ftp:///{fileName}";
 }

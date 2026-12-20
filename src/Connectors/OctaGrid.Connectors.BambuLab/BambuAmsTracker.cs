@@ -57,7 +57,8 @@ internal sealed record BambuLoadedFilaments(IReadOnlyList<BambuTray> AmsTrays, B
 /// </summary>
 internal sealed class BambuAmsTracker
 {
-    // The external holder's tray id in the report. The start command does not map to it: it turns the AMS off.
+    // Marks the external spool of a printer with one nozzle among the loaded spools. It is not sent:
+    // ProjectFileOptions decides how the start command names that spool.
     private const int ExternalTrayId = 254;
 
     // AMS HT units report ids from 128 with one slot each. How the start command addresses them is not known yet,
