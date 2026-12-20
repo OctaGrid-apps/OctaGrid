@@ -32,6 +32,14 @@ internal static class BambuFilamentMatcher
         mapping = new BambuFilamentMapping(false, []);
         problem = string.Empty;
 
+        // Each filament of such a plate belongs to a nozzle, and a spool feeds only one of them. Matched by type alone,
+        // a filament could print from the other nozzle's spool.
+        if (loaded.HasSeveralExternalHolders)
+        {
+            problem = "OctaGrid cannot start prints on a printer with two nozzles yet. Start this one from Bambu Studio or on the printer's screen.";
+            return false;
+        }
+
         if (plate.Filaments.Count == 0)
         {
             problem = "The file does not say which filament the plate uses. Slice it again in Bambu Studio.";
@@ -138,12 +146,6 @@ internal static class BambuFilamentMatcher
         if (plate.Filaments.Count > 1)
         {
             problem = $"The plate uses {plate.Filaments.Count} filaments, and the printer has no AMS.";
-            return false;
-        }
-
-        if (loaded.HasSeveralExternalHolders)
-        {
-            problem = "OctaGrid cannot print from the external spools of a printer with two nozzles yet.";
             return false;
         }
 

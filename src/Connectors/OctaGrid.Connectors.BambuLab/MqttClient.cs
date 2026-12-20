@@ -953,6 +953,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     /// The printer's product name, asked for again when the answer to the first request was lost. Empty when the
     /// printer does not say.
     /// </summary>
+    /// <exception cref="NotFoundException">The connection was lost while asking.</exception>
     private async Task<string> GetProductNameAsync(CancellationToken cancellationToken)
     {
         if (!_productName.Task.IsCompleted && _client is { IsConnected: true } client && _serial is { } serial)
@@ -962,9 +963,14 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 await PublishVersionRequestAsync(client, serial, cancellationToken).ConfigureAwait(false);
                 await _productName.Task.WaitAsync(VersionTimeout, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException or TimeoutException)
+            catch (TimeoutException)
             {
-                _logger.LogWarning("Bambu printer {PrinterId} did not say which model it is: {Reason}", PrinterId, ex.Message);
+                _logger.LogWarning("Bambu printer {PrinterId} did not say which model it is within {TimeoutSeconds}s", PrinterId, VersionTimeout.TotalSeconds);
+            }
+            catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
+            {
+                _logger.LogWarning(ex, "Failed to ask Bambu printer {PrinterId} which model it is", PrinterId);
+                throw BambuCommandReplies.SendFailure(ex, required: false);
             }
         }
 

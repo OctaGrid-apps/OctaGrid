@@ -581,6 +581,23 @@ public class BambuPrintControlTests
     }
 
     [Fact]
+    public void A_printer_with_two_nozzles_cannot_start_even_when_the_AMS_has_every_filament()
+    {
+        // Recorded from an H2D that printed filament 1 from the AMS and filament 2 from the left external holder.
+        var loaded = Loaded("""
+            {
+              "ams": { "ams_exist_bits": "1", "tray_exist_bits": "3", "ams": [ { "id": "0", "info": "1003", "tray": [
+                { "id": "0", "tray_type": "PLA", "tray_color": "161616FF" }, { "id": "1", "tray_type": "PETG", "tray_color": "161616FF" } ] } ] },
+              "vir_slot": [{ "id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF" }, { "id": "255", "tray_type": "PLA", "tray_color": "00000000" }]
+            }
+            """);
+        var plate = Plate(new BambuPlateFilament(1, "PLA", "000000"), new BambuPlateFilament(2, "PLA", "FFFFFF"));
+
+        Assert.False(BambuFilamentMatcher.TryMatch(plate, loaded, out _, out var problem));
+        Assert.Contains("two nozzles", problem);
+    }
+
+    [Fact]
     public void One_filament_found_only_on_the_external_spool_prints_from_it()
     {
         var loaded = Loaded("""
