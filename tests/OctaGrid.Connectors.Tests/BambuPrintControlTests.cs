@@ -614,7 +614,7 @@ public class BambuPrintControlTests
         var print = JsonDocument.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile("Bambu Lab H2D", "a.gcode.3mf", 1, mapping)).Json)
             .RootElement.GetProperty("print");
 
-        // Recorded from the H2D's answer to a start from its own screen.
+        // Recorded from the command Bambu Studio sent an H2D.
         Assert.Equal("[0,254]", print.GetProperty("ams_mapping").GetRawText());
         Assert.Equal("""[{"ams_id":0,"slot_id":0},{"ams_id":254,"slot_id":0}]""", print.GetProperty("ams_mapping2").GetRawText());
         Assert.True(print.GetProperty("use_ams").GetBoolean());
@@ -735,11 +735,12 @@ public class BambuPrintControlTests
     [Theory]
     [InlineData("Bambu Lab H2S")]
     [InlineData("Bambu Lab P2S")]
+    [InlineData("Bambu Lab X1-Carbon")]
     public void A_start_from_the_external_spool_names_it_as_the_printer_does(string productName)
     {
         var print = StartFromExternalSpool(productName, 1);
 
-        // Recorded from an H2S's answer to a start from its own screen.
+        // Recorded from each printer's answer to a start from its own screen.
         Assert.Equal("[255]", print.GetProperty("ams_mapping").GetRawText());
         Assert.Equal("""[{"ams_id":255,"slot_id":0}]""", print.GetProperty("ams_mapping2").GetRawText());
         Assert.False(print.GetProperty("use_ams").GetBoolean());
@@ -755,7 +756,7 @@ public class BambuPrintControlTests
     }
 
     [Theory]
-    [InlineData("Bambu Lab X1-Carbon")]
+    [InlineData("Bambu Lab P1S")]
     [InlineData("")]
     public void Other_models_start_from_the_external_spool_without_naming_it(string productName)
     {

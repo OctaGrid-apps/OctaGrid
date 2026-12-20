@@ -46,11 +46,12 @@ internal static class BambuModel
     }
 
     /// <summary>
-    /// Whether the start command names the external spool of a printer with one nozzle, as an H2S does when it starts
-    /// a print itself. Models that print from the SD card, and a printer that does not say its model, do not get it:
-    /// no start of theirs was recorded.
+    /// Whether the start command names the external spool of a printer with one nozzle, as an X1C, P2S and H2S do when
+    /// they start a print themselves. The other models that print from the SD card, and a printer that does not say
+    /// its model, do not get it: no start of theirs was recorded.
     /// </summary>
-    public static bool NamesExternalSpool(string productName) => !PrintsFromSdCard(productName);
+    public static bool NamesExternalSpool(string productName) =>
+        !PrintsFromSdCard(productName) || string.Equals(productName, "Bambu Lab X1-Carbon", StringComparison.OrdinalIgnoreCase);
 
     private static bool PrintsFromSdCard(string productName) =>
         productName.Length == 0 || SdCardModels.Any(m => productName.StartsWith(m, StringComparison.OrdinalIgnoreCase));
