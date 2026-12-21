@@ -38,7 +38,33 @@ jobs:
         run: dotnet build OctaGrid.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test --solution OctaGrid.slnx --configuration Release --no-build
+        shell: pwsh
+        run: |
+          # Every test project writes the same coverage file name, so each gets its own results directory.
+          foreach ($project in Get-ChildItem tests -Directory | Where-Object { Test-Path "$($_.FullName)/$($_.Name).csproj" }) {
+            dotnet test --project $project.FullName --configuration Release --no-build `
+              --results-directory "TestResults/$($project.Name)" `
+              --coverage --coverage-settings tests/coverage.settings.xml --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
+      - name: List coverage files
+        id: coverage
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          # The reporter reported "Couldn't find specified file" for a `**` glob on this runner, so pass explicit paths.
+          $files = Get-ChildItem TestResults -Recurse -Filter coverage.cobertura.xml | ForEach-Object { Resolve-Path -Relative $_.FullName } | ForEach-Object { $_ -replace '^\.\\', '' -replace '\\', '/' }
+          "files=$($files -join ' ')" >> $env:GITHUB_OUTPUT
+
+      - name: Upload coverage to Coveralls
+        if: ${{ !cancelled() }}
+        uses: coverallsapp/github-action@v2
+        with:
+          format: cobertura
+          files: ${{ steps.coverage.outputs.files }}
+          fail-on-error: false
 
   pr-title:
     name: PR title (Conventional Commits)

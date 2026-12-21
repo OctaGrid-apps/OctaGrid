@@ -39,6 +39,7 @@ x86/
 build/
 bld/
 [Bb]in/
+TestResults/
 [Oo]bj/
 [Oo]ut/
 msbuild.log
