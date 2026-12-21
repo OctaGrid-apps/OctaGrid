@@ -168,9 +168,6 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>When set, the printers' action lists are answered only once this completes; the read ignores its token.</summary>
     public Task? ActionListsHang { get; set; }
 
-    /// <summary>Completes when the first action list request reaches a link whose <see cref="ActionListsHang"/> is set.</summary>
-    public TaskCompletionSource ActionListsRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
     /// <summary>What the agent answers <see cref="GetPrintJobDetailsRequest"/> with, by file name; none for a file left out.</summary>
     public Dictionary<string, PrintJobDetails> JobDetails { get; } = [];
 
@@ -197,12 +194,6 @@ internal sealed class RecordingAgentLink : IAgentLink
     public List<PrintMetadata> Files { get; } = [];
 
     public Dictionary<Guid, PrinterActionsReply> ActionLists { get; } = [];
-
-    private Task<TReply> SignalAndHang<TReply>(Task hang, TReply answer)
-    {
-        ActionListsRequested.TrySetResult();
-        return hang.ContinueWith(_ => answer, TaskScheduler.Default);
-    }
 
     public Task<TReply> SendAsync<TReply>(Guid agentId, AgentRequest<TReply> request, CancellationToken cancellationToken)
         where TReply : AgentReply
@@ -273,7 +264,7 @@ internal sealed class RecordingAgentLink : IAgentLink
         return (received, ThumbnailsHang, ActionListsHang) switch
         {
             (GetPrintJobPictureRequest, { } hang, _) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
-            (GetPrinterActionsRequest, _, { } hang) => SignalAndHang(hang, answer),
+            (GetPrinterActionsRequest, _, { } hang) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
             _ => Task.FromResult(answer),
         };
     }

@@ -195,8 +195,9 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         var release = new TaskCompletionSource();
         _fixture.Link.ActionListsHang = release.Task;
 
+        var timeoutArmed = _time.NextTimerCreated();
         var pass = Expiry.CountAsync(CancellationToken.None);
-        await _fixture.Link.ActionListsRequested.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await timeoutArmed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         _time.Advance(TimeSpan.FromMinutes(1));
         await pass.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
