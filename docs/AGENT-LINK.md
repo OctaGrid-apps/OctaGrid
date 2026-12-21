@@ -11,6 +11,25 @@
 - JSON: every transport writes `Protocol` types with `ProtocolJson.Options` (source-generated, web defaults), never reflection-based options, so they keep working trimmed and on WASM. A type a transport sends on its own gets a `[JsonSerializable]` in `ProtocolJsonContext`; a new client/server DTO gets a sample in `ClientDtoSamples`. Enum converters are the generic `JsonStringEnumConverter<T>`. `Protocol.Tests` runs with reflection serialization off, which is what proves it.
 - Version compatibility: client, agent and extensions update independently. Connect with a version handshake and show an "update required" state instead of failing; disable incompatible extensions rather than crashing.
 
+## Action confirmation
+
+Before counting another day toward expiry of missing actions, the host asks the assigned agent for the current
+list. Only a complete online inventory sets `PrinterActionsReply.IsComplete`. An absent flag, incomplete discovery
+or failed request preserves saved settings and pauses the count. A restored action stops counting immediately.
+
+Capture the displayed `ConfirmationRevision` before opening a dialog. Keep it in `PrinterActionRun.ConfirmedRevision`
+with the chosen arguments and toggle state until execution. Never reconstruct a missing revision from a fresh list.
+The nullable fields allow older messages to decode. The application sends only `actions.run-confirmed`, so a
+version 1 peer that knows only `actions.run` cannot ignore the precondition. Never downgrade or retry.
+Both request handlers enforce the check. A missing or unsupported fingerprint requires a refresh or an update.
+On `ActionChangedException`, refresh and require a new decision. On uncertain delivery, check the printer first.
+
+The agent hashes a v1 JSON array with SHA-256, encoded as `v1:` and 64 uppercase hexadecimal digits.
+It binds the printer, connector and target to the effective definition, including code, choice mappings,
+parameters, danger and states. Credentials, cosmetics, list order, live state and toggle readings are excluded.
+Keep the format stable or introduce another prefix. A match identifies the definition only. Check permissions,
+input limits and live state independently at dispatch. See [connector requirements](EXTENSIONS.md#printer-actions).
+
 ## Future server and REST API (when `OctaGrid.Server` is added)
 
 Not present today; design new contracts so this is a thin layer, not a rewrite.

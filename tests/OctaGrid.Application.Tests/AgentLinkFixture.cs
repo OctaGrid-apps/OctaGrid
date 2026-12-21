@@ -165,6 +165,9 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// </summary>
     public Task? ThumbnailsHang { get; set; }
 
+    /// <summary>When set, the printers' action lists are answered only once this completes; the read ignores its token.</summary>
+    public Task? ActionListsHang { get; set; }
+
     /// <summary>What the agent answers <see cref="GetPrintJobDetailsRequest"/> with, by file name; none for a file left out.</summary>
     public Dictionary<string, PrintJobDetails> JobDetails { get; } = [];
 
@@ -189,6 +192,8 @@ internal sealed class RecordingAgentLink : IAgentLink
 
     /// <summary>The files the agent answers <see cref="ListPrinterFilesRequest"/> with.</summary>
     public List<PrintMetadata> Files { get; } = [];
+
+    public Dictionary<Guid, PrinterActionsReply> ActionLists { get; } = [];
 
     public Task<TReply> SendAsync<TReply>(Guid agentId, AgentRequest<TReply> request, CancellationToken cancellationToken)
         where TReply : AgentReply
@@ -234,7 +239,7 @@ internal sealed class RecordingAgentLink : IAgentLink
             DownloadChunkRequest r => new DownloadChunkReply(_downloads[r.DownloadId].Skip(r.Sequence * DownloadChunkSize).Take(DownloadChunkSize).ToArray()),
             GetPrinterFileDetailsRequest => new PrinterFilesReply([]),
             GetPrintStartPlanRequest => new PrintStartPlanReply(null),
-            GetPrinterActionsRequest => new PrinterActionsReply([]),
+            GetPrinterActionsRequest r => ActionLists.GetValueOrDefault(r.PrinterId) ?? new PrinterActionsReply([]),
             GetPrintThumbnailRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobPictureRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobDetailsRequest r => new PrintJobDetailsReply(JobDetails.GetValueOrDefault(r.FileName)),
@@ -256,9 +261,12 @@ internal sealed class RecordingAgentLink : IAgentLink
         };
 
         var answer = (TReply)AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, reply)).Reply!;
-        return received is GetPrintJobPictureRequest && ThumbnailsHang is { } hang
-            ? hang.ContinueWith(_ => answer, TaskScheduler.Default)
-            : Task.FromResult(answer);
+        return (received, ThumbnailsHang, ActionListsHang) switch
+        {
+            (GetPrintJobPictureRequest, { } hang, _) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
+            (GetPrinterActionsRequest, _, { } hang) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
+            _ => Task.FromResult(answer),
+        };
     }
 
     private DownloadStartedReply StartDownload(byte[] content)

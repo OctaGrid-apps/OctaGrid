@@ -43,6 +43,7 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonDerivedType(typeof(DownloadChunkRequest), "download.chunk")]
 [JsonDerivedType(typeof(AbortDownloadRequest), "download.abort")]
 [JsonDerivedType(typeof(GetPrinterActionsRequest), "actions.get")]
+[JsonDerivedType(typeof(RunConfirmedPrinterActionRequest), "actions.run-confirmed")]
 [JsonDerivedType(typeof(RunPrinterActionRequest), "actions.run")]
 [JsonDerivedType(typeof(DiscoverPrintersRequest), "printers.discover")]
 public abstract record AgentRequest;

@@ -45,7 +45,7 @@ internal static class Payload
 
     // ───────────────────────── G-code ─────────────────────────
     public static BambuCommand GcodeLines(IEnumerable<string> lines) =>
-        GcodeLine(string.Join("\n", lines));
+        GcodeLine(string.Join("\n", lines)) with { RequiresReply = true };
 
     /// <summary>Request firmware/hardware module versions.</summary>
     public static BambuCommand GetVersion() => Build("info", "get_version");
@@ -176,7 +176,7 @@ internal static class Payload
             b["led_off_time"] = 500;
             b["loop_times"] = 1;
             b["interval_time"] = 1000;
-        });
+        }) with { RequiresReply = true };
 
     public static BambuCommand SetNozzleTemperature(int celsius)
     {

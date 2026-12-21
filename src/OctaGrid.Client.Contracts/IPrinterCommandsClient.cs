@@ -66,8 +66,8 @@ public interface IPrinterCommandsClient
     Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Runs one of a printer's actions: by its id, with values for its parameters and, for a toggle, the state to switch
-    /// to; never as G-code. A <see cref="PrinterActionDanger.High"/> action needs the permission to send commands, the
+    /// Runs the displayed revision with the chosen parameter values and requested toggle state.
+    /// Copy the revision before opening a dialog. A <see cref="PrinterActionDanger.High"/> action needs the permission to send commands, the
     /// others the permission to control prints. Clients confirm the run as its danger requires before they call this.
     /// </summary>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not run the action.</exception>
@@ -75,6 +75,7 @@ public interface IPrinterCommandsClient
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException">The printer is not in one of the action's states.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException">The printer did not say whether it took the action.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is not connected, or has no such action.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ActionChangedException">Refresh the list and ask again. Never retry automatically.</exception>
     Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken);
 
     /// <summary>The actions users wrote for a printer, with their G-code, in their order.</summary>

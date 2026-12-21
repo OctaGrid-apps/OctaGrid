@@ -112,14 +112,14 @@ internal sealed class MinimalSession : IPrinterSession
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
-internal sealed class FakeConnector(string id, Func<PrinterProfile, IPrinterSession> create) : IConnector
+internal sealed class FakeConnector(string id, Func<PrinterProfile, IPrinterSession> create, IReadOnlyList<SettingField>? settings = null) : IConnector
 {
     public List<PrinterProfile> Created { get; } = [];
 
     public List<IConnectorContext> Contexts { get; } = [];
 
     public ConnectorDescriptor Descriptor { get; } = new(
-        id, "Fake", "1.0.0", "Tests", ConnectorCapabilities.None, []);
+        id, "Fake", "1.0.0", "Tests", ConnectorCapabilities.None, settings ?? []);
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context)
     {

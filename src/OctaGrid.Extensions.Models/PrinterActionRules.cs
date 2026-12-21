@@ -8,6 +8,13 @@ namespace OctaGrid.Extensions.Models;
 /// </summary>
 public static class PrinterActionRules
 {
+    /// <summary>Checks the supported version and exact encoding of a confirmation revision.</summary>
+    /// <param name="revision">The fingerprint supplied with a descriptor or run.</param>
+    /// <returns>True for a v1 prefix followed by 64 uppercase hexadecimal digits.</returns>
+    public static bool IsConfirmationRevision(string? revision) =>
+        revision is { Length: 67 } && revision.StartsWith("v1:", StringComparison.Ordinal)
+        && !revision.AsSpan(3).ContainsAnyExcept("0123456789ABCDEF");
+
     /// <summary>The most characters an action id may have.</summary>
     public const int MaxIdLength = 128;
 

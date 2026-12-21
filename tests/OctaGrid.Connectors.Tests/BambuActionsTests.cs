@@ -1,6 +1,8 @@
 using System.Text.Json;
 using OctaGrid.Connectors.BambuLab;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Connectors.Tests;
 
@@ -33,6 +35,43 @@ public class BambuActionsTests
 
     private static PrinterActionDescriptor Action(BambuActions actions, string id) =>
         Assert.Single(actions.Actions(), a => a.Id == id);
+
+    [Fact]
+    public void Reconnecting_requires_a_fresh_light_inventory()
+    {
+        var actions = new BambuActions();
+        Assert.False(actions.IsComplete);
+        Assert.Empty(actions.Actions());
+
+        actions.ApplyReport(Json(H2LightsOn));
+        Assert.True(actions.IsComplete);
+        Assert.Single(actions.Actions());
+
+        actions.Reset();
+        Assert.False(actions.IsComplete);
+        Assert.Empty(actions.Actions());
+        Assert.Empty(actions.LightTarget);
+        Assert.False(actions.IsLightOn);
+        actions.ApplyReport(Json("""{ "command": "push_status", "bed_temper": 26 }"""));
+        Assert.False(actions.IsComplete);
+        Assert.Empty(actions.Actions());
+
+        Assert.True(actions.ApplyReport(Json(X1cLightOff)));
+        Assert.True(actions.IsComplete);
+        Assert.False(Assert.Single(actions.Actions()).IsOn);
+    }
+
+    [Fact]
+    public void A_complete_empty_inventory_is_announced_once()
+    {
+        var actions = new BambuActions();
+        var empty = Json("""{ "command": "push_status", "lights_report": [] }""");
+
+        Assert.True(actions.ApplyReport(empty));
+        Assert.True(actions.IsComplete);
+        Assert.Empty(actions.Actions());
+        Assert.False(actions.ApplyReport(empty));
+    }
 
     [Fact]
     public void The_chamber_light_follows_the_lights_report()
@@ -77,6 +116,36 @@ public class BambuActionsTests
             Assert.Equal(500, system.GetProperty("led_off_time").GetInt32());
             Assert.Equal(1, system.GetProperty("loop_times").GetInt32());
             Assert.Equal(1000, system.GetProperty("interval_time").GetInt32());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Each_chamber_light_requires_confirmation_after_submission(bool disconnect)
+    {
+        var actions = new BambuActions();
+        actions.ApplyReport(Json(H2LightsOn));
+        var run = new PrinterActionRun(BambuActions.ChamberLight, new Dictionary<string, string>(), On: false);
+        var commands = actions.Commands(run);
+        Assert.Equal(2, commands.Count);
+        foreach (var command in commands)
+        {
+            var replies = new BambuCommandReplies();
+            var time = new ManualTimeProvider();
+            var timeout = TimeSpan.FromSeconds(10);
+            var waiting = BambuCommandReplies.WaitAsync(
+                replies.Expect(command), timeout, command.RequiresReply, time, TestContext.Current.CancellationToken);
+            if (disconnect)
+            {
+                replies.FailAll(new NotFoundException("The printer is not connected."));
+            }
+            else
+            {
+                time.Advance(timeout);
+            }
+
+            await Assert.ThrowsAsync<UnconfirmedCommandException>(() => waiting);
         }
     }
 

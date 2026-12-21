@@ -111,14 +111,24 @@ public sealed class PrinterCommandsService
     /// <exception cref="ActionUnavailableException">The printer is not in one of the action's states.</exception>
     /// <exception cref="UnconfirmedCommandException">The printer did not say whether it took the action.</exception>
     /// <exception cref="NotFoundException">The printer is not connected, or has no such action.</exception>
+    /// <exception cref="ActionChangedException">The reviewed action or target changed or cannot be verified.</exception>
     public async Task RunAction(Guid userId, Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
     {
+        if (run.Arguments is { Count: <= PrinterActionRunValidator.MaxArguments })
+        {
+            run = run with { Arguments = new Dictionary<string, string>(run.Arguments, StringComparer.Ordinal) };
+        }
+
         var agentId = await AgentOf(userId, printerId, PrinterActionPermissions.For(PrinterActionDanger.Low), cancellationToken);
         ActionRunValidator.ValidateOrThrow(run);
+        if (run.ConfirmedRevision is not null && !PrinterActionRules.IsConfirmationRevision(run.ConfirmedRevision))
+        {
+            throw new ActionChangedException("Cannot verify this action. Refresh the list or update the app and agent.");
+        }
 
         var maxDanger = await MaxActionDanger(userId, printerId, cancellationToken);
         var userName = await _routing.UserNameOf(userId, cancellationToken);
-        await _link.SendAsync(agentId, new RunPrinterActionRequest(printerId, run, maxDanger) { RequestedBy = userName }, cancellationToken);
+        await _link.SendAsync(agentId, new RunConfirmedPrinterActionRequest(printerId, run, maxDanger) { RequestedBy = userName }, cancellationToken);
     }
 
     // The most dangerous action the user may run on the printer; the caller has already required the least.

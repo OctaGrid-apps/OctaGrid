@@ -38,14 +38,16 @@ internal static partial class KlipperMacros
     /// (<c>rename_existing</c>, such as PAUSE or M109, which the app already covers), and names that are not a plain
     /// command word, because the name is what is sent to the printer.
     /// </summary>
-    public static IReadOnlyList<PrinterActionDescriptor> Discover(JsonElement answer)
+    public static IReadOnlyList<PrinterActionDescriptor> Discover(JsonElement answer) => ReadCatalog(answer) ?? [];
+
+    internal static IReadOnlyList<PrinterActionDescriptor>? ReadCatalog(JsonElement answer)
     {
         var status = answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("status", out var inner) ? inner : answer;
         if (status.ValueKind != JsonValueKind.Object ||
             !status.TryGetProperty("configfile", out var configfile) || configfile.ValueKind != JsonValueKind.Object ||
             !configfile.TryGetProperty("config", out var config) || config.ValueKind != JsonValueKind.Object)
         {
-            return [];
+            return null;
         }
 
         var actions = new List<PrinterActionDescriptor>();
@@ -75,7 +77,7 @@ internal static partial class KlipperMacros
                 Description = string.IsNullOrWhiteSpace(description) || description == NoDescription ? null : description,
                 Icon = PrinterActionIcons.Macro,
                 Parameters = parameters,
-                Revision = RevisionOf(gcode),
+                Revision = string.IsNullOrWhiteSpace(gcode) ? null : RevisionOf(gcode),
                 Source = PrinterActionSource.Discovered,
             });
         }

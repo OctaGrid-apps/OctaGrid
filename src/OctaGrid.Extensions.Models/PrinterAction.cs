@@ -78,6 +78,9 @@ public sealed record PrinterActionDescriptor(
     /// </summary>
     public string? Revision { get; init; }
 
+    /// <summary>Agent fingerprint of the effective definition and target. Refresh before running if absent or unsupported.</summary>
+    public string? ConfirmationRevision { get; init; }
+
     /// <summary>
     /// The icon: the name of a Fluent UI System icon without its size and style, such as <c>lightbulb</c>, <c>fire</c> or
     /// <c>arrow-sync</c>; the app picks the size and style. Names are listed at
@@ -114,4 +117,8 @@ public sealed record PrinterActionDescriptor(
 /// <param name="ActionId">The action, by <see cref="PrinterActionDescriptor.Id"/>.</param>
 /// <param name="Arguments">Values for the action's parameters by <see cref="SettingField.Key"/>; empty when it has none.</param>
 /// <param name="On">For a toggle: the state it should be in afterwards. Null for a button.</param>
-public sealed record PrinterActionRun(string ActionId, IReadOnlyDictionary<string, string> Arguments, bool? On = null);
+public sealed record PrinterActionRun(string ActionId, IReadOnlyDictionary<string, string> Arguments, bool? On = null)
+{
+    /// <summary>The displayed action's confirmation revision, captured together with the chosen arguments and toggle state.</summary>
+    public string? ConfirmedRevision { get; init; }
+}

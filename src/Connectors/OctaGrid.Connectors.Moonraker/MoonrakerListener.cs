@@ -16,6 +16,7 @@ public class MoonrakerListener
     private readonly ITelemetrySink _telemetry;
     private readonly Action<string>? _fileChanged;
     private readonly Action? _klippyReady;
+    private readonly Action? _klippyStopped;
 
     // Status notifications and file metadata answers arrive on different threads.
     private readonly Lock _gate = new();
@@ -40,19 +41,22 @@ public class MoonrakerListener
     /// Called when Klipper is ready after a start or restart, so the caller can find its sensors again and subscribe to
     /// them. Called on the notification thread; it must not block.
     /// </param>
+    /// <param name="klippyStopped">Invalidates executable macros on shutdown or disconnect.</param>
     public MoonrakerListener(
         Guid printerId,
         ITelemetrySink telemetry,
         ILogger<MoonrakerListener>? logger = null,
         IConsoleSink? console = null,
         Action<string>? fileChanged = null,
-        Action? klippyReady = null)
+        Action? klippyReady = null,
+        Action? klippyStopped = null)
     {
         _printerId = printerId;
         _telemetry = telemetry;
         _console = console;
         _fileChanged = fileChanged;
         _klippyReady = klippyReady;
+        _klippyStopped = klippyStopped;
         _logger = logger ?? NullLogger<MoonrakerListener>.Instance;
         _printerTelemetry = new PrinterTelemetry(_printerId);
     }
@@ -204,6 +208,7 @@ public class MoonrakerListener
     [JsonRpcMethod("notify_klippy_disconnected")]
     public void OnKlippyDisconnected()
     {
+        _klippyStopped?.Invoke();
         _logger.LogWarning("Klippy disconnected from Moonraker on printer {PrinterId}", _printerId);
     }
 
@@ -225,6 +230,7 @@ public class MoonrakerListener
     [JsonRpcMethod("notify_klippy_shutdown")]
     public void OnKlippyShutdown()
     {
+        _klippyStopped?.Invoke();
         _logger.LogWarning("Klippy has entered shutdown state on Moonraker printer {PrinterId}", _printerId);
     }
 

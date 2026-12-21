@@ -16,6 +16,8 @@ namespace OctaGrid.Protocol.Tests;
 /// </summary>
 internal static class AgentMessageSamples
 {
+    internal static readonly string ConfirmationRevision = "v1:" + new string('A', 64);
+
     private static readonly Guid PrinterId = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
     private static readonly Guid UploadId = Guid.Parse("00000000-0000-0000-0000-0000000000b2");
     private static readonly Guid DownloadId = Guid.Parse("00000000-0000-0000-0000-0000000000d4");
@@ -113,6 +115,13 @@ internal static class AgentMessageSamples
         new GetPrinterBackfillRequest([new PrinterBackfillQuery(PrinterId, At), new PrinterBackfillQuery(Guid.Empty, null)]),
         new SetWatchedPrintersRequest([PrinterId]),
         new GetPrinterActionsRequest(PrinterId),
+        new RunConfirmedPrinterActionRequest(
+            PrinterId,
+            new PrinterActionRun("light", new Dictionary<string, string>(), false) { ConfirmedRevision = ConfirmationRevision },
+            PrinterActionDanger.Low)
+        {
+            RequestedBy = "Local user",
+        },
         new RunPrinterActionRequest(
             PrinterId,
             new PrinterActionRun("bed", new Dictionary<string, string> { ["temperature"] = "60" }),
@@ -152,6 +161,7 @@ internal static class AgentMessageSamples
             new PrinterActionDescriptor("light", "Chamber light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
             {
                 Icon = PrinterActionIcons.Light,
+                ConfirmationRevision = ConfirmationRevision,
                 IsOn = true,
                 IsPinnedByDefault = true,
             },
@@ -163,7 +173,7 @@ internal static class AgentMessageSamples
                 Parameters = [new SettingField("length", "Length (mm)", SettingFieldType.Number, DefaultValue: "30") { Minimum = 1, Maximum = 100 }],
                 Source = PrinterActionSource.Discovered,
             },
-        ]),
+        ]) { IsComplete = true },
         new PrinterBackfillReply(
         [
             new PrinterBackfill(
