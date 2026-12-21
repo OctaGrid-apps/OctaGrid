@@ -532,6 +532,34 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
 
     private bool CanUploadFile() => !IsUploading;
 
+    /// <summary>Uploads a file whose content is opened here, so that one the computer cannot read is reported to the user like a failed upload.</summary>
+    public async Task UploadFileAsync(string fileName, Func<Task<Stream>> openRead)
+    {
+        Stream stream;
+        try
+        {
+            stream = await openRead();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "File '{FileName}' could not be read for upload to printer {PrinterId}", fileName, _printerId);
+            _notifications?.ShowError("Upload failed", $"\"{fileName}\" could not be read.");
+            return;
+        }
+
+        await using (stream)
+        {
+            // ExecuteAsync cancels the upload that is running before UploadFile can refuse this one, and a second file can
+            // finish opening while the first is already being sent.
+            if (IsUploading)
+            {
+                return;
+            }
+
+            await UploadFileCommand.ExecuteAsync(new UploadFileRequest(stream, fileName));
+        }
+    }
+
     // The outcome is reported here and never rethrown: this runs from a click handler, where an escaping exception
     // shows only a general message.
     [RelayCommand(CanExecute = nameof(CanUploadFile))]
