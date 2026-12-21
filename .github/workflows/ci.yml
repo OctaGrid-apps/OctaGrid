@@ -49,12 +49,21 @@ jobs:
           }
           if ($failed) { exit 1 }
 
+      - name: List coverage files
+        id: coverage
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          # The reporter reported "Couldn't find specified file" for a `**` glob on this runner, so pass explicit paths.
+          $files = Get-ChildItem TestResults -Recurse -Filter coverage.cobertura.xml | ForEach-Object { Resolve-Path -Relative $_.FullName } | ForEach-Object { $_ -replace '^\.\\', '' -replace '\\', '/' }
+          "files=$($files -join ' ')" >> $env:GITHUB_OUTPUT
+
       - name: Upload coverage to Coveralls
         if: ${{ !cancelled() }}
         uses: coverallsapp/github-action@v2
         with:
           format: cobertura
-          files: '**/coverage.cobertura.xml'
+          files: ${{ steps.coverage.outputs.files }}
           fail-on-error: false
 
   pr-title:
