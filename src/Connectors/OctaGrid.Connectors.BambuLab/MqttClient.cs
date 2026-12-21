@@ -28,6 +28,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan InitialStateRetryInterval = TimeSpan.FromSeconds(5);
+
     private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan PushAllMinInterval = TimeSpan.FromSeconds(3);
@@ -1178,12 +1179,12 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
             await RequestFullStateAsync(client, ct).ConfigureAwait(false);
 
-            // Wait for the session to end. Until the first report arrives keep asking for the full
-            // state, so a single lost request can't leave the card empty. Dead-peer detection is the
-            // MQTT keep-alive's job: it raises DisconnectedAsync, which completes `disconnected`.
+            // A partial report can populate telemetry without restoring the chamber-light inventory.
+            // MQTT keep-alive detects dead peers and completes `disconnected` via DisconnectedAsync.
             while (true)
             {
-                var wait = firstReport.Task.IsCompleted ? Timeout.InfiniteTimeSpan : InitialStateRetryInterval;
+                var retrying = !firstReport.Task.IsCompleted || !_actions.IsComplete;
+                var wait = retrying ? InitialStateRetryInterval : Timeout.InfiniteTimeSpan;
                 var finished = await Task.WhenAny(disconnected.Task, Task.Delay(wait, ct)).ConfigureAwait(false);
 
                 if (finished == disconnected.Task)
@@ -1197,7 +1198,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                     ct.ThrowIfCancellationRequested();
                 }
 
-                if (!firstReport.Task.IsCompleted)
+                if (!firstReport.Task.IsCompleted || !_actions.IsComplete)
                 {
                     await RequestFullStateAsync(client, ct).ConfigureAwait(false);
                 }

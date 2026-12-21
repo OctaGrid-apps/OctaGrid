@@ -183,4 +183,24 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
 
         Assert.False((await Load(printerId)).Status!.HasMissingActions);
     }
+
+    [Fact]
+    public async Task An_agent_that_never_answers_the_inventory_read_does_not_stall_the_pass()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        _time.Advance(TimeSpan.FromDays(1));
+        var before = (await Load(printerId)).Status!.MissingActions.Select(a => a.Days).ToList();
+        var release = new TaskCompletionSource();
+        _fixture.Link.ActionListsHang = release.Task;
+
+        var pass = Expiry.CountAsync(CancellationToken.None);
+        await _fixture.Link.ActionListsRequested.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await pass.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(before, (await Load(printerId)).Status!.MissingActions.Select(a => a.Days));
+        release.SetResult();
+    }
 }

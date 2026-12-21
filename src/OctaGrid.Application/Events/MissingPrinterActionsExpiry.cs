@@ -6,6 +6,7 @@ using OctaGrid.Application.Agents;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Printers;
 
@@ -21,6 +22,8 @@ public sealed class MissingPrinterActionsExpiry
 {
     /// <summary>How long the loop waits between two passes; a day counts once however many passes see it.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+
+    private static readonly TimeSpan InventoryReadTimeout = TimeSpan.FromSeconds(30);
 
     private readonly IAgentLink _link;
     private readonly ILogger<MissingPrinterActionsExpiry> _logger;
@@ -88,7 +91,23 @@ public sealed class MissingPrinterActionsExpiry
                     continue;
                 }
 
-                var reply = await _link.SendAsync(agentId, new GetPrinterActionsRequest(printerId), cancellationToken);
+                PrinterActionsReply reply;
+                using (var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                {
+                    try
+                    {
+                        // WaitAsync ends the wait even when an extension ignores the token.
+                        reply = await _link.SendAsync(agentId, new GetPrinterActionsRequest(printerId), readTimeout.Token)
+                            .WaitAsync(InventoryReadTimeout, _time, cancellationToken);
+                    }
+                    catch (TimeoutException)
+                    {
+                        readTimeout.Cancel();
+                        _logger.LogWarning("The agent did not return the actions of printer {PrinterId} in time; trying again later", printerId);
+                        continue;
+                    }
+                }
+
                 if (!reply.IsComplete || reply.Actions.Count > PrinterActionOverrideRules.MaxOrder
                     || !reply.Actions.All(a => PrinterActionOverrideRules.IsActionId(a.Id)))
                 {
