@@ -540,7 +540,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         {
             stream = await openRead();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
             _logger.LogWarning(ex, "File '{FileName}' could not be read for upload to printer {PrinterId}", fileName, _printerId);
             _notifications?.ShowError("Upload failed", $"\"{fileName}\" could not be read.");

@@ -93,6 +93,8 @@ public class FileUploadTests
     [Theory]
     [InlineData(typeof(IOException))]
     [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(System.Runtime.InteropServices.COMException))]
     public async Task A_file_that_cannot_be_read_is_reported_and_nothing_is_sent(Type failure)
     {
         await _picker.UploadFileAsync("part.gcode", () => Task.FromException<Stream>((Exception)Activator.CreateInstance(failure)!));
