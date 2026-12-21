@@ -90,6 +90,50 @@ public class FileUploadTests
         Assert.True(_picker.UploadFileCommand.CanExecute(Request()));
     }
 
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(System.Runtime.InteropServices.COMException))]
+    public async Task A_file_that_cannot_be_read_is_reported_and_nothing_is_sent(Type failure)
+    {
+        await _picker.UploadFileAsync("part.gcode", () => Task.FromException<Stream>((Exception)Activator.CreateInstance(failure)!));
+
+        var error = Assert.Single(_notifications.Errors);
+        Assert.Contains("part.gcode", error.Message);
+        Assert.Empty(_commands.Uploads);
+        Assert.False(_picker.IsUploading);
+    }
+
+    [Fact]
+    public async Task A_file_opened_while_an_upload_runs_does_not_cancel_that_upload()
+    {
+        var printerHasIt = new TaskCompletionSource();
+        var cancelled = false;
+        _commands.Upload = (_, token) =>
+        {
+            token.Register(() => cancelled = true);
+            return printerHasIt.Task;
+        };
+        var first = _picker.UploadFileAsync("first.gcode", () => Task.FromResult<Stream>(new MemoryStream([1])));
+
+        await _picker.UploadFileAsync("second.gcode", () => Task.FromResult<Stream>(new MemoryStream([2])));
+        printerHasIt.SetResult();
+        await first;
+
+        Assert.False(cancelled);
+        Assert.Equal(["first.gcode"], _commands.Uploads);
+    }
+
+    [Fact]
+    public async Task A_file_opened_for_upload_is_sent_under_its_name()
+    {
+        await _picker.UploadFileAsync("part.gcode", () => Task.FromResult<Stream>(new MemoryStream([1, 2, 3])));
+
+        Assert.Equal(["part.gcode"], _commands.Uploads);
+        Assert.Empty(_notifications.Errors);
+    }
+
     [Fact]
     public async Task A_cancelled_upload_is_not_reported_as_a_failure()
     {

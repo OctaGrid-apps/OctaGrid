@@ -23,8 +23,10 @@ internal static class FileUploadPicker
 
         if (picked.Count >= 1)
         {
-            await using var stream = await picked[0].OpenReadAsync();
-            await files.UploadFileCommand.ExecuteAsync(new UploadFileRequest(stream, picked[0].Name));
+            await UploadAsync(picked[0], files);
         }
     }
+
+    public static Task UploadAsync(IStorageFile file, FilePickerViewModel files) =>
+        files.UploadFileAsync(file.Name, () => file.OpenReadAsync());
 }

@@ -56,6 +56,28 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
 
+        <!--
+            Where a file dropped on the Files tab goes: the whole tab. It is shown while the printer has no files and, once
+            it has some, only while a file is dragged over the tab, when it also covers the list.
+        -->
+        <Style Selector="Panel.files-drop-zone">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Panel.files-drop-zone.can-manage.is-empty">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="Panel.files-drop-zone.can-manage.drop-target">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="Rectangle.files-drop-outline">
+            <Setter Property="Stroke" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="Fill" Value="Transparent" />
+        </Style>
+        <Style Selector="Panel.files-drop-zone.drop-target Rectangle.files-drop-outline">
+            <Setter Property="Fill" Value="{DynamicResource CardBackground}" />
+            <Setter Property="Stroke" Value="{DynamicResource SystemAccentColor}" />
+        </Style>
+
         <ContainerQuery Name="printerPage" Query="max-width:780">
             <Style Selector="Border#JobCard">
                 <Setter Property="Grid.ColumnSpan" Value="2" />
@@ -85,7 +107,7 @@
         </Style>
     </UserControl.Styles>
 
-    <ScrollViewer>
+    <ScrollViewer x:Name="PageScroll">
         <Border
             Classes="page"
             Container.Name="printerPage"
@@ -540,11 +562,8 @@
                     <!--  Files on the printer  -->
                     <TabItem Header="Files">
                         <!--  The file list asks before it deletes, so it needs a place to show that question.  -->
-                        <StackPanel
-                            services:DialogManager.Register="{Binding Files}"
-                            Classes="tab-page"
-                            Spacing="{DynamicResource Gap.CardContent}">
-                            <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel services:DialogManager.Register="{Binding Files}" Spacing="{DynamicResource Gap.CardContent}">
+                            <Grid Classes="tab-page" ColumnDefinitions="*,Auto">
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     Classes="overline"
@@ -574,50 +593,108 @@
                                     </Button>
                                 </StackPanel>
                             </Grid>
-                            <ProgressBar IsIndeterminate="True" IsVisible="{Binding Files.IsFilesLoading}" />
-                            <StackPanel Classes="field" IsVisible="{Binding Files.IsUploading}">
-                                <TextBlock
-                                    Classes="body secondary"
-                                    Text="{Binding Files.UploadStatus}"
-                                    TextWrapping="Wrap" />
-                                <ProgressBar
-                                    controls:ProgressBarRestart.RestartsWhenAttached="True"
-                                    AutomationProperties.Name="{Binding Files.UploadStatus}"
-                                    IsIndeterminate="True" />
-                            </StackPanel>
-                            <TextBlock
-                                Classes="body secondary"
-                                IsVisible="{Binding Files.IsOffline}"
-                                Text="The printer is offline. Its files are shown when it connects again."
-                                TextWrapping="Wrap" />
-                            <StackPanel Classes="inline" IsVisible="{Binding Files.IsErrorVisible}">
-                                <TextBlock
-                                    VerticalAlignment="Center"
-                                    Classes="body"
-                                    Text="{Binding Files.ErrorMessage}"
-                                    TextWrapping="Wrap" />
-                                <Button Command="{Binding Files.LoadDataCommand}" Content="Try again" />
-                            </StackPanel>
-                            <TextBlock
-                                Classes="body secondary"
-                                IsVisible="{Binding Files.IsEmpty}"
-                                Text="There are no files on this printer." />
-                            <ItemsControl
-                                Classes="rows-card-content"
-                                Grid.IsSharedSizeScope="True"
-                                IsVisible="{Binding !Files.IsOffline}"
-                                ItemsSource="{Binding FileRows}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <VirtualizingStackPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:PrinterFileRowViewModel">
-                                        <controls:PrinterFileRow />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+
+                            <!--  Below the toolbar the tab takes the drop down to the bottom of the page, however short the list is.  -->
+                            <Grid
+                                x:Name="FilesDropArea"
+                                Background="Transparent"
+                                DragDrop.AllowDrop="True">
+                                <StackPanel
+                                    VerticalAlignment="Top"
+                                    Classes="tab-page"
+                                    Spacing="{DynamicResource Gap.CardContent}">
+                                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding Files.IsFilesLoading}" />
+                                    <StackPanel Classes="field" IsVisible="{Binding Files.IsUploading}">
+                                        <TextBlock
+                                            Classes="body secondary"
+                                            Text="{Binding Files.UploadStatus}"
+                                            TextWrapping="Wrap" />
+                                        <ProgressBar
+                                            controls:ProgressBarRestart.RestartsWhenAttached="True"
+                                            AutomationProperties.Name="{Binding Files.UploadStatus}"
+                                            IsIndeterminate="True" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        Classes="body secondary"
+                                        IsVisible="{Binding Files.IsOffline}"
+                                        Text="The printer is offline. Its files are shown when it connects again."
+                                        TextWrapping="Wrap" />
+                                    <StackPanel Classes="inline" IsVisible="{Binding Files.IsErrorVisible}">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Classes="body"
+                                            Text="{Binding Files.ErrorMessage}"
+                                            TextWrapping="Wrap" />
+                                        <Button Command="{Binding Files.LoadDataCommand}" Content="Try again" />
+                                    </StackPanel>
+                                    <!--  With the drop area shown, this text is part of it.  -->
+                                    <TextBlock Classes="body secondary" Text="There are no files on this printer.">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="Files.IsEmpty" />
+                                                <Binding Path="!Card.Permissions.CanManageFiles" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
+                                    <ItemsControl
+                                        Classes="rows-card-content"
+                                        Grid.IsSharedSizeScope="True"
+                                        IsVisible="{Binding !Files.IsOffline}"
+                                        ItemsSource="{Binding FileRows}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <VirtualizingStackPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PrinterFileRowViewModel">
+                                                <controls:PrinterFileRow />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <Panel
+                                    x:Name="FilesDropZone"
+                                    Classes="files-drop-zone"
+                                    Classes.can-manage="{Binding Card.Permissions.CanManageFiles}"
+                                    Classes.is-empty="{Binding Files.IsEmpty}">
+                                    <Rectangle
+                                        Classes="files-drop-outline"
+                                        IsHitTestVisible="False"
+                                        RadiusX="12"
+                                        RadiusY="12"
+                                        StrokeDashArray="4,4"
+                                        StrokeThickness="1.5" />
+                                    <StackPanel
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Spacing="{DynamicResource Gap.CardContent}">
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            Classes="body secondary"
+                                            IsVisible="{Binding Files.IsEmpty}"
+                                            Text="There are no files on this printer." />
+                                        <StackPanel HorizontalAlignment="Center" Classes="inline">
+                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Classes="body secondary"
+                                                Text="Drop a file here to" />
+                                            <HyperlinkButton
+                                                MinHeight="0"
+                                                Padding="0"
+                                                VerticalAlignment="Center"
+                                                Click="UploadFileButton_Click"
+                                                Content="upload"
+                                                IsEnabled="{Binding !Files.IsUploading}" />
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Classes="body secondary"
+                                                Text="to the printer" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Panel>
+                            </Grid>
                         </StackPanel>
                     </TabItem>
 
