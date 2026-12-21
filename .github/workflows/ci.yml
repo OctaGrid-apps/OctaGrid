@@ -38,7 +38,24 @@ jobs:
         run: dotnet build OctaGrid.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test --solution OctaGrid.slnx --configuration Release --no-build
+        shell: pwsh
+        run: |
+          # Every test project writes the same coverage file name, so each gets its own results directory.
+          foreach ($project in Get-ChildItem tests -Directory | Where-Object { Test-Path "$($_.FullName)/$($_.Name).csproj" }) {
+            dotnet test --project $project.FullName --configuration Release --no-build `
+              --results-directory "TestResults/$($project.Name)" `
+              --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Upload coverage to Coveralls
+        if: ${{ !cancelled() }}
+        uses: coverallsapp/github-action@v2
+        with:
+          format: cobertura
+          files: '**/coverage.cobertura.xml'
+          fail-on-error: false
 
   pr-title:
     name: PR title (Conventional Commits)

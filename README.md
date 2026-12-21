@@ -2,6 +2,8 @@
 
 [![Get it from Microsoft](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9NWQ15C73TXL?mode=direct)
 
+[![Coverage Status](https://coveralls.io/repos/github/OctaGrid-apps/OctaGrid/badge.svg?branch=main)](https://coveralls.io/github/OctaGrid-apps/OctaGrid?branch=main)
+
 OctaGrid is a modern, cross-platform desktop application for managing and monitoring 3D printers from a single dashboard. Built with [.NET 11](https://dotnet.microsoft.com/) and [Avalonia UI](https://avaloniaui.net/).
 
 **Website:** [octagrid.org](https://octagrid.org)
