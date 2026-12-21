@@ -40,13 +40,30 @@ public class PrinterOrchestrator : IAsyncDisposable
         public long ActionChanges;
         public bool Retiring { get; set; }
 
+        private readonly Lock _handoff = new();
         private volatile int _state = (int)UniversalPrinterState.Connecting;
 
         public UniversalPrinterState Current => (UniversalPrinterState)_state;
 
         public bool IsOnline => IsOnlineState(Current);
 
-        public void Set(UniversalPrinterState state) => _state = (int)state;
+        public void Set(UniversalPrinterState state)
+        {
+            lock (_handoff)
+            {
+                _state = (int)state;
+            }
+        }
+
+        public Task Submit(PrinterActionDescriptor action, PrinterActionRun run, PrinterActionDanger maxDanger, Func<Task> send)
+        {
+            // Serialize the last state check and synchronous handoff, never the wait for the printer's reply.
+            lock (_handoff)
+            {
+                ValidateRun(action, run, maxDanger, Current);
+                return send();
+            }
+        }
 
         public static bool IsOnlineState(UniversalPrinterState state) =>
             state is not (UniversalPrinterState.Offline or UniversalPrinterState.Connecting);
@@ -456,18 +473,29 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// them. Empty when it has none.
     /// </summary>
     /// <exception cref="NotFoundException">The printer has no running session.</exception>
-    public async Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(Guid printerId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        (await GetActionsReplyAsync(printerId, cancellationToken)).Actions;
+
+    internal async Task<PrinterActionsReply> GetActionsReplyAsync(Guid printerId, CancellationToken cancellationToken)
     {
         if (!_sessions.TryGetValue(printerId, out var printer))
         {
             throw new NotFoundException("The printer is not connected.");
         }
 
+        bool Complete() => printer.State.IsOnline && printer.Session is IPrinterActions { IsActionListComplete: true };
+
+        var complete = Complete();
         var (generation, offered) = await LookupActionsAsync(printer, null, cancellationToken);
         lock (_dispatch)
         {
             CheckSession(printer, generation);
-            return Resolve(printer, offered).Select(a => a.Descriptor).ToList();
+            var actions = Resolve(printer, offered).Select(a => a.Descriptor).ToList();
+            return new PrinterActionsReply(actions)
+            {
+                IsComplete = complete && Complete()
+                    && actions.Select(a => a.Id).ToHashSet(StringComparer.Ordinal).IsSupersetOf(offered.Select(a => a.Id)),
+            };
         }
     }
 
@@ -590,7 +618,6 @@ public class PrinterOrchestrator : IAsyncDisposable
                 throw Changed();
             }
 
-            ValidateRun(action, run, maxDanger, printer.State.Current);
             Task Submit() => StartActionAsync(printer, resolved, run, maxDanger, cancellationToken);
 
             sent = printer.Session is IPrinterActionTarget target
@@ -644,29 +671,31 @@ public class PrinterOrchestrator : IAsyncDisposable
             var lines = UserPrinterActionRules.Render(definition, run.Arguments);
             if (printer.Session is IUserActions whole)
             {
-                return whole.RunGcodeAsync(lines, cancellationToken);
+                return printer.State.Submit(action.Descriptor, run, maxDanger, () => whole.RunGcodeAsync(lines, cancellationToken));
             }
 
             var send = ((IConsoleInput)printer.Session).PrepareActionLineSender();
             var commands = lines.Select<string, Func<CancellationToken, Task>>(line => ct => send(line, ct));
-            return RunCommandsAsync(printer, run, maxDanger, commands.ToArray(), cancellationToken);
+            return RunCommandsAsync(printer, action.Descriptor, run, maxDanger, commands.ToArray(), cancellationToken);
         }
 
         if (printer.Session is IVerifiedPrinterActions verified)
         {
-            return verified.RunVerifiedActionAsync(action.Original!, run, cancellationToken);
+            return printer.State.Submit(action.Descriptor, run, maxDanger,
+                () => verified.RunVerifiedActionAsync(action.Original!, run, cancellationToken));
         }
 
         if (printer.Session is IMultiCommandPrinterActions multiple)
         {
             var commands = multiple.PrepareCommands(run).ToArray();
-            return RunCommandsAsync(printer, run, maxDanger, commands, cancellationToken);
+            return RunCommandsAsync(printer, action.Descriptor, run, maxDanger, commands, cancellationToken);
         }
 
-        return ((IPrinterActions)printer.Session).RunActionAsync(run, cancellationToken);
+        return printer.State.Submit(action.Descriptor, run, maxDanger,
+            () => ((IPrinterActions)printer.Session).RunActionAsync(run, cancellationToken));
     }
 
-    private async Task RunCommandsAsync(RunningPrinter printer, PrinterActionRun run, PrinterActionDanger maxDanger,
+    private async Task RunCommandsAsync(RunningPrinter printer, PrinterActionDescriptor action, PrinterActionRun run, PrinterActionDanger maxDanger,
         IReadOnlyList<Func<CancellationToken, Task>> commands, CancellationToken cancellationToken)
     {
         if (commands.Count == 0)
@@ -675,7 +704,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         }
 
         // The caller holds both the agent and connector guards for the first submission only.
-        await commands[0](cancellationToken);
+        await printer.State.Submit(action, run, maxDanger, () => commands[0](cancellationToken));
         for (var i = 1; i < commands.Count; i++)
         {
             try
@@ -692,11 +721,11 @@ public class PrinterOrchestrator : IAsyncDisposable
                         throw Changed();
                     }
 
-                    ValidateRun(current.Descriptor, run, maxDanger, printer.State.Current);
                     var command = commands[i];
+                    Task Submit() => printer.State.Submit(current.Descriptor, run, maxDanger, () => command(cancellationToken));
                     sent = printer.Session is IPrinterActionTarget target
-                        ? target.DispatchAsync(run.ActionId, current.Target!, () => command(cancellationToken))
-                        : command(cancellationToken);
+                        ? target.DispatchAsync(run.ActionId, current.Target!, Submit)
+                        : Submit();
                 }
 
                 await sent;
@@ -1028,7 +1057,7 @@ public class PrinterOrchestrator : IAsyncDisposable
             {
                 // Only a connected printer is known to list all its actions.
                 var generation = Interlocked.Read(ref state.ActionChanges);
-                if (!state.IsOnline || actions is IVerifiedPrinterActions { IsActionListComplete: false })
+                if (!state.IsOnline || !actions.IsActionListComplete)
                 {
                     return;
                 }
@@ -1044,7 +1073,7 @@ public class PrinterOrchestrator : IAsyncDisposable
                 // online; it raises ActionsChanged once it has, and an empty list then counts.
                 if (cancellationToken.IsCancellationRequested || (cameOnline && ids.Length == 0)
                     || generation != Interlocked.Read(ref state.ActionChanges)
-                    || actions is IVerifiedPrinterActions { IsActionListComplete: false })
+                    || !actions.IsActionListComplete)
                 {
                     return;
                 }

@@ -122,6 +122,8 @@ public sealed class AgentMessageSetTests
 
         var previousRun = System.Text.Json.Nodes.JsonNode.Parse(run)!;
         var previousList = System.Text.Json.Nodes.JsonNode.Parse(list)!;
+        Assert.True(previousList.AsObject().Remove("isComplete"));
+        Assert.False(Assert.IsType<PrinterActionsReply>(previousList.Deserialize<AgentReply>(Json)).IsComplete);
         Assert.True(previousRun["run"]!.AsObject().Remove("confirmedRevision"));
         Assert.True(previousList["actions"]![0]!.AsObject().Remove("confirmationRevision"));
         Assert.Null(Assert.IsType<RunConfirmedPrinterActionRequest>(previousRun.Deserialize<AgentRequest>(Json)).Run.ConfirmedRevision);

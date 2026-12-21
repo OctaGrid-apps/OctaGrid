@@ -6,6 +6,7 @@ using OctaGrid.Application.Services;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.AgentLink.Notifications;
+using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Testing;
 
 namespace OctaGrid.Application.Tests;
@@ -27,7 +28,7 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         services.AddScoped<PrinterStateService>();
         services.AddSingleton<IAgentLink>(_fixture.Link);
         services.AddSingleton<PrinterStateRecorder>();
-        services.AddSingleton(sp => new MissingPrinterActionsExpiry(sp.GetRequiredService<IServiceScopeFactory>(), _time));
+        services.AddSingleton(sp => new MissingPrinterActionsExpiry(sp.GetRequiredService<IServiceScopeFactory>(), _fixture.Link, _time));
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 
@@ -61,9 +62,20 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
 
     private async Task Report(Protocol.AgentLink.AgentNotification notification, Guid? agentId = null)
     {
+        if (notification is PrinterActionsOffered offered && (agentId ?? _fixture.AgentId) == _fixture.AgentId)
+        {
+            _fixture.Link.ActionLists[offered.PrinterId] = CompleteList(offered.ActionIds);
+        }
+
         _fixture.Link.Notify(agentId ?? _fixture.AgentId, notification);
         await Recorder.RecordQueuedAsync(CancellationToken.None);
     }
+
+    private static PrinterActionsReply CompleteList(IReadOnlyList<string> ids) =>
+        new(ids.Select(id => new PrinterActionDescriptor(id, id, PrinterActionKind.Button, PrinterActionDanger.Medium, [])).ToList())
+        {
+            IsComplete = true,
+        };
 
     private async Task CountDays(int days)
     {
@@ -102,6 +114,42 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         Assert.Equal(["macro:KEPT"], after.PinnedActionIds);
         Assert.Empty(after.UnpinnedActionIds);
         Assert.False(after.Status!.HasMissingActions);
+    }
+
+    [Fact]
+    public async Task Incomplete_rediscovery_cannot_expire_a_previously_missing_macro()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        await CountDays(29);
+        Assert.Equal([29, 29], (await Load(printerId)).Status!.MissingActions.Select(a => a.Days));
+
+        _fixture.Link.ActionLists[printerId] = new PrinterActionsReply([]);
+        await CountDays(1);
+
+        var printer = await Load(printerId);
+        Assert.Equal(["macro:OLD", "macro:KEPT"], printer.ActionCustomizations.Select(c => c.ActionId));
+        Assert.Equal([29, 29], printer.Status!.MissingActions.Select(a => a.Days));
+        Assert.Equal(["macro:GONE"], printer.HiddenActionIds);
+        Assert.Equal(["macro:KEPT", "macro:GONE"], printer.PinnedActionIds);
+        Assert.Equal(["macro:OLD"], printer.UnpinnedActionIds);
+    }
+
+    [Fact]
+    public async Task A_restored_macro_is_kept_even_before_the_new_inventory_notification_arrives()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        await CountDays(29);
+
+        _fixture.Link.ActionLists[printerId] = CompleteList(["macro:OLD", "macro:KEPT"]);
+        await CountDays(1);
+
+        var printer = await Load(printerId);
+        Assert.Equal(["macro:OLD", "macro:KEPT"], printer.ActionCustomizations.Select(c => c.ActionId));
+        Assert.Empty(printer.HiddenActionIds);
     }
 
     [Fact]

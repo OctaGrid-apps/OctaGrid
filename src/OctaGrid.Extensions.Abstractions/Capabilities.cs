@@ -149,6 +149,9 @@ public interface IConsoleSink
 /// </summary>
 public interface IPrinterActions
 {
+    /// <summary>Whether the current connection has a complete inventory. Return false while discovery is pending or failed.</summary>
+    bool IsActionListComplete => true;
+
     /// <summary>
     /// The actions this printer offers now, with the current state of each toggle. Called before every run, so a
     /// connector that caches discovered actions must invalidate them on firmware changes and failed discovery.
@@ -217,9 +220,6 @@ public sealed record DiscoveryOptions(TimeSpan Timeout, IReadOnlyList<string> Ne
 /// <summary>Checks a mutable connector definition again at command submission. Required for discovered actions.</summary>
 public interface IVerifiedPrinterActions : IPrinterActions
 {
-    /// <summary>Whether discovery succeeded and missing actions may count towards expiry. False during or after failed discovery.</summary>
-    bool IsActionListComplete => true;
-
     /// <summary>Submit only against the original connector definition checked by the agent.</summary>
     /// <param name="expected">The unmodified descriptor from the current lookup.</param>
     /// <param name="run">The checked inputs and confirmation.</param>

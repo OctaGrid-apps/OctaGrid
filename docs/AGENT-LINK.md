@@ -13,6 +13,10 @@
 
 ## Action confirmation
 
+Before counting another day toward expiry of missing actions, the host asks the assigned agent for the current
+list. Only a complete online inventory sets `PrinterActionsReply.IsComplete`. An absent flag, incomplete discovery
+or failed request preserves saved settings and pauses the count. A restored action stops counting immediately.
+
 Capture the displayed `ConfirmationRevision` before opening a dialog. Keep it in `PrinterActionRun.ConfirmedRevision`
 with the chosen arguments and toggle state until execution. Never reconstruct a missing revision from a fresh list.
 The nullable fields allow older messages to decode. The application sends only `actions.run-confirmed`, so a

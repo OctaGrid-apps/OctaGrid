@@ -2,6 +2,8 @@
 OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply
 OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply.Actions.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterActionDescriptor!>!
 OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply.Actions.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply.IsComplete.get -> bool
+OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply.IsComplete.init -> void
 OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply.Deconstruct(out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterActionDescriptor!>! Actions) -> void
 OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply.Equals(OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply? other) -> bool
 OctaGrid.Protocol.AgentLink.Replies.PrinterActionsReply.PrinterActionsReply(System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterActionDescriptor!>! Actions) -> void

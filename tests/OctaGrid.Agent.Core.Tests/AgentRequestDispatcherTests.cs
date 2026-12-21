@@ -73,7 +73,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     /// <summary>A session that keeps what is uploaded to it and can be told to refuse commands.</summary>
-    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput, IPrinterActions
+    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput, IVerifiedPrinterActions
     {
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -135,6 +135,11 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         public event EventHandler? ActionsChanged;
 
         public void RaiseActionsChanged() => ActionsChanged?.Invoke(this, EventArgs.Empty);
+
+        public bool IsActionListComplete { get; set; } = true;
+
+        public Task RunVerifiedActionAsync(PrinterActionDescriptor expected, PrinterActionRun run, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>([]);
@@ -245,6 +250,24 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         await session.Started;
         session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId) { State = state });
         return session;
+    }
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Idle, true, true)]
+    [InlineData(UniversalPrinterState.Idle, false, false)]
+    [InlineData(UniversalPrinterState.Offline, true, false)]
+    [InlineData(UniversalPrinterState.Connecting, true, false)]
+    public async Task Only_an_online_printer_with_successful_discovery_reports_a_complete_inventory(
+        UniversalPrinterState state, bool discovered, bool expected)
+    {
+        var session = await StartPrinterWithUserActionAsync(state);
+        session.IsActionListComplete = discovered;
+        session.RaiseActionsChanged();
+
+        var reply = await Ask(new GetPrinterActionsRequest(_printer.PrinterId));
+
+        Assert.Equal(expected, reply.IsComplete);
+        Assert.Equal(UserPrinterActionRules.ActionIdOf(Preheat.Id), Assert.Single(reply.Actions).Id);
     }
 
     private async Task<RunConfirmedPrinterActionRequest> RunPreheatAsync(string bed, PrinterActionDanger maxDanger = PrinterActionDanger.Medium)

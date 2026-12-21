@@ -41,7 +41,6 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // Where the printer saves the files of prints sent from Bambu Studio, Bambu Handy or MakerWorld.
     private const string CacheFolder = "/cache";
 
-    // Kept across connections, so the actions stay listed while the printer is offline.
     private readonly BambuActions _actions = new();
     private readonly MqttClientFactory _factory = new();
     private readonly BambuFileCache _files = new();
@@ -361,6 +360,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         return entry;
     }
 
+    public bool IsActionListComplete => _client is { IsConnected: true } && _actions.IsComplete;
+
     public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_actions.Actions());
 
@@ -409,7 +410,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     // One message for the whole action, so a lost connection cannot cut it short between two lines.
     public Task RunGcodeAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken) =>
-        SendAsync(Payload.GcodeLines(commands), "run the action", cancellationToken, mustAnswer: true);
+        SendAsync(Payload.GcodeLines(commands), "run the action", cancellationToken);
 
     public Task PausePrintAsync(CancellationToken cancellationToken) =>
         SendAsync(Payload.Pause(), "pause the print", cancellationToken);
@@ -646,10 +647,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     /// <summary>
     /// Publishes a command and waits for the printer's answer. A refusal is thrown with the printer's reason. No answer
-    /// in time is logged and, unless <paramref name="mustAnswer"/>, not thrown: not every firmware answers every command,
-    /// and the next report shows whether it took effect. No report shows that for G-code a user wrote.
+    /// in time is uncertain for printer actions. Other commands can rely on subsequent state reports.
     /// </summary>
-    private async Task SendAsync(BambuCommand command, string action, CancellationToken cancellationToken, bool mustAnswer = false)
+    private async Task SendAsync(BambuCommand command, string action, CancellationToken cancellationToken)
     {
         if (_client is not { IsConnected: true } client || _serial is not { } serial)
         {
@@ -678,13 +678,13 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
             {
                 _logger.LogWarning(ex, "Failed to send the {Command} command to Bambu printer {PrinterId}", command.Name, PrinterId);
-                throw BambuCommandReplies.SendFailure(ex, mustAnswer);
+                throw BambuCommandReplies.SendFailure(ex, command.RequiresReply);
             }
 
             BambuCommandReply? answer;
             try
             {
-                answer = await BambuCommandReplies.WaitAsync(reply, ReplyTimeout, mustAnswer, TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                answer = await BambuCommandReplies.WaitAsync(reply, ReplyTimeout, command.RequiresReply, TimeProvider.System, cancellationToken).ConfigureAwait(false);
             }
             catch (UnconfirmedCommandException ex)
             {
@@ -925,8 +925,19 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             return;
         }
 
-        var wasLightOn = _actions.IsLightOn;
-        if (_actions.ApplyReport(print) || _actions.IsLightOn != wasLightOn)
+        bool actionsChanged;
+        lock (_actions.Gate)
+        {
+            if (client != _client)
+            {
+                return;
+            }
+
+            var wasLightOn = _actions.IsLightOn;
+            actionsChanged = _actions.ApplyReport(print) || _actions.IsLightOn != wasLightOn;
+        }
+
+        if (actionsChanged)
         {
             ActionsChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -1197,8 +1208,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             lock (_actions.Gate)
             {
                 _client = null;
+                _actions.Reset();
             }
             _replies.FailAll(new NotFoundException(NotConnectedMessage));
+            ActionsChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

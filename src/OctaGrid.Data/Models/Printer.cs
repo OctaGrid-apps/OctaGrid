@@ -429,8 +429,9 @@ public sealed class Printer : Entity
     /// online, so a printer that is off forgets nothing.
     /// </summary>
     /// <param name="today">The day, in UTC.</param>
+    /// <param name="offered">Ids in the current complete inventory. Restored actions stop counting immediately.</param>
     /// <returns>Whether anything changed.</returns>
-    public bool CountMissingActionsDay(DateOnly today)
+    public bool CountMissingActionsDay(DateOnly today, IReadOnlySet<string> offered)
     {
         if (Status is not { HasMissingActions: true } status)
         {
@@ -439,7 +440,7 @@ public sealed class Printer : Entity
 
         var changed = ChangedActionIds().ToHashSet(StringComparer.Ordinal);
         var counted = status.MissingActions
-            .Where(a => changed.Contains(a.ActionId))
+            .Where(a => changed.Contains(a.ActionId) && !offered.Contains(a.ActionId))
             .Select(a => a.CountedOn == today ? a : a with { Days = a.Days + 1, CountedOn = today })
             .ToList();
         var forgotten = counted

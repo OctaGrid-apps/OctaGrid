@@ -2,16 +2,19 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using OctaGrid.Application.Agents;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.AgentLink.Requests;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Application.Events;
 
 /// <summary>
 /// Counts the days on which a printer is online while it leaves out actions users changed, and forgets those changes
 /// once it has left one out on <see cref="Printer.DaysBeforeMissingActionIsForgotten"/> days
-/// (<see cref="Printer.CountMissingActionsDay"/>). Reads and writes only the database: no agent is asked. Every host runs
+/// (<see cref="Printer.CountMissingActionsDay"/>). Checks the assigned agent's current inventory before counting. Every host runs
 /// it next to the outbox; the agent gets the printer's settings again from the outbox when something is forgotten.
 /// </summary>
 public sealed class MissingPrinterActionsExpiry
@@ -19,13 +22,16 @@ public sealed class MissingPrinterActionsExpiry
     /// <summary>How long the loop waits between two passes; a day counts once however many passes see it.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
+    private readonly IAgentLink _link;
     private readonly ILogger<MissingPrinterActionsExpiry> _logger;
     private readonly IServiceScopeFactory _scopes;
     private readonly TimeProvider _time;
 
-    public MissingPrinterActionsExpiry(IServiceScopeFactory scopes, TimeProvider? time = null, ILogger<MissingPrinterActionsExpiry>? logger = null)
+    public MissingPrinterActionsExpiry(IServiceScopeFactory scopes, IAgentLink link, TimeProvider? time = null,
+        ILogger<MissingPrinterActionsExpiry>? logger = null)
     {
         _scopes = scopes;
+        _link = link;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<MissingPrinterActionsExpiry>.Instance;
     }
@@ -74,14 +80,32 @@ public sealed class MissingPrinterActionsExpiry
             {
                 await using var scope = _scopes.CreateAsyncScope();
                 var context = scope.ServiceProvider.GetRequiredService<OctaGridContext>();
-                var printer = await context.Printers.FirstOrDefaultAsync(p => p.Id == printerId, cancellationToken);
-                // A printer that is off, or whose state is not known, forgets nothing.
-                if (printer?.Status?.State is not { } state || state is UniversalPrinterState.Offline or UniversalPrinterState.Connecting)
+                var candidate = await context.Printers.AsNoTracking().FirstOrDefaultAsync(p => p.Id == printerId, cancellationToken);
+                if (candidate?.AgentId is not { } agentId || candidate.Status?.State is not { } state
+                    || state is UniversalPrinterState.Offline or UniversalPrinterState.Connecting
+                    || candidate.Status.MissingActions.All(a => a.CountedOn == today))
                 {
                     continue;
                 }
 
-                if (printer.CountMissingActionsDay(today))
+                var reply = await _link.SendAsync(agentId, new GetPrinterActionsRequest(printerId), cancellationToken);
+                if (!reply.IsComplete || reply.Actions.Count > PrinterActionOverrideRules.MaxOrder
+                    || !reply.Actions.All(a => PrinterActionOverrideRules.IsActionId(a.Id)))
+                {
+                    continue;
+                }
+
+                var printer = await context.Printers.FirstOrDefaultAsync(p => p.Id == printerId, cancellationToken);
+                if (printer?.AgentId != agentId || printer.Version != candidate.Version
+                    || printer.Status?.State is null or UniversalPrinterState.Offline or UniversalPrinterState.Connecting
+                    || !printer.Status.MissingActions.SequenceEqual(candidate.Status.MissingActions))
+                {
+                    continue;
+                }
+
+                var offered = reply.Actions.Select(a => a.Id)
+                    .Concat(printer.UserActions.Select(a => UserPrinterActionRules.ActionIdOf(a.Id))).ToHashSet(StringComparer.Ordinal);
+                if (printer.CountMissingActionsDay(today, offered))
                 {
                     await context.SaveChangesAsync(cancellationToken);
                 }

@@ -11,6 +11,6 @@ OctaGrid.Extensions.Abstractions.IPrinterActionTarget
 OctaGrid.Extensions.Abstractions.IPrinterActionTarget.DispatchAsync(string! actionId, string! target, System.Func<System.Threading.Tasks.Task!>! submit) -> System.Threading.Tasks.Task!
 OctaGrid.Extensions.Abstractions.IPrinterActionTarget.GetActionTarget(string! actionId) -> string?
 OctaGrid.Extensions.Abstractions.IConsoleInput.PrepareActionLineSender() -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>!
-OctaGrid.Extensions.Abstractions.IVerifiedPrinterActions.IsActionListComplete.get -> bool
+OctaGrid.Extensions.Abstractions.IPrinterActions.IsActionListComplete.get -> bool
 OctaGrid.Extensions.Abstractions.IMultiCommandPrinterActions
 OctaGrid.Extensions.Abstractions.IMultiCommandPrinterActions.PrepareCommands(OctaGrid.Extensions.Models.PrinterActionRun! run) -> System.Collections.Generic.IReadOnlyList<System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>!>!

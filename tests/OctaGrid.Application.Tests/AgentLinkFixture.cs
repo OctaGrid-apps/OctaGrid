@@ -190,6 +190,8 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>The files the agent answers <see cref="ListPrinterFilesRequest"/> with.</summary>
     public List<PrintMetadata> Files { get; } = [];
 
+    public Dictionary<Guid, PrinterActionsReply> ActionLists { get; } = [];
+
     public Task<TReply> SendAsync<TReply>(Guid agentId, AgentRequest<TReply> request, CancellationToken cancellationToken)
         where TReply : AgentReply
     {
@@ -234,7 +236,7 @@ internal sealed class RecordingAgentLink : IAgentLink
             DownloadChunkRequest r => new DownloadChunkReply(_downloads[r.DownloadId].Skip(r.Sequence * DownloadChunkSize).Take(DownloadChunkSize).ToArray()),
             GetPrinterFileDetailsRequest => new PrinterFilesReply([]),
             GetPrintStartPlanRequest => new PrintStartPlanReply(null),
-            GetPrinterActionsRequest => new PrinterActionsReply([]),
+            GetPrinterActionsRequest r => ActionLists.GetValueOrDefault(r.PrinterId) ?? new PrinterActionsReply([]),
             GetPrintThumbnailRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobPictureRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobDetailsRequest r => new PrintJobDetailsReply(JobDetails.GetValueOrDefault(r.FileName)),

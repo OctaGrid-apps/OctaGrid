@@ -314,13 +314,14 @@ they set up:
   changes, also when something other than OctaGrid switched it. Open pages and dashboard cards then read the list again,
   so do not raise it for every report of the printer, nor from inside `GetActionsAsync`. The agent also tells the backend the action ids, only when they
   differ from the last ones it sent (and again on the first push of the printers' settings after the agent starts). What users changed about an action the printer leaves out (customized,
-  hidden, pinned or ordered) is forgotten once the printer has been online on 30 days without it; days on which the
-  printer is off do not count.
+  hidden, pinned or ordered) is forgotten after 30 days on which a complete online inventory confirmed its absence.
+  Failed discovery pauses the count even for actions previously reported missing.
 
 Discovered actions need a nonempty code revision and `IVerifiedPrinterActions`. Guard the original descriptor
 through the final handoff. Moonraker drops macro metadata on a new connection, Klipper disconnect, shutdown or
 restart. Failed or timed-out discovery leaves macros unavailable and other printer functions independent.
-Keep `IsActionListComplete` false until a successful discovery so missing actions do not count toward expiry.
+Keep `IPrinterActions.IsActionListComplete` false until a successful discovery so missing actions do not count
+toward expiry. This also applies to built-in actions. Bambu waits for a fresh `lights_report` on each connection.
 Only a successful current discovery can supply executable macros. The top-level fingerprint cannot cover helper
 macros, firmware changes outside observed notifications or atomic execution on the printer. Exclude these macros
 from unattended use.
@@ -335,7 +336,8 @@ refuses a temperature above a heater's `max_temp`, and an aborted macro may alre
 
 The Bambu Lab connector offers a **Chamber light** toggle, which runs in any state. It switches every chamber light the
 printer lists in its `lights_report` (`chamber_light`, and `chamber_light2` on the H2 models), as Bambu Studio does, and
-shows the first one's state. It is pinned by default.
+shows the first one's state. It is pinned by default. Each light must acknowledge the command before the next
+one is sent. A missing reply after submission stops the sequence and leaves the outcome uncertain.
 
 The printer's page lists the actions the user may run on its Overview tab, grouped by where they come from: the
 connector's own (**Printer**), found on the printer (**Macros**, `Discovered`) and written by users (**Custom**). An

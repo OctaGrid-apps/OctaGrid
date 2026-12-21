@@ -173,7 +173,7 @@ internal static class AgentMessageSamples
                 Parameters = [new SettingField("length", "Length (mm)", SettingFieldType.Number, DefaultValue: "30") { Minimum = 1, Maximum = 100 }],
                 Source = PrinterActionSource.Discovered,
             },
-        ]),
+        ]) { IsComplete = true },
         new PrinterBackfillReply(
         [
             new PrinterBackfill(

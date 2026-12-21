@@ -33,6 +33,19 @@ internal sealed class BambuActions
 
     private string[] _lights = [];
     private bool _lightOn;
+    private volatile bool _complete;
+
+    public bool IsComplete => _complete;
+
+    public void Reset()
+    {
+        lock (Gate)
+        {
+            _complete = false;
+            _lights = [];
+            _lightOn = false;
+        }
+    }
 
     /// <summary>Whether the chamber light was on in the last report that said so.</summary>
     public bool IsLightOn
@@ -47,7 +60,7 @@ internal sealed class BambuActions
     }
 
     /// <summary>Takes what a report's "print" object says about the chamber lights.</summary>
-    /// <returns>True when the list of actions changed, not just the state of one.</returns>
+    /// <returns>True on the first complete report or when the list of actions changed.</returns>
     public bool ApplyReport(JsonElement print)
     {
         if (!print.TryGetProperty("lights_report", out var report) || report.ValueKind != JsonValueKind.Array)
@@ -69,9 +82,10 @@ internal sealed class BambuActions
         string[] lights = [.. ChamberNodes.Where(modes.ContainsKey)];
         lock (Gate)
         {
-            var changed = !lights.SequenceEqual(_lights);
+            var changed = !_complete || !lights.SequenceEqual(_lights);
             _lights = lights;
             _lightOn = lights.Length > 0 && modes[lights[0]] == "on";
+            _complete = true;
             return changed;
         }
     }

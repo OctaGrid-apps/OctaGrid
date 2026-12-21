@@ -830,13 +830,66 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_state_change_inside_the_target_guard_stops_submission(int alreadySent)
+    {
+        var session = new TwoCommandSession();
+        session.ChangeActions([Light with { AvailableStates = [UniversalPrinterState.Idle] }]);
+        var orchestrator = await Start(session);
+        var run = await ConfirmAsync(new PrinterActionRun(Light.Id, NoValues, true));
+        session.Reply.SetResult();
+        session.BeforeSubmission = () =>
+        {
+            if (session.Sent == alreadySent)
+            {
+                session.Report(_printerId, UniversalPrinterState.Printing);
+            }
+        };
+
+        var error = await Record.ExceptionAsync(() => orchestrator.RunActionAsync(_printerId, run, PrinterActionDanger.High, CancellationToken.None));
+
+        Assert.Equal(alreadySent, session.Sent);
+        if (alreadySent == 0)
+        {
+            Assert.IsType<ActionUnavailableException>(error);
+        }
+        else
+        {
+            Assert.IsType<UnconfirmedCommandException>(error);
+        }
+    }
+
+    [Fact]
+    public async Task A_state_change_during_command_preparation_prevents_the_first_submission()
+    {
+        var session = new TwoCommandSession();
+        session.ChangeActions([Light with { AvailableStates = [UniversalPrinterState.Idle] }]);
+        var orchestrator = await Start(session);
+        var run = await ConfirmAsync(new PrinterActionRun(Light.Id, NoValues, true));
+        session.Reply.SetResult();
+        session.DuringPreparation = () => session.Report(_printerId, UniversalPrinterState.Printing);
+
+        var error = await Record.ExceptionAsync(() => orchestrator.RunActionAsync(_printerId, run, PrinterActionDanger.High, CancellationToken.None));
+
+        Assert.Equal(0, session.Sent);
+        Assert.IsType<ActionUnavailableException>(error);
+    }
+
     private sealed class TwoCommandSession : TargetSession, IMultiCommandPrinterActions
     {
         public TaskCompletionSource FirstSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Sent { get; private set; }
 
-        public IReadOnlyList<Func<CancellationToken, Task>> PrepareCommands(PrinterActionRun run) => [PublishAsync, PublishAsync];
+        public Action? DuringPreparation { get; set; }
+
+        public IReadOnlyList<Func<CancellationToken, Task>> PrepareCommands(PrinterActionRun run)
+        {
+            DuringPreparation?.Invoke();
+            return [PublishAsync, PublishAsync];
+        }
 
         async Task IPrinterActions.RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken)
         {
@@ -875,6 +928,24 @@ public sealed class PrinterActionsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_builtin_action_list_cannot_report_missing_actions_until_discovery_is_complete()
+    {
+        var session = new ActionSession([Light]);
+        var offered = new List<PrinterActionsOffered>();
+        await Start(session, offered: offered);
+        Assert.Equal([Light.Id], Assert.Single(offered).ActionIds);
+
+        session.IsActionListComplete = false;
+        session.ChangeActions([]);
+        Assert.Single(offered);
+
+        session.IsActionListComplete = true;
+        session.ChangeActions([]);
+        Assert.Equal(2, offered.Count);
+        Assert.Empty(offered[1].ActionIds);
+    }
+
+    [Fact]
     public async Task Only_a_complete_rediscovery_can_report_an_empty_action_list_for_expiry()
     {
         var session = new VerifiedSession(Macro with { Source = PrinterActionSource.Discovered, Revision = "code" });
@@ -900,8 +971,6 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         }
 
         public List<PrinterActionDescriptor> GuardedRuns { get; } = [];
-
-        public bool IsActionListComplete { get; set; } = true;
 
         public Task RunVerifiedActionAsync(PrinterActionDescriptor expected, PrinterActionRun run, CancellationToken cancellationToken)
         {
@@ -938,6 +1007,8 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         }
 
         public List<PrinterActionRun> Runs { get; } = [];
+
+        public bool IsActionListComplete { get; set; } = true;
 
         public Task Started => _started.Task;
 

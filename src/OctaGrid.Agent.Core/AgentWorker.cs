@@ -361,8 +361,8 @@ public class AgentWorker : IAsyncDisposable
     }
 
     /// <summary>The actions a printer offers now. See <see cref="PrinterOrchestrator.GetActionsAsync"/>.</summary>
-    public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
-            _orchestrator.GetActionsAsync(printerId, cancellationToken);
+    public Task<PrinterActionsReply> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+            _orchestrator.GetActionsReplyAsync(printerId, cancellationToken);
 
     /// <summary>Runs a printer's action. See <see cref="PrinterOrchestrator.RunActionAsync"/> for the checks and errors.</summary>
     /// <param name="printerId">The printer.</param>
