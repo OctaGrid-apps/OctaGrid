@@ -30,7 +30,8 @@ public interface IPrintStartOptions
 
     /// <summary>
     /// Starts printing a file with the user's choices. Check them again: a plate that cannot start, or an option value
-    /// that is not allowed, is refused with a message for the user.
+    /// that is not allowed, is refused with a message for the user. So is a start that would print from other spools than
+    /// <see cref="PrintStartChoices.ShownFilaments"/>, when the connector chooses the spools.
     /// </summary>
     Task StartPrintAsync(string fileName, PrintStartChoices choices, CancellationToken cancellationToken);
 }

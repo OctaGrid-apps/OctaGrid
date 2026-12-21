@@ -65,4 +65,9 @@ public sealed class PlateFilamentViewModel(PlateFilament filament)
     public string Source => filament.Source ?? "No matching spool";
 
     public bool IsMatched => filament.Source is not null;
+
+    /// <summary>What the user should know before starting, such as a spool of another colour; null when nothing.</summary>
+    public string? Warning => filament.Warning;
+
+    public bool HasWarning => filament.Warning is not null;
 }

@@ -60,6 +60,32 @@ internal sealed class BambuCommandReplies
         }
     }
 
+    /// <summary>
+    /// Waits for <paramref name="answer"/>, which the printer gives without the result <see cref="TryComplete"/> looks
+    /// for, for at most <paramref name="timeout"/>.
+    /// </summary>
+    /// <param name="answer">Completes with the printer's answer.</param>
+    /// <param name="reply">What <see cref="Expect"/> returned for the command, which fails when the connection ends.</param>
+    /// <param name="timeout">How long to wait.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>Whether the answer came in time.</returns>
+    /// <exception cref="NotFoundException">The connection ended first.</exception>
+    public static async Task<bool> WaitForAsync(
+        Task answer, Task<BambuCommandReply> reply, TimeSpan timeout, TimeProvider time, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var first = await Task.WhenAny(answer, reply).WaitAsync(timeout, time, cancellationToken).ConfigureAwait(false);
+            await first.ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Whether sending a command failed because of the connection, and not because the caller cancelled it.</summary>
     /// <param name="error">What the MQTT client threw.</param>
     /// <param name="cancellationToken">The caller's token.</param>
@@ -139,8 +165,17 @@ internal sealed record BambuCommandReply(string Result, string? Reason)
     public bool Succeeded => string.Equals(Result, "success", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What to tell the user when the printer refused to <paramref name="action"/>.</summary>
-    public string RefusalMessage(string action)
+    /// <param name="action">What was refused, such as "start the print".</param>
+    /// <param name="printError">The error the printer held when it answered, as its last report's print_error.</param>
+    public string RefusalMessage(string action, long printError = 0)
     {
+        // A printer holding an error, even after a finished job, refuses to start until it is cleared on the printer.
+        if (Reason?.Contains("ERROR STATE", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            var code = printError > 0 ? $" ({BambuConditions.PrintErrorCode(printError)})" : string.Empty;
+            return $"The printer refused to {action}: it has an unresolved error{code}. Clear it on the printer, then try again.";
+        }
+
         // Firmware with Bambu's authorization control takes control commands only from Bambu's own apps, unless the
         // user turned on Developer Mode, which needs LAN Only mode.
         if (Reason?.Contains("verify failed", StringComparison.OrdinalIgnoreCase) == true)

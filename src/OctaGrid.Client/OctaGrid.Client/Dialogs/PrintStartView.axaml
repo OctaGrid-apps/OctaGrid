@@ -89,35 +89,43 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:PlateFilamentViewModel">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
-                                        <Border
-                                            Width="{DynamicResource Space4}"
-                                            Height="{DynamicResource Space4}"
-                                            VerticalAlignment="Center"
-                                            Background="{Binding ColorHex}"
-                                            BorderBrush="{DynamicResource SubtleBorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="{DynamicResource RadiusFull}"
-                                            IsVisible="{Binding HasColor}" />
+                                    <StackPanel Spacing="{DynamicResource Gap.KeyValue}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                            <Border
+                                                Width="{DynamicResource Space4}"
+                                                Height="{DynamicResource Space4}"
+                                                VerticalAlignment="Center"
+                                                Background="{Binding ColorHex}"
+                                                BorderBrush="{DynamicResource SubtleBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="{DynamicResource RadiusFull}"
+                                                IsVisible="{Binding HasColor}" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                Classes="small"
+                                                Text="{Binding Name}" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                Classes="small secondary"
+                                                IsVisible="{Binding IsMatched}"
+                                                Text="{Binding Source}" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                Classes="small"
+                                                Foreground="{DynamicResource SystemErrorTextColor}"
+                                                IsVisible="{Binding !IsMatched}"
+                                                Text="{Binding Source}" />
+                                        </Grid>
                                         <TextBlock
-                                            Grid.Column="1"
-                                            VerticalAlignment="Center"
-                                            Classes="small"
-                                            Text="{Binding Name}" />
-                                        <TextBlock
-                                            Grid.Column="2"
-                                            VerticalAlignment="Center"
-                                            Classes="small secondary"
-                                            IsVisible="{Binding IsMatched}"
-                                            Text="{Binding Source}" />
-                                        <TextBlock
-                                            Grid.Column="2"
-                                            VerticalAlignment="Center"
                                             Classes="small"
                                             Foreground="{DynamicResource SystemErrorTextColor}"
-                                            IsVisible="{Binding !IsMatched}"
-                                            Text="{Binding Source}" />
-                                    </Grid>
+                                            IsVisible="{Binding HasWarning}"
+                                            Text="{Binding Warning}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

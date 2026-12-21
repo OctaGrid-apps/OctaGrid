@@ -89,10 +89,27 @@ internal static class Payload
             b["layer_inspect"] = o.LayerInspect;
 
             b["use_ams"] = o.UseAms;
-            b["ams_mapping"] = o.UseAms && o.AmsMapping is { Count: > 0 }
+            b["ams_mapping"] = (o.UseAms || o.NamesSpools) && o.AmsMapping is { Count: > 0 }
                 ? new JsonArray(o.AmsMapping.Select(i => (JsonNode)JsonValue.Create(i)).ToArray())
                 : (JsonNode)"";
+            if (o is { NamesSpools: true, AmsMapping: { } mapping })
+            {
+                b["ams_mapping2"] = new JsonArray(mapping.Select(SpoolAddress).ToArray());
+            }
         });
+    }
+
+    // A filament's spool by unit and slot. An external holder is a unit of its own, and unit 255 with slot 255 is a
+    // filament the plate does not use.
+    private static JsonNode SpoolAddress(int trayId)
+    {
+        var (unit, slot) = trayId switch
+        {
+            < 0 => (255, 255),
+            254 or 255 => (trayId, 0),
+            _ => (trayId / 4, trayId % 4),
+        };
+        return new JsonObject { ["ams_id"] = unit, ["slot_id"] = slot };
     }
 
     /// <summary>Request full status report from the printer.</summary>

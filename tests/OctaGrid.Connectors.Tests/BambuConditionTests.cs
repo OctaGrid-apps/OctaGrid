@@ -66,6 +66,16 @@ public class BambuConditionTests
     }
 
     [Fact]
+    public void A_print_error_held_after_a_finished_job_is_shown()
+    {
+        // Recorded from an H2S that then refused to start a print with "ERROR STATE".
+        var telemetry = Apply("""{ "gcode_state": "FINISH", "print_error": 83902466, "hms": [] }""");
+
+        Assert.Equal(UniversalPrinterState.Completed, telemetry.State);
+        Assert.Equal([new PrinterCondition("print.error", PrinterSeverity.Warning, "Print error 0500-4002")], telemetry.Conditions);
+    }
+
+    [Fact]
     public void A_cancelled_job_has_no_print_error_condition()
     {
         var telemetry = Apply("""{ "gcode_state": "FAILED", "print_error": 50348044, "hms": [] }""");

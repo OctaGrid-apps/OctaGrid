@@ -36,9 +36,23 @@ public sealed record PrintPlate(
 /// <param name="Type">The filament type, such as "PLA".</param>
 /// <param name="Color">The colour as six hex digits (RRGGBB), when known.</param>
 /// <param name="Source">Where the printer would feed it from, such as "AMS A2" or "External spool"; null when nothing matches.</param>
-public sealed record PlateFilament(string Type, string? Color = null, string? Source = null);
+public sealed record PlateFilament(string Type, string? Color = null, string? Source = null)
+{
+    /// <summary>
+    /// Something the user should know before starting that does not stop the start, such as a spool whose colour
+    /// differs from the file's. Null when there is nothing to say.
+    /// </summary>
+    public string? Warning { get; init; }
+}
 
 /// <summary>What the user chose when starting a file.</summary>
 /// <param name="Plate">The plate to print, by <see cref="PrintPlate.Number"/>; null for the file's only plate.</param>
 /// <param name="Options">The start options by <see cref="SettingField.Key"/>; options left out keep their defaults.</param>
-public sealed record PrintStartChoices(int? Plate = null, IReadOnlyDictionary<string, string>? Options = null);
+public sealed record PrintStartChoices(int? Plate = null, IReadOnlyDictionary<string, string>? Options = null)
+{
+    /// <summary>
+    /// The plate's filaments as the plan showed them to the user, so a connector can refuse a start that would now
+    /// print from other spools. Null when the user was shown none.
+    /// </summary>
+    public IReadOnlyList<PlateFilament>? ShownFilaments { get; init; }
+}

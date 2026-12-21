@@ -7,8 +7,15 @@ namespace OctaGrid.Connectors.BambuLab;
 /// <summary>A loaded spool the printer can feed from.</summary>
 /// <param name="TrayId">The global tray id the start command maps filaments to: AMS unit × 4 + slot.</param>
 /// <param name="Type">The filament type set for the spool, such as "PLA".</param>
-/// <param name="Color">The colour as six upper-case hex digits (RRGGBB).</param>
-internal sealed record BambuTray(int TrayId, string Type, string Color);
+/// <param name="Color">The colour as six upper-case hex digits (RRGGBB), or empty when none is set.</param>
+internal sealed record BambuTray(int TrayId, string Type, string Color)
+{
+    /// <summary>
+    /// The nozzle the spool feeds on a printer with two, where 0 is the right one and 1 the left. Null on a printer
+    /// with one, and for an AMS that is not connected to a nozzle.
+    /// </summary>
+    public int? Nozzle { get; init; }
+}
 
 /// <summary>What the printer has loaded, as its last reports said.</summary>
 /// <param name="AmsTrays">The loaded AMS trays, by tray id.</param>
@@ -28,6 +35,21 @@ internal sealed record BambuLoadedFilaments(IReadOnlyList<BambuTray> AmsTrays, B
     public bool HasAmsHt { get; init; }
 
     /// <summary>
+    /// Whether the printer has an external holder per nozzle, as the H2D. Their spools are in
+    /// <see cref="NozzleSpools"/>, not in <see cref="ExternalSpool"/>.
+    /// </summary>
+    public bool HasSeveralExternalHolders { get; init; }
+
+    /// <summary>
+    /// Whether a report has listed the external holders yet. Until then a printer with two nozzles cannot be told
+    /// apart from one with a single nozzle.
+    /// </summary>
+    public bool HoldersKnown { get; init; }
+
+    /// <summary>The spools on the external holders of a printer with one per nozzle, when their types are set.</summary>
+    public IReadOnlyList<BambuTray> NozzleSpools { get; init; } = [];
+
+    /// <summary>
     /// Whether a report has described the AMS yet. Until then the AMS cannot be told apart from no AMS, so nothing
     /// should start.
     /// </summary>
@@ -41,7 +63,8 @@ internal sealed record BambuLoadedFilaments(IReadOnlyList<BambuTray> AmsTrays, B
 /// </summary>
 internal sealed class BambuAmsTracker
 {
-    // The external holder's tray id in the report. The start command does not map to it: it turns the AMS off.
+    // Marks the external spool of a printer with one nozzle among the loaded spools. It is not sent:
+    // ProjectFileOptions decides how the start command names that spool.
     private const int ExternalTrayId = 254;
 
     // AMS HT units report ids from 128 with one slot each. How the start command addresses them is not known yet,
@@ -49,11 +72,25 @@ internal sealed class BambuAmsTracker
     // there were none.
     private const int FirstHtUnitId = 128;
 
+    // The external holders of a printer with two nozzles, by the id the report and the start command use.
+    private const int LeftHolderId = 254;
+    private const int RightHolderId = 255;
+
+    private const string UnsetColor = "00000000";
+
     private readonly SortedDictionary<int, SortedDictionary<int, (string Type, string Color)>> _units = [];
 
     // Kept for the session: no report is known to say an AMS HT was detached.
     private readonly SortedSet<int> _htUnits = [];
     private (string Type, string Color)? _external;
+
+    // By holder id. Used once a report has listed several holders.
+    private readonly SortedDictionary<int, (string Type, string Color)> _holders = [];
+
+    // The nozzle each AMS unit feeds. A unit that is not connected to one is left out.
+    private readonly Dictionary<int, int> _nozzleOfUnit = [];
+    private bool _severalHolders;
+    private bool _holdersKnown;
     private bool _known;
 
     /// <summary>What is loaded now.</summary>
@@ -88,6 +125,7 @@ internal sealed class BambuAmsTracker
                 foreach (var unitId in _units.Keys.Where(id => id < 64 && (unitBits & (1UL << id)) == 0).ToList())
                 {
                     changed |= _units.Remove(unitId);
+                    _nozzleOfUnit.Remove(unitId);
                 }
             }
 
@@ -103,16 +141,81 @@ internal sealed class BambuAmsTracker
             }
         }
 
-        if (print.TryGetProperty("vt_tray", out var external) && external.ValueKind == JsonValueKind.Object
-            && TryReadSpool(external, out var spool))
+        if (print.TryGetProperty("vt_tray", out var external) && external.ValueKind == JsonValueKind.Object)
         {
-            _external = spool;
-            changed = true;
+            changed |= !_holdersKnown;
+            _holdersKnown = true;
+            if (TryReadSpool(external, out var spool))
+            {
+                _external = spool;
+                changed = true;
+            }
+        }
+
+        // The P2S and the H2 models report the external holder only here. A printer that listed several holders
+        // still has them when a later report lists one: it may be the only one that changed.
+        if (print.TryGetProperty("vir_slot", out var holders) && holders.ValueKind == JsonValueKind.Array)
+        {
+            changed |= !_holdersKnown;
+            _holdersKnown = true;
+            if (holders.GetArrayLength() > 1 && !_severalHolders)
+            {
+                _severalHolders = true;
+                changed = true;
+            }
+
+            foreach (var holder in holders.EnumerateArray())
+            {
+                changed |= ApplyHolder(holder);
+            }
+
+            if (holders.GetArrayLength() == 1 && holders[0].ValueKind == JsonValueKind.Object
+                && TryReadSpool(holders[0], out var held))
+            {
+                _external = held;
+                changed = true;
+            }
         }
 
         if (changed)
         {
             Loaded = Snapshot();
+        }
+    }
+
+    private bool ApplyHolder(JsonElement holder)
+    {
+        if (holder.ValueKind != JsonValueKind.Object || !TryGetInt(holder, "id", out var id) || id is not (LeftHolderId or RightHolderId)
+            || !TryReadSpool(holder, out var spool))
+        {
+            return false;
+        }
+
+        if (spool is { } loaded)
+        {
+            _holders[id] = loaded;
+            return true;
+        }
+
+        return _holders.Remove(id);
+    }
+
+    // Bambu Studio reads the nozzle from bits 8 to 11 of the unit's info. Any value but a nozzle's means the unit is
+    // not connected to one.
+    private void ApplyNozzle(JsonElement unit, int unitId)
+    {
+        if (!TryGetBits(unit, "info", out var info))
+        {
+            return;
+        }
+
+        if ((int)((info >> 8) & 0xF) is var nozzle and (0 or 1))
+        {
+            _nozzleOfUnit[unitId] = nozzle;
+        }
+        else
+        {
+            _nozzleOfUnit.Remove(unitId);
         }
     }
 
@@ -133,6 +236,8 @@ internal sealed class BambuAmsTracker
             slots = [];
             _units[unitId] = slots;
         }
+
+        ApplyNozzle(unit, unitId);
 
         if (!unit.TryGetProperty("tray", out var trays) || trays.ValueKind != JsonValueKind.Array)
         {
@@ -170,13 +275,21 @@ internal sealed class BambuAmsTracker
     private BambuLoadedFilaments Snapshot()
     {
         var trays = _units
-            .SelectMany(u => u.Value.Select(s => new BambuTray(u.Key * 4 + s.Key, s.Value.Type, s.Value.Color)))
+            .SelectMany(u => u.Value.Select(s => new BambuTray(u.Key * 4 + s.Key, s.Value.Type, s.Value.Color)
+            {
+                Nozzle = _severalHolders && _nozzleOfUnit.TryGetValue(u.Key, out var nozzle) ? nozzle : null,
+            }))
             .ToList();
-        var external = _external is { } spool ? new BambuTray(ExternalTrayId, spool.Type, spool.Color) : null;
+        var external = !_severalHolders && _external is { } spool ? new BambuTray(ExternalTrayId, spool.Type, spool.Color) : null;
         return new BambuLoadedFilaments(trays, external)
         {
             HasAms = _units.Count > 0 || _htUnits.Count > 0,
             HasAmsHt = _htUnits.Count > 0,
+            HasSeveralExternalHolders = _severalHolders,
+            HoldersKnown = _holdersKnown,
+            NozzleSpools = _severalHolders
+                ? [.. _holders.Select(h => new BambuTray(h.Key, h.Value.Type, h.Value.Color) { Nozzle = h.Key == LeftHolderId ? 1 : 0 })]
+                : [],
             Known = _known,
         };
     }
@@ -196,7 +309,9 @@ internal sealed class BambuAmsTracker
             return true;
         }
 
+        // 00000000 is what a holder reports when no colour was set for its spool.
         var color = tray.TryGetProperty("tray_color", out var colorElement) && colorElement.ValueKind == JsonValueKind.String
+            && colorElement.GetString() != UnsetColor
             ? HexColor.Normalize(colorElement.GetString())
             : null;
         spool = (type, color ?? string.Empty);

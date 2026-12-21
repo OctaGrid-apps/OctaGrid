@@ -14,9 +14,6 @@ namespace OctaGrid.Connectors.BambuLab;
 /// </summary>
 internal sealed class BambuReportMapper
 {
-    // print_error 0x0300400C: "The task was cancelled", from the printer's screen, Bambu Studio or a stop command.
-    private const long CancelledPrintError = 0x0300400C;
-
     private readonly BambuAmsTracker _ams = new();
     private readonly BambuExtruders _extruders = new();
     private readonly Heater _bed = new(TemperatureSensorIds.Bed, TemperatureRole.Bed, "bed_temper", "bed_target_temper");
@@ -37,6 +34,9 @@ internal sealed class BambuReportMapper
     {
         _telemetry = new PrinterTelemetry(printerId);
     }
+
+    /// <summary>The error the printer holds, as its report's print_error: 0 when none.</summary>
+    public long PrintError => _conditions.PrintError;
 
     /// <summary>The report's <c>sdcard</c> flag; null until a report includes it.</summary>
     public bool? HasSdCard { get; private set; }
@@ -154,21 +154,23 @@ internal sealed class BambuReportMapper
         // though the job was cancelled.
         if (TryGetNumber(print, "print_error", out var printError) && printError != 0)
         {
-            _cancelled = (long)printError == CancelledPrintError;
+            _cancelled = (long)printError == BambuConditions.CancelledPrintError;
             stateReported |= _gcodeState is not null;
         }
 
+        var printingResumed = false;
         if (stateReported)
         {
             var state = ToPrinterState(_gcodeState, _cancelled);
             if (t.State != state)
             {
+                printingResumed = IsPrinting(state) && !IsPrinting(t.State);
                 t.State = state;
                 changed = true;
             }
         }
 
-        _conditions.Apply(print);
+        _conditions.Apply(print, printingResumed);
         var conditions = _conditions.For(t.State);
         if (!conditions.SequenceEqual(t.Conditions))
         {
@@ -219,6 +221,9 @@ internal sealed class BambuReportMapper
             "FAILED" => UniversalPrinterState.Failed,
             _ => UniversalPrinterState.Idle // "IDLE", or a value this version doesn't know about
         };
+
+    private static bool IsPrinting(UniversalPrinterState state) =>
+        state is UniversalPrinterState.Preparing or UniversalPrinterState.Printing;
 
     private static bool IsJobRunning(UniversalPrinterState state) =>
         state is UniversalPrinterState.Preparing or UniversalPrinterState.Printing or UniversalPrinterState.Paused;

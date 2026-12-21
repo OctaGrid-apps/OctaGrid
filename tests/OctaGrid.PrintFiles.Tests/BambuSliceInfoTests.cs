@@ -25,6 +25,62 @@ public class BambuSliceInfoTests
         Assert.Equal([new BambuPlateFilament(1, "PLA", "FFFFFF"), new BambuPlateFilament(4, "PETG", "000000")], plate.Filaments);
     }
 
+    // From a file sliced for an H2D, which printed filament 1 with the right nozzle and filament 2 with the left one.
+    private const string TwoNozzlePlate = """
+        <config>
+          <plate>
+            <metadata key="index" value="1"/>
+            <metadata key="printer_model_id" value="O1D"/>
+            <metadata key="enable_filament_dynamic_map" value="false"/>
+            <metadata key="filament_maps" value="2 1"/>
+            <filament id="1" tray_info_idx="GFA00" type="PLA" color="#000000" used_m="42.48" used_g="128.74" group_id="1"/>
+            <filament id="2" tray_info_idx="GFA00" type="PLA" color="#FFFFFF" used_m="42.05" used_g="127.44" group_id="0"/>
+          </plate>
+        </config>
+        """;
+
+    private static IEnumerable<int?> Nozzles(string sliceInfo, string? projectSettings) =>
+        Assert.Single(BambuSliceInfo.ReadPlates(Encoding.UTF8.GetBytes(sliceInfo), projectSettings is null ? null : Encoding.UTF8.GetBytes(projectSettings)))
+            .Filaments.Select(f => f.Nozzle);
+
+    [Fact]
+    public void Each_filament_has_the_nozzle_its_plate_was_sliced_with()
+    {
+        Assert.Equal([0, 1], Nozzles(TwoNozzlePlate, """{ "filament_map": ["1", "1"], "physical_extruder_map": ["1", "0"] }"""));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{ "physical_extruder_map": ["0"] }""")]
+    [InlineData("""{ "physical_extruder_map": ["1", "x"] }""")]
+    [InlineData("""{ "physical_extruder_map": [1, 0] }""")]
+    public void Without_settings_for_two_nozzles_a_filament_has_no_nozzle(string? projectSettings)
+    {
+        Assert.Equal([null, null], Nozzles(TwoNozzlePlate, projectSettings));
+    }
+
+    [Fact]
+    public void A_filament_that_may_change_nozzles_has_none()
+    {
+        var sliceInfo = TwoNozzlePlate.Replace("value=\"false\"", "value=\"true\"", StringComparison.Ordinal);
+
+        Assert.Equal([null, null], Nozzles(sliceInfo, """{ "physical_extruder_map": ["1", "0"] }"""));
+    }
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData("2 3")]
+    [InlineData("2 x")]
+    public void A_filament_without_a_valid_extruder_has_no_nozzle(string filamentMaps)
+    {
+        var sliceInfo = TwoNozzlePlate.Replace("2 1", filamentMaps, StringComparison.Ordinal);
+
+        Assert.Equal([0, null], Nozzles(sliceInfo, """{ "physical_extruder_map": ["1", "0"] }"""));
+    }
+
     [Fact]
     public void A_plates_time_and_weight_come_from_slice_info()
     {

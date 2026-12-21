@@ -32,6 +32,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private static readonly TimeSpan PushAllMinInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(5);
     private const string NoSdCardMessage =
         "This printer has no SD card. Files in its internal storage can only be started from the printer's screen.";
     private const string NotConnectedMessage = BambuCommandReplies.NotConnectedMessage;
@@ -63,6 +64,12 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     // The report's gcode_file, which on some models names the job's .3mf. Written by the MQTT thread.
     private volatile string? _jobFile;
+
+    // The model, from the printer's get_version answer: empty when the answer does not name it.
+    private readonly TaskCompletionSource<string> _productName = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // The error the printer holds, from its last report: named when it refuses a command.
+    private long _printError;
 
     // The files of the last listing by name, replaced as a whole on each listing.
     private volatile IReadOnlyDictionary<string, FtpListItem> _listed = new Dictionary<string, FtpListItem>();
@@ -455,22 +462,24 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
-    /// <summary>Prints a .3mf from the SD card's root with the default options; see <see cref="StartPrintAsync(string, PrintStartChoices, CancellationToken)"/>.</summary>
+    /// <summary>Prints a .3mf from the storage's root with the default options; see <see cref="StartPrintAsync(string, PrintStartChoices, CancellationToken)"/>.</summary>
     public Task StartPrintAsync(string fileName, CancellationToken cancellationToken) =>
         StartPrintAsync(fileName, new PrintStartChoices(), cancellationToken);
 
     /// <summary>
-    /// The plates of a .3mf on the SD card, each with its picture and the spools its filaments would print from, and
+    /// The plates of a .3mf in the storage's root, each with its picture and the spools its filaments would print from, and
     /// the start options. A plate whose filaments have no matching spool says why it cannot start.
     /// </summary>
     public async Task<PrintStartPlan> GetStartPlanAsync(string fileName, CancellationToken cancellationToken)
     {
+        // As in StartPrintAsync, before the file is read: that checks the connection again.
+        var productName = await GetProductNameAsync(cancellationToken);
         // One read for the plates and their pictures: which plates have pictures is only known from the archive.
         var (name, plates, loaded, pictures) = await ReadPlatesAsync(fileName, BambuSliceInfo.IsPlatePicture, cancellationToken);
         var described = plates
             .Select(plate =>
             {
-                var matched = BambuFilamentMatcher.TryMatch(plate, loaded, out var mapping, out var problem);
+                var matched = BambuFilamentMatcher.TryMatch(productName, plate, loaded, out var mapping, out var problem);
                 return new PrintPlate(
                     plate.Index,
                     EstimatedTimeSeconds: plate.EstimatedTimeSeconds,
@@ -484,12 +493,14 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     }
 
     /// <summary>
-    /// Prints a plate of a .3mf from the SD card's root. Each of the plate's filaments needs a loaded spool of the same
-    /// type and colour; otherwise, or when the choices do not fit the file, nothing is sent and the reason is thrown.
+    /// Prints a plate of a .3mf from the storage's root. Each of the plate's filaments needs a loaded spool of the same
+    /// type; otherwise, or when the choices do not fit the file, nothing is sent and the reason is thrown.
     /// </summary>
     public async Task StartPrintAsync(string fileName, PrintStartChoices choices, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(choices);
+        // Before the spools are read: waiting for it afterwards would leave them time to change.
+        var productName = await GetProductNameAsync(cancellationToken);
         var (name, plates, loaded, _) = await ReadPlatesAsync(fileName, static _ => false, cancellationToken);
         var plate = choices.Plate is { } number
             ? plates.FirstOrDefault(p => p.Index == number)
@@ -498,19 +509,26 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 ? plates[0]
                 : throw new ValidationException("plate", $"The file has {plates.Count} plates. Choose the one to print.");
 
-        if (!BambuFilamentMatcher.TryMatch(plate, loaded, out var filaments, out var problem))
+        if (!BambuFilamentMatcher.TryMatch(productName, plate, loaded, out var filaments, out var problem))
         {
             throw new ValidationException("fileName", problem);
         }
 
-        if (!BambuStartOptions.TryApply(ProjectFileOptions.FromSdCard(name, plate.Index, filaments), choices.Options, out var options, out var optionProblem))
+        // The spools are matched again here, so one changed while the dialog was open could print from a spool the user
+        // was never shown.
+        if (choices.ShownFilaments is { } shown && !shown.SequenceEqual(BambuFilamentMatcher.Describe(plate, loaded, filaments)))
+        {
+            throw new ValidationException("fileName", "The file or the loaded spools changed while the print was set up. Start it again to see which spools it uses now.");
+        }
+
+        if (!BambuStartOptions.TryApply(ProjectFileOptions.ForFile(productName, name, plate.Index, filaments), choices.Options, out var options, out var optionProblem))
         {
             throw new ValidationException("options", optionProblem);
         }
 
         _logger.LogInformation(
             "Starting plate {Plate} of '{FileName}' on Bambu printer {PrinterId} (AMS: {UseAms}, trays: {AmsMapping}, levelling: {BedLevelling}, flow: {FlowCalibration}, vibration: {VibrationCalibration}, timelapse: {Timelapse})",
-            plate.Index, name, PrinterId, filaments.UseAms, string.Join(",", filaments.AmsMapping),
+            plate.Index, name, PrinterId, filaments.UseAms, string.Join(",", options.AmsMapping ?? []),
             options.BedLevelling, options.FlowCalibration, options.VibrationCalibration, options.Timelapse);
         await SendAsync(Payload.PrintProjectFile(options), "start the print", cancellationToken);
     }
@@ -537,24 +555,30 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             throw new StorageUnavailableException(NoSdCardMessage);
         }
 
-        var loaded = _loaded;
-        if (!loaded.Known)
-        {
-            throw new ValidationException("fileName", "The printer has not reported its spools yet. Try again in a moment.");
-        }
+        var needsNozzles = KnownSpools().HasSeveralExternalHolders;
 
         var entries = await ReadEntriesAsync(
             name,
-            entry => string.Equals(entry, BambuSliceInfo.EntryName, StringComparison.OrdinalIgnoreCase) || alsoRead(entry),
+            entry => string.Equals(entry, BambuSliceInfo.EntryName, StringComparison.OrdinalIgnoreCase)
+                || (needsNozzles && string.Equals(entry, BambuSliceInfo.ProjectSettingsEntryName, StringComparison.OrdinalIgnoreCase))
+                || alsoRead(entry),
             cancellationToken);
-        var plates = entries.TryGetValue(BambuSliceInfo.EntryName, out var sliceInfo) ? BambuSliceInfo.ReadPlates(sliceInfo) : [];
+        var plates = entries.TryGetValue(BambuSliceInfo.EntryName, out var sliceInfo)
+            ? BambuSliceInfo.ReadPlates(sliceInfo, entries.GetValueOrDefault(BambuSliceInfo.ProjectSettingsEntryName))
+            : [];
         if (plates.Count == 0)
         {
             throw new ValidationException("fileName", "The file has no sliced plate. Slice it in Bambu Studio and export the sliced file.");
         }
 
-        return (name, plates, loaded, entries);
+        // Taken after the read, which can be long enough for a spool to be changed.
+        return (name, plates, KnownSpools(), entries);
     }
+
+    private BambuLoadedFilaments KnownSpools() =>
+        _loaded is { Known: true } loaded
+            ? loaded
+            : throw new ValidationException("fileName", BambuFilamentMatcher.SpoolsUnknownMessage);
 
     // Reads entries of a file in the card's root. A missing file is NotFound; any other failure means nothing was
     // sent, and the user can try again.
@@ -643,7 +667,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             {
                 _logger.LogWarning("Bambu printer {PrinterId} refused the {Command} command: {Result} ({Reason})",
                     PrinterId, command.Name, answer.Result, answer.Reason);
-                throw new ValidationException("printer", answer.RefusalMessage(action));
+                throw new ValidationException("printer", answer.RefusalMessage(action, Interlocked.Read(ref _printError)));
             }
 
             _logger.LogDebug("Bambu printer {PrinterId} accepted the {Command} command", PrinterId, command.Name);
@@ -837,6 +861,12 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         using var document = JsonDocument.Parse(e.ApplicationMessage.Payload);
         var root = document.RootElement;
+        if (root.TryGetProperty("info", out var info) && BambuModel.TryReadProductName(info, out var productName))
+        {
+            _productName.TrySetResult(productName);
+            return;
+        }
+
         // Answers to "system" commands, such as switching a light, come in their own object.
         if (root.TryGetProperty("system", out var system) && system.ValueKind == JsonValueKind.Object)
         {
@@ -864,6 +894,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         _loaded = mapper.LoadedFilaments;
         _jobFile = mapper.JobFile;
+        Interlocked.Exchange(ref _printError, mapper.PrintError);
         _replies.TryComplete(print);
 
         firstReport.TrySetResult();
@@ -912,12 +943,65 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 .Build();
 
             await client.PublishAsync(message, cancellationToken).ConfigureAwait(false);
+
+            if (!_productName.Task.IsCompleted)
+            {
+                await PublishVersionRequestAsync(client, serial, Payload.GetVersion(), cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException or OperationCanceledException)
         {
             _logger.LogDebug(ex, "Failed to publish pushall state request to Bambu printer {PrinterId}", PrinterId);
         }
     }
+
+    /// <summary>
+    /// The printer's product name, asked for again when the answer to the first request was lost. Empty when the
+    /// printer does not say.
+    /// </summary>
+    /// <exception cref="NotFoundException">The connection was lost while asking.</exception>
+    private async Task<string> GetProductNameAsync(CancellationToken cancellationToken)
+    {
+        if (!_productName.Task.IsCompleted && _client is { IsConnected: true } client && _serial is { } serial)
+        {
+            var command = Payload.GetVersion();
+            var reply = _replies.Expect(command);
+            try
+            {
+                // As in SendAsync: a session that ended before the line above does not fail the reply.
+                if (!ReferenceEquals(_client, client))
+                {
+                    throw new NotFoundException(NotConnectedMessage);
+                }
+
+                await PublishVersionRequestAsync(client, serial, command, cancellationToken).ConfigureAwait(false);
+                if (!await BambuCommandReplies.WaitForAsync(_productName.Task, reply, VersionTimeout, TimeProvider.System, cancellationToken).ConfigureAwait(false))
+                {
+                    _logger.LogWarning("Bambu printer {PrinterId} did not say which model it is within {TimeoutSeconds}s", PrinterId, VersionTimeout.TotalSeconds);
+                }
+            }
+            catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
+            {
+                _logger.LogWarning(ex, "Failed to ask Bambu printer {PrinterId} which model it is", PrinterId);
+                throw BambuCommandReplies.SendFailure(ex, required: false);
+            }
+            finally
+            {
+                _replies.Forget(command);
+            }
+        }
+
+        return _productName.Task.IsCompletedSuccessfully ? await _productName.Task.ConfigureAwait(false) : string.Empty;
+    }
+
+    private static Task PublishVersionRequestAsync(IMqttClient client, string serial, BambuCommand command, CancellationToken cancellationToken) =>
+        client.PublishAsync(
+            new MqttApplicationMessageBuilder()
+                .WithTopic(BambuTopics.Request(serial))
+                .WithPayload(command.Json)
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce)
+                .Build(),
+            cancellationToken);
 
     /// <summary>
     /// One connection's lifetime. Returns true if the session was established and then ended (the
