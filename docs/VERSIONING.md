@@ -29,12 +29,12 @@ stable release with the same number:
 
 | Order | Channel | Example | GitHub release | Microsoft Store | Audience |
 |---|---|---|---|---|---|
-| 1 | Pre-alpha | `1.0.17-pre-alpha` | Pre-release | No | Early testers |
+| 1 | Pre-alpha | `1.0.0-pre-alpha.2` | Pre-release | No | Early testers |
 | 2 | Preview | `1.1.0-preview.1` | Pre-release | No | Early adopters |
 | 3 | Release candidate | `1.1.0-rc.1` | Pre-release | No | Final verification |
 | 4 | Stable | `1.1.0` | Latest release | Yes | Everyone |
 
-Precedence example: `1.1.0-pre-alpha` < `1.1.0-preview.1` < `1.1.0-preview.2` < `1.1.0-rc.1` < `1.1.0`.
+Precedence example: `1.1.0-pre-alpha.1` < `1.1.0-pre-alpha.2` < `1.1.0-preview.1` < `1.1.0-preview.2` < `1.1.0-rc.1` < `1.1.0`.
 
 > [!IMPORTANT]
 > Only use the channels above. Labels such as `alpha` and `beta` sort *before* `pre-alpha`
@@ -45,21 +45,21 @@ Precedence example: `1.1.0-pre-alpha` < `1.1.0-preview.1` < `1.1.0-preview.2` < 
 
 | Where | Value | Source |
 |---|---|---|
-| Git tag | `v1.0.17-pre-alpha` | Must equal `v` + `version.json` (enforced by CI) |
-| Assembly / InformationalVersion | `1.0.17.4-pre-alpha+4f6d5bb` (the 4th number is the git height, the part after `+` the commit) | NBGV |
-| App UI (window title, Settings) | `v1.0.17-pre-alpha` (height and commit removed) | `Helper.GetAppVersion()` |
-| Velopack package / installer | `1.0.17-pre-alpha` | `version.json` |
-| GitHub release | Title `OctaGrid 1.0.17-pre-alpha (pre-alpha)`, flagged *Pre-release* | Derived from the label |
+| Git tag | `v1.0.0-pre-alpha.2` | Must equal `v` + `version.json` (enforced by CI) |
+| Assembly / InformationalVersion | `1.0.0.4-pre-alpha.2+4f6d5bb` (the 4th number is the git height, the part after `+` the commit) | NBGV |
+| App UI (window title, Settings) | `v1.0.0-pre-alpha.2` (height and commit removed) | `Helper.GetAppVersion()` |
+| Velopack package / installer | `1.0.0-pre-alpha.2` | `version.json` |
+| GitHub release | Title `OctaGrid 1.0.0-pre-alpha.2 (pre-alpha)`, flagged *Pre-release* | Derived from the label |
 | MSIX / Microsoft Store | `1.0.17.0` | Numeric part only; Store builds are stable only |
 
 Non-release builds (local, branches, PRs) are stamped by NBGV with a git height and commit id
-(e.g. `1.0.17-pre-alpha.5+g1a2b3c4`), so every build is traceable to a commit. Only builds from a
+(e.g. `1.0.0-pre-alpha.2.5+g1a2b3c4`), so every build is traceable to a commit. Only builds from a
 tag matching `publicReleaseRefSpec` get the clean version.
 
 ## Release process
 
 1. **Decide the version** using the rules above and edit `version.json`:
-   - next pre-alpha: `"version": "1.0.18-pre-alpha"`
+   - next pre-alpha: `"version": "1.0.0-pre-alpha.3"` (the counter rises, `MAJOR.MINOR.PATCH` stays at the number of the first stable release)
    - first preview of 1.1: `"version": "1.1.0-preview.1"`
    - stable: `"version": "1.1.0"`
    Then move the entries of each `PublicAPI.Unshipped.txt` (`Extensions.Models`,
