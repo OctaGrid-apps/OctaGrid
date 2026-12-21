@@ -106,3 +106,13 @@ OctaGrid.Extensions.Models.PlateFilament.Warning.get -> string?
 OctaGrid.Extensions.Models.PlateFilament.Warning.init -> void
 OctaGrid.Extensions.Models.PrintStartChoices.ShownFilaments.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PlateFilament!>?
 OctaGrid.Extensions.Models.PrintStartChoices.ShownFilaments.init -> void
+const OctaGrid.Extensions.Models.Exceptions.ActionChangedException.Uri = "/errors/action-changed" -> string!
+OctaGrid.Extensions.Models.Exceptions.ActionChangedException
+OctaGrid.Extensions.Models.Exceptions.ActionChangedException.ActionChangedException(string! detail) -> void
+OctaGrid.Extensions.Models.PrinterActionDescriptor.ConfirmationRevision.get -> string?
+OctaGrid.Extensions.Models.PrinterActionDescriptor.ConfirmationRevision.init -> void
+OctaGrid.Extensions.Models.PrinterActionRun.ConfirmedRevision.get -> string?
+OctaGrid.Extensions.Models.PrinterActionRun.ConfirmedRevision.init -> void
+override OctaGrid.Extensions.Models.Exceptions.ActionChangedException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.ActionChangedException.TypeUri.get -> string!
+static OctaGrid.Extensions.Models.PrinterActionRules.IsConfirmationRevision(string? revision) -> bool

@@ -38,14 +38,15 @@ public sealed class PrinterCommandsServiceTests : IDisposable
     {
         var printer = await _fixture.CreatePrinter();
         var userId = _fixture.AddMember(role);
-        var run = new PrinterActionRun("light", new Dictionary<string, string>(), On: true);
+        var run = new PrinterActionRun("light", new Dictionary<string, string>(), On: true) { ConfirmedRevision = "v1:" + new string('A', 64) };
 
         await using var context = _fixture.NewContext();
         await NewService(context).RunAction(userId, printer.Id, run, CancellationToken.None);
 
         var (agentId, request) = Assert.Single(_fixture.Link.Sent);
         Assert.Equal(_fixture.AgentId, agentId);
-        var sent = Assert.IsType<RunPrinterActionRequest>(request);
+        var sent = Assert.IsType<RunConfirmedPrinterActionRequest>(request);
+        Assert.Equal(run.ConfirmedRevision, sent.Run.ConfirmedRevision);
         Assert.Equal(expected, sent.MaxDanger);
         Assert.Equal("light", sent.Run.ActionId);
         Assert.True(sent.Run.On);

@@ -144,12 +144,32 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         /// <summary>The printer takes commands without confirming them.</summary>
         public bool IsSilent { get; set; }
 
+        public bool LostReply { get; set; }
+
+        public Func<string, CancellationToken, Task> PrepareActionLineSender() => SendActionLineAsync;
+
+        private Task SendActionLineAsync(string command, CancellationToken cancellationToken)
+        {
+            if (LostReply)
+            {
+                Calls.Add($"command:{command}");
+                throw new UnconfirmedCommandException("The connection closed after submission.");
+            }
+
+            return SendCommandAsync(command, cancellationToken);
+        }
+
         /// <summary>Runs while a command waits for its answer.</summary>
         public Func<Task> WhileWaiting { get; set; } = () => Task.CompletedTask;
 
         // G-code is taken; anything else is refused, as a printer refuses a command it does not know.
         public async Task SendCommandAsync(string command, CancellationToken cancellationToken)
         {
+            if (LostReply)
+            {
+                throw new ValidationException("command", "Connection closed.");
+            }
+
             await WhileWaiting();
             if (IsSilent)
             {
@@ -227,11 +247,75 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         return session;
     }
 
-    private RunPrinterActionRequest RunPreheat(string bed, PrinterActionDanger maxDanger = PrinterActionDanger.Medium) =>
-        new(_printer.PrinterId, new PrinterActionRun(UserPrinterActionRules.ActionIdOf(Preheat.Id), new Dictionary<string, string> { ["bed"] = bed }), maxDanger)
+    private async Task<RunConfirmedPrinterActionRequest> RunPreheatAsync(string bed, PrinterActionDanger maxDanger = PrinterActionDanger.Medium)
+    {
+        var offered = Assert.Single((await Ask(new GetPrinterActionsRequest(_printer.PrinterId))).Actions);
+        var run = new PrinterActionRun(offered.Id, new Dictionary<string, string> { ["bed"] = bed })
+        {
+            ConfirmedRevision = offered.ConfirmationRevision,
+        };
+        return new RunConfirmedPrinterActionRequest(_printer.PrinterId, run, maxDanger)
         {
             RequestedBy = "Ada",
         };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_edit_before_or_during_a_run_never_sends_another_line(bool afterFirstCommand)
+    {
+        var session = await StartPrinterWithUserActionAsync();
+        var request = await RunPreheatAsync("70");
+        Task EditAsync() => Ask(new ApplyPrinterProfilesRequest([_printer])
+        {
+            ActionSettings = new Dictionary<Guid, PrinterActionSettings>
+            {
+                [_printer.PrinterId] = new() { UserActions = [Preheat with { Gcode = "M140 S{bed}\nG28" }] },
+            },
+        });
+        if (afterFirstCommand)
+        {
+            session.WhileWaiting = EditAsync;
+        }
+        else
+        {
+            await EditAsync();
+        }
+
+        var answer = await Send(request);
+
+        Assert.Equal(afterFirstCommand ? UnconfirmedCommandException.Uri : ActionChangedException.Uri, answer.Error?.TypeUri);
+        Assert.Equal<string>(afterFirstCommand ? ["command:M140 S70"] : [], session.Calls);
+    }
+
+    [Fact]
+    public async Task An_action_stops_between_lines_when_the_printer_leaves_its_allowed_states()
+    {
+        var session = await StartPrinterWithUserActionAsync();
+        session.WhileWaiting = () =>
+        {
+            session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId) { State = UniversalPrinterState.Printing });
+            return Task.CompletedTask;
+        };
+
+        var answer = await Send(await RunPreheatAsync("70"));
+
+        Assert.Equal(UnconfirmedCommandException.Uri, answer.Error?.TypeUri);
+        Assert.Equal(["command:M140 S70"], session.Calls);
+    }
+
+    [Fact]
+    public async Task A_legacy_request_without_confirmation_cannot_bypass_the_revision_check()
+    {
+        var session = await StartPrinterWithUserActionAsync();
+        var run = new PrinterActionRun(UserPrinterActionRules.ActionIdOf(Preheat.Id), new Dictionary<string, string> { ["bed"] = "70" });
+
+        var answer = await Send(new RunPrinterActionRequest(_printer.PrinterId, run, PrinterActionDanger.High));
+
+        Assert.Equal(ActionChangedException.Uri, answer.Error?.TypeUri);
+        Assert.Empty(session.Calls);
+    }
 
     [Fact]
     public async Task A_users_action_is_offered_and_runs_as_its_filled_in_G_code_recorded_with_who_ran_it()
@@ -239,7 +323,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         var session = await StartPrinterWithUserActionAsync();
 
         var offered = Assert.Single((await Ask(new GetPrinterActionsRequest(_printer.PrinterId))).Actions);
-        await Ask(RunPreheat("70"));
+        await Ask(await RunPreheatAsync("70"));
 
         Assert.Equal((UserPrinterActionRules.ActionIdOf(Preheat.Id), PrinterActionSource.UserDefined), (offered.Id, offered.Source));
         Assert.Equal(["command:M140 S70", "command:M190 S70"], session.Calls);
@@ -248,12 +332,45 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_unrelated_connector_notification_does_not_interrupt_a_users_action()
+    {
+        var session = await StartPrinterWithUserActionAsync();
+        session.WhileWaiting = () =>
+        {
+            if (session.Calls.Count == 0)
+            {
+                session.RaiseActionsChanged();
+            }
+
+            return Task.CompletedTask;
+        };
+
+        await Ask(await RunPreheatAsync("70"));
+
+        Assert.Equal(["command:M140 S70", "command:M190 S70"], session.Calls);
+    }
+
+    [Fact]
+    public async Task A_lost_reply_to_the_first_action_line_records_uncertainty_and_stops_the_run()
+    {
+        var session = await StartPrinterWithUserActionAsync();
+        session.LostReply = true;
+
+        var answer = await Send(await RunPreheatAsync("70"));
+
+        Assert.Equal(UnconfirmedCommandException.Uri, answer.Error?.TypeUri);
+        Assert.Equal(["command:M140 S70"], session.Calls);
+        var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
+        Assert.Contains(events, e => e is { Code: "action.run", Message: "Ada ran Preheat, but the printer did not confirm it." });
+    }
+
+    [Fact]
     public async Task A_run_the_printer_did_not_confirm_fails_and_is_still_recorded()
     {
         var session = await StartPrinterWithUserActionAsync();
         session.IsSilent = true;
 
-        var answer = await Send(RunPreheat("70"));
+        var answer = await Send(await RunPreheatAsync("70"));
 
         Assert.Equal(UnconfirmedCommandException.Uri, answer.Error?.TypeUri);
         var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
@@ -273,7 +390,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             },
         });
 
-        await Send(RunPreheat("70"));
+        await Send(await RunPreheatAsync("70"));
 
         var events = (await Ask(new GetPrinterEventsRequest(_printer.PrinterId, null, 100))).Page.Events;
         Assert.Contains(events, e => e is { Code: "action.run", Message: "Ada ran Preheat, but the printer did not confirm it." });
@@ -298,7 +415,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     {
         var session = await StartPrinterWithUserActionAsync(state);
 
-        var answer = await Send(RunPreheat(bed, maxDanger));
+        var answer = await Send(await RunPreheatAsync(bed, maxDanger));
 
         Assert.Equal(error, answer.Error?.TypeUri);
         Assert.Empty(session.Calls);

@@ -22,8 +22,11 @@ namespace OctaGrid.Agent.Core;
 /// </summary>
 public class PrinterOrchestrator : IAsyncDisposable
 {
+    private readonly Lock _dispatch = new();
+
     private sealed record RunningPrinter(
         PrinterProfile Profile,
+        IReadOnlyList<string> TargetKeys,
         IPrinterSession Session,
         CancellationTokenSource Cts,
         Task ExecutionTask,
@@ -34,6 +37,9 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// <summary>The state a session last reported, which decides whether an action may run.</summary>
     private sealed class LastState
     {
+        public long ActionChanges;
+        public bool Retiring { get; set; }
+
         private volatile int _state = (int)UniversalPrinterState.Connecting;
 
         public UniversalPrinterState Current => (UniversalPrinterState)_state;
@@ -91,7 +97,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     private int _settingsPushed;
 
     // What users set about the printers' actions (their own actions, changes and order), as the backend last pushed it.
-    private volatile IReadOnlyDictionary<Guid, PrinterActionSettings> _actionSettings =
+    private IReadOnlyDictionary<Guid, PrinterActionSettings> _actionSettings =
         new Dictionary<Guid, PrinterActionSettings>();
     private readonly TimeSpan _stopTimeout;
     private readonly ITelemetrySink _telemetry;
@@ -120,10 +126,27 @@ public class PrinterOrchestrator : IAsyncDisposable
         _dataRoot = dataRoot ?? ConnectorContext.DefaultRoot;
     }
 
-    public async Task ApplyProfilesAsync(IReadOnlyList<PrinterProfile> desiredProfiles)
+    public async Task ApplyProfilesAsync(IReadOnlyList<PrinterProfile> desiredProfiles,
+        IReadOnlyDictionary<Guid, PrinterActionSettings>? settings = null)
     {
         var desiredMap = desiredProfiles.ToDictionary(p => p.PrinterId);
         var currentIds = _sessions.Keys.ToList();
+
+        lock (_dispatch)
+        {
+            foreach (var (id, running) in _sessions)
+            {
+                if (!desiredMap.TryGetValue(id, out var desired) || !ProfilesEqual(running.Profile, desired))
+                {
+                    running.State.Retiring = true;
+                }
+            }
+        }
+
+        if (settings is not null)
+        {
+            SetActionSettings(settings);
+        }
 
         // 1. Remove deleted printers
         foreach (var id in currentIds)
@@ -395,13 +418,19 @@ public class PrinterOrchestrator : IAsyncDisposable
     public void SetActionSettings(IReadOnlyDictionary<Guid, PrinterActionSettings> settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        // In one step: of two pushes at once, each has to compare with what it replaced.
-        var before = Interlocked.Exchange(ref _actionSettings, new Dictionary<Guid, PrinterActionSettings>(settings));
+        var snapshot = settings.ToDictionary(pair => pair.Key,
+            pair => JsonSerializer.Deserialize<PrinterActionSettings>(Json(pair.Value), ProtocolJson.Options)!);
+        IReadOnlyDictionary<Guid, PrinterActionSettings> before;
+        lock (_dispatch)
+        {
+            before = _actionSettings;
+            _actionSettings = snapshot;
+        }
 
         // Clients hear of a saved change before it reaches the agent, so what they read then can still be the old list.
         foreach (var printerId in _sessions.Keys)
         {
-            if (!IsSame(before.GetValueOrDefault(printerId), settings.GetValueOrDefault(printerId)))
+            if (!IsSame(before.GetValueOrDefault(printerId), snapshot.GetValueOrDefault(printerId)))
             {
                 ActionsChanged?.Invoke(new PrinterActionsChanged(printerId));
             }
@@ -434,16 +463,65 @@ public class PrinterOrchestrator : IAsyncDisposable
             throw new NotFoundException("The printer is not connected.");
         }
 
-        var connectorActions = printer.Session is IPrinterActions actions ? await actions.GetActionsAsync(cancellationToken) : [];
-        var userActions = UserActionsOf(printerId, printer).Select(UserPrinterActionRules.ToDescriptor);
-        return PrinterActionOverrideRules.Arrange([.. connectorActions, .. userActions], OverridesOf(printerId), OrderOf(printerId));
+        var (generation, offered) = await LookupActionsAsync(printer, null, cancellationToken);
+        lock (_dispatch)
+        {
+            CheckSession(printer, generation);
+            return Resolve(printer, offered).Select(a => a.Descriptor).ToList();
+        }
+    }
+
+    private sealed record EffectiveAction(PrinterActionDescriptor Descriptor, PrinterActionDescriptor? Original, UserPrinterAction? User, string? Target);
+
+    private IEnumerable<EffectiveAction> Resolve(RunningPrinter printer, IReadOnlyList<PrinterActionDescriptor> offered)
+    {
+        var id = printer.Profile.PrinterId;
+        var users = UserActionsOf(id, printer).ToLookup(a => UserPrinterActionRules.ActionIdOf(a.Id), StringComparer.Ordinal);
+        var originals = offered.Where(a => !a.Id.StartsWith(UserPrinterActionRules.IdPrefix, StringComparison.Ordinal))
+            .ToLookup(a => a.Id, StringComparer.Ordinal);
+        var actions = originals.Where(g => g.Count() == 1).Select(g => g.Single())
+            .Concat(users.Where(g => g.Count() == 1).Select(g => UserPrinterActionRules.ToDescriptor(g.Single()))).ToArray();
+        foreach (var action in PrinterActionOverrideRules.Arrange(actions, OverridesOf(id), OrderOf(id)))
+        {
+            var user = users[action.Id].SingleOrDefault();
+            var verifiable = action.Source != PrinterActionSource.Discovered
+                || printer.Session is IVerifiedPrinterActions { IsActionListComplete: true } && !string.IsNullOrWhiteSpace(action.Revision);
+            var target = (printer.Session as IPrinterActionTarget)?.GetActionTarget(action.Id);
+            verifiable &= printer.Session is not IPrinterActionTarget || !string.IsNullOrWhiteSpace(target);
+            var revision = verifiable ? ActionConfirmation.Fingerprint(printer.Profile, printer.TargetKeys, target, action, user) : null;
+            yield return new EffectiveAction(action with { ConfirmationRevision = revision }, originals[action.Id].SingleOrDefault(), user, target);
+        }
+    }
+
+    private static ActionChangedException Changed() =>
+        new("The action or printer changed, or could not be verified. Refresh and review the action again.");
+
+    private static async Task<(long? Generation, IReadOnlyList<PrinterActionDescriptor> Offered)> LookupActionsAsync(
+        RunningPrinter printer, string? actionId, CancellationToken cancellationToken)
+    {
+        if (printer.Session is not IPrinterActions actions || actionId?.StartsWith(UserPrinterActionRules.IdPrefix, StringComparison.Ordinal) == true)
+        {
+            return (null, []);
+        }
+
+        var generation = Interlocked.Read(ref printer.State.ActionChanges);
+        return (generation, await actions.GetActionsAsync(cancellationToken));
+    }
+
+    private void CheckSession(RunningPrinter printer, long? generation)
+    {
+        if (printer.State.Retiring || !ReferenceEquals(printer, _sessions.GetValueOrDefault(printer.Profile.PrinterId))
+            || (generation.HasValue && generation != Interlocked.Read(ref printer.State.ActionChanges)))
+        {
+            throw Changed();
+        }
     }
 
     /// <summary>
     /// Runs one of the printer's actions, after checking it against the action as it is listed now, with what users
     /// changed about it: the user may run
     /// one that dangerous, the values are the declared ones within their limits, and the printer is in one of the
-    /// action's states. The state is checked once, here; what happens after the action started is up to the printer.
+    /// action's states. Each separately submitted line must still be allowed.
     /// An action a user wrote is filled in by <see cref="UserPrinterActionRules.Render"/> and handed to the session whole
     /// (<see cref="IUserActions"/>), or sent line by line through the printer's console.
     /// </summary>
@@ -457,6 +535,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// <exception cref="ForbiddenException">The action is more dangerous than <paramref name="maxDanger"/>.</exception>
     /// <exception cref="ValidationException">The printer's connector has no actions and cannot run ones users wrote, or the values do not fit the action.</exception>
     /// <exception cref="ActionUnavailableException">The printer is not in one of the action's states.</exception>
+    /// <exception cref="ActionChangedException">The confirmed definition or target cannot be verified.</exception>
     public async Task<PrinterActionDescriptor> RunActionAsync(
         Guid printerId,
         PrinterActionRun run,
@@ -469,29 +548,70 @@ public class PrinterOrchestrator : IAsyncDisposable
             throw new NotFoundException("The printer is not connected.");
         }
 
-        var userAction = UserActionsOf(printerId, printer)
-            .FirstOrDefault(a => string.Equals(UserPrinterActionRules.ActionIdOf(a.Id), run.ActionId, StringComparison.Ordinal));
+        run = run with { Arguments = new Dictionary<string, string>(run.Arguments, StringComparer.Ordinal) };
+        var (generation, offered) = await LookupActionsAsync(printer, run.ActionId, cancellationToken);
+        Task sent;
         PrinterActionDescriptor action;
-        if (userAction is not null)
+        lock (_dispatch)
         {
-            action = UserPrinterActionRules.ToDescriptor(userAction);
-        }
-        else if (printer.Session is IPrinterActions actions)
-        {
-            action = (await actions.GetActionsAsync(cancellationToken))
-                .FirstOrDefault(a => string.Equals(a.Id, run.ActionId, StringComparison.Ordinal))
-                ?? throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
-        }
-        else if (TakesUserActions(printer.Session))
-        {
-            throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
-        }
-        else
-        {
-            throw new ValidationException("actionId", "This printer's connector has no actions.");
+            CheckSession(printer, generation);
+            if (printer.Session is not IPrinterActions && !TakesUserActions(printer.Session))
+            {
+                throw new ValidationException("actionId", "This printer's connector has no actions.");
+            }
+
+            var resolved = Resolve(printer, offered).FirstOrDefault(a => a.Descriptor.Id == run.ActionId);
+            if (resolved is null)
+            {
+                throw run.ConfirmedRevision is null
+                    ? new NotFoundException("The printer has no such action. Reload its actions and try again.")
+                    : Changed();
+            }
+
+            action = resolved.Descriptor;
+            if (run.ConfirmedRevision is not null && run.ConfirmedRevision != action.ConfirmationRevision)
+            {
+                throw Changed();
+            }
+
+            ValidateRun(action, run, maxDanger, printer.State.Current);
+            if (!PrinterActionRules.IsConfirmationRevision(run.ConfirmedRevision))
+            {
+                throw Changed();
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var settings = _actionSettings;
+            onSending?.Invoke(action);
+            CheckSession(printer, generation);
+            if (settings != _actionSettings && Resolve(printer, offered).FirstOrDefault(a => a.Descriptor.Id == run.ActionId)
+                ?.Descriptor.ConfirmationRevision != run.ConfirmedRevision)
+            {
+                throw Changed();
+            }
+
+            ValidateRun(action, run, maxDanger, printer.State.Current);
+            Task Submit() => StartActionAsync(printer, resolved, run, maxDanger, cancellationToken);
+
+            sent = printer.Session is IPrinterActionTarget target
+                ? target.DispatchAsync(run.ActionId, resolved.Target!, Submit)
+                : Submit();
         }
 
-        action = PrinterActionOverrideRules.Apply(action, OverridesOf(printerId).LastOrDefault(o => o.ActionId == action.Id));
+        try
+        {
+            await sent;
+        }
+        catch (Exception ex) when (ex is not AppException)
+        {
+            throw new UnconfirmedCommandException("The action may have run. Check the printer before issuing another command.");
+        }
+
+        return action;
+    }
+
+    private static void ValidateRun(PrinterActionDescriptor action, PrinterActionRun run, PrinterActionDanger maxDanger, UniversalPrinterState state)
+    {
         if (action.Danger > maxDanger)
         {
             throw new ForbiddenException($"You may not run {action.Name}: it needs permission to send commands to the printer.");
@@ -508,51 +628,83 @@ public class PrinterOrchestrator : IAsyncDisposable
             throw new ActionUnavailableException($"{action.Name} is not set up: choose the printer states in which it may run.");
         }
 
-        var state = printer.State.Current;
         if (!action.AvailableStates.Contains(state))
         {
             throw new ActionUnavailableException($"{action.Name} cannot run now: the printer is {state}.");
         }
-
-        // The values are not logged: a parameter can hold anything the user typed.
-        _logger.LogInformation("Running action {ActionId} on printer {PrinterId}", action.Id, printerId);
-        onSending?.Invoke(action);
-        if (userAction is not null)
-        {
-            await RunUserActionAsync(printerId, printer.Session, UserPrinterActionRules.Render(userAction, run.Arguments), cancellationToken);
-        }
-        else
-        {
-            await ((IPrinterActions)printer.Session).RunActionAsync(run, cancellationToken);
-        }
-
-        return action;
     }
 
     private static bool TakesUserActions(IPrinterSession session) => session is IUserActions or IConsoleInput;
 
-    private async Task RunUserActionAsync(Guid printerId, IPrinterSession session, IReadOnlyList<string> commands, CancellationToken cancellationToken)
+    private Task StartActionAsync(RunningPrinter printer, EffectiveAction action, PrinterActionRun run,
+        PrinterActionDanger maxDanger, CancellationToken cancellationToken)
     {
-        if (session is IUserActions whole)
+        if (action.User is { } definition)
         {
-            if (session is IConsoleOutput)
+            var lines = UserPrinterActionRules.Render(definition, run.Arguments);
+            if (printer.Session is IUserActions whole)
             {
-                foreach (var command in commands)
-                {
-                    _console?.Echo(printerId, $"> {command}");
-                }
+                return whole.RunGcodeAsync(lines, cancellationToken);
             }
 
-            await whole.RunGcodeAsync(commands, cancellationToken);
-            return;
+            var send = ((IConsoleInput)printer.Session).PrepareActionLineSender();
+            var commands = lines.Select<string, Func<CancellationToken, Task>>(line => ct => send(line, ct));
+            return RunCommandsAsync(printer, run, maxDanger, commands.ToArray(), cancellationToken);
         }
 
-        var input = (IConsoleInput)session;
-        foreach (var command in commands)
+        if (printer.Session is IVerifiedPrinterActions verified)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            _console?.Echo(printerId, $"> {command}");
-            await input.SendCommandAsync(command, cancellationToken);
+            return verified.RunVerifiedActionAsync(action.Original!, run, cancellationToken);
+        }
+
+        if (printer.Session is IMultiCommandPrinterActions multiple)
+        {
+            var commands = multiple.PrepareCommands(run).ToArray();
+            return RunCommandsAsync(printer, run, maxDanger, commands, cancellationToken);
+        }
+
+        return ((IPrinterActions)printer.Session).RunActionAsync(run, cancellationToken);
+    }
+
+    private async Task RunCommandsAsync(RunningPrinter printer, PrinterActionRun run, PrinterActionDanger maxDanger,
+        IReadOnlyList<Func<CancellationToken, Task>> commands, CancellationToken cancellationToken)
+    {
+        if (commands.Count == 0)
+        {
+            throw Changed();
+        }
+
+        // The caller holds both the agent and connector guards for the first submission only.
+        await commands[0](cancellationToken);
+        for (var i = 1; i < commands.Count; i++)
+        {
+            try
+            {
+                var (generation, offered) = await LookupActionsAsync(printer, run.ActionId, cancellationToken);
+                Task sent;
+                lock (_dispatch)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    CheckSession(printer, generation);
+                    var current = Resolve(printer, offered).FirstOrDefault(a => a.Descriptor.Id == run.ActionId);
+                    if (current is null || current.Descriptor.ConfirmationRevision != run.ConfirmedRevision)
+                    {
+                        throw Changed();
+                    }
+
+                    ValidateRun(current.Descriptor, run, maxDanger, printer.State.Current);
+                    var command = commands[i];
+                    sent = printer.Session is IPrinterActionTarget target
+                        ? target.DispatchAsync(run.ActionId, current.Target!, () => command(cancellationToken))
+                        : command(cancellationToken);
+                }
+
+                await sent;
+            }
+            catch (Exception)
+            {
+                throw new UnconfirmedCommandException("Only part of this action was confirmed. Check the printer before issuing another command.");
+            }
         }
     }
 
@@ -797,6 +949,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         var sink = new StateKeepingSink(_telemetry, state, () => ReportActions(profile.PrinterId, actions, state, cameOnline: true, cts.Token));
         EventHandler onActionsChanged = (_, _) =>
         {
+            Interlocked.Increment(ref state.ActionChanges);
             ActionsChanged?.Invoke(new PrinterActionsChanged(profile.PrinterId));
             ReportActions(profile.PrinterId, actions, state, cameOnline: false, cts.Token);
         };
@@ -826,7 +979,9 @@ public class PrinterOrchestrator : IAsyncDisposable
             }
         });
 
-        _sessions[profile.PrinterId] = new RunningPrinter(profile, session, cts, task, state, () =>
+        var snapshot = profile with { Settings = new Dictionary<string, string>(profile.Settings) };
+        var targetKeys = ActionConfirmation.TargetKeys(connector.Descriptor.Settings);
+        _sessions[profile.PrinterId] = new RunningPrinter(snapshot, targetKeys, session, cts, task, state, () =>
         {
             if (actions is not null)
             {
@@ -872,7 +1027,8 @@ public class PrinterOrchestrator : IAsyncDisposable
             try
             {
                 // Only a connected printer is known to list all its actions.
-                if (!state.IsOnline)
+                var generation = Interlocked.Read(ref state.ActionChanges);
+                if (!state.IsOnline || actions is IVerifiedPrinterActions { IsActionListComplete: false })
                 {
                     return;
                 }
@@ -886,7 +1042,9 @@ public class PrinterOrchestrator : IAsyncDisposable
 
                 // A connector that reads its actions from the printer may not have them yet when the printer comes
                 // online; it raises ActionsChanged once it has, and an empty list then counts.
-                if (cancellationToken.IsCancellationRequested || (cameOnline && ids.Length == 0))
+                if (cancellationToken.IsCancellationRequested || (cameOnline && ids.Length == 0)
+                    || generation != Interlocked.Read(ref state.ActionChanges)
+                    || actions is IVerifiedPrinterActions { IsActionListComplete: false })
                 {
                     return;
                 }
@@ -916,7 +1074,13 @@ public class PrinterOrchestrator : IAsyncDisposable
 
     private async Task StopSessionAsync(Guid printerId)
     {
-        if (_sessions.TryRemove(printerId, out var session))
+        RunningPrinter? session;
+        lock (_dispatch)
+        {
+            _sessions.TryRemove(printerId, out session);
+        }
+
+        if (session is not null)
         {
             session.StopWatchingActions();
             _offeredActions.TryRemove(printerId, out _);

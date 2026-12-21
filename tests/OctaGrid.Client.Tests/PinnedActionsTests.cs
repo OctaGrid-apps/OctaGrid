@@ -25,8 +25,11 @@ public class PinnedActionsTests
     private readonly PrinterPageTabsTests.FakeCommands _commands = new();
     private readonly ManualTimeProvider _time = new();
 
+    private static readonly string Displayed = "v1:" + new string('A', 64);
+    private static readonly string Edited = "v1:" + new string('B', 64);
+
     private static PrinterActionDescriptor Action(string id, PrinterActionDanger danger = PrinterActionDanger.Low) =>
-        new(id, id.ToUpperInvariant(), PrinterActionKind.Button, danger, [UniversalPrinterState.Idle]);
+        new(id, id.ToUpperInvariant(), PrinterActionKind.Button, danger, [UniversalPrinterState.Idle]) { ConfirmationRevision = Displayed };
 
     private static WorkspacePermissions As(params Permission[] granted) =>
         new(new ApplicationState(new InMemorySettingsStore())
@@ -50,6 +53,63 @@ public class PinnedActionsTests
     }
 
     private static string[] OnCard(PrinterDashboardCardViewModel card) => [.. card.PinnedActions.DashboardActions.Select(a => a.Action.Id)];
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task An_open_dialog_keeps_the_original_revision_after_a_code_only_refresh(bool dashboard, bool parameters)
+    {
+        var action = Action("fan", PrinterActionDanger.Medium) with
+        {
+            IsPinnedByDefault = true,
+            Parameters = parameters ? [new SettingField("speed", "Speed", SettingFieldType.Number) { Minimum = 0, Maximum = 100 }] : [],
+        };
+        _commands.ActionList.Add(action);
+        var actions = dashboard ? Card().PinnedActions : await OpenPage();
+        PrinterActionItemViewModel Button() => Assert.Single(dashboard ? actions.DashboardActions : actions.Actions);
+        var decision = new TaskCompletionSource<bool>();
+        actions.AskToConfirm = (_, _) => decision.Task;
+        actions.AskForValues = async (_, _) => await decision.Task ? new Dictionary<string, string> { ["speed"] = "35" } : null;
+        var running = Button().RunCommand.ExecuteAsync(null);
+        Assert.False(running.IsCompleted);
+
+        _commands.ActionList[0] = action with { ConfirmationRevision = Edited };
+        await actions.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(Edited, Button().Action.ConfirmationRevision);
+        decision.SetResult(true);
+        await running;
+
+        var run = Assert.Single(_commands.Runs);
+        Assert.Equal(Displayed, run.ConfirmedRevision);
+        if (parameters)
+        {
+            Assert.Equal("35", run.Arguments["speed"]);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_changed_direct_action_is_refreshed_without_replaying_it(bool dashboard)
+    {
+        var action = Action("home") with { IsPinnedByDefault = true };
+        _commands.ActionList.Add(action);
+        var notifications = new PrinterPageTabsTests.RecordingNotifications();
+        var actions = dashboard ? Card().PinnedActions : await OpenPage(notifications);
+        _commands.ActionList[0] = action with { ConfirmationRevision = Edited };
+        _commands.RunFailure = new ActionChangedException("Definition changed. Review and try again.");
+
+        await Assert.Single(dashboard ? actions.DashboardActions : actions.Actions).RunCommand.ExecuteAsync(null);
+
+        Assert.Equal(Displayed, Assert.Single(_commands.Runs).ConfirmedRevision);
+        Assert.Equal(Edited, Assert.Single(dashboard ? actions.DashboardActions : actions.Actions).Action.ConfirmationRevision);
+        if (!dashboard)
+        {
+            Assert.Contains("changed", Assert.Single(notifications.Errors.Concat(notifications.Warnings)).Message, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     private static string[] GroupsOf(PrinterActionsViewModel page) =>
         [.. page.Groups.Select(g => $"{g.Title}: {string.Join(' ', g.Items.Select(i => i.Action.Id))}")];
@@ -207,8 +267,34 @@ public class PinnedActionsTests
         Assert.False(shown.ToggleCommand.CanExecute(null));
         run.SetResult();
         await running;
+        Assert.Equal(Displayed, Assert.Single(_commands.Runs).ConfirmedRevision);
         Assert.True(shown.IsOn);
         Assert.True(shown.ToggleCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_completed_toggle_does_not_overwrite_the_state_of_its_replacement()
+    {
+        var light = Action("light") with { Kind = PrinterActionKind.Toggle, IsOn = false, IsPinnedByDefault = true };
+        _commands.ActionList.Add(light);
+        var card = Card();
+        var accepted = new TaskCompletionSource();
+        _commands.RunGate = accepted.Task;
+        var running = Assert.Single(card.PinnedActions.DashboardActions).ToggleCommand.ExecuteAsync(null);
+        Assert.Equal((Displayed, (bool?)true), Assert.Single(_commands.Runs.Select(r => (r.ConfirmedRevision, r.On))));
+
+        _commands.ActionList[0] = light with { ConfirmationRevision = Edited };
+        ActionsChanged(card.Item.Id);
+        var replacement = Assert.Single(card.PinnedActions.DashboardActions);
+        Assert.Equal(Edited, replacement.Action.ConfirmationRevision);
+        Assert.False(replacement.ToggleCommand.CanExecute(null));
+        accepted.SetResult();
+        await running;
+
+        Assert.True(replacement.ToggleCommand.CanExecute(null));
+        Assert.False(replacement.IsOn);
+        await replacement.ToggleCommand.ExecuteAsync(null);
+        Assert.Equal([(Displayed, (bool?)true), (Edited, (bool?)true)], _commands.Runs.Select(r => (r.ConfirmedRevision, r.On)));
     }
 
     [Fact]

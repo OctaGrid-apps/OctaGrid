@@ -5,3 +5,12 @@ OctaGrid.Extensions.Abstractions.IPrinterActions.RunActionAsync(OctaGrid.Extensi
 OctaGrid.Extensions.Abstractions.IPrinterActions.ActionsChanged -> System.EventHandler?
 OctaGrid.Extensions.Abstractions.IUserActions
 OctaGrid.Extensions.Abstractions.IUserActions.RunGcodeAsync(System.Collections.Generic.IReadOnlyList<string!>! commands, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IVerifiedPrinterActions
+OctaGrid.Extensions.Abstractions.IVerifiedPrinterActions.RunVerifiedActionAsync(OctaGrid.Extensions.Models.PrinterActionDescriptor! expected, OctaGrid.Extensions.Models.PrinterActionRun! run, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrinterActionTarget
+OctaGrid.Extensions.Abstractions.IPrinterActionTarget.DispatchAsync(string! actionId, string! target, System.Func<System.Threading.Tasks.Task!>! submit) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IPrinterActionTarget.GetActionTarget(string! actionId) -> string?
+OctaGrid.Extensions.Abstractions.IConsoleInput.PrepareActionLineSender() -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>!
+OctaGrid.Extensions.Abstractions.IVerifiedPrinterActions.IsActionListComplete.get -> bool
+OctaGrid.Extensions.Abstractions.IMultiCommandPrinterActions
+OctaGrid.Extensions.Abstractions.IMultiCommandPrinterActions.PrepareCommands(OctaGrid.Extensions.Models.PrinterActionRun! run) -> System.Collections.Generic.IReadOnlyList<System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>!>!

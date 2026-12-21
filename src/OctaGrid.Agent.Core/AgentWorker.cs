@@ -149,12 +149,7 @@ public class AgentWorker : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(disabledPrinterIds);
-        if (actionSettings is not null)
-        {
-            _orchestrator.SetActionSettings(actionSettings);
-        }
-
-        return ApplyAsync((profiles.ToList(), disabledPrinterIds.ToList()), cancellationToken);
+        return ApplyAsync((profiles.ToList(), disabledPrinterIds.ToList()), cancellationToken, actionSettings);
     }
 
     /// <summary>Trusts an installed extension and loads it. Printers that were waiting for its connector start.</summary>
@@ -526,7 +521,8 @@ public class AgentWorker : IAsyncDisposable
     // could finish last, stop the session of a printer added in between, and forget its history.
     private async Task ApplyAsync(
         (IReadOnlyList<PrinterProfile> Profiles, IReadOnlyList<Guid> DisabledPrinterIds)? replacement,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, PrinterActionSettings>? actionSettings = null)
     {
         await _applyGate.WaitAsync(cancellationToken);
         try
@@ -540,7 +536,7 @@ public class AgentWorker : IAsyncDisposable
             var profiles = _profiles;
             // Profiles carry secrets, so only their number is logged.
             _logger.LogInformation("Applying {ProfileCount} printer profile(s)", profiles.Count);
-            await _orchestrator.ApplyProfilesAsync(WithoutDisabledConnectors(profiles));
+            await _orchestrator.ApplyProfilesAsync(WithoutDisabledConnectors(profiles), actionSettings);
 
             // A printer that was deleted takes its history with it; one whose connector is only turned off keeps it.
             var printerIds = profiles.Select(p => p.PrinterId).ToList();

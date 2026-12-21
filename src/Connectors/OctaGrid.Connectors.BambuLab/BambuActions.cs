@@ -18,7 +18,19 @@ internal sealed class BambuActions
     // A light does no harm, so it can be switched whatever the printer is doing.
     private static readonly IReadOnlyList<UniversalPrinterState> AnyState = Enum.GetValues<UniversalPrinterState>();
 
-    private readonly Lock _gate = new();
+    internal Lock Gate { get; } = new();
+
+    public string LightTarget
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return string.Join(',', _lights);
+            }
+        }
+    }
+
     private string[] _lights = [];
     private bool _lightOn;
 
@@ -27,7 +39,7 @@ internal sealed class BambuActions
     {
         get
         {
-            lock (_gate)
+            lock (Gate)
             {
                 return _lightOn;
             }
@@ -55,7 +67,7 @@ internal sealed class BambuActions
         }
 
         string[] lights = [.. ChamberNodes.Where(modes.ContainsKey)];
-        lock (_gate)
+        lock (Gate)
         {
             var changed = !lights.SequenceEqual(_lights);
             _lights = lights;
@@ -66,7 +78,7 @@ internal sealed class BambuActions
 
     public IReadOnlyList<PrinterActionDescriptor> Actions()
     {
-        lock (_gate)
+        lock (Gate)
         {
             if (_lights.Length == 0)
             {
@@ -95,7 +107,7 @@ internal sealed class BambuActions
 
         var on = run.On ?? throw new ArgumentException("A toggle is run with the state the user wants.", nameof(run));
         string[] lights;
-        lock (_gate)
+        lock (Gate)
         {
             lights = _lights;
         }

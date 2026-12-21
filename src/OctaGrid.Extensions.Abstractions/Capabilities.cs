@@ -121,6 +121,12 @@ public interface IConsoleInput
     /// whose message tells the user what went wrong.
     /// </summary>
     Task SendCommandAsync(string command, CancellationToken cancellationToken);
+
+    /// <summary>Capture the connection for one confirmed sequence without submitting anything.</summary>
+    /// <returns>A sender accepting one validated line and a cancellation token. Refuse a replaced connection and
+    /// report <see cref="OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException"/> if execution may have begun.</returns>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is disconnected.</exception>
+    Func<string, CancellationToken, Task> PrepareActionLineSender() => SendCommandAsync;
 }
 
 /// <summary>Where a connector writes the lines the printer reports to its console. Safe to call from any thread.</summary>
@@ -138,14 +144,14 @@ public interface IConsoleSink
 /// <see cref="ConnectorCapabilities.Actions"/>. The host runs only actions on the list <see cref="GetActionsAsync"/>
 /// returns, and checks every run against it first (<see cref="PrinterActionRules"/>): the parameters are the declared
 /// ones and within their limits, a toggle says the state to switch to, and the printer is in one of the action's
-/// <see cref="PrinterActionDescriptor.AvailableStates"/>. Like G-code, an action that started runs to its end: if the
-/// printer's state changes meanwhile, the printer reacts to it, not the host.
+/// <see cref="PrinterActionDescriptor.AvailableStates"/>. For separate physical submissions implement
+/// <see cref="IMultiCommandPrinterActions"/> so the agent can repeat its checks between commands.
 /// </summary>
 public interface IPrinterActions
 {
     /// <summary>
     /// The actions this printer offers now, with the current state of each toggle. Called before every run, so a
-    /// connector that reads the list from the printer (macros) should keep it rather than ask the printer each time.
+    /// connector that caches discovered actions must invalidate them on firmware changes and failed discovery.
     /// </summary>
     Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken);
 
@@ -207,3 +213,45 @@ public interface IPrinterDiscovery
 /// <param name="Timeout">How long the scan may run.</param>
 /// <param name="NetworkInterfaces">Interfaces to scan; empty means all private networks.</param>
 public sealed record DiscoveryOptions(TimeSpan Timeout, IReadOnlyList<string> NetworkInterfaces);
+
+/// <summary>Checks a mutable connector definition again at command submission. Required for discovered actions.</summary>
+public interface IVerifiedPrinterActions : IPrinterActions
+{
+    /// <summary>Whether discovery succeeded and missing actions may count towards expiry. False during or after failed discovery.</summary>
+    bool IsActionListComplete => true;
+
+    /// <summary>Submit only against the original connector definition checked by the agent.</summary>
+    /// <param name="expected">The unmodified descriptor from the current lookup.</param>
+    /// <param name="run">The checked inputs and confirmation.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>Completes when accepted.</returns>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ActionChangedException">The definition is stale or unavailable before submission.</exception>
+    Task RunVerifiedActionAsync(PrinterActionDescriptor expected, PrinterActionRun run, CancellationToken cancellationToken);
+}
+
+/// <summary>For sessions that resolve an execution target beyond the saved printer address and serial number.</summary>
+public interface IPrinterActionTarget
+{
+    /// <summary>Identifies the stable target without credentials, connection ids or live toggle values.</summary>
+    /// <param name="actionId">The action, including user actions.</param>
+    /// <returns>A stable identifier, or null when the target cannot be verified.</returns>
+    string? GetActionTarget(string actionId);
+
+    /// <summary>Check the target and start submission atomically with respect to target replacement.</summary>
+    /// <param name="actionId">The action being dispatched.</param>
+    /// <param name="target">The identity checked by the agent.</param>
+    /// <param name="submit">Starts the checked command. Invoke at most once, synchronously before returning.</param>
+    /// <returns>The submission task.</returns>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ActionChangedException">The target changed before submission.</exception>
+    Task DispatchAsync(string actionId, string target, Func<Task> submit);
+}
+
+/// <summary>Built-in actions that require multiple separately accepted commands.</summary>
+public interface IMultiCommandPrinterActions : IPrinterActions
+{
+    /// <summary>Capture the commands and connection without performing any I/O or sending a command.</summary>
+    /// <param name="run">Validated action and requested values.</param>
+    /// <returns>A nonempty ordered sequence. Each delegate submits one command at most once and completes on acceptance.</returns>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">No connection is available.</exception>
+    IReadOnlyList<Func<CancellationToken, Task>> PrepareCommands(PrinterActionRun run);
+}

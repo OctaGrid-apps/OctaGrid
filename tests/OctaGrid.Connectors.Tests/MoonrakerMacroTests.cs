@@ -1,7 +1,9 @@
+using System.IO.Pipelines;
 using System.Text.Json;
 using OctaGrid.Connectors.Moonraker;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Tests;
 
@@ -80,6 +82,173 @@ public class MoonrakerMacroTests
 
     private static PrinterActionDescriptor WithTemplate(string macro) =>
         KlipperMacros.Discover(JsonDocument.Parse(Templates).RootElement).Single(a => a.Name == macro);
+
+    private sealed class AbortingPrinter
+    {
+        public List<string> Received { get; } = [];
+
+        public int Queries { get; private set; }
+
+        [JsonRpcMethod("printer.objects.query")]
+        public void Query(JsonElement objects)
+        {
+            Queries++;
+            throw new InvalidOperationException("Klipper is not ready.");
+        }
+
+        [JsonRpcMethod("printer.gcode.script")]
+        public void Run(string script)
+        {
+            Received.Add(script);
+            throw new InvalidOperationException("Macro aborted.");
+        }
+    }
+
+    private static async Task WithRpcAsync(object target, Func<JsonRpc, Task> test)
+    {
+        var toServer = new Pipe();
+        var toClient = new Pipe();
+        using var server = new JsonRpc(new HeaderDelimitedMessageHandler(
+            toClient.Writer.AsStream(), toServer.Reader.AsStream(), new SystemTextJsonFormatter()), target);
+        server.StartListening();
+        using var client = new JsonRpc(new HeaderDelimitedMessageHandler(
+            toServer.Writer.AsStream(), toClient.Reader.AsStream(), new SystemTextJsonFormatter()));
+        client.StartListening();
+        await test(client);
+    }
+
+    [Fact]
+    public async Task A_user_sequence_survives_discovery_but_cannot_cross_a_firmware_restart()
+    {
+        var catalog = new MacroCatalog();
+        var generation = catalog.Invalidate();
+        var sent = new List<string>();
+        var send = catalog.BindSender((line, _) =>
+        {
+            sent.Add(line);
+            return Task.CompletedTask;
+        });
+
+        var ct = TestContext.Current.CancellationToken;
+        await send("G28", ct);
+        Assert.True(catalog.Publish(generation, []));
+        await send("G90", ct);
+        catalog.Invalidate();
+        await Assert.ThrowsAsync<ActionChangedException>(() => send("G91", ct));
+        Assert.Equal(["G28", "G90"], sent);
+    }
+
+    [Fact]
+    public async Task An_aborted_macro_is_reported_as_unconfirmed_and_never_replayed()
+    {
+        var printer = new AbortingPrinter();
+        await WithRpcAsync(printer, async rpc =>
+        {
+            await Assert.ThrowsAsync<UnconfirmedCommandException>(() =>
+                MoonrakerClient.SubmitActionAsync(rpc, "LOAD_FILAMENT", TestContext.Current.CancellationToken));
+        });
+
+        Assert.Equal("LOAD_FILAMENT", Assert.Single(printer.Received));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_failed_query_leaves_discovery_incomplete_until_a_successful_result_even_if_empty(bool methodMissing)
+    {
+        await using var client = new MoonrakerClient(new PrinterProfile(
+            Guid.NewGuid(), "moonraker", new Dictionary<string, string> { ["url"] = "10.0.0.5" }));
+        var catalog = new MacroCatalog();
+        Assert.True(catalog.Publish(catalog.Invalidate(), [WithTemplate("LOAD_FILAMENT")]));
+        Assert.True(catalog.IsComplete);
+        var generation = catalog.Invalidate();
+        Assert.False(catalog.IsComplete);
+
+        var printer = new AbortingPrinter();
+        await WithRpcAsync(methodMissing ? new object() : printer, rpc =>
+            client.DiscoverMacrosAsync(rpc, catalog, generation, TestContext.Current.CancellationToken));
+
+        Assert.Equal(methodMissing ? 0 : 1, printer.Queries);
+        Assert.False(catalog.IsComplete);
+        Assert.Empty(catalog.Actions);
+        Assert.True(catalog.Publish(catalog.Invalidate(), []));
+        Assert.True(catalog.IsComplete);
+        Assert.Empty(catalog.Actions);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_old_discovery_cannot_restore_macros_after_a_firmware_change(bool currentAnswered)
+    {
+        var catalog = new MacroCatalog();
+        var previous = catalog.Invalidate();
+        var current = catalog.Invalidate();
+        var action = WithTemplate("PRINT_START");
+        if (currentAnswered)
+        {
+            Assert.True(catalog.Publish(current, [action]));
+        }
+
+        Assert.False(catalog.Publish(previous, [WithTemplate("LOAD_FILAMENT")]));
+        if (currentAnswered)
+        {
+            Assert.Same(action, Assert.Single(catalog.Actions));
+        }
+        else
+        {
+            Assert.Empty(catalog.Actions);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_failed_or_replaced_discovery_blocks_the_previous_lookup_before_submission(bool? codeChanged)
+    {
+        var catalog = new MacroCatalog();
+        var previous = WithTemplate("LOAD_FILAMENT");
+        Assert.True(catalog.Publish(catalog.Invalidate(), [previous]));
+        var next = catalog.Invalidate();
+        if (codeChanged is { } changed)
+        {
+            var replacement = previous with { Revision = changed ? KlipperMacros.RevisionOf("G28") : previous.Revision };
+            Assert.True(catalog.Publish(next, [replacement]));
+        }
+
+        var submissions = 0;
+        await Assert.ThrowsAsync<ActionChangedException>(() => catalog.DispatchAsync(previous, () =>
+        {
+            submissions++;
+            return Task.CompletedTask;
+        }));
+        Assert.Equal(0, submissions);
+    }
+
+    [Fact]
+    public async Task A_firmware_change_after_submission_does_not_replay_or_refuse_an_accepted_macro()
+    {
+        var catalog = new MacroCatalog();
+        var previous = WithTemplate("LOAD_FILAMENT");
+        Assert.True(catalog.Publish(catalog.Invalidate(), [previous]));
+        var submitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reply = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var submissions = 0;
+        var dispatch = catalog.DispatchAsync(previous, () =>
+        {
+            submissions++;
+            submitted.TrySetResult();
+            return reply.Task;
+        });
+
+        await submitted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.False(dispatch.IsCompleted);
+        catalog.Invalidate();
+        reply.SetResult();
+        await dispatch;
+        Assert.Equal(1, submissions);
+    }
 
     [Fact]
     public void The_parameters_a_template_reads_become_optional_fields_filled_in_with_their_written_out_default()
@@ -164,6 +333,21 @@ public class MoonrakerMacroTests
 
     private static IReadOnlyList<PrinterActionDescriptor> Discovered() =>
         KlipperMacros.Discover(JsonDocument.Parse(Config).RootElement);
+
+    [Fact]
+    public async Task A_macro_without_a_template_cannot_be_verified_or_submitted()
+    {
+        var catalog = new MacroCatalog();
+        var load = Discovered().Single(a => a.Name == "LOAD_FILAMENT");
+        Assert.True(catalog.Publish(catalog.Invalidate(), [load]));
+        var submitted = false;
+        await Assert.ThrowsAsync<ActionChangedException>(() => catalog.DispatchAsync(load, () =>
+        {
+            submitted = true;
+            return Task.CompletedTask;
+        }));
+        Assert.False(submitted);
+    }
 
     [Fact]
     public void Macros_meant_to_be_run_by_hand_are_offered_by_their_name()

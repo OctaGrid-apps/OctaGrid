@@ -35,6 +35,7 @@ public sealed class AgentErrorTests
         new AuthenticationException("No user is signed in."),
         new ForbiddenException("This action needs permission to send commands to the printer."),
         new ActionUnavailableException("Light cannot run while the printer is Printing."),
+        new ActionChangedException("The action changed. Review it again."),
         new UnconfirmedCommandException("The printer did not answer."),
     ];
 

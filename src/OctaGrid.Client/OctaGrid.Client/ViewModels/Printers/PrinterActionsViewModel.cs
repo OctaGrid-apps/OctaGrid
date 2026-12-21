@@ -496,7 +496,8 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     }
 
     private static bool IsSameItem(PrinterActionItemViewModel a, PrinterActionItemViewModel b) =>
-        LooksTheSame(a.Action, b.Action)
+        a.Action.ConfirmationRevision == b.Action.ConfirmationRevision
+        && LooksTheSame(a.Action, b.Action)
         && (a.Action.Id, a.Action.Kind, a.Action.Source, a.Action.Revision, a.Action.IsPinnedByDefault)
             == (b.Action.Id, b.Action.Kind, b.Action.Source, b.Action.Revision, b.Action.IsPinnedByDefault)
         && a.Action.Parameters.Count == b.Action.Parameters.Count
@@ -564,6 +565,12 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         item.IsRunning = true;
         try
         {
+            var revision = action.ConfirmationRevision;
+            if (!PrinterActionRules.IsConfirmationRevision(revision))
+            {
+                throw new ActionChangedException("Cannot verify this action. Refresh the list or update the app and agent.");
+            }
+
             IReadOnlyDictionary<string, string> values = new Dictionary<string, string>();
             if (action.Parameters.Count > 0)
             {
@@ -582,16 +589,28 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             }
 
             _logger.LogInformation("User ran action {ActionId} on printer {PrinterId}", action.Id, _printerId);
-            await _commands.RunPrinterActionAsync(_printerId, new PrinterActionRun(action.Id, values, on), CancellationToken.None);
+            await _commands.RunPrinterActionAsync(_printerId, new PrinterActionRun(action.Id, new Dictionary<string, string>(values), on)
+            {
+                ConfirmedRevision = revision,
+            }, CancellationToken.None);
             if (on is not null)
             {
                 item.IsOn = on;
-                Shown(item).IsOn = on;
+                var shown = Shown(item);
+                if (shown.Action.ConfirmationRevision == revision)
+                {
+                    shown.IsOn = on;
+                }
             }
             else
             {
                 _ = PauseAsync(item);
             }
+        }
+        catch (ActionChangedException ex)
+        {
+            Refresh();
+            _notifications?.ShowError($"{action.Name} did not run", ex.Message);
         }
         catch (UnconfirmedCommandException ex)
         {
@@ -605,9 +624,9 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         {
             _notifications?.ShowError($"{action.Name} did not run", ex.Message);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _logger.LogError(ex, "Failed to run action {ActionId} on printer {PrinterId}", action.Id, _printerId);
+            _logger.LogError("Failed to run action {ActionId} on printer {PrinterId}", action.Id, _printerId);
             _notifications?.ShowError($"{action.Name} did not run", "Something went wrong. Check the printer and try again.");
         }
         finally

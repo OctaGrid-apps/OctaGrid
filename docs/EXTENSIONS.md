@@ -272,11 +272,18 @@ are asked of the session, not declared in the `ConnectorDescriptor`: `GetActions
 `PrinterActionDescriptor`s, each with an id, a name, an icon key, an optional colour (six hex digits, `RRGGBB`), its kind
 (a button, or a toggle with its current state in `IsOn`), its parameters, its danger and the printer states it may run in.
 
-The client sends only the action's id and values, never G-code. Before `RunActionAsync` is called, the agent checks the
+The client sends the action id, values and the agent's confirmation revision. The agent computes it after applying
+valid overrides. Keep `Revision` for connector code identity. The agent includes non-secret `SettingFieldType.Url`
+fields and the non-secret `url`, `host` and `serialNumber` keys. Declare addresses as URL fields.
+For any additional target settings implement `IPrinterActionTarget`. Include stable identifiers such as a learned serial, exclude
+credentials and telemetry, and guard submission against replacement. Return null while the target is unknown.
+The connector must start the checked submission before returning its task and keep the same target until it completes.
+
+Before `RunActionAsync` is called, the agent checks the
 run against the list `GetActionsAsync` returns at that moment, with what users changed about the action applied (see
 below):
 
-- the action is on the list (otherwise `NotFoundException`);
+- the listed action still matches the confirmed revision (otherwise `ActionChangedException`);
 - the user may run an action that dangerous: `High` needs the permission to send commands, the others the permission
   to control prints (otherwise `ForbiddenException`);
 - the values pass `PrinterActionRules`: only declared parameters, required ones present, one line of at most 256
@@ -285,8 +292,12 @@ below):
 - a toggle says the state to switch to (`PrinterActionRun.On`), so running it twice does no harm, and a button does not;
 - the printer's last reported state is one of the action's `AvailableStates` (otherwise `ActionUnavailableException`).
 
-The state is checked once, when the action starts. Like G-code, the action then runs to its end, and what happens if the
-printer's state changes meanwhile is up to the printer. A value you pass on to the printer (into a macro call, for
+Each separately submitted console line must still match the confirmed definition and allowed states.
+For built-in actions with several physical commands, implement `IMultiCommandPrinterActions`.
+Prepare an ordered sequence bound to the same connection. The agent checks the action again before
+each submission, including between the two chamber lights on a Bambu H2.
+An interrupted sequence can leave the printer partly through an action. Never replay it automatically.
+A value you pass on to the printer (into a macro call, for
 example) still has to be written so that it cannot add anything to the command. Declare actions you know little about,
 such as discovered macros, as `PrinterActionSource.Discovered`. When you cannot tell in which states one is safe to run,
 leave its `AvailableStates` empty: it then never runs until a user chooses its states (Customize). The card marks such an
@@ -306,13 +317,21 @@ they set up:
   hidden, pinned or ordered) is forgotten once the printer has been online on 30 days without it; days on which the
   printer is off do not count.
 
+Discovered actions need a nonempty code revision and `IVerifiedPrinterActions`. Guard the original descriptor
+through the final handoff. Moonraker drops macro metadata on a new connection, Klipper disconnect, shutdown or
+restart. Failed or timed-out discovery leaves macros unavailable and other printer functions independent.
+Keep `IsActionListComplete` false until a successful discovery so missing actions do not count toward expiry.
+Only a successful current discovery can supply executable macros. The top-level fingerprint cannot cover helper
+macros, firmware changes outside observed notifications or atomic execution on the printer. Exclude these macros
+from unattended use.
+
 The Moonraker connector offers each Klipper macro this way, with no states, a revision hashed from its template (each
 line trimmed, empty lines left out, so reformatting alone does not change it), and `ActionsChanged` raised after each
 read of the macros. The parameters its template reads (`params.TEMP`,
 `params['TEMP']`, `'TEMP' in params`) become optional text fields, filled in with a written-out `default(...)`. A field
 left empty is not sent, so the macro's own default applies; a value is sent as `KEY=value` and may hold no space,
 quote, `;` or `#`, so it cannot add a parameter, a command or a comment. What a value means is Klipper's to check: it
-refuses a temperature above a heater's `max_temp`, and its reason reaches the user.
+refuses a temperature above a heater's `max_temp`, and an aborted macro may already have moved the printer.
 
 The Bambu Lab connector offers a **Chamber light** toggle, which runs in any state. It switches every chamber light the
 printer lists in its `lights_report` (`chamber_light`, and `chamber_light2` on the H2 models), as Bambu Studio does, and
@@ -368,7 +387,9 @@ M104 S{nozzle}
 
 It is saved with the printer and pushed to its agent with the printer's profile (`ApplyPrinterProfilesRequest.ActionSettings`),
 and the agent lists it as `PrinterActionSource.UserDefined`. The agent fills it in and sends it line by line through
-`IConsoleInput`, so such a connector needs nothing more. Implement `IUserActions` when the printer takes G-code but
+`IConsoleInput.PrepareActionLineSender`. It defaults to `SendCommandAsync`. Override it to bind the sequence to
+one connection across reconnects and to report `UnconfirmedCommandException` if motion may have started,
+even on the first line. Implement `IUserActions` when the printer takes G-code but
 reports no console, or when it can take an action's lines together: `RunGcodeAsync` then gets all of them in one call.
 The Bambu Lab connector does, and sends them as one `gcode_line` command, so a lost connection cannot cut an action short
 between two lines. When a printer does not answer, or the connection ends first, throw `UnconfirmedCommandException`: the user is told that the action

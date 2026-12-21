@@ -11,12 +11,15 @@ namespace OctaGrid.Client.Tests;
 /// <summary>The Actions card of the printer page: what it lists, when an action can run, and what is confirmed first.</summary>
 public class PrinterActionsTests
 {
+    private static readonly string Displayed = "v1:" + new string('A', 64);
+
     private static readonly PrinterActionDescriptor Light =
-        new("light", "Light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>()) { IsOn = false };
+        new("light", "Light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>()) { IsOn = false, ConfirmationRevision = Displayed };
 
     private static readonly PrinterActionDescriptor Home =
         new("macro:HOME_LAZY", "HOME_LAZY", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
         {
+            ConfirmationRevision = Displayed,
             Source = PrinterActionSource.Discovered,
         };
 
@@ -28,7 +31,7 @@ public class PrinterActionsTests
         };
 
     private static readonly PrinterActionDescriptor Purge =
-        new("purge", "Purge", PrinterActionKind.Button, PrinterActionDanger.High, [UniversalPrinterState.Idle]);
+        new("purge", "Purge", PrinterActionKind.Button, PrinterActionDanger.High, [UniversalPrinterState.Idle]) { ConfirmationRevision = Displayed };
 
     private static WorkspacePermissions As(params Permission[] granted) =>
         new(new ApplicationState(new InMemorySettingsStore())
@@ -162,6 +165,18 @@ public class PrinterActionsTests
     }
 
     [Fact]
+    public async Task An_old_descriptor_cannot_borrow_a_revision_from_a_later_list()
+    {
+        var (actions, commands, _) = Create(actions: [Light with { ConfirmationRevision = null }]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        commands.ActionList[0] = Light;
+
+        await Assert.Single(actions.Actions).ToggleCommand.ExecuteAsync(null);
+
+        Assert.Empty(commands.Runs);
+    }
+
+    [Fact]
     public async Task A_low_danger_toggle_runs_without_asking_and_shows_the_new_state()
     {
         var (actions, commands, asked) = Create(actions: [Light]);
@@ -172,6 +187,7 @@ public class PrinterActionsTests
 
         Assert.Empty(asked);
         var run = Assert.Single(commands.Runs);
+        Assert.Equal(Displayed, run.ConfirmedRevision);
         Assert.Equal(("light", (bool?)true), (run.ActionId, run.On));
         Assert.True(light.IsOn);
     }
@@ -262,6 +278,7 @@ public class PrinterActionsTests
     private static readonly PrinterActionDescriptor Fan =
         new("fan", "Set fan", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
         {
+            ConfirmationRevision = Displayed,
             Parameters = [new SettingField("speed", "Speed", SettingFieldType.Number, DefaultValue: "50") { Minimum = 0, Maximum = 100 }],
         };
 

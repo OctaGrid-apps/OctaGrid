@@ -299,3 +299,22 @@ static OctaGrid.Protocol.Messaging.PrinterActionsChanged.operator !=(OctaGrid.Pr
 static OctaGrid.Protocol.Messaging.PrinterActionsChanged.operator ==(OctaGrid.Protocol.Messaging.PrinterActionsChanged? left, OctaGrid.Protocol.Messaging.PrinterActionsChanged? right) -> bool
 static OctaGrid.Protocol.Printers.PrinterActionPins.operator !=(OctaGrid.Protocol.Printers.PrinterActionPins? left, OctaGrid.Protocol.Printers.PrinterActionPins? right) -> bool
 static OctaGrid.Protocol.Printers.PrinterActionPins.operator ==(OctaGrid.Protocol.Printers.PrinterActionPins? left, OctaGrid.Protocol.Printers.PrinterActionPins? right) -> bool
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.Deconstruct(out System.Guid PrinterId, out OctaGrid.Extensions.Models.PrinterActionRun! Run, out OctaGrid.Extensions.Models.PrinterActionDanger MaxDanger) -> void
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.MaxDanger.get -> OctaGrid.Extensions.Models.PrinterActionDanger
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.MaxDanger.init -> void
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.PrinterId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.RequestedBy.get -> string?
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.RequestedBy.init -> void
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.Run.get -> OctaGrid.Extensions.Models.PrinterActionRun!
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.Run.init -> void
+OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.RunConfirmedPrinterActionRequest(System.Guid PrinterId, OctaGrid.Extensions.Models.PrinterActionRun! Run, OctaGrid.Extensions.Models.PrinterActionDanger MaxDanger) -> void
+override OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest!
+override OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? left, OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? left, OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? right) -> bool

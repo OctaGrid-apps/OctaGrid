@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OctaGrid.Protocol.AgentLink;
+using OctaGrid.Protocol.AgentLink.Replies;
+using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Testing;
 
 namespace OctaGrid.Protocol.Tests;
@@ -51,7 +53,7 @@ public sealed class AgentMessageSetTests
     {
         string[] expected =
         [
-            "actions.get", "actions.run", "connection.test", "connectors.get", "console.get", "console.send", "download.abort", "download.chunk", "events.get",
+            "actions.get", "actions.run", "actions.run-confirmed", "connection.test", "connectors.get", "console.get", "console.send", "download.abort", "download.chunk", "events.get",
             "extensions.approve", "extensions.dev-folder.get", "extensions.dev-folder.reload", "extensions.dev-folder.set",
             "extensions.get", "extensions.install", "extensions.set-enabled", "extensions.uninstall",
             "files.delete", "files.details", "files.download", "files.list", "files.store", "files.thumbnail",
@@ -104,6 +106,26 @@ public sealed class AgentMessageSetTests
 
         static IEnumerable<Type> SampleTypes(IEnumerable<object> samples) =>
             samples.Select(s => s.GetType()).OrderBy(t => t.Name, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void Confirmation_revisions_survive_the_wire_and_old_messages_do_not_invent_them()
+    {
+        var revision = AgentMessageSamples.ConfirmationRevision;
+        var request = AgentMessageSamples.Requests.OfType<RunConfirmedPrinterActionRequest>().Single();
+        var reply = AgentMessageSamples.Replies.OfType<PrinterActionsReply>().Single();
+        var run = JsonSerializer.Serialize<AgentRequest>(request, Json);
+        var list = JsonSerializer.Serialize<AgentReply>(reply, Json);
+
+        Assert.Equal(revision, Assert.IsType<RunConfirmedPrinterActionRequest>(JsonSerializer.Deserialize<AgentRequest>(run, Json)).Run.ConfirmedRevision);
+        Assert.Equal(revision, Assert.IsType<PrinterActionsReply>(JsonSerializer.Deserialize<AgentReply>(list, Json)).Actions[0].ConfirmationRevision);
+
+        var previousRun = System.Text.Json.Nodes.JsonNode.Parse(run)!;
+        var previousList = System.Text.Json.Nodes.JsonNode.Parse(list)!;
+        Assert.True(previousRun["run"]!.AsObject().Remove("confirmedRevision"));
+        Assert.True(previousList["actions"]![0]!.AsObject().Remove("confirmationRevision"));
+        Assert.Null(Assert.IsType<RunConfirmedPrinterActionRequest>(previousRun.Deserialize<AgentRequest>(Json)).Run.ConfirmedRevision);
+        Assert.Null(Assert.IsType<PrinterActionsReply>(previousList.Deserialize<AgentReply>(Json)).Actions[0].ConfirmationRevision);
     }
 
     [Fact]

@@ -11,6 +11,7 @@ using MQTTnet.Formatter;
 using MQTTnet.Protocol;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
+using ActionChangedException = OctaGrid.Extensions.Models.Exceptions.ActionChangedException;
 using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
 using NotFoundException =OctaGrid.Extensions.Models.Exceptions.NotFoundException;
 using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
@@ -20,7 +21,7 @@ using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IPrinterActions, IUserActions
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget
 {
     private const int DefaultPort = 8883;
     private const string Username = "bblp";
@@ -363,12 +364,47 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_actions.Actions());
 
-    public async Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken)
+    public string? GetActionTarget(string actionId)
     {
+        lock (_actions.Gate)
+        {
+            if (_serial is not { Length: > 0 } serial)
+            {
+                return null;
+            }
+
+            return actionId == BambuActions.ChamberLight ? $"{serial}:{_actions.LightTarget}" : serial;
+        }
+    }
+
+    public Task DispatchAsync(string actionId, string target, Func<Task> submit)
+    {
+        lock (_actions.Gate)
+        {
+            if (target != GetActionTarget(actionId))
+            {
+                throw new ActionChangedException("The printer or its lights changed. Refresh and review the action again.");
+            }
+
+            return submit();
+        }
+    }
+
+    public Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken) =>
+        Task.FromException(new ActionChangedException("Update the agent to verify each light command."));
+
+    public IReadOnlyList<Func<CancellationToken, Task>> PrepareCommands(PrinterActionRun run)
+    {
+        var client = _client ?? throw new NotFoundException(NotConnectedMessage);
+        var commands = new List<Func<CancellationToken, Task>>();
         foreach (var command in _actions.Commands(run))
         {
-            await SendAsync(command, "switch the chamber light", cancellationToken).ConfigureAwait(false);
+            commands.Add(ct => client == _client
+                ? SendAsync(command, "switch the chamber light", ct)
+                : throw new NotFoundException(NotConnectedMessage));
         }
+
+        return commands;
     }
 
     // One message for the whole action, so a lost connection cannot cut it short between two lines.
@@ -853,8 +889,18 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         // pushall couldn't be addressed before this, so it goes out now.
         if (_serial is null && TryGetSerialFromTopic(e.ApplicationMessage.Topic, out var learned))
         {
-            _serial = learned;
-            _learnedSerial = learned;
+            lock (_actions.Gate)
+            {
+                if (client != _client)
+                {
+                    return;
+                }
+
+                _serial = learned;
+                _learnedSerial = learned;
+            }
+
+            ActionsChanged?.Invoke(this, EventArgs.Empty);
             _logger.LogInformation("Learned serial number '{SerialNumber}' for Bambu printer {PrinterId}", learned, PrinterId);
             _ = RequestFullStateAsync(client, ct);
         }
@@ -1018,7 +1064,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstReport = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        _serial = _profile.Settings.GetValueOrDefault("serialNumber") is { Length: > 0 } configured ? configured : null;
+        lock (_actions.Gate)
+        {
+            _serial = _profile.Settings.GetValueOrDefault("serialNumber") is { Length: > 0 } configured ? configured : null;
+        }
         _loaded = BambuLoadedFilaments.None;
         _jobFile = null;
         Interlocked.Exchange(ref _lastPushAll, 0);
@@ -1145,7 +1194,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
         finally
         {
-            _client = null;
+            lock (_actions.Gate)
+            {
+                _client = null;
+            }
             _replies.FailAll(new NotFoundException(NotConnectedMessage));
         }
     }

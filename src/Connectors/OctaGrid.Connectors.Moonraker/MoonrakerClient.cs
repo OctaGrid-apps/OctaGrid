@@ -9,7 +9,7 @@ using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
 
-internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IPrinterActions
+internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions
 {
     // Subscribed to besides the temperatures. print_stats.message holds why a print failed (state "error");
     // webhooks.state_message only explains Klipper itself.
@@ -40,12 +40,11 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     private readonly SemaphoreSlim _subscribing = new(1, 1);
     private IConsoleSink? _console;
 
-    // The macros found when the session last subscribed. Kept across a reconnect: an offline printer runs no action anyway.
-    private volatile IReadOnlyList<PrinterActionDescriptor> _actions = [];
+    private volatile MacroCatalog _macros = new();
 
     /// <inheritdoc />
     public event EventHandler? ActionsChanged;
-    private JsonRpc? _jsonRpc;
+    private volatile JsonRpc? _jsonRpc;
     private MoonrakerListener? _listener;
 
     // The files of the last listing by path, replaced as a whole on each listing.
@@ -314,29 +313,54 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.cancel", cancellationToken: cancellationToken);
     }
 
-    public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(_actions);
+    public bool IsActionListComplete => _macros.IsComplete;
 
-    public async Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken)
+    public Func<string, CancellationToken, Task> PrepareActionLineSender()
     {
+        var catalog = _macros;
         var rpc = RequireRpc();
-        var action = _actions.FirstOrDefault(a => a.Id == run.ActionId);
-        var macro = action is null ? null : KlipperMacros.MacroOf(run.ActionId);
-        if (macro is null)
+        return catalog.BindSender((line, ct) => catalog == _macros && rpc == _jsonRpc
+            ? SubmitActionAsync(rpc, line, ct)
+            : throw new ActionChangedException("The printer reconnected. Review the action again."));
+    }
+
+    public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_macros.Actions);
+
+    public Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken)
+    {
+        return Task.FromException(_jsonRpc is null
+            ? new NotFoundException("The printer is not connected.")
+            : new ActionChangedException("Update the agent to verify this macro before running it."));
+    }
+
+    public async Task RunVerifiedActionAsync(PrinterActionDescriptor expected, PrinterActionRun run, CancellationToken cancellationToken)
+    {
+        var catalog = _macros;
+        var macro = KlipperMacros.MacroOf(run.ActionId);
+        if (macro is null || expected.Id != run.ActionId)
         {
-            throw new NotFoundException("The printer has no such action. Reload its actions and try again.");
+            throw new ActionChangedException("The macro changed. Refresh and review it again.");
         }
 
-        var command = KlipperMacros.CommandOf(macro, action!.Parameters, run.Arguments);
-        _logger.LogInformation("Running macro {Macro} on Moonraker printer {PrinterId}", macro, PrinterId);
+        var command = KlipperMacros.CommandOf(macro, expected.Parameters, run.Arguments);
+        await catalog.DispatchAsync(expected, () => SubmitActionAsync(RequireRpc(), command, cancellationToken));
+    }
+
+    internal static async Task SubmitActionAsync(JsonRpc rpc, string command, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
             await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.gcode.script", new { script = command }, cancellationToken: cancellationToken);
         }
-        catch (RemoteInvocationException ex)
+        catch (RemoteInvocationException)
         {
-            // Klipper refused or aborted the macro; its reason is for the user.
-            throw new ValidationException("actionId", ex.Message);
+            throw new UnconfirmedCommandException("Klipper rejected or aborted the action. Check the printer for partial execution.");
+        }
+        catch (Exception)
+        {
+            throw new UnconfirmedCommandException("The action may have run. Check the printer before issuing another command.");
         }
     }
 
@@ -475,14 +499,14 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
     // Finds the printer's sensors and subscribes to them and the print status. Moonraker answers a subscribe with the
     // full status of what it now covers, and a new subscribe replaces the connection's previous one.
-    private async Task SubscribeAsync(JsonRpc rpc, MoonrakerListener listener, CancellationToken ct)
+    private async Task SubscribeAsync(JsonRpc rpc, MoonrakerListener listener, MacroCatalog catalog, object generation, CancellationToken ct)
     {
         await _subscribing.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var sensors = await DiscoverSensorsAsync(rpc, ct).ConfigureAwait(false);
             listener.UseSensors(sensors);
-            await DiscoverMacrosAsync(rpc, ct).ConfigureAwait(false);
+            await DiscoverMacrosAsync(rpc, catalog, generation, ct).ConfigureAwait(false);
 
             // Bounded: a peer that accepts the socket but never answers must not hang the session.
             var subscribeCall = rpc.InvokeWithParameterObjectAsync<JsonElement>(
@@ -499,20 +523,21 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
     }
 
-    // A printer whose macros cannot be read keeps the ones found before: they are only offered, never run unchecked.
-    private async Task DiscoverMacrosAsync(JsonRpc rpc, CancellationToken ct)
+    internal async Task DiscoverMacrosAsync(JsonRpc rpc, MacroCatalog catalog, object generation, CancellationToken ct)
     {
         try
         {
             var queryCall = rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.objects.query", KlipperMacros.Query, CancellationToken.None);
-            _actions = KlipperMacros.Discover(await queryCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false));
-            _logger.LogDebug("Found {MacroCount} macros on Moonraker printer {PrinterId}", _actions.Count, PrinterId);
-            ActionsChanged?.Invoke(this, EventArgs.Empty);
+            var actions = KlipperMacros.ReadCatalog(await queryCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false));
+            if (actions is not null && catalog.Publish(generation, actions))
+            {
+                ActionsChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
-        catch (RemoteInvocationException ex)
+        catch (RemoteRpcException)
         {
             // Klipper is not ready yet. Its ready notification starts another subscribe, which finds them then.
-            _logger.LogDebug(ex, "Moonraker printer {PrinterId} could not list its macros yet", PrinterId);
+            _logger.LogDebug("Moonraker printer {PrinterId} could not list its macros yet", PrinterId);
         }
         catch (TimeoutException ex)
         {
@@ -538,8 +563,19 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
     }
 
+    private object InvalidateMacros(MacroCatalog catalog)
+    {
+        var generation = catalog.Invalidate();
+        if (catalog == _macros)
+        {
+            ActionsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return generation;
+    }
+
     // After a Klipper restart: its configuration, and with it the sensors, may have changed.
-    private async Task SubscribeAgainAsync(JsonRpc? rpc, MoonrakerListener? listener, CancellationToken ct)
+    private async Task SubscribeAgainAsync(JsonRpc? rpc, MoonrakerListener? listener, MacroCatalog catalog, CancellationToken ct)
     {
         if (rpc is null || listener is null)
         {
@@ -548,7 +584,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
         try
         {
-            await SubscribeAsync(rpc, listener, ct).ConfigureAwait(false);
+            await SubscribeAsync(rpc, listener, catalog, InvalidateMacros(catalog), ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -562,6 +598,9 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
     private async Task RunSessionAsync(Guid printerId, ClientWebSocket ws, ITelemetrySink telemetry, CancellationToken ct)
     {
+        var catalog = new MacroCatalog();
+        var generation = catalog.Invalidate();
+        _macros = catalog;
         JsonRpc? sessionRpc = null;
         MoonrakerListener? sessionListener = null;
         sessionListener = new MoonrakerListener(
@@ -570,7 +609,8 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             _loggerFactory.CreateLogger<MoonrakerListener>(),
             _console,
             fileName => _ = LoadFileMetadataAsync(sessionRpc, sessionListener, fileName, ct),
-            () => _ = SubscribeAgainAsync(sessionRpc, sessionListener, ct));
+            () => _ = SubscribeAgainAsync(sessionRpc, sessionListener, catalog, ct),
+            () => InvalidateMacros(catalog));
         _listener = sessionListener;
         var handler = new WebSocketMessageHandler(ws, new SystemTextJsonFormatter());
         var rpc = new JsonRpc(handler, _listener);
@@ -582,7 +622,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         // tears the connection down (and the fields are cleared) instead of leaking a dead session.
         try
         {
-            await SubscribeAsync(rpc, sessionListener, ct).ConfigureAwait(false);
+            await SubscribeAsync(rpc, sessionListener, catalog, generation, ct).ConfigureAwait(false);
 
             // Completes when the connection drops. No polling needed.
             await rpc.Completion.WaitAsync(ct).ConfigureAwait(false);
@@ -596,6 +636,8 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         {
             // Don't leave the fields pointing at a disposed connection: commands would keep
             // invoking on it and get their pending calls cancelled.
+            InvalidateMacros(catalog);
+            _macros = new MacroCatalog();
             _jsonRpc = null;
             _listener = null;
             rpc.Dispose();
