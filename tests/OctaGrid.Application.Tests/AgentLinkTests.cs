@@ -297,13 +297,13 @@ public sealed class AgentLinkTests : IDisposable
         new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
 
     private AgentProfilesPublisher Publisher(Data.OctaGridContext context, AgentProfileRetries? retries = null) =>
-        new(context, new AgentProfilesService(_fixture.Profiles(context), _fixture.Link), retries ?? Retries());
+        new(context, new AgentProfilesService(_fixture.Profiles(context), _fixture.Link, new AgentPushGate()), retries ?? Retries());
 
     private AgentProfileRetries Retries() =>
         new(new ServiceCollection()
             .AddScoped(_ => _fixture.NewContext())
             .AddScoped(sp => _fixture.Profiles(sp.GetRequiredService<Data.OctaGridContext>()))
-            .AddScoped(sp => new AgentProfilesService(sp.GetRequiredService<PrinterProfiles>(), _fixture.Link))
+            .AddScoped(sp => new AgentProfilesService(sp.GetRequiredService<PrinterProfiles>(), _fixture.Link, new AgentPushGate()))
             .BuildServiceProvider()
             .GetRequiredService<IServiceScopeFactory>());
 }

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OctaGrid.Application.Agents;
 using OctaGrid.Application.Services;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -45,7 +46,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
             Assert.Equal([UniversalPrinterState.Idle], listed.AvailableStates);
             Assert.Equal(110, Assert.Single(listed.Parameters).Maximum);
 
-            await new AgentProfilesService(_fixture.Profiles(context), _fixture.Link).Push(_fixture.AgentId, None);
+            await new AgentProfilesService(_fixture.Profiles(context), _fixture.Link, new AgentPushGate()).Push(_fixture.AgentId, None);
         }
 
         var apply = Assert.IsType<ApplyPrinterProfilesRequest>(Assert.Single(_fixture.Link.Sent).Request);
@@ -274,7 +275,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
             Assert.Equal(("Home", "home", "4C9AFF", PrinterActionDanger.Low), (saved.Name, saved.Icon, saved.Color, saved.Danger));
             Assert.Equal([UniversalPrinterState.Idle, UniversalPrinterState.Paused], saved.AvailableStates);
 
-            await new AgentProfilesService(_fixture.Profiles(context), _fixture.Link).Push(_fixture.AgentId, None);
+            await new AgentProfilesService(_fixture.Profiles(context), _fixture.Link, new AgentPushGate()).Push(_fixture.AgentId, None);
             await Service(context).ResetOverride(_fixture.UserId, printer.Id, "macro:HOME_LAZY", None);
             Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
         }

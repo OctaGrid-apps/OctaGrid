@@ -72,6 +72,7 @@ public static class DependencyInjection
         services.AddSingleton<PrintPictureExpiry>();
         services.AddSingleton<LibraryContentRetries>();
         services.AddSingleton<AgentProfileRetries>();
+        services.AddSingleton<AgentPushGate>();
         services.AddSingleton<PrinterStateRecorder>();
         services.AddSingleton<MissingPrinterActionsExpiry>();
 

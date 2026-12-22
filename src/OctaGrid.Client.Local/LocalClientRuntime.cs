@@ -66,7 +66,13 @@ internal sealed class LocalClientRuntime : IClientRuntime
         _detailsRetries = detailsRetries;
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    // Started on the UI thread. Without this every loop below would resume there, and SQLite's async methods run
+    // synchronously, so each delivered event and each printer session started would freeze the window. The token is not
+    // passed on: a runtime that is started also stops its agent.
+    public Task StartAsync(CancellationToken cancellationToken) =>
+        Task.Run(() => RunAsync(cancellationToken), CancellationToken.None);
+
+    private async Task RunAsync(CancellationToken cancellationToken)
     {
         // Listening starts before the agent gets its printers, so nothing reported while they connect is missed.
         using var listening = _notifications.Start();
@@ -106,6 +112,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
             {
                 // Also after a loop failed: the agent's printer sessions must end with the app.
                 await _agent.DisposeAsync();
+                // The window stays usable while the sessions end, so a switch can still be made meanwhile.
+                await _calls.WhenSavedAsync();
             }
         }
     }
