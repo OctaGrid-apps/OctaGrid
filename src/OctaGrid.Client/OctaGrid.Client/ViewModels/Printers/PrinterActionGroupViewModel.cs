@@ -17,6 +17,9 @@ public sealed class PrinterActionGroupViewModel
 
     public PrinterActionSource? Source { get; }
 
+    /// <summary>The card the group is listed on, whose command its setup notice calls.</summary>
+    public PrinterActionsViewModel? Owner { get; init; }
+
     public bool IsPinned => Source is null;
 
     public string Title => Source switch
@@ -46,6 +49,9 @@ public sealed class PrinterActionGroupViewModel
     }
 
     public bool HasSetupNotice => SetupNotice is not null;
+
+    /// <summary>Whether this user may hide the actions the setup notice counts.</summary>
+    public bool CanHideUnset => Items.Any(i => i.NeedsSetup && i.CanHide);
 
     /// <summary>Says that the dashboard card does not show every pinned action; null while it does.</summary>
     public string? PinnedNotice =>

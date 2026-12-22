@@ -301,7 +301,8 @@ A value you pass on to the printer (into a macro call, for
 example) still has to be written so that it cannot add anything to the command. Declare actions you know little about,
 such as discovered macros, as `PrinterActionSource.Discovered`. When you cannot tell in which states one is safe to run,
 leave its `AvailableStates` empty: it then never runs until a user chooses its states (Customize). The card marks such an
-action with a dot and counts them under its group's heading ("28 macros need setup before they can run").
+action with a dot and counts them under its group's heading ("28 macros need setup before they can run"). **Hide all** next to
+that count hides them for everyone; only a user who may manage the printer sees it.
 
 Users' changes are kept by action id, so two things protect them from an action that only shares an id with the one
 they set up:

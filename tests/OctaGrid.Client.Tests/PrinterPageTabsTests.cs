@@ -81,8 +81,16 @@ public class PrinterPageTabsTests
         public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<string>>(Hidden.ToList());
 
+        /// <summary>The action whose hiding the backend refuses.</summary>
+        public string? RefusesToHide { get; set; }
+
         public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken)
         {
+            if (actionId == RefusesToHide)
+            {
+                return Task.FromException(new ValidationException("actionId", "The printer hides too many actions."));
+            }
+
             if (hidden)
             {
                 Hidden.Add(actionId);

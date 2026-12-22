@@ -71,6 +71,26 @@ public sealed class LocalModeThreadingTests : IDisposable
     }
 
     [Fact]
+    public async Task Hiding_an_action_saves_it_off_the_ui_thread()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var ui = new SingleThreadContext();
+        var user = new ProbingCurrentUser(ui);
+        await using var provider = NewLocalMode(user, new ProbingLink(ui));
+        await provider.GetRequiredService<IClientStartup>().PrepareAsync(token);
+        var workspace = Assert.Single(await provider.GetRequiredService<IWorkspacesClient>().GetWorkspaceListAsync(token));
+        var request = new CreatePrinterRequest("Voron", "octagrid.moonraker", new Dictionary<string, string> { ["url"] = "http://127.0.0.1:1" }, new Dictionary<string, string>(), Enabled: false);
+        var printer = await provider.GetRequiredService<IPrintersClient>().CreatePrinterAsync(workspace.Id, request, token);
+        var commands = provider.GetRequiredService<IPrinterCommandsClient>();
+
+        user.Watch();
+        await ui.RunAsync(() => commands.SetPrinterActionHiddenAsync(printer.Id, "macro:PURGE", true, token));
+
+        Assert.False(user.CalledOnUi, "The save ran on the UI thread.");
+        Assert.Equal(["macro:PURGE"], await commands.GetHiddenPrinterActionsAsync(printer.Id, token));
+    }
+
+    [Fact]
     public async Task Stopping_waits_for_a_switch_that_is_still_being_saved()
     {
         var token = TestContext.Current.CancellationToken;

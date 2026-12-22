@@ -401,7 +401,21 @@
                                                         </StackPanel>
                                                         <StackPanel Classes="inline" IsVisible="{Binding HasSetupNotice}">
                                                             <Ellipse Classes="setup-dot" />
-                                                            <TextBlock Classes="caption secondary" Text="{Binding SetupNotice}" />
+                                                            <TextBlock
+                                                                VerticalAlignment="Center"
+                                                                Classes="caption secondary"
+                                                                Text="{Binding SetupNotice}" />
+                                                            <HyperlinkButton
+                                                                MinHeight="0"
+                                                                Padding="0"
+                                                                VerticalAlignment="Center"
+                                                                AutomationProperties.Name="Hide all actions that need setup"
+                                                                Command="{Binding Owner.HideUnsetActionsCommand, FallbackValue={x:Null}}"
+                                                                CommandParameter="{Binding}"
+                                                                IsVisible="{Binding CanHideUnset}"
+                                                                ToolTip.Tip="Hide them for everyone. Edit mode lists them again.">
+                                                                <TextBlock Classes="caption" Text="Hide all" />
+                                                            </HyperlinkButton>
                                                         </StackPanel>
                                                         <ItemsControl ClipToBounds="False" ItemsSource="{Binding Items}">
                                                             <ItemsControl.ItemsPanel>
