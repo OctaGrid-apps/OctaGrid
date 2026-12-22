@@ -70,6 +70,88 @@ public sealed class LocalModeThreadingTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Stopping_waits_for_a_switch_that_is_still_being_saved()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var ui = new SingleThreadContext();
+        var user = new ProbingCurrentUser(ui);
+        await using var provider = NewLocalMode(user, new ProbingLink(ui));
+        await provider.GetRequiredService<IClientStartup>().PrepareAsync(token);
+        var workspace = Assert.Single(await provider.GetRequiredService<IWorkspacesClient>().GetWorkspaceListAsync(token));
+        var printers = provider.GetRequiredService<IPrintersClient>();
+        var request = new CreatePrinterRequest("Voron", "octagrid.moonraker", new Dictionary<string, string> { ["url"] = "http://127.0.0.1:1" }, new Dictionary<string, string>(), Enabled: false);
+        var printer = await printers.CreatePrinterAsync(workspace.Id, request, token);
+        var runtimes = new ClientRuntimeHost(provider.GetServices<IClientRuntime>());
+        runtimes.Start();
+
+        using var held = user.Hold();
+        var saving = printers.SetPrinterEnabledAsync(printer.Id, true, token);
+        var stopping = runtimes.StopAsync(Patient);
+
+        // The delay only bounds how long a stop that does not wait gets to show it; it cannot fail a correct one.
+        var first = await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromMilliseconds(500), token));
+        held.Set();
+        await stopping;
+
+        Assert.NotSame(stopping, first);
+        Assert.True(saving.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task A_switch_made_while_the_agent_is_stopping_is_waited_for()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var ui = new SingleThreadContext();
+        var link = new ProbingLink(ui);
+        await using var provider = NewLocalMode(new ProbingCurrentUser(ui), link);
+        await provider.GetRequiredService<IClientStartup>().PrepareAsync(token);
+        var calls = provider.GetRequiredService<LocalCalls>();
+        var runtime = provider.GetServices<IClientRuntime>().OfType<LocalClientRuntime>().Single();
+        using var stop = new CancellationTokenSource();
+        var agentReply = link.HoldReplies();
+        var running = runtime.StartAsync(stop.Token);
+        await link.Asked.WaitAsync(Patient, token);
+
+        // The runtime is stopping, but cannot finish before the agent has answered.
+        await stop.CancelAsync();
+        var stored = new TaskCompletionSource();
+        var save = calls.SaveOffCallerThread<IServiceProvider>((_, _) => stored.Task, token);
+        agentReply.SetResult();
+
+        // The delay only bounds how long a stop that does not wait gets to show it; it cannot fail a correct one.
+        await Task.WhenAny(running, Task.Delay(TimeSpan.FromMilliseconds(500), token));
+        Assert.False(running.IsCompleted);
+        stored.SetResult();
+        await running.WaitAsync(Patient, token);
+        Assert.True(save.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task Waiting_for_saves_includes_one_started_during_the_wait()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var ui = new SingleThreadContext();
+        await using var provider = NewLocalMode(new ProbingCurrentUser(ui), new ProbingLink(ui));
+        await provider.GetRequiredService<IClientStartup>().PrepareAsync(token);
+        var calls = provider.GetRequiredService<LocalCalls>();
+        var first = new TaskCompletionSource();
+        var second = new TaskCompletionSource();
+
+        var firstSave = calls.SaveOffCallerThread<IServiceProvider>((_, _) => first.Task, token);
+        var waiting = calls.WhenSavedAsync();
+        var secondSave = calls.SaveOffCallerThread<IServiceProvider>((_, _) => second.Task, token);
+        first.SetResult();
+        await firstSave;
+
+        // Completes the second save only once the wait has had the chance to end without it.
+        await Task.WhenAny(waiting, Task.Delay(TimeSpan.FromMilliseconds(500), token));
+        Assert.False(waiting.IsCompleted);
+        second.SetResult();
+        await waiting.WaitAsync(Patient, token);
+        Assert.True(secondSave.IsCompletedSuccessfully);
+    }
+
     private ServiceProvider NewLocalMode(ICurrentUserAccessor user, IAgentLink link)
     {
         var extensions = Path.Combine(_folder, "extensions");
@@ -150,6 +232,7 @@ public sealed class LocalModeThreadingTests : IDisposable
         private Guid? _userId;
         private volatile bool _watching;
         private volatile bool _calledOnUi;
+        private volatile ManualResetEventSlim? _held;
 
         public ProbingCurrentUser(SingleThreadContext ui) => _ui = ui;
 
@@ -157,11 +240,15 @@ public sealed class LocalModeThreadingTests : IDisposable
 
         public void Watch() => _watching = true;
 
+        /// <summary>Makes every call from now on wait until the returned event is set.</summary>
+        public ManualResetEventSlim Hold() => _held = new ManualResetEventSlim();
+
         public void Clear() => _userId = null;
 
         public Guid? GetCurrentUserId()
         {
             _calledOnUi |= _watching && _ui.IsCurrent;
+            _held?.Wait(Patient);
             return _userId;
         }
 
@@ -172,16 +259,29 @@ public sealed class LocalModeThreadingTests : IDisposable
     private sealed class ProbingLink : IAgentLink
     {
         private readonly ConcurrentDictionary<Guid, TaskCompletionSource<bool>> _sent = new();
+        private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly SingleThreadContext _ui;
+        private Task _replies = Task.CompletedTask;
 
         public ProbingLink(SingleThreadContext ui) => _ui = ui;
+
+        /// <summary>Completes once the agent has been sent anything.</summary>
+        public Task Asked => _asked.Task;
+
+        /// <summary>Makes the agent answer only once the returned source completes, whether or not the request is cancelled.</summary>
+        public TaskCompletionSource HoldReplies()
+        {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _replies = release.Task;
+            return release;
+        }
 
         /// <summary>Completes once the agent is sent the printer: true when that happened on the UI thread.</summary>
         public Task<bool> PrinterSent(Guid printerId) => Sent(printerId).Task;
 
         public AgentConnectionState GetConnectionState(Guid agentId) => AgentConnectionState.Online;
 
-        public Task<TReply> SendAsync<TReply>(Guid agentId, AgentRequest<TReply> request, CancellationToken cancellationToken)
+        public async Task<TReply> SendAsync<TReply>(Guid agentId, AgentRequest<TReply> request, CancellationToken cancellationToken)
             where TReply : AgentReply
         {
             var profiles = Assert.IsType<ApplyPrinterProfilesRequest>(request).Profiles;
@@ -190,7 +290,9 @@ public sealed class LocalModeThreadingTests : IDisposable
                 Sent(profile.PrinterId).TrySetResult(_ui.IsCurrent);
             }
 
-            return Task.FromResult((TReply)(AgentReply)new AgentAck());
+            _asked.TrySetResult();
+            await _replies;
+            return (TReply)(AgentReply)new AgentAck();
         }
 
         public AgentNotificationSubscription Subscribe(AgentNotificationChannel channel) => new(channel);

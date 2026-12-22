@@ -208,6 +208,7 @@ public sealed class PrintStartTests : IDisposable
             await new PrinterStateService(context).RecordStateChange(
                 _fixture.AgentId,
                 new PrinterStateChanged(printerId, previous, state, fileName, _time.GetUtcNow().AddMinutes(minutesLater)),
+                new PrintStartMatch(),
                 Token);
         }
 

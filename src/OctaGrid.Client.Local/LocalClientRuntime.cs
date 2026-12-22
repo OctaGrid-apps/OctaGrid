@@ -112,6 +112,8 @@ internal sealed class LocalClientRuntime : IClientRuntime
             {
                 // Also after a loop failed: the agent's printer sessions must end with the app.
                 await _agent.DisposeAsync();
+                // The window stays usable while the sessions end, so a switch can still be made meanwhile.
+                await _calls.WhenSavedAsync();
             }
         }
     }

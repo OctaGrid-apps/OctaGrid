@@ -60,10 +60,12 @@ public sealed class PrinterStateService
     /// <summary>Applies a reported state change to the printer's status and print jobs.</summary>
     /// <param name="agentId">The agent that reported it.</param>
     /// <param name="change">What it reported.</param>
+    /// <param name="startMatch">The same one for every try at recording this report.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    public async Task RecordStateChange(Guid agentId, PrinterStateChanged change, CancellationToken cancellationToken)
+    public async Task RecordStateChange(Guid agentId, PrinterStateChanged change, PrintStartMatch startMatch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(startMatch);
 
         var printer = await _context.Printers.FirstOrDefaultAsync(p => p.Id == change.PrinterId, cancellationToken);
 
@@ -83,6 +85,9 @@ public sealed class PrinterStateService
             .FirstOrDefaultAsync(j => j.PrinterId == change.PrinterId && j.Outcome == null, cancellationToken);
         var started = PrintJob.Follow(current, printer.WorkspaceId, change.PrinterId, printer.Name, ToObservation(change));
 
+        // Found before the first save, so that a retry after either save keeps to the same start.
+        var start = started is null ? null : await FindStartAsync(started, startMatch, cancellationToken);
+
         // EF does not know the unique index on running jobs is filtered, so it does not order ending the old job before
         // inserting the new one; ending it in a save of its own keeps that order. No transaction: the context signals
         // the outbox after each save, before a commit. If the second save fails, the next report starts the job.
@@ -93,7 +98,15 @@ public sealed class PrinterStateService
 
         if (started is not null)
         {
-            await TakeStartAsync(started, cancellationToken);
+            // A job OctaGrid started takes what the start chose. The start is removed in the job's own save, so a save
+            // that fails keeps it for the next report; its Version makes that save fail with a ConflictException when a
+            // newer start replaced it or another job took it since, so one start goes to one job.
+            if (start is not null)
+            {
+                started.TakeStart(start);
+                _context.PrintStarts.Remove(start);
+            }
+
             _context.PrintJobs.Add(started);
         }
 
@@ -121,19 +134,16 @@ public sealed class PrinterStateService
         }
     }
 
-    // A job OctaGrid started takes what the start chose. The start is removed in the job's own save, so a save that
-    // fails keeps it for the next report; its Version makes that save fail with a ConflictException when a newer start
-    // replaced it or another job took it since, so one start goes to one job.
-    private async Task TakeStartAsync(PrintJob job, CancellationToken cancellationToken)
+    // The start command that began the job, or null when none did or when a newer one replaced the one an earlier try found.
+    private async Task<PrintStart?> FindStartAsync(PrintJob job, PrintStartMatch startMatch, CancellationToken cancellationToken)
     {
         var start = await _context.PrintStarts.FirstOrDefaultAsync(s => s.PrinterId == job.PrinterId, cancellationToken);
-        if (start is null || !start.Began(job))
+        if (start is not null && !start.Began(job))
         {
-            return;
+            start = null;
         }
 
-        job.TakeStart(start);
-        _context.PrintStarts.Remove(start);
+        return startMatch.Allows(start) ? start : null;
     }
 
     private static PrinterObservation ToObservation(PrinterStateChanged change) =>

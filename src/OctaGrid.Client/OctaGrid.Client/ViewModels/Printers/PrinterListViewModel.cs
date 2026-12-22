@@ -14,6 +14,8 @@ namespace OctaGrid.Client.ViewModels;
 
 public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 {
+    // By id, because a reload or a change notification replaces a printer's row while its switch is being saved.
+    private readonly HashSet<Guid> _changingEnabled = [];
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly IAgentsClient? _agents;
     private readonly ConnectorCatalog? _connectors;
@@ -66,15 +68,36 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
     private void UpdatePrinterCount() => PrinterCount = Printers.OfType<PrinterListItem>().Count();
 
-    private PrinterListItem ToListItem(PrinterResponse printer) =>
-        printer.ToPrinterListItem(_connectors?.Find(printer.AgentId, printer.ConnectorId));
+    private PrinterListItem ToListItem(PrinterResponse printer)
+    {
+        var item = printer.ToPrinterListItem(_connectors?.Find(printer.AgentId, printer.ConnectorId));
+        item.IsChangingEnabled = _changingEnabled.Contains(printer.Id);
+        return item;
+    }
+
+    private void SetChangingEnabled(Guid printerId, bool changing)
+    {
+        if (changing)
+        {
+            _changingEnabled.Add(printerId);
+        }
+        else
+        {
+            _changingEnabled.Remove(printerId);
+        }
+
+        foreach (var row in Printers.OfType<PrinterListItem>().Where(p => p.Id == printerId))
+        {
+            row.IsChangingEnabled = changing;
+        }
+    }
 
     // Several printers can be switched at once; the view locks only the row that is being saved. No cancellation token:
     // the command would cancel the save of the first printer when a second one is switched.
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ChangePrinterEnabled(PrinterListItem printer)
     {
-        printer.IsChangingEnabled = true;
+        SetChangingEnabled(printer.Id, true);
         try
         {
             _logger.LogInformation("Changing printer {PrinterId} ('{PrinterName}') enabled state to {Enabled}",
@@ -89,7 +112,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         }
         finally
         {
-            printer.IsChangingEnabled = false;
+            SetChangingEnabled(printer.Id, false);
         }
     }
 

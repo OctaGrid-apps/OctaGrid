@@ -147,6 +147,79 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_start_that_replaces_the_jobs_own_while_it_is_saved_is_left_for_its_own_job()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await using (var context = _fixture.NewContext())
+        {
+            context.PrintStarts.Add(PrintStart.Record(
+                _fixture.WorkspaceId, printer.Id, _fixture.UserId, "benchy.gcode", new PrintStartChoices(1, null), copy: null, At));
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var newerStart = new BeforeFirstSave(
+            context => context.ChangeTracker.Entries<PrintStart>().Any(e => e.State == EntityState.Deleted),
+            async () =>
+            {
+                await using var other = _fixture.NewContext();
+                (await other.PrintStarts.SingleAsync()).Replace(
+                    _fixture.UserId, "benchy.gcode", new PrintStartChoices(2, null), copy: null, At.AddMinutes(1));
+                await other.SaveChangesAsync();
+            });
+        _meanwhile = newerStart;
+
+        await Report(printer.Id, UniversalPrinterState.Printing, "benchy.gcode");
+
+        Assert.True(newerStart.Ran);
+        Assert.False(Assert.Single(Jobs()).StartedByOctaGrid);
+        await using var read = _fixture.NewContext();
+        Assert.Equal(2, (await read.PrintStarts.SingleAsync(TestContext.Current.CancellationToken)).Plate);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_print_whose_report_is_tried_again_takes_its_start_unless_a_newer_one_replaced_it(bool replaced)
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(printer.Id, UniversalPrinterState.Printing, "cube.gcode");
+        await using (var context = _fixture.NewContext())
+        {
+            context.PrintStarts.Add(PrintStart.Record(
+                _fixture.WorkspaceId, printer.Id, _fixture.UserId, "benchy.gcode", new PrintStartChoices(1, null), copy: null, At.AddMinutes(5)));
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // The conflict is on ending the running job, which is saved before the new job takes its start.
+        var meanwhile = new BeforeFirstSave(
+            context => context.ChangeTracker.Entries<PrintJob>().Any(e => e.State == EntityState.Modified),
+            async () =>
+            {
+                await using var other = _fixture.NewContext();
+                (await other.PrintJobs.SingleAsync()).RecordFileDetails(null);
+                if (replaced)
+                {
+                    (await other.PrintStarts.SingleAsync()).Replace(
+                        _fixture.UserId, "benchy.gcode", new PrintStartChoices(2, null), copy: null, At.AddMinutes(6));
+                }
+
+                await other.SaveChangesAsync();
+            });
+        _meanwhile = meanwhile;
+
+        await Report(printer.Id, UniversalPrinterState.Printing, "benchy.gcode", minutes: 5);
+
+        Assert.True(meanwhile.Ran);
+        var job = Jobs().Single(j => j.FileName == "benchy.gcode");
+        Assert.Equal(replaced ? null : 1, job.StartedPlate);
+        await using var read = _fixture.NewContext();
+        var left = await read.PrintStarts.SingleOrDefaultAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(replaced ? 2 : null, left?.Plate);
+    }
+
+    [Fact]
     public async Task Deleting_a_printer_keeps_its_jobs_and_ends_the_one_it_was_printing()
     {
         var printer = await CreatePrinter();

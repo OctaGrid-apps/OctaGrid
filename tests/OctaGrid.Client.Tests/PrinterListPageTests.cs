@@ -117,6 +117,38 @@ public class PrinterListPageTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_row_replaced_while_its_switch_is_saved_stays_locked_until_then(bool reload)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("Voron");
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            var switched = vm.Printers.OfType<PrinterListItem>().Single();
+            var switching = vm.ChangePrinterEnabledCommand.ExecuteAsync(switched);
+
+            if (reload)
+            {
+                await vm.LoadDataCommand.ExecuteAsync(null);
+            }
+            else
+            {
+                Upserted(printer, version: 2);
+            }
+
+            var replacement = vm.Printers.OfType<PrinterListItem>().Single();
+            Assert.NotSame(switched, replacement);
+            Assert.True(replacement.IsChangingEnabled);
+
+            _client.Saves[0].Done.SetResult();
+            await switching;
+            Assert.False(replacement.IsChangingEnabled);
+        });
+    }
+
     [Fact]
     public async Task A_row_is_unlocked_when_saving_fails()
     {
@@ -169,8 +201,8 @@ public class PrinterListPageTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static void Upserted(Guid printerId) =>
-        WeakReferenceMessenger.Default.Send(new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printerId, 1, ChangeKind.Upserted, Guid.NewGuid())));
+    private static void Upserted(Guid printerId, long version = 1) =>
+        WeakReferenceMessenger.Default.Send(new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printerId, version, ChangeKind.Upserted, Guid.NewGuid())));
 
     private static void Deleted(Guid printerId) =>
         WeakReferenceMessenger.Default.Send(new PrinterEntityDelete(new EntityChanged(EntityTypes.Printer, printerId, 1, ChangeKind.Deleted, Guid.NewGuid())));

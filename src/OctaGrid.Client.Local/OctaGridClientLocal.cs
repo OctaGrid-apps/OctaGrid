@@ -72,11 +72,8 @@ internal sealed class OctaGridClientLocal : IUsersClient, IWorkspacesClient, IPr
     public Task<DashboardResponse> SetDefaultDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) =>
         Run<DashboardsService, DashboardResponse>((dashboards, userId) => dashboards.SetDefault(userId, dashboardId, cancellationToken), cancellationToken);
 
-    // Microsoft.Data.Sqlite runs its async methods synchronously, so the save moves off the caller's (UI) thread.
     public Task SetPrinterEnabledAsync(Guid printerId, bool state, CancellationToken cancellationToken) =>
-        Task.Run(
-            () => Run<PrintersService>((printers, userId) => printers.SetEnabled(userId, printerId, state, cancellationToken), cancellationToken),
-            cancellationToken);
+        _calls.SaveOffCallerThread<PrintersService>((printers, userId) => printers.SetEnabled(userId, printerId, state, cancellationToken), cancellationToken);
 
     public Task<AgentResponse> UpdateAgentAsync(Guid agentId, string name, CancellationToken cancellationToken) =>
         Run<AgentsService, AgentResponse>((agents, userId) => agents.Update(userId, agentId, new UpdateAgentRequest(name), cancellationToken), cancellationToken);

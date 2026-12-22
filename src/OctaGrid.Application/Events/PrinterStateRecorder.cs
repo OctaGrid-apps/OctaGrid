@@ -87,6 +87,7 @@ public sealed class PrinterStateRecorder
     // leave the job with the wrong outcome or end, so it is read and applied again.
     private async Task RecordAsync(AgentNotificationEnvelope envelope, CancellationToken cancellationToken)
     {
+        var startMatch = new PrintStartMatch();
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -95,7 +96,7 @@ public sealed class PrinterStateRecorder
                 var states = scope.ServiceProvider.GetRequiredService<PrinterStateService>();
                 if (envelope.Notification is PrinterStateChanged change)
                 {
-                    await states.RecordStateChange(envelope.AgentId, change, cancellationToken);
+                    await states.RecordStateChange(envelope.AgentId, change, startMatch, cancellationToken);
                 }
                 else
                 {
