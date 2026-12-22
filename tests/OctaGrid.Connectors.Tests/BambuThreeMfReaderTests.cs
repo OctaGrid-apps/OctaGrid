@@ -136,11 +136,12 @@ public class BambuThreeMfReaderTests
         Assert.True(entries.ContainsKey("Metadata/plate_1.png"));
     }
 
-    [Fact]
-    public async Task An_entry_the_archive_lists_again_is_read_once()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_entry_the_archive_lists_again_is_the_last_one_however_the_file_is_read(bool large)
     {
-        // A second record costs a few bytes in the archive but as much work to unpack as the first.
-        var file = Archive(large: false, (BambuSliceInfo.EntryName, SliceInfo), (BambuSliceInfo.EntryName, "<config/>"u8.ToArray()));
+        var file = Archive(large, (BambuSliceInfo.EntryName, "<config/>"u8.ToArray()), (BambuSliceInfo.EntryName, SliceInfo));
 
         var entry = await TailThreeMfFtpReader.ReadEntryAsync(new FakeSource(file), Item(file.Length), BambuSliceInfo.EntryName, logger: null, Ct);
 

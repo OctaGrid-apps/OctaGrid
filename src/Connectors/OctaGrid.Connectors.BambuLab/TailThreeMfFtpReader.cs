@@ -475,14 +475,18 @@ internal static class TailThreeMfFtpReader
         file.Position = 0;
         using var archive = PrintFileArchive.Open(file, leaveOpen: true);
         var budget = new EntryBudget();
-        foreach (var found in archive.Entries)
+
+        // A name can be listed any number of times, and each time costs the work of unpacking it. The last one counts,
+        // as in a ranged read.
+        var wantedEntries = archive.Entries
+            .Where(e => isWanted(e.FullName))
+            .GroupBy(e => e.FullName, StringComparer.OrdinalIgnoreCase)
+            .Select(sameName => sameName.Last());
+        foreach (var found in wantedEntries)
         {
             ct.ThrowIfCancellationRequested();
 
-            // A name can be listed any number of times, and each time costs the work of unpacking it.
-            if (!isWanted(found.FullName)
-                || result.ContainsKey(found.FullName)
-                || !budget.TryTake(found.FullName, Math.Max(found.CompressedLength, found.Length)))
+            if (!budget.TryTake(found.FullName, Math.Max(found.CompressedLength, found.Length)))
             {
                 continue;
             }
