@@ -28,8 +28,13 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(10);
+
+    // The default websocket handler follows redirects and would repeat the API key to whatever server they name.
+    private static readonly HttpMessageInvoker KeyedWebSockets = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+
     // Null when the address names no Moonraker server, and then there is no file client either.
     private readonly MoonrakerAddress? _address;
+    private readonly MoonrakerApiKey? _apiKey;
     private readonly MoonrakerFileClient? _fileClient;
     private readonly ILogger<MoonrakerClient> _logger;
     private readonly ILoggerFactory _loggerFactory;
@@ -58,11 +63,12 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         _profile = profile;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggerFactory.CreateLogger<MoonrakerClient>();
-        _webSockets = webSockets;
+        _apiKey = MoonrakerApiKey.Of(profile);
+        _webSockets = webSockets ?? (_apiKey is null ? null : KeyedWebSockets);
         if (MoonrakerAddress.TryParse(profile.Get("url"), out var address))
         {
             _address = address;
-            _fileClient = new MoonrakerFileClient(address.Http, _loggerFactory.CreateLogger<MoonrakerFileClient>());
+            _fileClient = new MoonrakerFileClient(address.Http, _loggerFactory.CreateLogger<MoonrakerFileClient>(), _apiKey);
         }
     }
 
@@ -211,11 +217,14 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         {
             // The address is not logged: as typed it may hold a user name and password.
             _logger.LogError("Moonraker printer {PrinterId} has an address that names no server", PrinterId);
-            telemetry.Send(new PrinterTelemetry(PrinterId)
-            {
-                State = UniversalPrinterState.Offline,
-                Conditions = [new PrinterCondition("connection.failed", PrinterSeverity.Error, MoonrakerAddress.Unusable)],
-            });
+            ReportUnusable(telemetry, MoonrakerAddress.Unusable);
+            return;
+        }
+
+        if (_apiKey is { IsUsable: false })
+        {
+            _logger.LogError("Moonraker printer {PrinterId} has an API key that cannot be sent", PrinterId);
+            ReportUnusable(telemetry, MoonrakerApiKey.Unusable);
             return;
         }
 
@@ -233,6 +242,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 // pending requests hang and the reconnect loop below never gets a chance to run.
                 ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
                 ws.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
+                _apiKey?.AddTo(ws.Options);
 
                 _logger.LogDebug("Connecting to Moonraker printer {PrinterId} at {Uri}", PrinterId, uri);
                 using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -276,6 +286,13 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             }
         }
     }
+
+    private void ReportUnusable(ITelemetrySink telemetry, string reason) =>
+        telemetry.Send(new PrinterTelemetry(PrinterId)
+        {
+            State = UniversalPrinterState.Offline,
+            Conditions = [new PrinterCondition("connection.failed", PrinterSeverity.Error, reason)],
+        });
 
     public async Task SendCommandAsync(string command, CancellationToken cancellationToken)
     {
@@ -380,11 +397,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             var uri = _address.WebSocket;
 
             using var ws = new ClientWebSocket();
-            if (_profile.Settings.TryGetValue("apiKey", out var apiKey) && !string.IsNullOrEmpty(apiKey))
-            {
-                // Moonraker's [authorization] block can require this on the websocket upgrade itself.
-                ws.Options.SetRequestHeader("X-Api-Key", apiKey);
-            }
+            _apiKey?.AddTo(ws.Options);
 
             try
             {
