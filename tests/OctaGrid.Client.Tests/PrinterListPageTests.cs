@@ -584,6 +584,30 @@ public class PrinterListPageTests
         Assert.Equal(printerIds.Length, vm.PrinterCount);
     }
 
+    [Fact]
+    public async Task An_older_load_of_a_workspace_selected_again_does_not_bring_back_older_rows()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("Voron", enabled: true, Agent);
+            var workspace = _appState.SelectedWorkspace;
+            var slow = _client.HoldNextList();
+            var vm = Page();
+            var loading = vm.LoadDataCommand.ExecuteAsync(null);
+
+            _appState.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Garage" };
+            _client.Change(printer, p => p with { Enabled = false, Version = 2 });
+            Upserted(printer, version: 2);
+            _appState.SelectedWorkspace = workspace;
+            slow.SetResult();
+            await loading;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(2, Row(vm, printer).Version);
+            Assert.Empty(await WatchedAsync());
+        });
+    }
+
     private PrinterListViewModel Page(WorkspacePermissions? permissions = null) => new(
         _client,
         new PrinterPageTabsTests.RecordingNotifications(),
