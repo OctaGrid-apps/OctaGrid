@@ -17,12 +17,14 @@ namespace OctaGrid.Connectors.Moonraker;
 /// </summary>
 /// <param name="baseAddress">The base of the Moonraker HTTP API, ending with a slash (<see cref="MoonrakerAddress.Http"/>).</param>
 /// <param name="logger">Optional logger.</param>
+/// <param name="apiKey">The printer's API key, sent with every request.</param>
 /// <param name="uploads">Sends uploads; by default the shared client with the upload timeout.</param>
-/// <param name="downloads">Fetches downloads; by default the shared client.</param>
+/// <param name="downloads">Fetches downloads and thumbnails; by default the shared client.</param>
 /// <param name="downloadStall">How long a download may receive nothing before it fails; by default <see cref="DefaultDownloadStall"/>.</param>
 internal sealed class MoonrakerFileClient(
     Uri baseAddress,
     ILogger<MoonrakerFileClient>? logger = null,
+    MoonrakerApiKey? apiKey = null,
     HttpClient? uploads = null,
     HttpClient? downloads = null,
     TimeSpan? downloadStall = null)
@@ -31,18 +33,24 @@ internal sealed class MoonrakerFileClient(
     public static readonly TimeSpan DefaultDownloadStall = TimeSpan.FromMinutes(1);
 
     // Shared across every call this instance makes (and safe to share across printers too, since
-    // HttpClient is designed for concurrent reuse) — never `new HttpClient()` per request.
+    // HttpClient is designed for concurrent reuse) — never `new HttpClient()` per request. An API key belongs to one
+    // printer, so it goes on the request and never into the default headers.
     private static readonly HttpClient Http = new();
 
     // HttpClient's default of 100 seconds can be too short for a large G-code file on a slow link. The timeout still
     // ends an upload whose connection stalls, which would otherwise keep the user waiting with no end.
-    private static readonly HttpClient UploadHttp = new() { Timeout = TimeSpan.FromMinutes(30) };
+    private static readonly TimeSpan UploadTimeout = TimeSpan.FromMinutes(30);
+    private static readonly HttpClient UploadHttp = new() { Timeout = UploadTimeout };
+
+    // For printers with an API key: a followed redirect would repeat the key to whatever server it names.
+    private static readonly HttpClient KeyedHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false });
+    private static readonly HttpClient KeyedUploadHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = UploadTimeout };
 
     private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(10);
     private readonly ILogger<MoonrakerFileClient> _logger = logger ?? NullLogger<MoonrakerFileClient>.Instance;
-    private readonly HttpClient _downloads = downloads ?? Http;
+    private readonly HttpClient _downloads = downloads ?? (apiKey is null ? Http : KeyedHttp);
     private readonly TimeSpan _downloadStall = downloadStall ?? DefaultDownloadStall;
-    private readonly HttpClient _uploads = uploads ?? UploadHttp;
+    private readonly HttpClient _uploads = uploads ?? (apiKey is null ? UploadHttp : KeyedUploadHttp);
 
     public readonly record struct FileMetadataResult(
         string FileName,
@@ -118,7 +126,8 @@ internal sealed class MoonrakerFileClient(
 
         try
         {
-            using var response = await Http.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            using var request = CreateRequest(HttpMethod.Get, url);
+            using var response = await _downloads.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogDebug("Thumbnail download returned HTTP {StatusCode} for '{FileName}' on {Host}", (int)response.StatusCode, fileName, baseAddress.Authority);
@@ -152,7 +161,9 @@ internal sealed class MoonrakerFileClient(
             streamContent.Headers.ContentType = new MediaTypeHeaderValue(MediaTypeNames.Application.Octet);
             multipartContent.Add(streamContent, "file", fileName);
 
-            using var response = await _uploads.PostAsync(url, multipartContent, cancellationToken).ConfigureAwait(false);
+            using var request = CreateRequest(HttpMethod.Post, url);
+            request.Content = multipartContent;
+            using var response = await _uploads.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogError("Moonraker host {Host} refused file '{FileName}' with HTTP {StatusCode}", baseAddress.Authority, fileName, (int)response.StatusCode);
@@ -189,7 +200,8 @@ internal sealed class MoonrakerFileClient(
         stall.CancelAfter(_downloadStall);
         try
         {
-            using var response = await _downloads.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
+            using var request = CreateRequest(HttpMethod.Get, url);
+            using var response = await _downloads.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 throw new NotFoundException($"\"{fileName}\" is not on the printer.");
@@ -243,6 +255,13 @@ internal sealed class MoonrakerFileClient(
         _logger.LogWarning(ex, "Failed to download file '{FileName}' from Moonraker host {Host}", fileName, baseAddress.Authority);
         return new StorageUnavailableException(
             $"\"{fileName}\" could not be downloaded because the printer could not be reached. Check that it is on and connected, then try again.");
+    }
+
+    private HttpRequestMessage CreateRequest(HttpMethod method, string url)
+    {
+        var request = new HttpRequestMessage(method, url);
+        apiKey?.AddTo(request);
+        return request;
     }
 
     private static string EscapedPath(string fileName)
