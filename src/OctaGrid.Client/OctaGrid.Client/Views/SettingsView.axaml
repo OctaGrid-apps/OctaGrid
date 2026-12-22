@@ -133,7 +133,7 @@
                     <controls:SettingsCard
                         Description="Tools for extension authors and troubleshooting: loading extensions from a developer folder (Manage extensions) and Debug logging"
                         Header="Developer mode"
-                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.PuzzlePiece20Regular}}">
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.WrenchScrewdriver20Regular}}">
                         <ToggleSwitch
                             IsChecked="{Binding IsDeveloperMode}"
                             IsEnabled="{Binding !UnloadDeveloperExtensionsCommand.IsRunning}"
