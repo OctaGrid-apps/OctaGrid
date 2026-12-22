@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OctaGrid.Client.Models;
@@ -39,30 +38,7 @@ public static class DesktopLogging
 
     public static ILogger Initialize()
     {
-        var directory = Directory.CreateDirectory(DesktopDataPaths.LogsFolder);
-        var logFilePath = Path.Combine(directory.FullName, "octagrid-.log");
-
-        var logger = new LoggerConfiguration()
-            .MinimumLevel.ControlledBy(LevelSwitch)
-            // The overrides stay fixed under Debug logging: framework messages can carry request URLs and query values.
-            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
-            .MinimumLevel.Override("System.Net.Http", LogEventLevel.Warning)
-            .MinimumLevel.Override("Avalonia", LogEventLevel.Warning)
-            .Enrich.FromLogContext()
-            .WriteTo.File(
-                path: logFilePath,
-                formatProvider: CultureInfo.InvariantCulture,
-                rollingInterval: RollingInterval.Day,
-                retainedFileCountLimit: 30,
-                fileSizeLimitBytes: 10 * 1024 * 1024,
-                rollOnFileSizeLimit: true,
-                shared: false,
-                buffered: true,
-                flushToDiskInterval: TimeSpan.FromSeconds(1),
-                outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] [{SourceContext}] {Message:lj}{NewLine}{Exception}")
-            .CreateLogger();
-
+        var logger = CreateLogger(DesktopDataPaths.LogsFolder);
         Log.Logger = logger;
 
         AppDomain.CurrentDomain.ProcessExit += (sender, args) =>
@@ -89,5 +65,32 @@ public static class DesktopLogging
         };
 
         return logger;
+    }
+
+    /// <summary>Creates the logger that writes OctaGrid's log files to <paramref name="folder"/>.</summary>
+    public static Logger CreateLogger(string folder)
+    {
+        var directory = Directory.CreateDirectory(folder);
+        var logFilePath = Path.Combine(directory.FullName, "octagrid-.log");
+
+        return new LoggerConfiguration()
+            .MinimumLevel.ControlledBy(LevelSwitch)
+            // The overrides stay fixed under Debug logging: framework messages can carry request URLs and query values.
+            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+            .MinimumLevel.Override("System.Net.Http", LogEventLevel.Warning)
+            .MinimumLevel.Override("Avalonia", LogEventLevel.Warning)
+            .Enrich.FromLogContext()
+            .WriteTo.File(
+                formatter: new LogRecordFormatter(),
+                path: logFilePath,
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 30,
+                fileSizeLimitBytes: 10 * 1024 * 1024,
+                rollOnFileSizeLimit: true,
+                shared: false,
+                buffered: true,
+                flushToDiskInterval: TimeSpan.FromSeconds(1))
+            .CreateLogger();
     }
 }

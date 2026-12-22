@@ -261,7 +261,7 @@ Sending a command can change or stop what the printer is doing, so OctaGrid is c
 - Commands can overlap. The box is emptied as soon as a command is on its way and OctaGrid does not wait for it to
   finish before passing on the next, so an emergency stop (`M112`) can reach a printer that is still busy with a long
   command. Your connector has to cope with a call while an earlier one is still running.
-- The command is shown in the console as `> command` before it is sent. Only its name (the first word) is written to the
+- The command is shown in the console as `> command` before it is sent. Only its name (`M587`, or a macro name) is written to the
   application log, because the arguments can hold a secret such as a Wi-Fi password.
 
 ### Printer actions
@@ -453,4 +453,6 @@ The sample's `host` range starts at the OctaGrid version it was built with, so r
 With Developer mode on, **Settings > Advanced > Debug logging** adds Debug messages to the application log, at once and
 without a restart. In Local mode that includes the agent and the connectors, your extension among them (log through the
 `ILoggerFactory` or the context logger). Messages from .NET and framework libraries stay at warnings. Users can share
-these logs, so never write secrets, tokens, pairing codes or passwords to them, at any level.
+these logs, so never write secrets, tokens, pairing codes or passwords to them, at any level. In the log file, line
+breaks and control characters other than tabs are written as escapes (`\n`), and the lines of an exception start with
+`  | `.
