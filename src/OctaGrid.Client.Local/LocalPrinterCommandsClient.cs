@@ -72,7 +72,7 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
         _calls.Run<PrinterActionSettingsService, IReadOnlyList<string>>((actions, userId) => actions.Hidden(userId, printerId, cancellationToken), cancellationToken);
 
     public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterActionSettingsService>((actions, userId) => actions.SetHidden(userId, printerId, actionId, hidden, cancellationToken), cancellationToken);
+        _calls.SaveOffCallerThread<PrinterActionSettingsService>((actions, userId) => actions.SetHidden(userId, printerId, actionId, hidden, cancellationToken), cancellationToken);
 
     public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.Run<PrinterActionSettingsService, PrinterActionPins>((actions, userId) => actions.Pinned(userId, printerId, cancellationToken), cancellationToken);

@@ -168,7 +168,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         var shownPins = pinned.Where(a => editing || !a.IsHidden).ToList();
         if (shownPins.Count > 0)
         {
-            Groups.Add(new PrinterActionGroupViewModel(null, shownPins));
+            Groups.Add(new PrinterActionGroupViewModel(null, shownPins) { Owner = this });
         }
 
         DashboardActions.Clear();
@@ -184,7 +184,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             var items = Actions.Where(a => a.Action.Source == source && !a.IsPinned && (editing || !a.IsHidden)).ToList();
             if (items.Count > 0)
             {
-                Groups.Add(new PrinterActionGroupViewModel(source, items));
+                Groups.Add(new PrinterActionGroupViewModel(source, items) { Owner = this });
             }
         }
 
@@ -197,6 +197,32 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
     [RelayCommand]
     private Task UnhideAction(PrinterActionItemViewModel item) => SetHiddenAsync(item, false);
+
+    /// <summary>Hides the actions of a group that need setup; those that can run stay.</summary>
+    [RelayCommand]
+    private async Task HideUnsetActions(PrinterActionGroupViewModel group)
+    {
+        try
+        {
+            foreach (var item in group.Items.Where(i => i.NeedsSetup && i.CanHide).ToList())
+            {
+                await SaveHiddenAsync(item, true);
+            }
+        }
+        catch (AppException ex)
+        {
+            _notifications?.ShowError("Not every action was hidden", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to hide the actions of printer {PrinterId} that need setup", _printerId);
+            _notifications?.ShowError("Not every action was hidden", "Something went wrong. Try again.");
+        }
+        finally
+        {
+            Regroup();
+        }
+    }
 
     private bool CanChangePins => !IsMoving;
 
@@ -262,10 +288,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
         try
         {
-            await _commands.SetPrinterActionHiddenAsync(_printerId, item.Action.Id, hidden, CancellationToken.None);
-            _savedChanges++;
-            item.IsHidden = hidden;
-            Shown(item).IsHidden = hidden;
+            await SaveHiddenAsync(item, hidden);
             Regroup();
         }
         catch (AppException ex)
@@ -277,6 +300,14 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             _logger.LogError(ex, "Failed to change whether action {ActionId} of printer {PrinterId} is hidden", item.Action.Id, _printerId);
             _notifications?.ShowError(hidden ? $"{item.Name} was not hidden" : $"{item.Name} was not shown", "Something went wrong. Try again.");
         }
+    }
+
+    private async Task SaveHiddenAsync(PrinterActionItemViewModel item, bool hidden)
+    {
+        await _commands.SetPrinterActionHiddenAsync(_printerId, item.Action.Id, hidden, CancellationToken.None);
+        _savedChanges++;
+        item.IsHidden = hidden;
+        Shown(item).IsHidden = hidden;
     }
 
     /// <summary>Asks the user to confirm: title, question, text of the confirm button. Replaced in tests.</summary>

@@ -605,6 +605,61 @@ public class PrinterActionsTests
     }
 
     [Fact]
+    public async Task Hide_all_hides_only_the_actions_of_its_group_that_need_setup()
+    {
+        var pinned = Unset with { Id = "macro:PINNED", IsPinnedByDefault = true };
+        var (actions, commands, _) = Create(actions: [Light, Home, Unset, Unset with { Id = "macro:OTHER" }, pinned]);
+        commands.Pinned.Add(pinned.Id);
+        await actions.LoadCommand.ExecuteAsync(null);
+        var macros = actions.Groups.Single(g => g.Title == "Macros");
+        Assert.True(macros.CanHideUnset);
+        Assert.False(actions.Groups.Single(g => g.Title == "Printer").CanHideUnset);
+
+        await actions.HideUnsetActionsCommand.ExecuteAsync(macros);
+
+        Assert.Equal([Unset.Id, "macro:OTHER"], commands.Hidden.Order(StringComparer.Ordinal).Reverse());
+        var left = actions.Groups.Single(g => g.Title == "Macros");
+        Assert.Equal(["HOME_LAZY"], left.Items.Select(i => i.Name));
+        Assert.Equal((false, false), (left.HasSetupNotice, left.CanHideUnset));
+
+        actions.IsEditing = true;
+        var editing = actions.Groups.Single(g => g.Title == "Macros");
+        Assert.Equal((3, false), (editing.Items.Count, editing.CanHideUnset));
+    }
+
+    [Fact]
+    public async Task Hide_all_is_not_offered_to_users_who_may_not_manage_the_printer()
+    {
+        var (actions, commands, _) = Create(As(Permission.View, Permission.ControlPrint), actions: [Unset]);
+        await actions.LoadCommand.ExecuteAsync(null);
+        var macros = Assert.Single(actions.Groups);
+
+        await actions.HideUnsetActionsCommand.ExecuteAsync(macros);
+
+        Assert.Equal((true, false), (macros.HasSetupNotice, macros.CanHideUnset));
+        Assert.Empty(commands.Hidden);
+    }
+
+    [Fact]
+    public async Task Hide_all_that_fails_midway_reports_it_once_and_shows_what_is_left()
+    {
+        var notifications = new PrinterPageTabsTests.RecordingNotifications();
+        var (actions, commands, _) = Create(
+            notifications: notifications,
+            actions: [Unset, Unset with { Id = "macro:B", Name = "B" }, Unset with { Id = "macro:C", Name = "C" }]);
+        commands.RefusesToHide = "macro:B";
+        await actions.LoadCommand.ExecuteAsync(null);
+
+        await actions.HideUnsetActionsCommand.ExecuteAsync(Assert.Single(actions.Groups));
+
+        Assert.Equal([Unset.Id], commands.Hidden);
+        Assert.Equal("The printer hides too many actions.", Assert.Single(notifications.Errors).Message);
+        var left = Assert.Single(actions.Groups);
+        Assert.Equal(["B", "C"], left.Items.Select(i => i.Name));
+        Assert.Equal("2 macros need setup before they can run.", left.SetupNotice);
+    }
+
+    [Fact]
     public async Task A_choice_written_with_numbers_is_saved_with_the_numbers_each_choice_stands_for()
     {
         var commands = new PrinterPageTabsTests.FakeCommands();
