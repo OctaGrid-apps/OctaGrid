@@ -50,6 +50,30 @@ public class PrintHistoryViewModelTests
     }
 
     [Fact]
+    public void The_notes_follow_the_loaded_prints_and_a_repeated_note_changes_nothing()
+    {
+        var page = Page();
+        var changes = 0;
+        page.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(page.DurationNotes) ? 1 : 0;
+        PrintJobRowViewModel Row(int hours) => new(
+            new PrintJobResponse(Guid.NewGuid(), Guid.NewGuid(), "Printer", "a.gcode", Now, Now, PrintOutcome.Completed) { PlannedDuration = TimeSpan.FromHours(hours) },
+            page);
+
+        page.Jobs.Add(Row(2));
+        page.Jobs.Add(Row(2));
+        page.Jobs.Add(Row(50));
+
+        Assert.Equal("Slicer estimate 2h\nSlicer estimate 2d 2h", page.DurationNotes);
+        Assert.Equal(2, changes);
+
+        page.Jobs.RemoveAt(2);
+        Assert.Equal("Slicer estimate 2h", page.DurationNotes);
+
+        page.Jobs.Clear();
+        Assert.Empty(page.DurationNotes);
+    }
+
+    [Fact]
     public async Task A_workspace_without_prints_says_none_yet_and_a_filter_that_fits_none_says_so()
     {
         var page = await Loaded();

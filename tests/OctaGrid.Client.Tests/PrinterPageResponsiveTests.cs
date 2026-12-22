@@ -167,4 +167,74 @@ public class PrinterPageResponsiveTests
             window.Close();
         });
     }
+
+    [Fact]
+    public async Task The_figures_of_the_prints_line_up_whatever_their_notes_say()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var page = DesignData.PrinterPage;
+            var view = new PrinterPageView { DataContext = page };
+            var window = new Window { Content = view, Width = 1400, Height = 2000 };
+            try
+            {
+                window.Show();
+                page.SelectedTabIndex = (int)PrinterPageTab.History;
+                Dispatcher.UIThread.RunJobs();
+
+                var rows = view.GetVisualDescendants().OfType<VirtualizingStackPanel>().Single();
+                var columns = rows.Children
+                    .Select(row => row.GetVisualDescendants().OfType<Grid>().First())
+                    .Select(grid => string.Join(' ', grid.ColumnDefinitions.Select(c => c.ActualWidth)))
+                    .ToList();
+                Assert.Equal(page.History!.Jobs.Count, columns.Count);
+                Assert.True(page.History.Jobs.Select(job => job.DurationNote).Distinct().Count() > 1);
+                Assert.Single(columns.Distinct());
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    // Sizes at which one row more or fewer fits on the page, depending on how the text of the others wraps. The rows'
+    // columns must not depend on which rows are made, or the layout never settles and Avalonia throws.
+    [Theory]
+    [InlineData(PrinterPageTab.Events, 440, 410, 440, 410)]
+    [InlineData(PrinterPageTab.Events, 1100, 900, 450, 400)]
+    [InlineData(PrinterPageTab.Events, 1100, 900, 360, 490)]
+    [InlineData(PrinterPageTab.History, 760, 980, 760, 980)]
+    [InlineData(PrinterPageTab.History, 1250, 740, 1250, 740)]
+    [InlineData(PrinterPageTab.History, 1100, 900, 810, 840)]
+    [InlineData(PrinterPageTab.History, 1100, 900, 780, 850)]
+    public async Task The_layout_settles_when_the_rows_that_fit_depend_on_how_their_text_wraps(
+        PrinterPageTab tab, double width, double height, double newWidth, double newHeight)
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var page = DesignData.PrinterPage;
+            var view = new PrinterPageView { DataContext = page };
+            var window = new Window { Content = view, Width = width, Height = height };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                page.SelectedTabIndex = (int)tab;
+                Dispatcher.UIThread.RunJobs();
+                (window.Width, window.Height) = (newWidth, newHeight);
+                Dispatcher.UIThread.RunJobs();
+
+                var rows = view.GetVisualDescendants().OfType<VirtualizingStackPanel>().Single();
+                Assert.Equal(0, rows.FirstRealizedIndex);
+                Assert.True(rows.IsMeasureValid && rows.IsArrangeValid);
+            }
+            finally
+            {
+                // A window whose layout does not settle fails every later test as well.
+                window.Close();
+            }
+        });
+    }
 }
