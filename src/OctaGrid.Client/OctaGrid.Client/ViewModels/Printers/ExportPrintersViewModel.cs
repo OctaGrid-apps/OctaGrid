@@ -27,15 +27,16 @@ public partial class ExportPrinterChoice : ObservableObject
 }
 
 /// <summary>
-/// Asks which printers to export and whether their secrets go into the file. Secrets stay out unless the user turns them
-/// on, and turning them on shows what that means.
+/// Asks which printers to export and whether their secrets and custom actions go into the file. Both stay out unless the
+/// user turns them on; turning secrets on shows what that means.
 /// </summary>
 public partial class ExportPrintersViewModel : ViewModelBase, IDialogParticipant<ExportPrinterProfilesRequest>, IDismissibleDialog
 {
-    public ExportPrintersViewModel(IEnumerable<PrinterListItem> printers, WorkspacePermissions? permissions = null)
+    public ExportPrintersViewModel(IEnumerable<PrinterListItem> printers, WorkspacePermissions? permissions = null, bool isExpertMode = false)
     {
         Printers = printers.Select(p => new ExportPrinterChoice(p)).ToList();
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
+        CanIncludeActions = isExpertMode && Permissions.CanSendCommands;
         foreach (var printer in Printers)
         {
             printer.PropertyChanged += (_, _) => ConfirmCommand.NotifyCanExecuteChanged();
@@ -51,6 +52,13 @@ public partial class ExportPrintersViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConfirmText))]
     public partial bool IncludeSecrets { get; set; }
+
+    /// <summary>Whether the user may export custom actions: they are G-code, so it takes what editing them takes.</summary>
+    public bool CanIncludeActions { get; }
+
+    /// <summary>Whether the file holds the actions users wrote for the printers. Off until the user turns it on.</summary>
+    [ObservableProperty]
+    public partial bool IncludeActions { get; set; }
 
     public string ConfirmText => IncludeSecrets ? "Export with secrets" : "Export";
 
@@ -76,7 +84,7 @@ public partial class ExportPrintersViewModel : ViewModelBase, IDialogParticipant
 
         // The toggle is hidden from users who may not export secrets, but it is checked here as well.
         var includeSecrets = IncludeSecrets && Permissions.CanExportPrinterSecrets;
-        this.ReturnResultFromOverlayDialog(new ExportPrinterProfilesRequest(chosen, includeSecrets));
+        this.ReturnResultFromOverlayDialog(new ExportPrinterProfilesRequest(chosen, includeSecrets, IncludeActions && CanIncludeActions));
     }
 
     [RelayCommand]

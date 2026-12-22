@@ -1,4 +1,5 @@
 using FluentValidation;
+using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Printers;
 
@@ -8,7 +9,7 @@ namespace OctaGrid.Application.Validation;
 public static class PrinterProfileLimits
 {
     /// <summary>The largest file that is read, in bytes.</summary>
-    public const int MaxFileBytes = 1024 * 1024;
+    public const int MaxFileBytes = 16 * 1024 * 1024;
 
     /// <summary>The most printers in one file, one export or one import.</summary>
     public const int MaxPrinters = 500;
@@ -27,6 +28,14 @@ public static class PrinterProfileLimits
 
     /// <summary>The longest setting or secret value.</summary>
     public const int MaxValueLength = 4096;
+
+    /// <summary>The most problems of one file that are reported.</summary>
+    public const int MaxProblems = 20;
+
+    /// <summary>The longest message about a problem; a message can quote the file.</summary>
+    public const int MaxProblemLength = 300;
+
+    internal static string Shorten(string text, int length) => text.Length <= length ? text : string.Concat(text.AsSpan(0, length), "…");
 }
 
 public sealed class PrinterProfileEntryValidator : AbstractValidator<PrinterProfileEntry>
@@ -45,6 +54,41 @@ public sealed class PrinterProfileEntryValidator : AbstractValidator<PrinterProf
             .Must(Bounded).WithMessage(x => $"'{x.Name}': the settings are too many or too long.");
         RuleFor(x => x.Secrets)
             .Must(Bounded!).When(x => x.Secrets is not null).WithMessage(x => $"'{x.Name}': the secrets are too many or too long.");
+        RuleFor(x => x.Actions).Custom((actions, context) =>
+        {
+            var name = PrinterProfileLimits.Shorten(context.InstanceToValidate.Name ?? string.Empty, PrinterProfileLimits.MaxNameLength);
+
+            // One more than is reported, so that the reader of a file can tell that some were left out.
+            foreach (var problem in ActionProblems(actions ?? []).Take(PrinterProfileLimits.MaxProblems + 1))
+            {
+                context.AddFailure(PrinterProfileLimits.Shorten($"'{name}': {problem}", PrinterProfileLimits.MaxProblemLength));
+            }
+        });
+    }
+
+    private static IEnumerable<string> ActionProblems(IReadOnlyList<UserPrinterAction> actions)
+    {
+        if (actions.Count > Printer.MaxUserActions)
+        {
+            yield return $"a printer can have at most {Printer.MaxUserActions} custom actions.";
+            yield break;
+        }
+
+        for (var i = 0; i < actions.Count; i++)
+        {
+            if (actions[i] is not { } action)
+            {
+                yield return $"custom action {i + 1} is empty.";
+                continue;
+            }
+
+            var problems = UserPrinterActionRules.Validate(action);
+            var label = string.IsNullOrWhiteSpace(action.Name) || problems.ContainsKey(nameof(action.Name)) ? $"{i + 1}" : $"'{action.Name.Trim()}'";
+            foreach (var message in problems.Values.SelectMany(m => m))
+            {
+                yield return $"custom action {label}: {message}";
+            }
+        }
     }
 
     private static bool Bounded(IReadOnlyDictionary<string, string> values) =>

@@ -48,8 +48,10 @@ public sealed class RoleEnforcementTests : IDisposable
         ["printers.delete"] = (Permission.ManagePrinters, (s, u) => s.Printers.Delete(u, s.PrinterId, None)),
         ["printers.export"] = (Permission.ManagePrinters, (s, u) => s.ProfileFiles.Export(u, s.WorkspaceId, new ExportPrinterProfilesRequest([s.PrinterId]), Stream.Null, None)),
         ["printers.export-secrets"] = (Permission.ExportPrinterSecrets, (s, u) => s.ProfileFiles.Export(u, s.WorkspaceId, new ExportPrinterProfilesRequest([s.PrinterId], IncludeSecrets: true), Stream.Null, None)),
+        ["printers.export-actions"] = (Permission.SendCommands, (s, u) => s.ProfileFiles.Export(u, s.WorkspaceId, new ExportPrinterProfilesRequest([s.PrinterId], IncludeActions: true), Stream.Null, None)),
         ["printers.import-read"] = (Permission.ManagePrinters, (s, u) => s.ProfileFiles.ReadFile(u, s.WorkspaceId, new MemoryStream(ProfileFile), None)),
         ["printers.import"] = (Permission.ManagePrinters, (s, u) => s.ProfileFiles.Import(u, s.WorkspaceId, new ImportPrinterProfilesRequest([new PrinterProfileEntry("Imported", Connector, NoSecrets)]), None)),
+        ["printers.import-actions"] = (Permission.SendCommands, (s, u) => s.ProfileFiles.Import(u, s.WorkspaceId, new ImportPrinterProfilesRequest([new PrinterProfileEntry("Imported", Connector, NoSecrets, Actions: [Home])]), None)),
 
         ["print.start"] = (Permission.ControlPrint, (s, u) => s.Commands.StartPrint(u, s.PrinterId, "a.gcode", null, None)),
         ["print.plan"] = (Permission.ControlPrint, (s, u) => s.Commands.GetPrintStartPlan(u, s.PrinterId, "a.gcode", None)),

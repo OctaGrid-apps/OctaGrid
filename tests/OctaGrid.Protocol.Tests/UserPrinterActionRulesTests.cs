@@ -33,6 +33,50 @@ public class UserPrinterActionRulesTests
     }
 
     [Fact]
+    public void Nulls_from_json_are_refused_and_do_not_throw()
+    {
+        var nullParameter = Action("G28", [null!]);
+        var nullKey = Action("G28", Bed with { Key = null! });
+        var nullChoice = Action("G28", Material) with { ChoiceValues = [null!] };
+        var nullLists = Action("G28") with { Parameters = null!, ChoiceValues = null! };
+
+        Assert.Contains("Parameters", UserPrinterActionRules.Validate(nullParameter));
+        Assert.Contains("Parameters", UserPrinterActionRules.Validate(nullKey));
+        Assert.Contains("ChoiceValues", UserPrinterActionRules.Validate(nullChoice));
+        Assert.Empty(UserPrinterActionRules.Validate(nullLists));
+    }
+
+    [Fact]
+    public void Lists_longer_than_allowed_are_refused_before_they_are_compared()
+    {
+        var names = Enumerable.Range(0, UserPrinterActionRules.MaxChoices + 1).Select(i => $"C{i}").ToList();
+        var values = names.Select(n => new UserPrinterActionChoice("material", n, new Dictionary<string, double> { ["bed"] = 60 })).ToList();
+        var tooMany = Enumerable.Repeat(values[0], (UserPrinterActionRules.MaxParameters * UserPrinterActionRules.MaxChoices) + 1).ToList();
+
+        // Only the list itself is reported: the G-code, wrong here too, is not looked at.
+        Assert.Equal(["Parameters.material"], UserPrinterActionRules.Validate(Action("{x}", Material with { Choices = names }) with { ChoiceValues = values }).Keys);
+        Assert.Equal(["ChoiceValues"], UserPrinterActionRules.Validate(Action("{x}", Material) with { ChoiceValues = tooMany }).Keys);
+    }
+
+    [Fact]
+    public void A_problem_that_repeats_is_reported_once()
+    {
+        Assert.Single(UserPrinterActionRules.Validate(Action("{x}{x}\n{x}"))["Gcode"]);
+    }
+
+    [Fact]
+    public void Everything_a_parameter_holds_is_bounded()
+    {
+        var zeros = new string('0', UserPrinterActionRules.MaxTextLength + 1);
+
+        Assert.Contains("Parameters.bed", UserPrinterActionRules.Validate(Action("G28", Bed with { DefaultValue = zeros })));
+        Assert.Contains("Parameters.bed", UserPrinterActionRules.Validate(Action("G28", Bed with { Help = new string('a', UserPrinterActionRules.MaxDescriptionLength + 1) })));
+        Assert.Contains("Parameters.bed", UserPrinterActionRules.Validate(Action("G28", Bed with { Choices = ["PLA"] })));
+        Assert.Contains("Parameters.macro", UserPrinterActionRules.Validate(Action("G28", Macro with { Choices = ["PLA"] })));
+        Assert.Empty(UserPrinterActionRules.Validate(Action("G28", Bed with { Help = "Up to 110", Choices = [] })));
+    }
+
+    [Fact]
     public void More_than_the_most_commands_is_refused()
     {
         var gcode = string.Join('\n', Enumerable.Repeat("G4 P10", UserPrinterActionRules.MaxLines + 1));

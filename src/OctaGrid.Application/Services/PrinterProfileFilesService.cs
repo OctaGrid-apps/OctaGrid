@@ -61,8 +61,11 @@ public sealed class PrinterProfileFilesService
 
     /// <summary>
     /// Writes the chosen printers of a workspace to <paramref name="destination"/>. Their secrets are written, in plain
-    /// text, only when <see cref="ExportPrinterProfilesRequest.IncludeSecrets"/> asks for them.
+    /// text, only when <see cref="ExportPrinterProfilesRequest.IncludeSecrets"/> asks for them, and the actions users wrote
+    /// for them only when <see cref="ExportPrinterProfilesRequest.IncludeActions"/> does. Nothing is written when it fails
+    /// before the file is complete.
     /// </summary>
+    /// <exception cref="ValidationException">The file would be larger than an import reads.</exception>
     /// <exception cref="NotFoundException">A printer is not in the workspace.</exception>
     public async Task Export(Guid userId, Guid workspaceId, ExportPrinterProfilesRequest request, Stream destination, CancellationToken cancellationToken)
     {
@@ -72,13 +75,17 @@ public sealed class PrinterProfileFilesService
             await _access.Require(userId, workspaceId, Permission.ExportPrinterSecrets, cancellationToken);
         }
 
+        if (request.IncludeActions)
+        {
+            await _access.Require(userId, workspaceId, Permission.SendCommands, cancellationToken);
+        }
+
         ExportValidator.ValidateOrThrow(request);
 
         var ids = request.PrinterIds;
         var printers = await _context.Printers
             .AsNoTracking()
             .Where(p => p.WorkspaceId == workspaceId && ids.Contains(p.Id))
-            .Select(p => new { p.Id, p.Name, p.ConnectorId, p.Settings, p.ProtectedSecrets, p.Enabled })
             .ToDictionaryAsync(p => p.Id, cancellationToken);
 
         var entries = new List<PrinterProfileEntry>(ids.Count);
@@ -91,14 +98,23 @@ public sealed class PrinterProfileFilesService
                 printer.ConnectorId,
                 printer.Settings,
                 secrets.IsEmpty ? null : secrets.Values,
-                printer.Enabled));
+                printer.Enabled,
+                request.IncludeActions && printer.UserActions.Count > 0 ? printer.UserActions.OrderBy(a => a.Position).Select(ToFile).ToList() : null));
         }
 
         var file = new PrinterProfilesFile(PrinterProfilesFile.FormatName, PrinterProfilesFile.CurrentVersion, _time.GetUtcNow(), entries);
-        await JsonSerializer.SerializeAsync(destination, file, WriteOptions, cancellationToken);
+        using var content = new MemoryStream();
+        await JsonSerializer.SerializeAsync(content, file, WriteOptions, cancellationToken);
+        if (content.Length > PrinterProfileLimits.MaxFileBytes)
+        {
+            throw new ValidationException(nameof(request.PrinterIds), "The file would be too large to import again. Export fewer printers at once.");
+        }
 
-        _logger.LogInformation("Exported {PrinterCount} printer(s) from workspace {WorkspaceId} by user {UserId}, IncludeSecrets={IncludeSecrets}",
-            entries.Count, workspaceId, userId, request.IncludeSecrets);
+        content.Position = 0;
+        await content.CopyToAsync(destination, cancellationToken);
+
+        _logger.LogInformation("Exported {PrinterCount} printer(s) from workspace {WorkspaceId} by user {UserId}, IncludeSecrets={IncludeSecrets}, IncludeActions={IncludeActions}",
+            entries.Count, workspaceId, userId, request.IncludeSecrets, request.IncludeActions);
     }
 
     /// <summary>
@@ -166,8 +182,11 @@ public sealed class PrinterProfileFilesService
     /// <summary>
     /// Creates printers from profiles, all of them or none. Each profile is checked against its connector as the printers'
     /// agent describes it: the connector must be there, every value must be one it declares, and every required one must
-    /// be given. Only a workspace with no agent yet skips that check; its printers wait for one to be assigned.
+    /// be given. Only a workspace with no agent yet skips that check; its printers wait for one to be assigned. The actions
+    /// a profile holds are created with its printer, under new ids.
     /// </summary>
+    /// <exception cref="ForbiddenException">The user may not manage printers, or a profile holds actions and the user may
+    /// not send commands.</exception>
     /// <exception cref="ValidationException">A name is taken or given twice, a profile does not suit its connector, or the
     /// workspace has several agents and none was chosen.</exception>
     /// <exception cref="AgentUnavailableException">The agent cannot be reached to describe its connectors.</exception>
@@ -175,6 +194,10 @@ public sealed class PrinterProfileFilesService
     {
         await _access.Require(userId, workspaceId, Permission.ManagePrinters, cancellationToken);
         ImportValidator.ValidateOrThrow(request);
+        if (request.Printers.Any(p => p.Actions is { Count: > 0 }))
+        {
+            await _access.Require(userId, workspaceId, Permission.SendCommands, cancellationToken);
+        }
 
         var agent = await _routing.AgentForNewPrinter(workspaceId, request.AgentId, cancellationToken);
         if (agent is not null && agent.WorkspaceId != workspaceId)
@@ -234,6 +257,11 @@ public sealed class PrinterProfileFilesService
             var printer = Printer.Create(workspaceId, entry.Name.Trim(), entry.ConnectorId, entry.Settings, entry.Enabled, agent);
             var secrets = PrinterSecrets.None.With(entry.Secrets);
             _secrets.Write(printer, secrets);
+            foreach (var action in entry.Actions ?? [])
+            {
+                PrinterActionSettingsService.SaveTo(printer, action with { Id = Guid.Empty });
+            }
+
             printers.Add((printer, secrets));
         }
 
@@ -241,8 +269,8 @@ public sealed class PrinterProfileFilesService
         await _context.Printers.AddRangeAsync(printers.Select(p => p.Printer), cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation("Imported {PrinterCount} printer(s) for agent {AgentId} into workspace {WorkspaceId} by user {UserId}",
-            printers.Count, agent?.Id, workspaceId, userId);
+        _logger.LogInformation("Imported {PrinterCount} printer(s) with {ActionCount} action(s) for agent {AgentId} into workspace {WorkspaceId} by user {UserId}",
+            printers.Count, printers.Sum(p => p.Printer.UserActions.Count), agent?.Id, workspaceId, userId);
 
         return printers
             .Select(p => new PrinterResponse(
@@ -250,6 +278,9 @@ public sealed class PrinterProfileFilesService
                 p.Printer.Version, p.Printer.AgentId, p.Printer.Status?.State))
             .ToList();
     }
+
+    private static UserPrinterAction ToFile(PrinterUserAction action) =>
+        PrinterActionSettingsService.ToDto(action) with { Id = Guid.Empty };
 
     private static IEnumerable<string> ConnectorProblems(PrinterProfileEntry entry, string name, ConnectorDescriptor? connector)
     {
@@ -327,22 +358,33 @@ public sealed class PrinterProfileFilesService
     }
 
     private static ValidationException NotAProfileFile() =>
-        new(FileField, "This is not an OctaGrid printer file.");
+        new(FileField, "This is not an OctaGrid printer file, or something in it is missing or damaged.");
 
-    /// <summary>What is wrong, by printer, each message naming it. One message is thrown as it is, so the user reads it.</summary>
+    /// <summary>
+    /// What is wrong, by printer, each message naming it. One message is thrown as it is, so the user reads it; of very many
+    /// only the first are kept.
+    /// </summary>
     private sealed class Problems
     {
         private readonly Dictionary<string, List<string>> _byField = [];
+        private int _count;
 
         public void Add(int index, string message)
         {
+            _count++;
+            if (_count > PrinterProfileLimits.MaxProblems)
+            {
+                _byField[FileField] = ["There are more problems than the ones listed."];
+                return;
+            }
+
             var field = $"Printers[{index}]";
             if (!_byField.TryGetValue(field, out var messages))
             {
                 _byField[field] = messages = [];
             }
 
-            messages.Add(message);
+            messages.Add(PrinterProfileLimits.Shorten(message, PrinterProfileLimits.MaxProblemLength));
         }
 
         public void ThrowIfAny()

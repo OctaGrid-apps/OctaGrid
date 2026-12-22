@@ -30,6 +30,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly IAgentsClient? _agents;
+    private readonly IAppSettingsStore? _appSettings;
     private readonly ConnectorCatalog? _connectors;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ApplicationState _appState;
@@ -54,8 +55,10 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         WorkspacePermissions? permissions = null,
         ConnectorCatalog? connectors = null,
         IAgentsClient? agents = null,
-        PrinterWatcher? watcher = null)
+        PrinterWatcher? watcher = null,
+        IAppSettingsStore? appSettings = null)
     {
+        _appSettings = appSettings;
         _watcher = watcher;
         _connectors = connectors;
         _agents = agents;
@@ -79,6 +82,8 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             }
         };
     }
+
+    private bool IsExpertMode => _appSettings?.ClientSettings.IsExpertMode ?? false;
 
     [ObservableProperty]
     public partial ObservableCollection<IPrinterListItem> Printers { get; set; } = [];
@@ -301,7 +306,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     }
 
     /// <summary>
-    /// Asks which printers to export and whether with their secrets, then where to save the file, and writes it. Reports the
+    /// Asks which printers to export and whether with their secrets and custom actions, then where to save the file, and writes it. Reports the
     /// outcome to the user and never throws: a half-written file is removed.
     /// </summary>
     /// <param name="pickTarget">Opens the save picker with a suggested file name; null when the user cancelled it.</param>
@@ -314,7 +319,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
-        var request = await this.ShowOverlayDialogAsync("Export printers", new ExportPrintersViewModel(printers, Permissions));
+        var request = await this.ShowOverlayDialogAsync("Export printers", new ExportPrintersViewModel(printers, Permissions, IsExpertMode));
         if (request is null)
         {
             return;
@@ -338,8 +343,8 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         var saved = false;
         try
         {
-            _logger.LogInformation("Exporting {PrinterCount} printer(s) from workspace {WorkspaceId}, IncludeSecrets={IncludeSecrets}",
-                request.PrinterIds.Count, workspaceId, request.IncludeSecrets);
+            _logger.LogInformation("Exporting {PrinterCount} printer(s) from workspace {WorkspaceId}, IncludeSecrets={IncludeSecrets}, IncludeActions={IncludeActions}",
+                request.PrinterIds.Count, workspaceId, request.IncludeSecrets, request.IncludeActions);
             await using (var destination = await target.OpenAsync())
             {
                 targetOpened = true;
@@ -410,7 +415,9 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
                 file,
                 existing,
                 agents,
-                agentId => agentId is { } id ? _connectors?.ForAgent(id) ?? [] : _connectors?.Connectors ?? []);
+                agentId => agentId is { } id ? _connectors?.ForAgent(id) ?? [] : _connectors?.Connectors ?? [],
+                Permissions,
+                IsExpertMode);
             var request = await this.ShowOverlayDialogAsync("Import printers", choice);
             if (request is null)
             {

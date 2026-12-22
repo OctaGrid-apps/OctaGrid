@@ -33,9 +33,11 @@ OctaGrid.Protocol.Permissions.Permission.ExportPrinterSecrets = 11 -> OctaGrid.P
 OctaGrid.Protocol.Permissions.PrinterActionPermissions
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.<Clone>$() -> OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest!
-OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.Deconstruct(out System.Collections.Generic.IReadOnlyList<System.Guid>! PrinterIds, out bool IncludeSecrets) -> void
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.Deconstruct(out System.Collections.Generic.IReadOnlyList<System.Guid>! PrinterIds, out bool IncludeSecrets, out bool IncludeActions) -> void
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.Equals(OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest? other) -> bool
-OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.ExportPrinterProfilesRequest(System.Collections.Generic.IReadOnlyList<System.Guid>! PrinterIds, bool IncludeSecrets = false) -> void
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.ExportPrinterProfilesRequest(System.Collections.Generic.IReadOnlyList<System.Guid>! PrinterIds, bool IncludeSecrets = false, bool IncludeActions = false) -> void
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.IncludeActions.get -> bool
+OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.IncludeActions.init -> void
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.IncludeSecrets.get -> bool
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.IncludeSecrets.init -> void
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.PrinterIds.get -> System.Collections.Generic.IReadOnlyList<System.Guid>!
@@ -83,15 +85,17 @@ OctaGrid.Protocol.Printers.PrinterActionSettings.UserActions.get -> System.Colle
 OctaGrid.Protocol.Printers.PrinterActionSettings.UserActions.init -> void
 OctaGrid.Protocol.Printers.PrinterProfileEntry
 OctaGrid.Protocol.Printers.PrinterProfileEntry.<Clone>$() -> OctaGrid.Protocol.Printers.PrinterProfileEntry!
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Actions.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.UserPrinterAction!>?
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Actions.init -> void
 OctaGrid.Protocol.Printers.PrinterProfileEntry.ConnectorId.get -> string!
 OctaGrid.Protocol.Printers.PrinterProfileEntry.ConnectorId.init -> void
-OctaGrid.Protocol.Printers.PrinterProfileEntry.Deconstruct(out string! Name, out string! ConnectorId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets, out bool Enabled) -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry.Deconstruct(out string! Name, out string! ConnectorId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets, out bool Enabled, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.UserPrinterAction!>? Actions) -> void
 OctaGrid.Protocol.Printers.PrinterProfileEntry.Enabled.get -> bool
 OctaGrid.Protocol.Printers.PrinterProfileEntry.Enabled.init -> void
 OctaGrid.Protocol.Printers.PrinterProfileEntry.Equals(OctaGrid.Protocol.Printers.PrinterProfileEntry? other) -> bool
 OctaGrid.Protocol.Printers.PrinterProfileEntry.Name.get -> string!
 OctaGrid.Protocol.Printers.PrinterProfileEntry.Name.init -> void
-OctaGrid.Protocol.Printers.PrinterProfileEntry.PrinterProfileEntry(string! Name, string! ConnectorId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets = null, bool Enabled = true) -> void
+OctaGrid.Protocol.Printers.PrinterProfileEntry.PrinterProfileEntry(string! Name, string! ConnectorId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets = null, bool Enabled = true, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.UserPrinterAction!>? Actions = null) -> void
 OctaGrid.Protocol.Printers.PrinterProfileEntry.Secrets.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
 OctaGrid.Protocol.Printers.PrinterProfileEntry.Secrets.init -> void
 OctaGrid.Protocol.Printers.PrinterProfileEntry.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!

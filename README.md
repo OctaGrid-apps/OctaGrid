@@ -56,7 +56,7 @@ Bambu Lab printers announce their address on the local network (UDP port 2021). 
 > [!NOTE]
 > Releases marked **Pre-release** (for example `1.0.17-pre-alpha`) are early builds for testers. The Microsoft Store only receives stable releases. See [Versioning & Releases](docs/VERSIONING.md).
 
-All local data, configuration, and printer profiles are safely stored in `%AppData%\OctaGrid` (`%AppData%\OctaGrid\octagrid.db`). Printer passwords, access codes and API keys are encrypted in that file. The encryption key is kept in the Windows Credential Manager, so a copy of the file alone does not reveal them, and they have to be entered again on another machine. To move printers to another install, use **Export** and **Import** on the Printers page: the file leaves secrets out unless you choose to include them.
+All local data, configuration, and printer profiles are safely stored in `%AppData%\OctaGrid` (`%AppData%\OctaGrid\octagrid.db`). Printer passwords, access codes and API keys are encrypted in that file. The encryption key is kept in the Windows Credential Manager, so a copy of the file alone does not reveal them, and they have to be entered again on another machine. To move printers to another install, use **Export** and **Import** on the Printers page: the file leaves secrets out unless you choose to include them. With Expert mode on, you can also include the custom actions you wrote for the printers.
 
 ### Uninstalling
 
