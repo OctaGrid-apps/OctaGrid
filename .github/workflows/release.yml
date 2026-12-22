@@ -241,7 +241,7 @@ jobs:
             --packId "OctaGrid" `
             --packVersion "$version" `
             --packTitle "OctaGrid" `
-            --packAuthors "OctaGrid Contributors" `
+            --packAuthors "OctaGrid" `
             --packDir "$publishDir" `
             --mainExe "OctaGrid.Client.Desktop.exe" `
             --icon "$iconPath" `
