@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace OctaGrid.Client.Models;
 
 /// <param name="Id">Printer id.</param>
@@ -20,4 +22,21 @@ public record PrinterListItem(
     IReadOnlyList<string> SecretKeys,
     bool Enabled,
     long Version,
-    bool IsConnectorAvailable = true) : IPrinterListItem;
+    bool IsConnectorAvailable = true) : IPrinterListItem, INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>True while turning the printer on or off is being saved.</summary>
+    public bool IsChangingEnabled
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChangingEnabled)));
+            }
+        }
+    }
+}

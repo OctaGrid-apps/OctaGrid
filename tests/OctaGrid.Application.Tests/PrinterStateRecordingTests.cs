@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
@@ -22,11 +23,12 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
     private readonly AgentLinkFixture _fixture = new();
     private readonly RecordingHandler _handler = new();
     private readonly ServiceProvider _services;
+    private IInterceptor? _meanwhile;
 
     public PrinterStateRecordingTests()
     {
         var services = new ServiceCollection();
-        services.AddScoped(sp => _fixture.NewContext(sp.GetRequiredService<OutboxDispatcher>()));
+        services.AddScoped(sp => _fixture.NewContext(sp.GetRequiredService<OutboxDispatcher>(), interceptor: _meanwhile));
         services.AddScoped<PrinterStateService>();
         services.AddSingleton<IDomainEventHandler>(_handler);
         services.AddSingleton<IAgentLink>(_fixture.Link);
@@ -117,6 +119,31 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
             e => Assert.IsType<PrintJobStarted>(e),
             e => Assert.Equal(PrintJobOutcome.Completed, Assert.IsType<PrintJobFinished>(e).Outcome));
         Assert.All(Outboxed(), m => Assert.NotNull(m.ProcessedAt));
+    }
+
+    [Fact]
+    public async Task A_finish_reported_while_the_job_is_saved_elsewhere_is_still_recorded()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(printer.Id, UniversalPrinterState.Printing, "benchy.gcode");
+        var detailsRead = new BeforeFirstSave(
+            context => context.ChangeTracker.Entries<PrintJob>().Any(e => e.State == EntityState.Modified),
+            async () =>
+            {
+                await using var other = _fixture.NewContext();
+                (await other.PrintJobs.SingleAsync()).RecordFileDetails(null);
+                await other.SaveChangesAsync();
+            });
+        _meanwhile = detailsRead;
+
+        await Report(printer.Id, UniversalPrinterState.Completed, "benchy.gcode", minutes: 5);
+        await Report(printer.Id, UniversalPrinterState.Idle, minutes: 60);
+
+        Assert.True(detailsRead.Ran);
+        var job = Assert.Single(Jobs());
+        Assert.Equal(PrintJobOutcome.Completed, job.Outcome);
+        Assert.Equal(At.AddMinutes(5), job.EndedAt);
     }
 
     [Fact]

@@ -52,23 +52,44 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial ObservableCollection<IPrinterListItem> Printers { get; set; } = [];
 
+    /// <summary>How many printers the workspace has, or null until a load has succeeded.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPrinters), nameof(HasNoPrinters), nameof(PrinterCountText))]
+    public partial int? PrinterCount { get; private set; }
+
+    public bool HasPrinters => PrinterCount > 0;
+
+    /// <summary>True once a load has found that the workspace has no printers; false while that is not known.</summary>
+    public bool HasNoPrinters => PrinterCount == 0;
+
+    public string PrinterCountText => PrinterCount == 1 ? "1 printer" : $"{PrinterCount ?? 0} printers";
+
+    private void UpdatePrinterCount() => PrinterCount = Printers.OfType<PrinterListItem>().Count();
+
     private PrinterListItem ToListItem(PrinterResponse printer) =>
         printer.ToPrinterListItem(_connectors?.Find(printer.AgentId, printer.ConnectorId));
 
-    [RelayCommand]
-    private async Task ChangePrinterEnabled(PrinterListItem printer, CancellationToken cancellationToken)
+    // Several printers can be switched at once; the view locks only the row that is being saved. No cancellation token:
+    // the command would cancel the save of the first printer when a second one is switched.
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task ChangePrinterEnabled(PrinterListItem printer)
     {
+        printer.IsChangingEnabled = true;
         try
         {
             _logger.LogInformation("Changing printer {PrinterId} ('{PrinterName}') enabled state to {Enabled}",
                 printer.Id, printer.Name, printer.Enabled);
-            await _printersClient.SetPrinterEnabledAsync(printer.Id, printer.Enabled, cancellationToken);
+            await _printersClient.SetPrinterEnabledAsync(printer.Id, printer.Enabled, CancellationToken.None);
             _notification.ShowSuccess(printer.Name, printer.Enabled ? "Printer enabled." : "Printer disabled.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Failed to change enabled state for printer {PrinterId}", printer.Id);
             throw;
+        }
+        finally
+        {
+            printer.IsChangingEnabled = false;
         }
     }
 
@@ -315,6 +336,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         if (printer is not null)
         {
             Printers.Remove(printer);
+            UpdatePrinterCount();
         }
     }
 
@@ -340,6 +362,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             {
                 var insertIndex = Printers.IndexOf(AddPrinterListItem.Instance);
                 Printers.Insert(insertIndex, ToListItem(response));
+                UpdatePrinterCount();
             }
             else
             {
@@ -367,6 +390,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             var response = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
             IEnumerable<IPrinterListItem> items = response.Select(ToListItem);
             Printers = [with(items.Append(AddPrinterListItem.Instance))];
+            UpdatePrinterCount();
             _logger.LogDebug("Loaded {PrinterCount} printer(s) for workspace {WorkspaceId}", response.Count, workspaceId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

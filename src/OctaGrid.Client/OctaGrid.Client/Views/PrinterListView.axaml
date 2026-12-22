@@ -27,10 +27,14 @@
         <Border Classes="page">
             <Grid RowDefinitions="Auto,*" RowSpacing="{DynamicResource Gap.PageSection}">
                 <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        Classes="title"
-                        Text="Printers" />
+                    <StackPanel VerticalAlignment="Center" Classes="icon-label">
+                        <TextBlock Classes="title" Text="Printers" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Classes="body secondary"
+                            IsVisible="{Binding HasPrinters}"
+                            Text="{Binding PrinterCountText}" />
+                    </StackPanel>
                     <StackPanel Grid.Column="1" Classes="inline">
                         <Button
                             Classes="primary"
@@ -75,7 +79,33 @@
                     </StackPanel>
                 </Grid>
 
-                <ItemsControl Grid.Row="1" ItemsSource="{Binding Printers}">
+                <controls:EmptyState
+                    Title="No printers yet"
+                    Grid.Row="1"
+                    VerticalAlignment="Center"
+                    Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
+                    IsVisible="{Binding HasNoPrinters}"
+                    Message="Add a printer to monitor and control it here, or import printers from a file.">
+                    <StackPanel Classes="inline" IsVisible="{Binding Permissions.CanManagePrinters}">
+                        <Button Classes="primary" Command="{Binding CreatePrinterCommand}">
+                            <StackPanel Classes="inline">
+                                <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
+                                <TextBlock VerticalAlignment="Center" Text="Create new printer" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="Import_Click" IsEnabled="{Binding !ImportPrintersCommand.IsRunning}">
+                            <StackPanel Classes="inline">
+                                <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
+                                <TextBlock VerticalAlignment="Center" Text="Import printers" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </controls:EmptyState>
+
+                <ItemsControl
+                    Grid.Row="1"
+                    IsVisible="{Binding HasPrinters}"
+                    ItemsSource="{Binding Printers}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel
@@ -186,17 +216,31 @@
                                     </Border>
 
                                     <Border BorderBrush="{DynamicResource DividerBrush}" Classes="divided">
-                                        <ToggleSwitch
-                                            IsChecked="{Binding Enabled}"
-                                            IsEnabled="{Binding #RootControl.((vm:PrinterListViewModel)DataContext).Permissions.CanManagePrinters}"
-                                            OffContent="Disabled"
-                                            OnContent="Enabled">
-                                            <Interaction.Behaviors>
-                                                <EventTriggerBehavior EventName="Click">
-                                                    <InvokeCommandAction Command="{Binding #RootControl.((vm:PrinterListViewModel)DataContext).ChangePrinterEnabledCommand}" CommandParameter="{Binding}" />
-                                                </EventTriggerBehavior>
-                                            </Interaction.Behaviors>
-                                        </ToggleSwitch>
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{DynamicResource Gap.CardContent}">
+                                            <ToggleSwitch
+                                                IsChecked="{Binding Enabled}"
+                                                OffContent="Disabled"
+                                                OnContent="Enabled">
+                                                <ToggleSwitch.IsEnabled>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="#RootControl.((vm:PrinterListViewModel)DataContext).Permissions.CanManagePrinters" />
+                                                        <Binding Path="!IsChangingEnabled" />
+                                                    </MultiBinding>
+                                                </ToggleSwitch.IsEnabled>
+                                                <Interaction.Behaviors>
+                                                    <EventTriggerBehavior EventName="Click">
+                                                        <InvokeCommandAction Command="{Binding #RootControl.((vm:PrinterListViewModel)DataContext).ChangePrinterEnabledCommand}" CommandParameter="{Binding}" />
+                                                    </EventTriggerBehavior>
+                                                </Interaction.Behaviors>
+                                            </ToggleSwitch>
+                                            <ProgressBar
+                                                Grid.Column="1"
+                                                MinWidth="0"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Saving"
+                                                IsIndeterminate="True"
+                                                IsVisible="{Binding IsChangingEnabled}" />
+                                        </Grid>
                                     </Border>
                                 </StackPanel>
                             </Border>

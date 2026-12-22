@@ -12,12 +12,14 @@ namespace OctaGrid.Application.Services;
 /// </summary>
 public sealed class AgentProfilesService
 {
+    private readonly AgentPushGate _gate;
     private readonly IAgentLink _link;
     private readonly ILogger<AgentProfilesService> _logger;
     private readonly PrinterProfiles _profiles;
 
-    public AgentProfilesService(PrinterProfiles profiles, IAgentLink link, ILogger<AgentProfilesService>? logger = null)
+    public AgentProfilesService(PrinterProfiles profiles, IAgentLink link, AgentPushGate gate, ILogger<AgentProfilesService>? logger = null)
     {
+        _gate = gate;
         _profiles = profiles;
         _link = link;
         _logger = logger ?? NullLogger<AgentProfilesService>.Instance;
@@ -29,8 +31,12 @@ public sealed class AgentProfilesService
     /// </summary>
     public async Task Push(Guid agentId, CancellationToken cancellationToken)
     {
+        using var turn = await _gate.EnterAsync(agentId, cancellationToken);
         var profiles = await _profiles.ForAgent(agentId, cancellationToken);
-        var disabled = await _profiles.DisabledForAgent(agentId, cancellationToken);
+        // The rest of its printers, not those read as disabled: one that is enabled between the two reads would be in
+        // neither list, and the agent would delete its data.
+        var enabled = profiles.Select(p => p.PrinterId).ToHashSet();
+        var disabled = (await _profiles.IdsForAgent(agentId, cancellationToken)).Where(id => !enabled.Contains(id)).ToList();
         var actionSettings = await _profiles.ActionSettingsForAgent(agentId, cancellationToken);
 
         // Only the count: the profiles carry the printers' secrets.
