@@ -11,8 +11,8 @@ using OctaGrid.Client.ViewModels;
 namespace OctaGrid.Client.Views;
 
 /// <summary>
-/// The printer page. Its code-behind picks files to upload and drags printer actions in edit mode; where an action goes
-/// is decided by <see cref="PrinterActionsViewModel"/>.
+/// The printer page. Its code-behind shows the sticky card, picks files to upload and drags printer actions in edit
+/// mode; where an action goes is decided by <see cref="PrinterActionsViewModel"/>.
 /// </summary>
 [ViewFor(typeof(PrinterPageViewModel))]
 public partial class PrinterPageView : UserControl
@@ -21,6 +21,12 @@ public partial class PrinterPageView : UserControl
     private const double DragThreshold = 6;
 
     private const double MinDropAreaHeight = 160;
+
+    // The sticky card shows once the header's buttons are fully out of view and hides once this much of them is back, so
+    // scrolling back and forth around one position does not make it flicker.
+    private const double StickyCardHideDistance = 12;
+
+    private const string ShownClass = "shown";
 
     private const string ActionClass = "action-item";
     private const string DraggingClass = "dragging";
@@ -31,6 +37,8 @@ public partial class PrinterPageView : UserControl
         DataFormat.CreateInProcessFormat<PrinterActionItemViewModel>("octagrid-printer-action");
 
     private readonly ScrollViewer? _pageScroll;
+    private readonly Control _pageControls;
+    private readonly Border _stickyCard;
     private readonly DispatcherTimer _dropZoneHide = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private Control? _marked;
     private PointerPressedEventArgs? _press;
@@ -42,6 +50,16 @@ public partial class PrinterPageView : UserControl
         InitializeComponent();
 
         _pageScroll = this.FindControl<ScrollViewer>("PageScroll");
+        _pageControls = this.FindControl<Control>("PageControls")!;
+        _stickyCard = this.FindControl<Border>("StickyCard")!;
+        _stickyCard.PropertyChanged += OnStickyCardPropertyChanged;
+        _stickyCard.PointerWheelChanged += OnStickyCardWheel;
+        if (_pageScroll is { Content: Control page })
+        {
+            _pageScroll.ScrollChanged += (_, _) => UpdateStickyCard();
+            page.AddHandler(RequestBringIntoViewEvent, OnPageRequestBringIntoView);
+        }
+
         var filesArea = this.FindControl<Control>("FilesDropArea")!;
         filesArea.LayoutUpdated += (_, _) => FillPageHeight(filesArea);
         DragDrop.AddDragOverHandler(filesArea, OnFileDragOver);
@@ -62,6 +80,69 @@ public partial class PrinterPageView : UserControl
         groups.AddHandler(PointerPressedEvent, OnActionPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         groups.AddHandler(PointerMovedEvent, OnActionMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         groups.AddHandler(PointerReleasedEvent, (_, _) => ForgetPress(), RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
+
+    private void UpdateStickyCard()
+    {
+        // Measured in the page's content: its position in the window still lags behind the offset while scrolling.
+        if (_pageScroll is not { Content: Visual page } scroll
+            || _pageControls.TranslatePoint(new Point(0, _pageControls.Bounds.Height), page) is not { } bottom)
+        {
+            return;
+        }
+
+        var visibleHeight = bottom.Y - scroll.Offset.Y;
+        if (visibleHeight <= 0)
+        {
+            _stickyCard.IsVisible = true;
+            _stickyCard.Classes.Set(ShownClass, true);
+        }
+        else if (visibleHeight >= StickyCardHideDistance)
+        {
+            _stickyCard.Classes.Set(ShownClass, false);
+        }
+    }
+
+    // A faded-out card would still take keyboard focus and be read by a screen reader. Checked later, not at once: when a
+    // fade-in is interrupted, the opacity is 0 for a moment before the fade-out starts from where the fade-in was.
+    private void OnStickyCardPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != OpacityProperty || _stickyCard.Opacity > 0)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_stickyCard.Opacity <= 0 && !_stickyCard.Classes.Contains(ShownClass))
+            {
+                _stickyCard.IsVisible = false;
+            }
+        });
+    }
+
+    // The card lies over the page, not in it, so the wheel would do nothing while the pointer is on the card.
+    private void OnStickyCardWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (_pageScroll is not { Content: Control page } || TopLevel.GetTopLevel(this) is not { } root)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        page.RaiseEvent(new PointerWheelEventArgs(
+            page, e.Pointer, root, e.GetPosition(root), e.Timestamp, e.GetCurrentPoint(root).Properties, e.KeyModifiers, e.Delta));
+    }
+
+    // A control that takes the focus is scrolled to the edge of the view, where the sticky card would cover it. Asking for
+    // the space above it as well keeps it clear of the card.
+    private void OnPageRequestBringIntoView(object? sender, RequestBringIntoViewEventArgs e)
+    {
+        if (_stickyCard.IsVisible)
+        {
+            var covered = _stickyCard.Bounds.Bottom;
+            e.TargetRect = new Rect(e.TargetRect.X, e.TargetRect.Y - covered, e.TargetRect.Width, e.TargetRect.Height + covered);
+        }
     }
 
     // The page scrolls, so its content is as tall as it needs, not as the window. The area that takes the drop is stretched
