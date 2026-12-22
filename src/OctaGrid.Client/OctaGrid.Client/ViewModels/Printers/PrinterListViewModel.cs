@@ -8,6 +8,7 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
@@ -19,6 +20,14 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
     // By id, because the rows are replaced on every edit and reload while what a printer reported still holds.
     private readonly Dictionary<Guid, WatchedPrinter> _watched = [];
+
+    // A read or a load that began before a printer was deleted still returns it. Ids are never used again.
+    private readonly HashSet<Guid> _deleted = [];
+
+    // The latest change of each printer since the first of the running loads began: their answers can be older.
+    private readonly Dictionary<Guid, EntityChanged> _changedWhileLoading = [];
+    private int _runningLoads;
+
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly IAgentsClient? _agents;
     private readonly ConnectorCatalog? _connectors;
@@ -436,17 +445,8 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
     private void HandlePrinterEntityDelete(object recipient, PrinterEntityDelete message)
     {
-        if (_appState.SelectedWorkspace is null)
-        {
-            return;
-        }
-
+        _deleted.Add(message.Value.EntityId);
         var printer = Printers.OfType<PrinterListItem>().FirstOrDefault(p => p.Id == message.Value.EntityId);
-        if (printer is not null && printer.Version < message.Value.Version)
-        {
-            return;
-        }
-
         if (printer is not null)
         {
             Printers.Remove(printer);
@@ -457,14 +457,25 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
     private async void HandlePrinterEntityUpsert(object recipient, PrinterEntityUpsert message)
     {
+        if (_runningLoads > 0)
+        {
+            _changedWhileLoading[message.Value.EntityId] = message.Value;
+        }
+
+        await UpdateRowAsync(message.Value);
+    }
+
+    // Reports its own failures and never throws.
+    private async Task UpdateRowAsync(EntityChanged change)
+    {
         // Until a load has succeeded there are no rows to update.
-        if (_appState.SelectedWorkspace is null || PrinterCount is null)
+        if (_appState.SelectedWorkspace is null || PrinterCount is null || _deleted.Contains(change.EntityId))
         {
             return;
         }
 
-        var printer = Printers.OfType<PrinterListItem>().FirstOrDefault(p => p.Id == message.Value.EntityId);
-        if (printer is not null && printer.Version >= message.Value.Version)
+        var printer = Printers.OfType<PrinterListItem>().FirstOrDefault(p => p.Id == change.EntityId);
+        if (printer is not null && printer.Version >= change.Version)
         {
             return;
         }
@@ -472,8 +483,8 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var workspaceId = _appState.GetWorkspaceId();
-            var response = await _printersClient.GetPrinterAsync(workspaceId, message.Value.EntityId, CancellationToken.None);
-            if (_workspaceId != workspaceId || PrinterCount is null)
+            var response = await _printersClient.GetPrinterAsync(workspaceId, change.EntityId, CancellationToken.None);
+            if (_workspaceId != workspaceId || PrinterCount is null || _deleted.Contains(change.EntityId))
             {
                 return;
             }
@@ -498,9 +509,14 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
             ReleaseUnusedWatches();
         }
+        catch (NotFoundException)
+        {
+            // Deleted since, which its own notification handles, or a printer of another workspace.
+            _logger.LogDebug("Ignored a change of printer {PrinterId}, which is not in the selected workspace", change.EntityId);
+        }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to handle printer upsert notification for printer {PrinterId}", message.Value.EntityId);
+            _logger.LogError(ex, "Failed to handle printer upsert notification for printer {PrinterId}", change.EntityId);
         }
     }
 
@@ -515,6 +531,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         }
 
         var workspaceId = _appState.GetWorkspaceId();
+        _runningLoads++;
         try
         {
             var response = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
@@ -523,16 +540,25 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
                 return;
             }
 
-            IEnumerable<IPrinterListItem> items = response.Select(ToListItem);
+            IEnumerable<IPrinterListItem> items = response.Where(p => !_deleted.Contains(p.Id)).Select(ToListItem);
             Printers = [with(items.Append(AddPrinterListItem.Instance))];
             UpdatePrinterCount();
             ReleaseUnusedWatches();
             _logger.LogDebug("Loaded {PrinterCount} printer(s) for workspace {WorkspaceId}", response.Count, workspaceId);
+            await Task.WhenAll(_changedWhileLoading.Values.ToList().Select(UpdateRowAsync));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Failed to load printers for workspace {WorkspaceId}", workspaceId);
             throw;
+        }
+        finally
+        {
+            _runningLoads--;
+            if (_runningLoads == 0)
+            {
+                _changedWhileLoading.Clear();
+            }
         }
     }
 

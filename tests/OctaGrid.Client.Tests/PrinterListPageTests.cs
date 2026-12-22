@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.Logging;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Controls;
 using OctaGrid.Client.DesignTime;
@@ -31,6 +32,7 @@ public class PrinterListPageTests
     private readonly PrintersClient _client = new();
     private readonly TelemetryClient _telemetry = new();
     private readonly PrinterWatcher _watcher;
+    private readonly ErrorLog _errors = new();
 
     public PrinterListPageTests()
     {
@@ -433,13 +435,163 @@ public class PrinterListPageTests
         });
     }
 
+    [Fact]
+    public async Task A_printer_saved_before_the_first_load_logs_no_error_and_is_listed_once_loaded()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("Voron");
+            var vm = Page();
+
+            Upserted(printer);
+            Assert.Empty(_errors.Messages);
+            Assert.Empty(vm.Printers);
+
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            AssertListed(vm, printer);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Printers_saved_while_a_load_runs_are_current_once_it_ends(bool reload)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var changed = _client.Add("Voron");
+            var vm = Page();
+            if (reload)
+            {
+                await vm.LoadDataCommand.ExecuteAsync(null);
+            }
+
+            var slow = _client.HoldNextList();
+            var loading = vm.LoadDataCommand.ExecuteAsync(null);
+            _client.Change(changed, p => p with { Name = "Voron 2.4", Version = 2 });
+            Upserted(changed, version: 2);
+            var added = _client.Add("Prusa");
+            Upserted(added);
+            slow.SetResult();
+            await loading;
+
+            AssertListed(vm, changed, added);
+            Assert.Equal("Voron 2.4", Row(vm, changed).Name);
+            Assert.Empty(_errors.Messages);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_printer_deleted_while_a_load_runs_is_not_listed_once_it_ends(bool reload)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var deleted = _client.Add("Voron");
+            var kept = _client.Add("Prusa");
+            var vm = Page();
+            if (reload)
+            {
+                await vm.LoadDataCommand.ExecuteAsync(null);
+            }
+
+            var slow = _client.HoldNextList();
+            var loading = vm.LoadDataCommand.ExecuteAsync(null);
+            Deleted(deleted);
+            slow.SetResult();
+            await loading;
+
+            AssertListed(vm, kept);
+        });
+    }
+
+    [Fact]
+    public async Task Two_notifications_of_a_new_printer_add_one_row()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+
+            var printer = _client.Add("Voron");
+            var first = _client.HoldNextRead();
+            Upserted(printer);
+            var second = _client.HoldNextRead();
+            _client.Change(printer, p => p with { Version = 2 });
+            Upserted(printer, version: 2);
+            second.SetResult();
+            Dispatcher.UIThread.RunJobs();
+            first.SetResult();
+            Dispatcher.UIThread.RunJobs();
+
+            AssertListed(vm, printer);
+            Assert.Equal(2, Row(vm, printer).Version);
+            Assert.Empty(_errors.Messages);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_printer_deleted_while_its_change_is_read_is_not_listed(bool isNew)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var vm = Page();
+            var printer = isNew ? Guid.Empty : _client.Add("Voron");
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            if (isNew)
+            {
+                printer = _client.Add("Voron");
+            }
+
+            _client.Change(printer, p => p with { Version = 2 });
+            var slow = _client.HoldNextRead();
+            Upserted(printer, version: 2);
+            Deleted(printer, version: 2);
+            slow.SetResult();
+            Dispatcher.UIThread.RunJobs();
+
+            AssertListed(vm);
+            Assert.True(vm.HasNoPrinters);
+            Assert.Empty(_errors.Messages);
+        });
+    }
+
+    [Fact]
+    public async Task A_printer_deleted_before_its_change_is_read_logs_no_error()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("Voron");
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+
+            _client.Clear();
+            Upserted(printer, version: 2);
+            Assert.Empty(_errors.Messages);
+
+            Deleted(printer, version: 2);
+            AssertListed(vm);
+        });
+    }
+
+    private static void AssertListed(PrinterListViewModel vm, params Guid[] printerIds)
+    {
+        Assert.Equal(printerIds, vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
+        Assert.Same(AddPrinterListItem.Instance, vm.Printers[^1]);
+        Assert.Equal(printerIds.Length, vm.PrinterCount);
+    }
+
     private PrinterListViewModel Page(WorkspacePermissions? permissions = null) => new(
         _client,
         new PrinterPageTabsTests.RecordingNotifications(),
         _appState,
         new DesignPrinterCommandsClient(),
-        permissions: permissions,
-        connectors: _catalog,
+        _errors,
+        permissions,
+        _catalog,
         watcher: _watcher);
 
     /// <summary>The printers the backend was told to stream, once it knows the latest set and its answer was handled.</summary>
@@ -492,8 +644,36 @@ public class PrinterListPageTests
     private static void Upserted(Guid printerId, long version = 1) =>
         WeakReferenceMessenger.Default.Send(new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printerId, version, ChangeKind.Upserted, Guid.NewGuid())));
 
-    private static void Deleted(Guid printerId) =>
-        WeakReferenceMessenger.Default.Send(new PrinterEntityDelete(new EntityChanged(EntityTypes.Printer, printerId, 1, ChangeKind.Deleted, Guid.NewGuid())));
+    private static void Deleted(Guid printerId, long version = 1) =>
+        WeakReferenceMessenger.Default.Send(new PrinterEntityDelete(new EntityChanged(EntityTypes.Printer, printerId, version, ChangeKind.Deleted, Guid.NewGuid())));
+
+    private sealed class ErrorLog : ILoggerFactory, ILogger
+    {
+        public List<string> Messages { get; } = [];
+
+        public void AddProvider(ILoggerProvider provider)
+        {
+        }
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public void Dispose()
+        {
+        }
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                Messages.Add($"{formatter(state, exception)} {exception}");
+            }
+        }
+    }
 
     private sealed record Save(Guid PrinterId, bool Enabled, CancellationToken CancellationToken)
     {
@@ -551,7 +731,7 @@ public class PrinterListPageTests
 
         public async Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken)
         {
-            var printer = _printers.Single(p => p.Id == printerId);
+            var printer = _printers.SingleOrDefault(p => p.Id == printerId) ?? throw new NotFoundException("The printer is gone.");
             if (_heldRead is { } held)
             {
                 _heldRead = null;
