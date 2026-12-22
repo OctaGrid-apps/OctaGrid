@@ -2,6 +2,7 @@
 name: test-writer
 description: Write and run substantial OctaGrid xUnit tests. Use before bug fixes for regression tests or after feature contracts settle. Skip trivial edits.
 model: sonnet
+effort: medium
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
