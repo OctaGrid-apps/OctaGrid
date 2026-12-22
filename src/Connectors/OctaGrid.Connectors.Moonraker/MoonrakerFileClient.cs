@@ -41,22 +41,19 @@ internal sealed class MoonrakerFileClient(
     // Shared across every call this instance makes (and safe to share across printers too, since
     // HttpClient is designed for concurrent reuse) — never `new HttpClient()` per request. An API key belongs to one
     // printer, so it goes on the request and never into the default headers.
-    private static readonly HttpClient Http = new();
+    // A redirect is not followed: it would take the request, and the key with it, to whatever server the printer names.
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false });
 
     // HttpClient's default of 100 seconds can be too short for a large G-code file on a slow link. The timeout still
     // ends an upload whose connection stalls, which would otherwise keep the user waiting with no end.
     private static readonly TimeSpan UploadTimeout = TimeSpan.FromMinutes(30);
-    private static readonly HttpClient UploadHttp = new() { Timeout = UploadTimeout };
-
-    // For printers with an API key: a followed redirect would repeat the key to whatever server it names.
-    private static readonly HttpClient KeyedHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false });
-    private static readonly HttpClient KeyedUploadHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = UploadTimeout };
+    private static readonly HttpClient UploadHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = UploadTimeout };
 
     private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(10);
     private readonly ILogger<MoonrakerFileClient> _logger = logger ?? NullLogger<MoonrakerFileClient>.Instance;
-    private readonly HttpClient _downloads = downloads ?? (apiKey is null ? Http : KeyedHttp);
+    private readonly HttpClient _downloads = downloads ?? Http;
     private readonly TimeSpan _downloadStall = downloadStall ?? DefaultDownloadStall;
-    private readonly HttpClient _uploads = uploads ?? (apiKey is null ? UploadHttp : KeyedUploadHttp);
+    private readonly HttpClient _uploads = uploads ?? UploadHttp;
 
     public readonly record struct FileMetadataResult(
         string FileName,
@@ -183,7 +180,9 @@ internal sealed class MoonrakerFileClient(
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogError("Moonraker host {Host} refused file '{FileName}' with HTTP {StatusCode}", baseAddress.Authority, fileName, (int)response.StatusCode);
-                throw new StorageUnavailableException($"The printer did not accept \"{fileName}\" (HTTP {(int)response.StatusCode}).");
+                throw new StorageUnavailableException(MoonrakerAddress.IsRedirect(response.StatusCode)
+                    ? $"\"{fileName}\" could not be uploaded. {MoonrakerAddress.Redirected}"
+                    : $"The printer did not accept \"{fileName}\" (HTTP {(int)response.StatusCode}).");
             }
 
             _logger.LogInformation("Uploaded file '{FileName}' to Moonraker host {Host} successfully", fileName, baseAddress.Authority);
@@ -226,7 +225,9 @@ internal sealed class MoonrakerFileClient(
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Moonraker host {Host} refused to send file '{FileName}' with HTTP {StatusCode}", baseAddress.Authority, fileName, (int)response.StatusCode);
-                throw new StorageUnavailableException($"The printer did not send \"{fileName}\" (HTTP {(int)response.StatusCode}).");
+                throw new StorageUnavailableException(MoonrakerAddress.IsRedirect(response.StatusCode)
+                    ? $"\"{fileName}\" could not be downloaded. {MoonrakerAddress.Redirected}"
+                    : $"The printer did not send \"{fileName}\" (HTTP {(int)response.StatusCode}).");
             }
 
             await using var content = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);

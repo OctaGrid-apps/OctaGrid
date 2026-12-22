@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 
 namespace OctaGrid.Connectors.Moonraker;
 
@@ -10,7 +11,13 @@ internal sealed record MoonrakerAddress(Uri WebSocket, Uri Http)
     /// <summary>Why an address that names no Moonraker server is not used, and what to enter instead.</summary>
     public const string Unusable = "The printer address cannot be used. Enter its host name or IP address and port, for example 192.168.1.20:7125 or https://printer.example.com.";
 
+    /// <summary>Why a redirect is not followed, and what to enter instead. It does not say where the redirect leads: the server chose that text.</summary>
+    public const string Redirected = "The printer address redirects to another one, and OctaGrid does not follow redirects. Open the address in a browser and enter the one it ends at.";
+
     private const string WebSocketSegment = "/websocket";
+
+    /// <summary>Whether an HTTP answer sends the client to another address.</summary>
+    public static bool IsRedirect(HttpStatusCode status) => (int)status is 300 or 301 or 302 or 303 or 307 or 308;
 
     /// <summary>
     /// Reads the address the user entered: a host with an optional port and path, or a URL with the scheme http, https,
