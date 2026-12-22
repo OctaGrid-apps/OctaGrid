@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.Models;
 
@@ -25,6 +26,12 @@ public record PrinterListItem(
     bool IsConnectorAvailable = true) : IPrinterListItem, INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>The saved printer this row shows, from which the row is built again when the connectors change.</summary>
+    public PrinterResponse? Saved { get; init; }
+
+    /// <summary>The printer's live state, or null for a printer that is not watched: disabled, or its connector is not available.</summary>
+    public WatchedPrinterState? LiveState { get; init; }
 
     /// <summary>True while turning the printer on or off is being saved.</summary>
     public bool IsChangingEnabled
