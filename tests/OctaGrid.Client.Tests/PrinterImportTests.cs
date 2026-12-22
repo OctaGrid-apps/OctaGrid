@@ -1,6 +1,10 @@
+using OctaGrid.Client.Models;
+using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Printers;
+using OctaGrid.Protocol.Workspaces;
 
 namespace OctaGrid.Client.Tests;
 
@@ -21,6 +25,8 @@ public class PrinterImportTests
         Version = "2.0.0",
         Settings = [.. Bambu.Settings, new SettingField("mode", "Mode", SettingFieldType.Choice, DefaultValue: "lan", Choices: ["lan", "cloud"])],
     };
+
+    private static readonly UserPrinterAction Home = new(Guid.Empty, "Home", "G28", PrinterActionDanger.Medium, [UniversalPrinterState.Idle]);
 
     private static readonly ImportAgentChoice Office = new(Guid.NewGuid(), "Office");
     private static readonly ImportAgentChoice Garage = new(Guid.NewGuid(), "Garage");
@@ -112,6 +118,55 @@ public class PrinterImportTests
         Assert.Equal("Enter a name.", dialog.Printers[1].NameError);
         Assert.All(dialog.Printers, p => Assert.Equal("This field is required.", p.Fields.Single(f => f.Key == "apiKey").Error));
     }
+
+    [Theory]
+    [InlineData(true, true, true, null)]
+    [InlineData(true, false, false, "Expert mode is off")]
+    [InlineData(false, true, false, "you may not send commands")]
+    public void Custom_actions_are_offered_only_to_those_who_may_edit_them(bool maySend, bool expert, bool offered, string? reason)
+    {
+        var dialog = WithActions(maySend, expert, Entry("X1C") with { Actions = [Home, Home] });
+
+        Assert.Equal(offered, dialog.CanIncludeActions);
+        Assert.Equal(offered, dialog.IncludeActions);
+        Assert.Equal(reason is not null, dialog.AreActionsLeftOut);
+        Assert.Contains(reason ?? string.Empty, dialog.ActionsLeftOutText ?? string.Empty);
+        Assert.Equal("2 custom actions in the file", dialog.Printers.Single().ActionsText);
+    }
+
+    [Fact]
+    public void A_file_without_custom_actions_says_nothing_about_them()
+    {
+        var dialog = WithActions(maySend: false, expert: false, Entry("X1C"));
+
+        Assert.False(dialog.HasActions);
+        Assert.False(dialog.CanIncludeActions);
+        Assert.False(dialog.AreActionsLeftOut);
+        Assert.False(dialog.Printers.Single().HasActions);
+    }
+
+    [Fact]
+    public void A_printer_gets_its_custom_actions_only_when_they_are_included()
+    {
+        var available = Dialog([], Entry("X1C") with { Actions = [Home] }).Printers.Single();
+        var unavailable = Dialog([], Entry("Voron", "acme.unknown") with { Actions = [Home] }).Printers.Single();
+
+        Assert.Equal([Home], available.ToEntry(includeActions: true).Actions);
+        Assert.Equal([Home], unavailable.ToEntry(includeActions: true).Actions);
+        Assert.Null(available.ToEntry(includeActions: false).Actions);
+        Assert.Null(unavailable.ToEntry(includeActions: false).Actions);
+    }
+
+    private static ImportPrintersViewModel WithActions(bool maySend, bool expert, PrinterProfileEntry entry) => new(
+        new PrinterProfilesFile(PrinterProfilesFile.FormatName, PrinterProfilesFile.CurrentVersion, DateTimeOffset.UnixEpoch, [entry]),
+        [],
+        [],
+        _ => [Bambu],
+        PermissionsWith(maySend ? [Permission.ManagePrinters, Permission.SendCommands] : [Permission.ManagePrinters]),
+        expert);
+
+    internal static WorkspacePermissions PermissionsWith(params Permission[] granted) =>
+        new(new ApplicationState(new InMemorySettingsStore()) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Lab", Permissions = granted } });
 
     [Fact]
     public void Nothing_chosen_cannot_be_confirmed()

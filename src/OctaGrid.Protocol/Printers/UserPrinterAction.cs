@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Protocol.Printers;
@@ -13,13 +14,13 @@ namespace OctaGrid.Protocol.Printers;
 /// The G-code, one command per line. A placeholder such as <c>{temp}</c> is replaced by the value of the parameter with
 /// that key, and one such as <c>{material.bed}</c> by a value of the chosen choice (<see cref="ChoiceValues" />).
 /// </param>
-/// <param name="Danger">Decides who may run it and how it is confirmed; any level may be chosen.</param>
+/// <param name="Danger">Decides who may run it and how it is confirmed; any level may be chosen. JSON without it is refused, because it would read as harmless.</param>
 /// <param name="AvailableStates">The printer states in which it may run.</param>
 public sealed record UserPrinterAction(
     Guid Id,
     string Name,
     string Gcode,
-    PrinterActionDanger Danger,
+    [property: JsonRequired] PrinterActionDanger Danger,
     IReadOnlyList<UniversalPrinterState> AvailableStates)
 {
     /// <summary>What the action does, shown as its tooltip and when it is confirmed.</summary>

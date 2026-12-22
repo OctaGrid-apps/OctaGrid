@@ -59,6 +59,13 @@ public partial class ImportPrinterRowViewModel : ObservableObject
 
     public bool HasFields => Fields.Count > 0;
 
+    /// <summary>How many custom actions the file holds for the printer.</summary>
+    public int ActionCount => _entry.Actions?.Count ?? 0;
+
+    public bool HasActions => ActionCount > 0;
+
+    public string ActionsText => ActionCount == 1 ? "1 custom action in the file" : $"{ActionCount} custom actions in the file";
+
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
@@ -80,11 +87,13 @@ public partial class ImportPrinterRowViewModel : ObservableObject
     /// The profile to create, with the chosen name and the fields as shown. A printer whose connector is not available
     /// keeps the file's settings, since there is nothing to show them by.
     /// </summary>
-    public PrinterProfileEntry ToEntry()
+    /// <param name="includeActions">Whether the printer gets the custom actions the file holds for it.</param>
+    public PrinterProfileEntry ToEntry(bool includeActions = false)
     {
+        var entry = _entry with { Name = Name.Trim(), Actions = includeActions ? _entry.Actions : null };
         if (!IsConnectorAvailable)
         {
-            return _entry with { Name = Name.Trim() };
+            return entry;
         }
 
         var settings = new Dictionary<string, string>();
@@ -94,7 +103,7 @@ public partial class ImportPrinterRowViewModel : ObservableObject
             (field.IsSecret ? secrets : settings)[field.Key] = field.Value;
         }
 
-        return _entry with { Name = Name.Trim(), Settings = settings, Secrets = secrets };
+        return entry with { Settings = settings, Secrets = secrets };
     }
 
     private static string InitialValue(SettingField field, PrinterProfileEntry entry) =>
@@ -119,17 +128,31 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
     /// <param name="existingNames">The names of the printers already in the workspace.</param>
     /// <param name="agents">The workspace's agents. With none, the printers wait for one to be assigned.</param>
     /// <param name="connectorsOf">The connectors an agent offers; called with null when there is no agent.</param>
+    /// <param name="permissions">What the user may do; custom actions are imported only by those who may send commands.</param>
+    /// <param name="isExpertMode">Whether Expert mode is on; custom actions are imported only then.</param>
     public ImportPrintersViewModel(
         PrinterProfilesFile file,
         IEnumerable<string> existingNames,
         IReadOnlyList<ImportAgentChoice> agents,
-        Func<Guid?, IReadOnlyList<ConnectorDescriptor>> connectorsOf)
+        Func<Guid?, IReadOnlyList<ConnectorDescriptor>> connectorsOf,
+        WorkspacePermissions? permissions = null,
+        bool isExpertMode = false)
     {
         _file = file;
         _connectorsOf = connectorsOf;
         _existingNames = existingNames.Select(n => n.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Agents = agents;
         HasSecrets = file.Printers.Any(p => p.Secrets is { Count: > 0 });
+        HasActions = file.Printers.Any(p => p.Actions is { Count: > 0 });
+        var canSendCommands = (permissions ?? WorkspacePermissions.Unrestricted).CanSendCommands;
+        CanIncludeActions = HasActions && canSendCommands && isExpertMode;
+        ActionsLeftOutText = (HasActions, canSendCommands, isExpertMode) switch
+        {
+            (true, false, _) => "This file holds custom actions. They are left out, because you may not send commands to printers in this workspace.",
+            (true, true, false) => "This file holds custom actions. They are left out, because Expert mode is off. To import them, turn it on under Settings > Advanced, then import again.",
+            _ => null,
+        };
+        IncludeActions = CanIncludeActions;
         SelectedAgent = agents is [var first, ..] ? first : null;
         if (SelectedAgent is null)
         {
@@ -154,6 +177,21 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
 
     /// <summary>True when the file holds secrets in plain text, so the user is reminded to keep it safe.</summary>
     public bool HasSecrets { get; }
+
+    /// <summary>True when the file holds custom actions, which are G-code someone wrote.</summary>
+    public bool HasActions { get; }
+
+    /// <summary>Whether the user may import the custom actions: it takes what editing them takes.</summary>
+    public bool CanIncludeActions { get; }
+
+    /// <summary>Why the custom actions in the file are left out, or null when the user decides or there are none.</summary>
+    public string? ActionsLeftOutText { get; }
+
+    public bool AreActionsLeftOut => ActionsLeftOutText is not null;
+
+    /// <summary>Whether the printers get the custom actions the file holds for them.</summary>
+    [ObservableProperty]
+    public partial bool IncludeActions { get; set; }
 
     // Another agent may offer other connectors, or other versions of them, so the rows are built again for it. What the
     // user already chose and named is kept.
@@ -226,7 +264,7 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
-        this.ReturnResultFromOverlayDialog(new ImportPrinterProfilesRequest(chosen.Select(p => p.ToEntry()).ToList(), SelectedAgent?.Id));
+        this.ReturnResultFromOverlayDialog(new ImportPrinterProfilesRequest(chosen.Select(p => p.ToEntry(IncludeActions && CanIncludeActions)).ToList(), SelectedAgent?.Id));
     }
 
     [RelayCommand]
@@ -239,6 +277,7 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
     private IReadOnlyList<object?> Entered() =>
     [
         SelectedAgent?.Id,
+        IncludeActions,
         .. Printers.SelectMany(p => new object?[] { p.IsSelected, p.Name }.Concat(p.Fields.SelectMany(f => new object?[] { f.Key, f.Value }))),
     ];
 

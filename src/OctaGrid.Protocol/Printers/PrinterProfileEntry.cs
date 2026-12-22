@@ -12,9 +12,16 @@ namespace OctaGrid.Protocol.Printers;
 /// on import, the user enters the missing ones.
 /// </param>
 /// <param name="Enabled">Whether the agent should connect to the printer.</param>
+/// <param name="Actions">
+/// The actions users wrote for the printer, in their order. Null or empty unless the user chose to export them. Their ids
+/// are <see cref="Guid.Empty"/> in a file and ignored on import, where each action gets a new one. Importing any needs
+/// <see cref="Permissions.Permission.SendCommands"/> on top of <see cref="Permissions.Permission.ManagePrinters"/>, and
+/// <see cref="UserPrinterActionRules"/> decides what each may contain.
+/// </param>
 public sealed record PrinterProfileEntry(
     string Name,
     string ConnectorId,
     IReadOnlyDictionary<string, string> Settings,
     IReadOnlyDictionary<string, string>? Secrets = null,
-    bool Enabled = true);
+    bool Enabled = true,
+    IReadOnlyList<UserPrinterAction>? Actions = null);

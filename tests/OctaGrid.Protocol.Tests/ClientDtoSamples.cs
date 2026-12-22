@@ -74,9 +74,9 @@ internal static class ClientDtoSamples
             PrinterProfilesFile.FormatName,
             PrinterProfilesFile.CurrentVersion,
             At,
-            [new PrinterProfileEntry("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" }, new Dictionary<string, string> { ["accessCode"] = "12345678" }, Enabled: false)]),
+            [new PrinterProfileEntry("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" }, new Dictionary<string, string> { ["accessCode"] = "12345678" }, Enabled: false, Actions: [new UserPrinterAction(Guid.Empty, "Home", "G28", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])])]),
         new PrinterProfileEntry("Voron", "octagrid.moonraker", new Dictionary<string, string> { ["url"] = "http://10.0.0.7" }),
-        new ExportPrinterProfilesRequest([Id, OtherId], IncludeSecrets: true),
+        new ExportPrinterProfilesRequest([Id, OtherId], IncludeSecrets: true, IncludeActions: true),
         new ImportPrinterProfilesRequest([new PrinterProfileEntry("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" })], AgentId: Id),
         new GetPrintersQuery(Enabled: true),
         new GetPrintHistoryQuery

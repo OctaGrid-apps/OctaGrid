@@ -12,6 +12,7 @@ using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
+using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.Tests;
@@ -413,6 +414,52 @@ public class DialogKeyboardTests
         Assert.False(answer.IsCompleted);
         Assert.Equal(2, page.Dialogs.Count);
         return Task.CompletedTask;
+    });
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public Task An_export_asks_for_custom_actions_only_in_expert_mode_and_with_permission(bool maySend, bool expert, bool expected) => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var printer = new PrinterListItem(Guid.NewGuid(), "Voron", "acme.printer", "Acme", "10.0.0.1", new Dictionary<string, string>(), [], true, 1);
+        var permissions = PrinterImportTests.PermissionsWith(maySend ? [Permission.SendCommands] : [Permission.View]);
+        var export = new ExportPrintersViewModel([printer], permissions, expert);
+        Assert.False(export.IncludeActions);
+        var answer = page.Participant.ShowOverlayDialogAsync("Export printers", export);
+        Page.Settle();
+        Assert.Equal(expected, page.Dialogs[0].GetVisualDescendants().OfType<ToggleSwitch>().Any(t => t.IsEffectivelyVisible && Equals(t.OnContent, "Include custom actions")));
+
+        export.IncludeActions = true;
+        export.ConfirmCommand.Execute(null);
+        Page.Settle();
+
+        Assert.Equal(expected, (await answer)!.IncludeActions);
+    });
+
+    [Theory]
+    [InlineData(true, true, 1)]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    public Task An_import_asks_for_custom_actions_only_when_they_are_offered_and_kept_on(bool expert, bool keepOn, int expected) => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var entry = new PrinterProfileEntry(
+            "Voron", "acme.printer", new Dictionary<string, string> { ["host"] = "10.0.0.1", ["model"] = "One" }, new Dictionary<string, string> { ["code"] = "1234" },
+            Actions: [new UserPrinterAction(Guid.Empty, "Home", "G28", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])]);
+        var file = new PrinterProfilesFile(PrinterProfilesFile.FormatName, 1, DateTimeOffset.UnixEpoch, [entry]);
+        var import = new ImportPrintersViewModel(file, [], [], _ => [Connector], isExpertMode: expert);
+        var answer = page.Participant.ShowOverlayDialogAsync("Import printers", import);
+        Page.Settle();
+        Assert.Equal(expert, page.Dialogs[0].GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == "Custom actions send G-code"));
+
+        import.IncludeActions = keepOn;
+        import.ConfirmCommand.Execute(null);
+        Page.Settle();
+
+        Assert.True(answer.IsCompleted);
+        Assert.Equal(expected, Assert.Single((await answer)!.Printers).Actions?.Count ?? 0);
     });
 
     [Fact]

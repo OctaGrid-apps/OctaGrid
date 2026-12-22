@@ -9,92 +9,104 @@
     x:DataType="vm:ExportPrintersViewModel">
     <Grid
         Width="420"
-        RowDefinitions="Auto,Auto,*,Auto,Auto"
+        RowDefinitions="Auto,*,Auto"
         RowSpacing="{DynamicResource Gap.Form}">
         <TextBlock
             Classes="body secondary"
             Text="The file holds each printer's name, connector and settings, so you can add them again here or in another install. The agent is not saved: you choose it when you import."
             TextWrapping="Wrap" />
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
-            <TextBlock
-                VerticalAlignment="Center"
-                Classes="small"
-                Text="Printers" />
-            <StackPanel Grid.Column="1" Classes="inline">
-                <Button
-                    Classes="small"
-                    Command="{Binding SelectAllCommand}"
-                    CommandParameter="{x:True}"
-                    Content="All" />
-                <Button
-                    Classes="small"
-                    Command="{Binding SelectAllCommand}"
-                    CommandParameter="{x:False}"
-                    Content="None" />
-            </StackPanel>
-        </Grid>
-        <ScrollViewer Grid.Row="2" AutomationProperties.Name="Printers">
-            <ItemsControl ItemsSource="{Binding Printers}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <VirtualizingStackPanel />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ExportPrinterChoice">
-                        <CheckBox IsChecked="{Binding IsSelected}">
-                            <StackPanel>
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock
-                                    Classes="caption secondary"
-                                    Text="{Binding ConnectorName}"
-                                    TextTrimming="CharacterEllipsis" />
+        <!--  The options scroll with the printers, so that the buttons stay in a small window  -->
+        <ScrollViewer Grid.Row="1" AutomationProperties.Name="Printers">
+            <StackPanel Classes="form">
+                <StackPanel Classes="field" IsVisible="{Binding Permissions.CanExportPrinterSecrets}">
+                    <ToggleSwitch
+                        AutomationProperties.Name="Include secrets"
+                        IsChecked="{Binding IncludeSecrets}"
+                        OffContent="Include secrets"
+                        OnContent="Include secrets" />
+                    <TextBlock
+                        Classes="caption secondary"
+                        IsVisible="{Binding !IncludeSecrets}"
+                        Text="Access codes, passwords and API keys are left out. You enter them again when you import."
+                        TextWrapping="Wrap" />
+                    <Border
+                        BorderBrush="{DynamicResource SystemErrorTextColor}"
+                        BorderThickness="1"
+                        Classes="tile"
+                        IsVisible="{Binding IncludeSecrets}">
+                        <StackPanel Classes="card-content">
+                            <StackPanel Classes="inline">
+                                <iconify:IconifyPathIcon
+                                    Width="12"
+                                    Height="12"
+                                    Foreground="{DynamicResource SystemErrorTextColor}"
+                                    Icon="{x:Static iconify:Fluent.Warning20Regular}" />
+                                <TextBlock Classes="lead" Text="The file will hold raw secrets" />
                             </StackPanel>
-                        </CheckBox>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                            <TextBlock
+                                Classes="small secondary"
+                                Text="Access codes, passwords and API keys are written in plain text. Anyone who gets the file can control these printers. Keep it somewhere safe and do not share it."
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Classes="field" IsVisible="{Binding CanIncludeActions}">
+                    <ToggleSwitch
+                        AutomationProperties.Name="Include custom actions"
+                        IsChecked="{Binding IncludeActions}"
+                        OffContent="Include custom actions"
+                        OnContent="Include custom actions" />
+                    <TextBlock
+                        Classes="caption secondary"
+                        Text="The actions you wrote for these printers, with their G-code. Changes to the printers' other actions are not saved."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Classes="small"
+                        Text="Printers" />
+                    <StackPanel Grid.Column="1" Classes="inline">
+                        <Button
+                            Classes="small"
+                            Command="{Binding SelectAllCommand}"
+                            CommandParameter="{x:True}"
+                            Content="All" />
+                        <Button
+                            Classes="small"
+                            Command="{Binding SelectAllCommand}"
+                            CommandParameter="{x:False}"
+                            Content="None" />
+                    </StackPanel>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Printers}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ExportPrinterChoice">
+                            <CheckBox IsChecked="{Binding IsSelected}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Classes="caption secondary"
+                                        Text="{Binding ConnectorName}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
         </ScrollViewer>
 
         <StackPanel
-            Grid.Row="3"
-            Classes="field"
-            IsVisible="{Binding Permissions.CanExportPrinterSecrets}">
-            <ToggleSwitch
-                AutomationProperties.Name="Include secrets"
-                IsChecked="{Binding IncludeSecrets}"
-                OffContent="Leave out secrets"
-                OnContent="Include secrets" />
-            <TextBlock
-                Classes="caption secondary"
-                IsVisible="{Binding !IncludeSecrets}"
-                Text="Access codes, passwords and API keys are left out. You enter them again when you import."
-                TextWrapping="Wrap" />
-            <Border
-                BorderBrush="{DynamicResource SystemErrorTextColor}"
-                BorderThickness="1"
-                Classes="tile"
-                IsVisible="{Binding IncludeSecrets}">
-                <StackPanel Classes="card-content">
-                    <StackPanel Classes="inline">
-                        <iconify:IconifyPathIcon
-                            Width="12"
-                            Height="12"
-                            Foreground="{DynamicResource SystemErrorTextColor}"
-                            Icon="{x:Static iconify:Fluent.Warning20Regular}" />
-                        <TextBlock Classes="lead" Text="The file will hold raw secrets" />
-                    </StackPanel>
-                    <TextBlock
-                        Classes="small secondary"
-                        Text="Access codes, passwords and API keys are written in plain text. Anyone who gets the file can control these printers. Keep it somewhere safe and do not share it."
-                        TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-        </StackPanel>
-
-        <StackPanel
-            Grid.Row="4"
+            Grid.Row="2"
             HorizontalAlignment="Right"
             Classes="inline">
             <Button Command="{Binding CancelCommand}" Content="Cancel" />

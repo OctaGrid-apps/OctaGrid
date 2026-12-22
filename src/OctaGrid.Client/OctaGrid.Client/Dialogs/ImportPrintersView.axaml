@@ -2,133 +2,171 @@
     x:Class="OctaGrid.Client.Dialogs.ImportPrintersView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     services:DialogManager.Register="{Binding}"
     x:DataType="vm:ImportPrintersViewModel">
     <Grid
         Width="460"
-        RowDefinitions="Auto,*,Auto"
+        RowDefinitions="*,Auto"
         RowSpacing="{DynamicResource Gap.Form}">
-        <StackPanel Classes="form">
-            <TextBlock
-                Classes="body secondary"
-                Text="Choose the printers to add. Names already in use get a new one, and what the file does not hold is asked for here."
-                TextWrapping="Wrap" />
-            <TextBlock
-                Classes="small secondary"
-                IsVisible="{Binding HasSecrets}"
-                Text="This file holds secrets in plain text. Once the printers are added, delete it or keep it somewhere safe."
-                TextWrapping="Wrap" />
-            <StackPanel Classes="field" IsVisible="{Binding IsAgentChoiceVisible}">
-                <Label Content="Agent" Target="agentChoice" />
-                <ComboBox
-                    x:Name="agentChoice"
-                    HorizontalAlignment="Stretch"
-                    DisplayMemberBinding="{Binding Name}"
-                    ItemsSource="{Binding Agents}"
-                    SelectedItem="{Binding SelectedAgent}" />
-            </StackPanel>
-        </StackPanel>
-
-        <ScrollViewer Grid.Row="1" AutomationProperties.Name="Printers">
-            <ItemsControl ItemsSource="{Binding Printers}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Classes="form" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ImportPrinterRowViewModel">
-                        <Border
-                            BorderBrush="{DynamicResource SubtleBorderBrush}"
-                            BorderThickness="1"
-                            Classes="tile">
-                            <StackPanel Classes="card-content">
-                                <CheckBox IsChecked="{Binding IsSelected}">
-                                    <StackPanel>
-                                        <TextBlock Classes="lead" Text="{Binding OriginalName}" />
-                                        <TextBlock Classes="caption secondary" Text="{Binding ConnectorName}" />
-                                    </StackPanel>
-                                </CheckBox>
-                                <TextBlock
-                                    Classes="caption"
+        <!--  The notes scroll with the printers, so that the buttons stay in a small window  -->
+        <ScrollViewer AutomationProperties.Name="Printers">
+            <StackPanel Classes="form">
+                <TextBlock
+                    Classes="body secondary"
+                    Text="Choose the printers to add. Names already in use get a new one, and what the file does not hold is asked for here."
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Classes="small secondary"
+                    IsVisible="{Binding HasSecrets}"
+                    Text="This file holds secrets in plain text. Once the printers are added, delete it or keep it somewhere safe."
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Classes="small secondary"
+                    IsVisible="{Binding AreActionsLeftOut}"
+                    Text="{Binding ActionsLeftOutText}"
+                    TextWrapping="Wrap" />
+                <StackPanel Classes="field" IsVisible="{Binding CanIncludeActions}">
+                    <ToggleSwitch
+                        AutomationProperties.Name="Import custom actions"
+                        IsChecked="{Binding IncludeActions}"
+                        OffContent="Import custom actions"
+                        OnContent="Import custom actions" />
+                    <Border
+                        BorderBrush="{DynamicResource SystemErrorTextColor}"
+                        BorderThickness="1"
+                        Classes="tile"
+                        IsVisible="{Binding IncludeActions}">
+                        <StackPanel Classes="card-content">
+                            <StackPanel Classes="inline">
+                                <iconify:IconifyPathIcon
+                                    Width="12"
+                                    Height="12"
                                     Foreground="{DynamicResource SystemErrorTextColor}"
-                                    IsVisible="{Binding !IsConnectorAvailable}"
-                                    Text="This connector is not available on the chosen agent. Turn its extension on under Settings &gt; Extensions, then import again."
-                                    TextWrapping="Wrap" />
-
-                                <StackPanel Classes="form" IsVisible="{Binding IsSelected}">
-                                    <StackPanel Classes="field">
-                                        <TextBlock Classes="small" Text="Name" />
-                                        <TextBox AutomationProperties.Name="Name" Text="{Binding Name}" />
-                                        <TextBlock
-                                            Classes="caption secondary"
-                                            IsVisible="{Binding IsRenamed}"
-                                            Text="The name in the file is already in use, so a new one is suggested."
-                                            TextWrapping="Wrap" />
-                                        <TextBlock
-                                            Classes="caption"
-                                            Foreground="{DynamicResource SystemErrorTextColor}"
-                                            IsVisible="{Binding HasNameError}"
-                                            Text="{Binding NameError}" />
-                                    </StackPanel>
-
-                                    <ItemsControl IsVisible="{Binding HasFields}" ItemsSource="{Binding Fields}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Classes="form" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:SettingFieldViewModel">
-                                                <StackPanel Classes="field">
-                                                    <TextBlock Classes="small" Text="{Binding Label}" />
-                                                    <TextBox
-                                                        AutomationProperties.Name="{Binding Label}"
-                                                        IsVisible="{Binding IsTextInput}"
-                                                        Text="{Binding Value}" />
-                                                    <TextBox
-                                                        AutomationProperties.Name="{Binding Label}"
-                                                        IsVisible="{Binding IsSecretInput}"
-                                                        PasswordChar="•"
-                                                        Text="{Binding Value}" />
-                                                    <ToggleSwitch
-                                                        AutomationProperties.Name="{Binding Label}"
-                                                        IsChecked="{Binding BoolValue}"
-                                                        IsVisible="{Binding IsToggle}"
-                                                        OffContent="No"
-                                                        OnContent="Yes" />
-                                                    <ComboBox
-                                                        HorizontalAlignment="Stretch"
-                                                        AutomationProperties.Name="{Binding Label}"
-                                                        IsVisible="{Binding IsChoice}"
-                                                        ItemsSource="{Binding Choices}"
-                                                        SelectedItem="{Binding Value}" />
-                                                    <TextBlock
-                                                        Classes="caption secondary"
-                                                        IsVisible="{Binding HasHelp}"
-                                                        Text="{Binding Help}"
-                                                        TextWrapping="Wrap" />
-                                                    <TextBlock
-                                                        Classes="caption"
-                                                        Foreground="{DynamicResource SystemErrorTextColor}"
-                                                        IsVisible="{Binding HasError}"
-                                                        Text="{Binding Error}" />
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
+                                    Icon="{x:Static iconify:Fluent.Warning20Regular}" />
+                                <TextBlock Classes="lead" Text="Custom actions send G-code" />
                             </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                            <TextBlock
+                                Classes="small secondary"
+                                Text="Running one sends the G-code its author wrote to your printer, which can damage it or hurt someone. Import them only from a file you trust, and check each action before you run it."
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel Classes="field" IsVisible="{Binding IsAgentChoiceVisible}">
+                    <Label Content="Agent" Target="agentChoice" />
+                    <ComboBox
+                        x:Name="agentChoice"
+                        HorizontalAlignment="Stretch"
+                        DisplayMemberBinding="{Binding Name}"
+                        ItemsSource="{Binding Agents}"
+                        SelectedItem="{Binding SelectedAgent}" />
+                </StackPanel>
+
+                <ItemsControl ItemsSource="{Binding Printers}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Classes="form" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ImportPrinterRowViewModel">
+                            <Border
+                                BorderBrush="{DynamicResource SubtleBorderBrush}"
+                                BorderThickness="1"
+                                Classes="tile">
+                                <StackPanel Classes="card-content">
+                                    <CheckBox IsChecked="{Binding IsSelected}">
+                                        <StackPanel>
+                                            <TextBlock Classes="lead" Text="{Binding OriginalName}" />
+                                            <TextBlock Classes="caption secondary" Text="{Binding ConnectorName}" />
+                                            <TextBlock
+                                                Classes="caption secondary"
+                                                IsVisible="{Binding HasActions}"
+                                                Text="{Binding ActionsText}" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                    <TextBlock
+                                        Classes="caption"
+                                        Foreground="{DynamicResource SystemErrorTextColor}"
+                                        IsVisible="{Binding !IsConnectorAvailable}"
+                                        Text="This connector is not available on the chosen agent. Turn its extension on under Settings &gt; Extensions, then import again."
+                                        TextWrapping="Wrap" />
+
+                                    <StackPanel Classes="form" IsVisible="{Binding IsSelected}">
+                                        <StackPanel Classes="field">
+                                            <TextBlock Classes="small" Text="Name" />
+                                            <TextBox AutomationProperties.Name="Name" Text="{Binding Name}" />
+                                            <TextBlock
+                                                Classes="caption secondary"
+                                                IsVisible="{Binding IsRenamed}"
+                                                Text="The name in the file is already in use, so a new one is suggested."
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Classes="caption"
+                                                Foreground="{DynamicResource SystemErrorTextColor}"
+                                                IsVisible="{Binding HasNameError}"
+                                                Text="{Binding NameError}" />
+                                        </StackPanel>
+
+                                        <ItemsControl IsVisible="{Binding HasFields}" ItemsSource="{Binding Fields}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Classes="form" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:SettingFieldViewModel">
+                                                    <StackPanel Classes="field">
+                                                        <TextBlock Classes="small" Text="{Binding Label}" />
+                                                        <TextBox
+                                                            AutomationProperties.Name="{Binding Label}"
+                                                            IsVisible="{Binding IsTextInput}"
+                                                            Text="{Binding Value}" />
+                                                        <TextBox
+                                                            AutomationProperties.Name="{Binding Label}"
+                                                            IsVisible="{Binding IsSecretInput}"
+                                                            PasswordChar="•"
+                                                            Text="{Binding Value}" />
+                                                        <ToggleSwitch
+                                                            AutomationProperties.Name="{Binding Label}"
+                                                            IsChecked="{Binding BoolValue}"
+                                                            IsVisible="{Binding IsToggle}"
+                                                            OffContent="No"
+                                                            OnContent="Yes" />
+                                                        <ComboBox
+                                                            HorizontalAlignment="Stretch"
+                                                            AutomationProperties.Name="{Binding Label}"
+                                                            IsVisible="{Binding IsChoice}"
+                                                            ItemsSource="{Binding Choices}"
+                                                            SelectedItem="{Binding Value}" />
+                                                        <TextBlock
+                                                            Classes="caption secondary"
+                                                            IsVisible="{Binding HasHelp}"
+                                                            Text="{Binding Help}"
+                                                            TextWrapping="Wrap" />
+                                                        <TextBlock
+                                                            Classes="caption"
+                                                            Foreground="{DynamicResource SystemErrorTextColor}"
+                                                            IsVisible="{Binding HasError}"
+                                                            Text="{Binding Error}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
         </ScrollViewer>
 
         <StackPanel
-            Grid.Row="2"
+            Grid.Row="1"
             HorizontalAlignment="Right"
             Classes="inline">
             <Button Command="{Binding CancelCommand}" Content="Cancel" />

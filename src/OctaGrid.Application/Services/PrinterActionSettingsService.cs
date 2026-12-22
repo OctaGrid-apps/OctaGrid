@@ -60,17 +60,7 @@ public sealed class PrinterActionSettingsService
             throw new ValidationException(failures);
         }
 
-        var saved = printer.SaveUserAction(
-            action.Id,
-            action.Name.Trim(),
-            string.IsNullOrWhiteSpace(action.Description) ? null : action.Description.Trim(),
-            string.IsNullOrWhiteSpace(action.Icon) ? null : action.Icon.Trim(),
-            action.Color,
-            action.Gcode,
-            action.Danger,
-            action.AvailableStates.Distinct().ToList(),
-            action.Parameters,
-            action.ChoiceValues.Select(c => new PrinterUserActionChoice(c.ParameterKey, c.Name, new Dictionary<string, double>(c.Values, StringComparer.Ordinal))).ToList());
+        var saved = SaveTo(printer, action);
         await _context.SaveChangesAsync(cancellationToken);
 
         _logger.LogInformation("Saved action {ActionId} of printer {PrinterId} by user {UserId}", saved.Id, printerId, userId);
@@ -228,6 +218,23 @@ public sealed class PrinterActionSettingsService
         await _access.Require(userId, printer.WorkspaceId, permission, cancellationToken);
         return printer;
     }
+
+    /// <summary>
+    /// Adds the action to the printer, or replaces the one with its id. <see cref="UserPrinterActionRules"/> must have
+    /// accepted it.
+    /// </summary>
+    internal static PrinterUserAction SaveTo(Printer printer, UserPrinterAction action) =>
+        printer.SaveUserAction(
+            action.Id,
+            action.Name.Trim(),
+            string.IsNullOrWhiteSpace(action.Description) ? null : action.Description.Trim(),
+            string.IsNullOrWhiteSpace(action.Icon) ? null : action.Icon.Trim(),
+            action.Color,
+            action.Gcode,
+            action.Danger,
+            action.AvailableStates.Distinct().ToList(),
+            action.Parameters ?? [],
+            (action.ChoiceValues ?? []).Select(c => new PrinterUserActionChoice(c.ParameterKey, c.Name, new Dictionary<string, double>(c.Values, StringComparer.Ordinal))).ToList());
 
     internal static UserPrinterAction ToDto(PrinterUserAction action) =>
         new(action.Id, action.Name, action.Gcode, action.Danger, action.AvailableStates)

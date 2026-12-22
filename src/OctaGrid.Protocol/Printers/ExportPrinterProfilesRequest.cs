@@ -6,4 +6,8 @@ namespace OctaGrid.Protocol.Printers;
 /// Whether the file holds the printers' saved secrets in plain text. Needs
 /// <see cref="Permissions.Permission.ExportPrinterSecrets"/> on top of <see cref="Permissions.Permission.ManagePrinters"/>.
 /// </param>
-public sealed record ExportPrinterProfilesRequest(IReadOnlyList<Guid> PrinterIds, bool IncludeSecrets = false);
+/// <param name="IncludeActions">
+/// Whether the file holds the actions users wrote for the printers, with their G-code. Needs
+/// <see cref="Permissions.Permission.SendCommands"/> on top of <see cref="Permissions.Permission.ManagePrinters"/>.
+/// </param>
+public sealed record ExportPrinterProfilesRequest(IReadOnlyList<Guid> PrinterIds, bool IncludeSecrets = false, bool IncludeActions = false);

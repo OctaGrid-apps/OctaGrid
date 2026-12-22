@@ -65,7 +65,10 @@ public static partial class UserPrinterActionRules
                 errors[field] = list = [];
             }
 
-            list.Add(message);
+            if (!list.Contains(message))
+            {
+                list.Add(message);
+            }
         }
 
         if (string.IsNullOrWhiteSpace(action.Name) || action.Name.Trim().Length > MaxNameLength || HasControl(action.Name))
@@ -98,13 +101,22 @@ public static partial class UserPrinterActionRules
             Add(nameof(action.AvailableStates), "Choose at least one printer state in which the action may run.");
         }
 
+        // An imported file can hold lists of any length and nulls the types do not allow. The checks after this one look
+        // parameters up by key and compare every choice with every other, so they run only on lists of an allowed size.
         var parameters = action.Parameters ?? [];
+        if (!ValidateLists(parameters, action.ChoiceValues ?? [], Add))
+        {
+            return Result();
+        }
+
         var choiceValues = ValuesByParameter(action);
         ValidateParameters(parameters, choiceValues, Add);
         ValidateChoiceValues(action.ChoiceValues ?? [], parameters, Add);
         ValidateGcode(action.Gcode, parameters, choiceValues, Add);
 
-        return errors.ToDictionary(e => e.Key, e => (IReadOnlyList<string>)e.Value);
+        return Result();
+
+        IReadOnlyDictionary<string, IReadOnlyList<string>> Result() => errors.ToDictionary(e => e.Key, e => (IReadOnlyList<string>)e.Value);
     }
 
     /// <summary>
@@ -172,17 +184,49 @@ public static partial class UserPrinterActionRules
         };
     }
 
+    private static bool ValidateLists(IReadOnlyList<SettingField> parameters, IReadOnlyList<UserPrinterActionChoice> choiceValues, Action<string, string> add)
+    {
+        if (parameters.Count > MaxParameters)
+        {
+            add("Parameters", $"An action can have at most {MaxParameters} parameters.");
+            return false;
+        }
+
+        if (choiceValues.Count > MaxParameters * MaxChoices)
+        {
+            add("ChoiceValues", $"The choices of an action can stand for values at most {MaxParameters * MaxChoices} times.");
+            return false;
+        }
+
+        var valid = true;
+        foreach (var parameter in parameters)
+        {
+            if (parameter?.Key is null)
+            {
+                add("Parameters", "A parameter has no key.");
+                valid = false;
+            }
+            else if (parameter.Choices is { Count: > MaxChoices })
+            {
+                add($"Parameters.{parameter.Key}", $"{parameter.Key} can have at most {MaxChoices} choices.");
+                valid = false;
+            }
+        }
+
+        if (choiceValues.Any(c => c?.ParameterKey is null))
+        {
+            add("ChoiceValues", "The values of a choice name no parameter.");
+            valid = false;
+        }
+
+        return valid;
+    }
+
     private static void ValidateParameters(
         IReadOnlyList<SettingField> parameters,
         Dictionary<string, List<UserPrinterActionChoice>> choiceValues,
         Action<string, string> add)
     {
-        if (parameters.Count > MaxParameters)
-        {
-            add("Parameters", $"An action can have at most {MaxParameters} parameters.");
-            return;
-        }
-
         var keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var p in parameters)
         {
@@ -201,6 +245,21 @@ public static partial class UserPrinterActionRules
             if (string.IsNullOrWhiteSpace(p.Label) || p.Label.Length > MaxNameLength || HasControl(p.Label))
             {
                 add(field, $"Give {p.Key} a label of at most {MaxNameLength} characters.");
+            }
+
+            if (p.Help is { } help && (help.Length > MaxDescriptionLength || HasControl(help)))
+            {
+                add(field, $"The hint of {p.Key} can have at most {MaxDescriptionLength} characters on one line.");
+            }
+
+            if (p.DefaultValue is { Length: > MaxTextLength })
+            {
+                add(field, $"The default of {p.Key} can have at most {MaxTextLength} characters.");
+            }
+
+            if (p.Type != SettingFieldType.Choice && p.Choices is { Count: > 0 })
+            {
+                add(field, $"{p.Key} has choices, but it is not a choice.");
             }
 
             if (p.Secret)
