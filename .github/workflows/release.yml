@@ -47,6 +47,8 @@ jobs:
       - name: Determine Version
         id: version_info
         shell: pwsh
+        env:
+          STORE_REQUESTED: ${{ github.event_name == 'push' || inputs.publish_to_store != false }}
         run: |
           $tag = ""
           $semver = ""
@@ -73,16 +75,20 @@ jobs:
               $channel = $Matches[1].ToLowerInvariant()
           }
           $isPrerelease = if ($channel -ne "stable") { "true" } else { "false" }
+          # Only a stable release goes to the Microsoft Store, and only the Store needs the MSIX packages.
+          $publishStore = if ($channel -eq "stable" -and $env:STORE_REQUESTED -eq "true") { "true" } else { "false" }
 
           Write-Host "==> Determined Version: $semver (core $coreVersion)"
           Write-Host "==> Determined Tag:     $tag"
           Write-Host "==> Channel:            $channel (prerelease=$isPrerelease)"
+          Write-Host "==> Microsoft Store:    $publishStore"
 
           "version=$semver" >> $env:GITHUB_OUTPUT
           "core_version=$coreVersion" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "channel=$channel" >> $env:GITHUB_OUTPUT
           "prerelease=$isPrerelease" >> $env:GITHUB_OUTPUT
+          "publish_store=$publishStore" >> $env:GITHUB_OUTPUT
 
       - name: Generate Release Notes (Changelog)
         id: release_notes
@@ -192,7 +198,15 @@ jobs:
           Write-Host "==> Generated Release Notes for Microsoft Store & Velopack:"
           Write-Host $notes
 
+      # build-msix.ps1 publishes win-x64 itself; without it, Velopack needs the publish folder from here.
+      - name: Publish desktop app (win-x64)
+        if: ${{ steps.version_info.outputs.publish_store != 'true' }}
+        shell: pwsh
+        run: |
+          dotnet publish src/OctaGrid.Client/OctaGrid.Client.Desktop/OctaGrid.Client.Desktop.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
+
       - name: Build MSIX Packages
+        if: ${{ steps.version_info.outputs.publish_store == 'true' }}
         shell: pwsh
         env:
           STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
@@ -285,11 +299,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not set the GitHub release notes." }
 
       - name: Setup Microsoft Store CLI
-        if: ${{ steps.version_info.outputs.prerelease != 'true' && (github.event_name == 'push' || inputs.publish_to_store != false) }}
+        if: ${{ steps.version_info.outputs.publish_store == 'true' }}
         uses: microsoft/microsoft-store-apppublisher@v1.4
 
       - name: Publish to Microsoft Store
-        if: ${{ steps.version_info.outputs.prerelease != 'true' && (github.event_name == 'push' || inputs.publish_to_store != false) }}
+        if: ${{ steps.version_info.outputs.publish_store == 'true' }}
         env:
           AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
           AZURE_AD_CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}

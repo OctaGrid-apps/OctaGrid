@@ -83,7 +83,8 @@ tag matching `publicReleaseRefSpec` get the clean version.
    - validates `version.json` and that the tag matches it (fails fast otherwise);
    - generates release notes from commits since the previous release (a stable release is
      compared with the previous *stable* tag, a pre-release with the previous tag of any kind);
-   - builds the MSIX bundle and the Velopack installer, portable zip and update feed;
+   - builds the Velopack installer, portable zip and update feed, and the MSIX bundle only when the
+     release goes to the Microsoft Store;
    - downloads the previous Velopack release (the newest stable one for a stable release, the
      newest of any kind for a pre-release) so `vpk pack` also builds a delta package, which
      installed apps download instead of the full package when they are on that version;
