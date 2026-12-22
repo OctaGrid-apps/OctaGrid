@@ -1,0 +1,183 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using FluentFTP;
+
+namespace OctaGrid.Connectors.Tests;
+
+/// <summary>
+/// A plain FTP server on loopback with one file, for what only a real client shows: which reply it takes for which
+/// command. When the client cuts a transfer off, the reply that ends it comes only with the next command, as from a
+/// printer that is slow to notice.
+/// </summary>
+internal sealed class FakeFtpServer : IAsyncDisposable
+{
+    public const string FileName = "grown.gcode.3mf";
+
+    private readonly byte[] _content;
+    private readonly long _listedBytes;
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _accepting;
+    private int _transfers;
+    private volatile bool _losesConnections;
+
+    /// <param name="content">What the file sends.</param>
+    /// <param name="listedBytes">The size its listing claims; the real one by default.</param>
+    public FakeFtpServer(byte[] content, long? listedBytes = null)
+    {
+        _content = content;
+        _listedBytes = listedBytes ?? content.Length;
+        _listener.Start();
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _accepting = AcceptAsync();
+    }
+
+    public int Port { get; }
+
+    /// <summary>How often the file was asked for.</summary>
+    public int Transfers => Volatile.Read(ref _transfers);
+
+    /// <summary>While set, the connection is lost as soon as the file is asked for.</summary>
+    public bool LosesConnections
+    {
+        get => _losesConnections;
+        set => _losesConnections = value;
+    }
+
+    /// <summary>A client of this server, signed in with a printer's user name.</summary>
+    public AsyncFtpClient CreateClient() =>
+        new("127.0.0.1", "bblp", "12345678", Port, new FtpConfig { EncryptionMode = FtpEncryptionMode.None });
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        _listener.Stop();
+        await _accepting;
+        _stop.Dispose();
+    }
+
+    private async Task AcceptAsync()
+    {
+        var connections = new List<Task>();
+        try
+        {
+            while (true)
+            {
+                connections.Add(ServeAsync(await _listener.AcceptTcpClientAsync(_stop.Token)));
+            }
+        }
+        catch (Exception ex) when (_stop.IsCancellationRequested && ex is (OperationCanceledException or SocketException or ObjectDisposedException))
+        {
+            await Task.WhenAll(connections);
+        }
+    }
+
+    private async Task ServeAsync(TcpClient client)
+    {
+        TcpListener? data = null;
+        try
+        {
+            using (client)
+            {
+                var stream = client.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII);
+                Task ReplyAsync(string text) => stream.WriteAsync(Encoding.ASCII.GetBytes(text + "\r\n"), _stop.Token).AsTask();
+
+                var isCutOff = false;
+                await ReplyAsync("220 ready");
+                while (await reader.ReadLineAsync(_stop.Token) is { } line)
+                {
+                    if (isCutOff)
+                    {
+                        isCutOff = false;
+                        await ReplyAsync("426 the transfer was cut off");
+                    }
+
+                    switch (line.Split(' ')[0])
+                    {
+                        case "USER":
+                            await ReplyAsync("331 password");
+                            break;
+                        case "PASS":
+                            await ReplyAsync("230 welcome");
+                            break;
+                        case "FEAT":
+                            await ReplyAsync("211-Features:\r\n EPSV\r\n SIZE\r\n211 End");
+                            break;
+                        case "SYST":
+                            await ReplyAsync("215 UNIX Type: L8");
+                            break;
+                        case "PWD":
+                            await ReplyAsync("257 \"/\" is the current folder");
+                            break;
+                        case "SIZE":
+                            await ReplyAsync($"213 {_listedBytes}");
+                            break;
+                        case "EPSV":
+                            data?.Stop();
+                            data = new TcpListener(IPAddress.Loopback, 0);
+                            data.Start();
+                            await ReplyAsync($"229 Extended passive mode (|||{((IPEndPoint)data.LocalEndpoint).Port}|)");
+                            break;
+                        case "LIST":
+                            await SendAsync(data!, ReplyAsync, Encoding.ASCII.GetBytes($"-rw-rw-rw-    1 0        0        {_listedBytes} Jan 01 2026 {FileName}\r\n"));
+                            await ReplyAsync("226 done");
+                            break;
+                        case "RETR":
+                            Interlocked.Increment(ref _transfers);
+                            if (LosesConnections)
+                            {
+                                // Reset rather than closed, so the client notices at once instead of after its timeout.
+                                client.LingerState = new LingerOption(true, 0);
+                                client.Client.Dispose();
+                                return;
+                            }
+
+                            isCutOff = !await SendAsync(data!, ReplyAsync, _content);
+                            if (!isCutOff)
+                            {
+                                await ReplyAsync("226 done");
+                            }
+
+                            break;
+                        case "QUIT":
+                            await ReplyAsync("221 bye");
+                            return;
+                        default:
+                            await ReplyAsync("200 ok");
+                            break;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException)
+        {
+            // The client went away, or the test is over.
+        }
+        finally
+        {
+            data?.Stop();
+        }
+    }
+
+    /// <returns>Whether the client took everything.</returns>
+    private async Task<bool> SendAsync(TcpListener data, Func<string, Task> replyAsync, byte[] content)
+    {
+        using var client = await data.AcceptTcpClientAsync(_stop.Token);
+        await replyAsync("150 sending");
+        try
+        {
+            foreach (var piece in content.Chunk(64 * 1024))
+            {
+                await client.GetStream().WriteAsync(piece, _stop.Token);
+            }
+
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+}

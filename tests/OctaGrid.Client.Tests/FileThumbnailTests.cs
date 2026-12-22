@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OctaGrid.Client.Controls;
+using SkiaSharp;
 
 namespace OctaGrid.Client.Tests;
 
@@ -46,6 +47,27 @@ public class FileThumbnailTests
 
             Assert.True(thumbnail.HasImage);
             Assert.NotNull(thumbnail.Picture);
+            window.Close();
+        });
+    }
+
+    [Theory]
+    [InlineData(FileThumbnail.MaxSourceSide, 1, true)]
+    [InlineData(FileThumbnail.MaxSourceSide + 1, 1, false)]
+    [InlineData(1, FileThumbnail.MaxSourceSide + 1, false)]
+    public async Task A_picture_with_too_many_pixels_is_not_decoded(int width, int height, bool isShown)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        var data = encoded.ToArray();
+
+        await HeadlessUi.Run(() =>
+        {
+            var thumbnail = new FileThumbnail { Data = data };
+            var window = Show(thumbnail);
+
+            Assert.Equal(isShown, thumbnail.HasImage);
+            Assert.Equal(isShown, thumbnail.Picture is not null);
             window.Close();
         });
     }

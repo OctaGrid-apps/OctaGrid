@@ -114,6 +114,28 @@ public sealed class PrinterJobPicturesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_picture_over_the_limit_is_not_kept_and_replaces_the_one_before()
+    {
+        var pictures = new PrinterJobPictures(_folder);
+        await pictures.RememberAsync(_printer, "Benchy.gcode.3mf", Plate3, Ct);
+
+        await pictures.RememberAsync(_printer, "Benchy.gcode.3mf", new PrintThumbnail("image/png", new byte[PrinterJobPictures.MaxPictureBytes + 1]), Ct);
+
+        Assert.Null(await pictures.FindAsync(_printer, "Benchy", Ct));
+        Assert.Empty(Directory.EnumerateFiles(_folder));
+    }
+
+    [Fact]
+    public async Task A_kept_picture_over_the_limit_is_not_loaded()
+    {
+        var pictures = new PrinterJobPictures(_folder);
+        await pictures.RememberAsync(_printer, "Benchy.gcode.3mf", Plate3, Ct);
+        await File.WriteAllBytesAsync(Directory.EnumerateFiles(_folder, "*.img").Single(), new byte[PrinterJobPictures.MaxPictureBytes + 1], Ct);
+
+        Assert.Null(await pictures.FindAsync(_printer, "Benchy", Ct));
+    }
+
+    [Fact]
     public async Task A_folder_that_cannot_be_written_does_not_fail_the_start()
     {
         // A file in place of the folder makes every write fail.

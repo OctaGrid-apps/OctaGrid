@@ -5,12 +5,33 @@ namespace OctaGrid.Connectors.BambuLab;
 
 /// <summary>
 /// Files a session has read over FTPS, keyed by name. An entry is valid while the file's size and
-/// modified time are unchanged; a listing drops the entries of files that are gone.
+/// modified time are unchanged; a listing drops the entries of files that are gone. The thumbnails stored first are
+/// dropped when all together pass a limit, while the details of their files stay.
 /// </summary>
 internal sealed class BambuFileCache
 {
+    /// <summary>The most bytes of thumbnails one printer's session keeps in memory.</summary>
+    public const long DefaultMaxThumbnailBytes = 64L * 1024 * 1024;
+
     private readonly Dictionary<string, Entry> _files = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Lock _lock = new();
+
+    private readonly long _maxThumbnailBytes;
+
+    // The names of the entries that hold a thumbnail, stored first to last.
+    private readonly List<string> _thumbnails = [];
+    private long _thumbnailBytes;
+
+    public BambuFileCache(long maxThumbnailBytes = DefaultMaxThumbnailBytes)
+    {
+        _maxThumbnailBytes = maxThumbnailBytes;
+    }
+
+    /// <summary>
+    /// As <see cref="TryGet"/>, but false when the entry's thumbnail was dropped and the file has to be read again for it.
+    /// </summary>
+    public bool TryGetWithThumbnail(string name, long size, DateTimeOffset? modifiedAt, out Entry entry) =>
+        TryGet(name, size, modifiedAt, out entry) && !entry.IsThumbnailDropped;
 
     /// <summary>Finds a file's entry if its size and modified time match.</summary>
     public bool TryGet(string name, long size, DateTimeOffset? modifiedAt, out Entry entry)
@@ -32,7 +53,49 @@ internal sealed class BambuFileCache
     {
         lock (_lock)
         {
+            Remove(name);
             _files[name] = entry;
+            if (entry.Thumbnail is { Length: > 0 } thumbnail)
+            {
+                _thumbnails.Add(name);
+                _thumbnailBytes += thumbnail.Length;
+            }
+
+            while (_thumbnailBytes > _maxThumbnailBytes)
+            {
+                var oldest = _thumbnails[0];
+                var details = _files[oldest] with { Thumbnail = null, IsThumbnailDropped = true };
+                Remove(oldest);
+                _files[oldest] = details;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stores <paramref name="entry"/> for a file that could not be read, so it is not read again until it changes. An
+    /// entry of an earlier read of the same file stays instead, with its details.
+    /// </summary>
+    /// <returns>The entry the cache holds now.</returns>
+    public Entry StoreUnread(string name, Entry entry)
+    {
+        lock (_lock)
+        {
+            if (TryGet(name, entry.Size, entry.ModifiedAt, out var kept))
+            {
+                return kept;
+            }
+
+            Store(name, entry);
+            return entry;
+        }
+    }
+
+    private void Remove(string name)
+    {
+        if (_files.Remove(name, out var removed) && removed.Thumbnail is { Length: > 0 } thumbnail)
+        {
+            _thumbnails.RemoveAt(_thumbnails.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)));
+            _thumbnailBytes -= thumbnail.Length;
         }
     }
 
@@ -50,7 +113,7 @@ internal sealed class BambuFileCache
             var present = new HashSet<string>(names.Select(n => prefix + n), StringComparer.OrdinalIgnoreCase);
             foreach (var key in _files.Keys.Where(k => IsIn(k, prefix) && !present.Contains(k)).ToList())
             {
-                _files.Remove(key);
+                Remove(key);
             }
         }
 
@@ -116,5 +179,9 @@ internal sealed class BambuFileCache
     }
 
     /// <summary>A file as read: its size and modified time at the read, metadata and thumbnail.</summary>
-    internal sealed record Entry(long Size, DateTimeOffset? ModifiedAt, PrintMetadata Metadata, byte[]? Thumbnail);
+    internal sealed record Entry(long Size, DateTimeOffset? ModifiedAt, PrintMetadata Metadata, byte[]? Thumbnail)
+    {
+        /// <summary>Whether the file had a thumbnail that is no longer kept. Set only by the cache.</summary>
+        public bool IsThumbnailDropped { get; init; }
+    }
 }

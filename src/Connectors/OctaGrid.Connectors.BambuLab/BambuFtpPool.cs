@@ -40,9 +40,15 @@ internal static class BambuFtpPool
                     client.Dispose();
                 }
             },
-            // The server answered with an error code, so the connection is still alive.
-            isConnectionLost: ex => ex is not FtpCommandException,
+            isConnectionLost: IsConnectionLost,
             logger: logger);
+
+    // With an FtpCommandException the server answered with an error code, so the connection is still alive. A refused
+    // file would be refused again on a new connection.
+    internal static bool IsConnectionLost(Exception ex) => ex is not FtpCommandException && !IsRefusedContent(ex);
+
+    /// <summary>Whether what the file sent was refused. FluentFTP wraps the exception the destination throws.</summary>
+    internal static bool IsRefusedContent(Exception ex) => ex is InvalidDataException || ex.InnerException is InvalidDataException;
 }
 
 /// <summary>

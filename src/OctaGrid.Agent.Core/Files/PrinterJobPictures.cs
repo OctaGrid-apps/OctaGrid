@@ -17,6 +17,9 @@ namespace OctaGrid.Agent.Core.Files;
 /// </summary>
 public sealed class PrinterJobPictures
 {
+    /// <summary>The most bytes of a picture that is kept. A connector's picture comes from a printer and is not trusted.</summary>
+    public const int MaxPictureBytes = 10 * 1024 * 1024;
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly string _folder;
@@ -40,6 +43,15 @@ public sealed class PrinterJobPictures
         await _gate.WaitAsync(cancellationToken);
         try
         {
+            if (picture.Data.Length > MaxPictureBytes)
+            {
+                _logger.LogDebug("The picture of the print started on printer {PrinterId} is too large to keep ({Bytes} bytes)", printerId, picture.Data.Length);
+
+                // The record there is of an earlier print, which this one replaces.
+                Delete(printerId);
+                return;
+            }
+
             Directory.CreateDirectory(_folder);
             await File.WriteAllBytesAsync(PicturePath(printerId), picture.Data, cancellationToken);
             await File.WriteAllTextAsync(
@@ -82,6 +94,11 @@ public sealed class PrinterJobPictures
 
             var record = JsonSerializer.Deserialize<Record>(await File.ReadAllTextAsync(RecordPath(printerId), cancellationToken), JsonOptions);
             if (record is null || !PrintFileNames.IsJobOf(record.FileName, name) || (keptSince is not null && !(record.KeptAt >= keptSince)))
+            {
+                return null;
+            }
+
+            if (new FileInfo(PicturePath(printerId)).Length > MaxPictureBytes)
             {
                 return null;
             }
