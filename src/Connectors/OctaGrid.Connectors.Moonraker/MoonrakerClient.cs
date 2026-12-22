@@ -41,6 +41,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     private readonly ILoggerFactory _loggerFactory;
     private readonly PrinterProfile _profile;
     private readonly TimeSpan _reconnectDelay = TimeSpan.FromSeconds(5);
+    private readonly TimeProvider _time;
     private readonly HttpMessageInvoker _webSockets;
     private IConsoleSink? _console;
 
@@ -57,8 +58,11 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     /// <param name="profile">The printer and its settings.</param>
     /// <param name="loggerFactory">Optional logger factory.</param>
     /// <param name="webSockets">Opens the websocket in place of the default handler; for tests.</param>
-    public MoonrakerClient(PrinterProfile profile, ILoggerFactory? loggerFactory = null, HttpMessageInvoker? webSockets = null)
+    /// <param name="time">Times how long a session waits for an answer; for tests.</param>
+    public MoonrakerClient(
+        PrinterProfile profile, ILoggerFactory? loggerFactory = null, HttpMessageInvoker? webSockets = null, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _profile = profile;
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggerFactory.CreateLogger<MoonrakerClient>();
@@ -528,28 +532,42 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
     // Finds the printer's sensors and subscribes to them and the print status. Moonraker answers a subscribe with the
     // full status of what it now covers, and a new subscribe replaces the connection's previous one.
-    private async Task SubscribeAsync(JsonRpc rpc, MoonrakerListener listener, MacroCatalog catalog, object generation, CancellationToken ct)
+    private async Task SubscribeAsync(JsonRpc rpc, MoonrakerListener listener, MacroCatalog catalog, object generation, List<Task> unanswered, CancellationToken ct)
     {
-        var sensors = await DiscoverSensorsAsync(rpc, ct).ConfigureAwait(false);
+        var sensors = await DiscoverSensorsAsync(rpc, unanswered, ct).ConfigureAwait(false);
         listener.UseSensors(sensors);
-        await DiscoverMacrosAsync(rpc, catalog, generation, ct).ConfigureAwait(false);
+        await DiscoverMacrosAsync(rpc, catalog, generation, ct, unanswered).ConfigureAwait(false);
 
-        // Bounded: a peer that accepts the socket but never answers must not hang the session.
-        var subscribeCall = rpc.InvokeWithParameterObjectAsync<JsonElement>(
-            "printer.objects.subscribe", sensors.SubscribeParams(StatusObjects), CancellationToken.None);
-        var status = await subscribeCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false);
+        var status = await AskAsync(rpc, "printer.objects.subscribe", sensors.SubscribeParams(StatusObjects), unanswered, ct).ConfigureAwait(false);
         listener.OnStatusQueried(status);
         _logger.LogDebug(
             "Subscribed to Moonraker objects for printer {PrinterId} with {SensorCount} temperature sensors and {ToolCount} tools",
             PrinterId, sensors.Sensors.Count, sensors.Tools.Count);
     }
 
-    internal async Task DiscoverMacrosAsync(JsonRpc rpc, MacroCatalog catalog, object generation, CancellationToken ct)
+    // Bounded: a peer that accepts the socket but never answers must not hang the session. A call that timed out is still
+    // open, because JSON-RPC cannot take it back, so it is added to the unanswered ones.
+    private async Task<JsonElement> AskAsync(JsonRpc rpc, string method, object parameters, List<Task>? unanswered, CancellationToken ct)
+    {
+        var call = rpc.InvokeWithParameterObjectAsync<JsonElement>(method, parameters, CancellationToken.None);
+        try
+        {
+            return await call.WaitAsync(QueryTimeout, _time, ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            unanswered?.Add(call);
+            throw;
+        }
+    }
+
+    internal async Task DiscoverMacrosAsync(
+        JsonRpc rpc, MacroCatalog catalog, object generation, CancellationToken ct, List<Task>? unanswered = null)
     {
         try
         {
-            var queryCall = rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.objects.query", KlipperMacros.Query, CancellationToken.None);
-            var actions = KlipperMacros.ReadCatalog(await queryCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false));
+            var actions = KlipperMacros.ReadCatalog(
+                await AskAsync(rpc, "printer.objects.query", KlipperMacros.Query, unanswered, ct).ConfigureAwait(false));
             if (actions is not null && catalog.Publish(generation, actions))
             {
                 ActionsChanged?.Invoke(this, EventArgs.Empty);
@@ -567,13 +585,11 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
     }
 
-    private async Task<KlipperSensors> DiscoverSensorsAsync(JsonRpc rpc, CancellationToken ct)
+    private async Task<KlipperSensors> DiscoverSensorsAsync(JsonRpc rpc, List<Task> unanswered, CancellationToken ct)
     {
         try
         {
-            var queryCall = rpc.InvokeWithParameterObjectAsync<JsonElement>(
-                "printer.objects.query", KlipperSensors.DiscoveryQuery, CancellationToken.None);
-            var answer = await queryCall.WaitAsync(QueryTimeout, ct).ConfigureAwait(false);
+            var answer = await AskAsync(rpc, "printer.objects.query", KlipperSensors.DiscoveryQuery, unanswered, ct).ConfigureAwait(false);
             return KlipperSensors.Discover(answer);
         }
         catch (RemoteInvocationException ex)
@@ -598,15 +614,30 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     // After a Klipper restart: its configuration, and with it the sensors, may have changed. Each item is the macro
     // generation of a ready notification.
     private async Task SubscribeWhenReadyAsync(
-        JsonRpc rpc, MoonrakerListener listener, MacroCatalog catalog, ChannelReader<object> ready, CancellationToken ct)
+        JsonRpc rpc,
+        MoonrakerListener listener,
+        MacroCatalog catalog,
+        ChannelReader<object> ready,
+        List<Task> unanswered,
+        CancellationToken ct)
     {
         try
         {
-            await foreach (var generation in ready.ReadAllAsync(ct).ConfigureAwait(false))
+            while (await ready.WaitToReadAsync(ct).ConfigureAwait(false))
             {
+                // Otherwise a printer that never answers would collect another open call with every notification. The
+                // generation is taken afterwards, so it is the newest.
+                await Task.WhenAll(unanswered).WaitAsync(ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                ct.ThrowIfCancellationRequested();
+                unanswered.Clear();
+                if (!ready.TryRead(out var generation))
+                {
+                    continue;
+                }
+
                 try
                 {
-                    await SubscribeAsync(rpc, listener, catalog, generation, ct).ConfigureAwait(false);
+                    await SubscribeAsync(rpc, listener, catalog, generation, unanswered, ct).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested && ex is not (ConnectionLostException or ObjectDisposedException))
                 {
@@ -664,13 +695,14 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         _jsonRpc = rpc;
         rpc.StartListening();
         var subscribingAgain = Task.CompletedTask;
+        var unanswered = new List<Task>();
 
         // Everything after StartListening is inside the try, so a failed or hung subscribe still
         // tears the connection down (and the fields are cleared) instead of leaking a dead session.
         try
         {
-            await SubscribeAsync(rpc, sessionListener, catalog, generation, ct).ConfigureAwait(false);
-            subscribingAgain = SubscribeWhenReadyAsync(rpc, sessionListener, catalog, ready.Reader, sessionEnded);
+            await SubscribeAsync(rpc, sessionListener, catalog, generation, unanswered, ct).ConfigureAwait(false);
+            subscribingAgain = SubscribeWhenReadyAsync(rpc, sessionListener, catalog, ready.Reader, unanswered, sessionEnded);
 
             // Completes when the connection drops. No polling needed.
             await rpc.Completion.WaitAsync(ct).ConfigureAwait(false);

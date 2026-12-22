@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using OctaGrid.Connectors.Moonraker;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
@@ -21,17 +22,59 @@ public class MoonrakerReadyTests
         }
     }
 
+    /// <summary>A clock that stands still until a test lets the timeouts pass.</summary>
+    private sealed class TimeoutClock : TimeProvider
+    {
+        private readonly Channel<Action> _timers = Channel.CreateUnbounded<Action>();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _timers.Writer.TryWrite(() => callback(state));
+            return new IdleTimer();
+        }
+
+        /// <summary>
+        /// Lets every timeout pass until <paramref name="timedOut"/> completes: a call can reach the server before its
+        /// own timer exists. For a call that was answered it changes nothing.
+        /// </summary>
+        public async Task TimeOutUntilAsync(Task timedOut)
+        {
+            while (!timedOut.IsCompleted)
+            {
+                await Task.WhenAny(timedOut, _timers.Reader.WaitToReadAsync(Ct).AsTask());
+                while (_timers.Reader.TryRead(out var fire))
+                {
+                    fire();
+                }
+            }
+
+            await timedOut;
+        }
+
+        private sealed class IdleTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
     private sealed class Session : IAsyncDisposable
     {
         private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         private readonly SemaphoreSlim _actionsChanged = new(0);
         private readonly Task _running;
 
-        public Session(FakeMoonrakerServer server, RecordingLoggers? loggers = null)
+        public Session(FakeMoonrakerServer server, RecordingLoggers? loggers = null, TimeProvider? time = null)
         {
             Client = new MoonrakerClient(
                 new PrinterProfile(Guid.NewGuid(), MoonrakerConnector.Id, new Dictionary<string, string> { ["url"] = server.Address }),
-                loggers);
+                loggers,
+                time: time);
             Client.ActionsChanged += (_, _) => _actionsChanged.Release();
             _running = Client.RunAsync(new NullSink(), _stop.Token);
         }
@@ -64,7 +107,7 @@ public class MoonrakerReadyTests
     {
         for (var i = 0; i < times; i++)
         {
-            await server.NotifyReadyAsync();
+            await server.NotifyReadyAsync(Ct);
         }
     }
 
@@ -115,16 +158,49 @@ public class MoonrakerReadyTests
     }
 
     [Fact]
-    public async Task Waiting_ready_messages_end_with_a_dropped_connection()
+    public async Task A_subscribe_that_timed_out_still_counts_until_the_printer_answers_it()
     {
         var loggers = new RecordingLoggers();
+        var clock = new TimeoutClock();
         await using var server = new FakeMoonrakerServer(holdSubscribes: true);
-        await using (var session = new Session(server, loggers))
+        await using var session = new Session(server, loggers, clock);
+        await server.SubscribeArrivedAsync(Ct);
+        server.AnswerSubscribe();
+        await loggers.WaitForAsync("Subscribed to Moonraker objects", Ct);
+        await SendReadyAsync(server, 1);
+        await server.SubscribeArrivedAsync(Ct);
+        await clock.TimeOutUntilAsync(loggers.WaitForAsync("Failed to subscribe again", Ct));
+
+        await SendReadyAsync(server, ManyReadyMessages);
+        await session.ActionsChangedAsync(ManyReadyMessages + 3);
+        await server.SettleAsync(Ct);
+        Assert.Equal(2, server.SubscribeCount);
+
+        server.AnswerSubscribe();
+        await server.SubscribeArrivedAsync(Ct);
+        Assert.Equal(3, server.SubscribeCount);
+        Assert.True(session.Client.IsActionListComplete);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Waiting_ready_messages_end_with_a_dropped_connection(bool subscribeTimedOut)
+    {
+        var loggers = new RecordingLoggers();
+        var clock = new TimeoutClock();
+        await using var server = new FakeMoonrakerServer(holdSubscribes: true);
+        await using (var session = new Session(server, loggers, clock))
         {
             await server.SubscribeArrivedAsync(Ct);
             server.AnswerSubscribe();
             await SendReadyAsync(server, 1);
             await server.SubscribeArrivedAsync(Ct);
+            if (subscribeTimedOut)
+            {
+                await clock.TimeOutUntilAsync(loggers.WaitForAsync("Failed to subscribe again", Ct));
+            }
+
             await SendReadyAsync(server, ManyReadyMessages);
             await session.ActionsChangedAsync(ManyReadyMessages + 3);
 
@@ -133,6 +209,8 @@ public class MoonrakerReadyTests
         }
 
         Assert.Equal(2, server.SubscribeCount);
-        Assert.DoesNotContain(loggers.Lines, line => line.Contains("Failed to subscribe again", StringComparison.Ordinal));
+        Assert.Equal(
+            subscribeTimedOut ? 1 : 0,
+            loggers.Lines.Count(line => line.Contains("Failed to subscribe again", StringComparison.Ordinal)));
     }
 }

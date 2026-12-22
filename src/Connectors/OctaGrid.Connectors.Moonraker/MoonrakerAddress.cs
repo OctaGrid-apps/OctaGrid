@@ -12,7 +12,7 @@ internal sealed record MoonrakerAddress(Uri WebSocket, Uri Http)
     public const string Unusable = "The printer address cannot be used. Enter its host name or IP address and port, for example 192.168.1.20:7125 or https://printer.example.com.";
 
     /// <summary>Why a redirect is not followed, and what to enter instead. It does not say where the redirect leads: the server chose that text.</summary>
-    public const string Redirected = "The printer address redirects to another one, and OctaGrid does not follow redirects. Open the address in a browser and enter the one it ends at.";
+    public const string Redirected = "The printer address redirects to another one, and OctaGrid does not follow redirects. Open the address in a browser to see where it leads, and enter that address only if you know it is your printer's.";
 
     private const string WebSocketSegment = "/websocket";
 

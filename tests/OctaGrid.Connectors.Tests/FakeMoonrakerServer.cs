@@ -70,7 +70,27 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
     }
 
     /// <summary>Tells the connected client that Klipper is ready.</summary>
-    public Task NotifyReadyAsync() => _rpc!.NotifyAsync("notify_klippy_ready");
+    public Task NotifyReadyAsync(CancellationToken cancellationToken) =>
+        _rpc!.NotifyAsync("notify_klippy_ready").WaitAsync(cancellationToken);
+
+    /// <summary>
+    /// Exchanges enough messages with the connected client for a subscribe it had started, with the queries before it,
+    /// to have arrived.
+    /// </summary>
+    public async Task SettleAsync(CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            try
+            {
+                await _rpc!.InvokeWithCancellationAsync("octagrid.test.unknown", cancellationToken: cancellationToken);
+            }
+            catch (RemoteMethodNotFoundException)
+            {
+                // The answer is all that is needed.
+            }
+        }
+    }
 
     /// <summary>Closes the open websockets without a closing handshake.</summary>
     public void DropConnections() => _drop.TrySetResult();
