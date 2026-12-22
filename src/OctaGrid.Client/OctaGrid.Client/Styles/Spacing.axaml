@@ -116,6 +116,9 @@ Merge into App.axaml:
     <!--  top padding under a divider  -->
     <!--  Space above a card that sits below another one (the same as Gap.CardGrid, which separates cards side by side)  -->
     <Thickness x:Key="Margin.CardStack">0,20,0,0</Thickness>
+    <!--  The card that floats over the top of a scrolled page: as wide as the content below it  -->
+    <Thickness x:Key="Margin.StickyCard">32,12,32,0</Thickness>
+    <Thickness x:Key="Padding.StickyCard">16,8</Thickness>
     <!--  Space above each row of a virtualized list after the first, as StackPanel.gap-2 and .card-content space theirs  -->
     <Thickness x:Key="Margin.RowGap">0,8,0,0</Thickness>
     <Thickness x:Key="Margin.RowGapCardContent">0,12,0,0</Thickness>

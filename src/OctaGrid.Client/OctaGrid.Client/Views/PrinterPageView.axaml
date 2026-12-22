@@ -19,6 +19,35 @@
         <x:Static Member="designtime:DesignData.PrinterPage" />
     </Design.DataContext>
 
+    <UserControl.Resources>
+        <!--  Shared by the header and the sticky card, so both follow the same rules  -->
+        <DataTemplate x:Key="PrintControls" x:DataType="vm:PrinterPageViewModel">
+            <StackPanel Classes="inline">
+                <Button
+                    AutomationProperties.Name="Stop print"
+                    Classes="icon"
+                    Command="{Binding Card.StopButtonClickedCommand}"
+                    IsEnabled="{Binding Item.CanStop}"
+                    IsVisible="{Binding Card.Permissions.CanControlPrint}"
+                    ToolTip.Tip="Stop print">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Stop20Regular}" />
+                </Button>
+                <Button
+                    AutomationProperties.Name="{Binding Item.StartPauseLabel}"
+                    Classes="icon"
+                    Command="{Binding Card.StartPauseButtonClickedCommand}"
+                    IsEnabled="{Binding Item.CanStartPause}"
+                    IsVisible="{Binding Card.Permissions.CanControlPrint}"
+                    ToolTip.Tip="{Binding Item.StartPauseLabel}">
+                    <PathIcon
+                        Classes="startPause"
+                        Classes.paused="{Binding Item.IsPaused}"
+                        Classes.printing="{Binding Item.IsPrinting}" />
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
     <UserControl.Styles>
         <Style Selector="PathIcon.startPause">
             <Setter Property="Data" Value="{iconify:IconifyGeometry {x:Static iconify:Fluent.Play20Regular}}" />
@@ -78,6 +107,35 @@
             <Setter Property="Stroke" Value="{DynamicResource SystemAccentColor}" />
         </Style>
 
+        <!--
+            The sticky card fades and slides in once the header's buttons have scrolled away. The code-behind sets "shown"
+            and takes the card out of the page (IsVisible) when it has faded out. Opacity is set only
+            here: a value on the card itself would override these styles, and the card would never fade out. The fade is
+            linear because an easing that slows down at the end leaves a faint rectangle standing before it is gone.
+        -->
+        <Style Selector="Border#StickyCard">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="RenderTransform" Value="translateY(-12px)" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition
+                        Easing="LinearEasing"
+                        Property="Opacity"
+                        Duration="0:0:0.18" />
+                    <TransformOperationsTransition
+                        Easing="SineEaseInOut"
+                        Property="RenderTransform"
+                        Duration="0:0:0.18" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border#StickyCard.shown">
+            <Setter Property="Opacity" Value="0.98" />
+            <Setter Property="IsHitTestVisible" Value="True" />
+            <Setter Property="RenderTransform" Value="translateY(0px)" />
+        </Style>
+
         <ContainerQuery Name="printerPage" Query="max-width:780">
             <Style Selector="Border#JobCard">
                 <Setter Property="Grid.ColumnSpan" Value="2" />
@@ -107,628 +165,645 @@
         </Style>
     </UserControl.Styles>
 
-    <ScrollViewer x:Name="PageScroll">
-        <Border
-            Classes="page"
-            Container.Name="printerPage"
-            Container.Sizing="Width">
-            <StackPanel Spacing="{DynamicResource Gap.PageSection}">
+    <Panel>
+        <ScrollViewer x:Name="PageScroll">
+            <Border
+                Classes="page"
+                Container.Name="printerPage"
+                Container.Sizing="Width">
+                <StackPanel Spacing="{DynamicResource Gap.PageSection}">
 
-                <!--  Header: back, name, state  -->
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                    <Button
-                        Margin="0,0,8,0"
-                        AutomationProperties.Name="Back"
-                        Classes="icon"
-                        Command="{Binding GoBackCommand}"
-                        ToolTip.Tip="Back">
-                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowLeft20Regular}" />
-                    </Button>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <!--  The badge goes below a long name instead of being pushed out of the page  -->
-                        <WrapPanel ItemSpacing="{DynamicResource Gap.IconLabel}" LineSpacing="{DynamicResource Gap.Hairline}">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                Classes="title"
-                                Text="{Binding Item.Name}"
-                                TextWrapping="Wrap" />
-                            <controls:PrinterStateBadge
-                                VerticalAlignment="Center"
-                                IsVisible="{Binding Item.IsConnectorAvailable}"
-                                State="{Binding Item.DisplayState}" />
-                            <controls:ConnectorUnavailableBadge VerticalAlignment="Center" IsVisible="{Binding !Item.IsConnectorAvailable}" />
-                        </WrapPanel>
-                        <TextBlock Classes="small secondary" Text="{Binding ConnectorName}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Classes="inline">
+                    <!--  Header: back, name, state  -->
+                    <Grid ColumnDefinitions="Auto,*,Auto">
                         <Button
-                            AutomationProperties.Name="Stop print"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="Back"
                             Classes="icon"
-                            Command="{Binding Card.StopButtonClickedCommand}"
-                            IsEnabled="{Binding Item.CanStop}"
-                            IsVisible="{Binding Card.Permissions.CanControlPrint}"
-                            ToolTip.Tip="Stop print">
-                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Stop20Regular}" />
+                            Command="{Binding GoBackCommand}"
+                            ToolTip.Tip="Back">
+                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowLeft20Regular}" />
                         </Button>
-                        <Button
-                            AutomationProperties.Name="{Binding Item.StartPauseLabel}"
-                            Classes="icon"
-                            Command="{Binding Card.StartPauseButtonClickedCommand}"
-                            IsEnabled="{Binding Item.CanStartPause}"
-                            IsVisible="{Binding Card.Permissions.CanControlPrint}"
-                            ToolTip.Tip="{Binding Item.StartPauseLabel}">
-                            <PathIcon
-                                Classes="startPause"
-                                Classes.paused="{Binding Item.IsPaused}"
-                                Classes.printing="{Binding Item.IsPrinting}" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <!--  The badge goes below a long name instead of being pushed out of the page  -->
+                            <WrapPanel ItemSpacing="{DynamicResource Gap.IconLabel}" LineSpacing="{DynamicResource Gap.Hairline}">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Classes="title"
+                                    Text="{Binding Item.Name}"
+                                    TextWrapping="Wrap" />
+                                <controls:PrinterStateBadge
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding Item.IsConnectorAvailable}"
+                                    State="{Binding Item.DisplayState}" />
+                                <controls:ConnectorUnavailableBadge VerticalAlignment="Center" IsVisible="{Binding !Item.IsConnectorAvailable}" />
+                            </WrapPanel>
+                            <TextBlock Classes="small secondary" Text="{Binding ConnectorName}" />
+                        </StackPanel>
+                        <ContentControl
+                            x:Name="PageControls"
+                            Grid.Column="2"
+                            VerticalAlignment="Center"
+                            Content="{Binding}"
+                            ContentTemplate="{StaticResource PrintControls}" />
+                    </Grid>
 
-                <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
-                    <TabItem Header="Overview">
-                        <StackPanel Spacing="{DynamicResource Gap.PageSection}">
-                            <!--  Two rows so that the cards can sit side by side or one below the other; see the styles above  -->
-                            <Grid
-                                x:Name="OverviewGrid"
-                                ColumnDefinitions="*,*"
-                                ColumnSpacing="{DynamicResource Gap.CardGrid}"
-                                RowDefinitions="Auto,Auto">
+                    <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+                        <TabItem Header="Overview">
+                            <StackPanel Spacing="{DynamicResource Gap.PageSection}">
+                                <!--  Two rows so that the cards can sit side by side or one below the other; see the styles above  -->
+                                <Grid
+                                    x:Name="OverviewGrid"
+                                    ColumnDefinitions="*,*"
+                                    ColumnSpacing="{DynamicResource Gap.CardGrid}"
+                                    RowDefinitions="Auto,Auto">
 
-                                <!--  Current job  -->
+                                    <!--  Current job  -->
+                                    <Border
+                                        x:Name="JobCard"
+                                        Background="{DynamicResource CardBackground}"
+                                        BorderBrush="{DynamicResource CardBorderBrush}"
+                                        BorderThickness="1"
+                                        Classes="card">
+                                        <StackPanel Classes="card-content">
+                                            <TextBlock Classes="overline" Text="CURRENT JOB" />
+                                            <controls:FileThumbnail
+                                                Height="200"
+                                                Data="{Binding Item.ThumbnailData}"
+                                                PlaceholderText="NO PREVIEW"
+                                                ShowsPreview="False"
+                                                Stretch="Uniform" />
+                                            <TextBlock
+                                                Classes="caption mono"
+                                                Text="{Binding Item.PrintFileName}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTip.Tip="{Binding Item.PrintFileName}" />
+                                            <!--  Progress with its times, and the layers: the layers move to the next line when there is no room  -->
+                                            <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardContent}">
+                                                <StackPanel Classes="inline">
+                                                    <TextBlock Classes="display" Text="{Binding Item.Progress, StringFormat='{}{0:P0}'}" />
+                                                    <TextBlock
+                                                        VerticalAlignment="Bottom"
+                                                        Classes="small secondary"
+                                                        IsVisible="{Binding Item.HasReportedElapsedTime}">
+                                                        <Run Text="{Binding Item.PrintTime, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
+                                                        <Run Text="/" />
+                                                        <Run Text="{Binding Item.PrintTimeTotal, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
+                                                    </TextBlock>
+                                                    <TextBlock
+                                                        VerticalAlignment="Bottom"
+                                                        Classes="small secondary"
+                                                        IsVisible="{Binding Item.HasOnlyRunningFor}"
+                                                        Text="{Binding Item.RunningFor, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
+                                                    <TextBlock
+                                                        VerticalAlignment="Bottom"
+                                                        Classes="small secondary"
+                                                        IsVisible="{Binding Item.RemainingTime, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                        Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left'}" />
+                                                </StackPanel>
+                                                <StackPanel VerticalAlignment="Center" Classes="inline">
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Layer20Regular}" />
+                                                    <TextBlock VerticalAlignment="Center" Classes="caption secondary">
+                                                        <Run Text="{Binding Item.CurrentLayer, TargetNullValue='---'}" />
+                                                        <Run Text="/" />
+                                                        <Run Text="{Binding Item.TotalLayerCount, TargetNullValue='---'}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </WrapPanel>
+                                            <ProgressBar
+                                                Height="4"
+                                                Background="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Background}}"
+                                                Foreground="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}"
+                                                Maximum="1"
+                                                Minimum="0"
+                                                ShowProgressText="False"
+                                                Value="{Binding Item.Progress}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!--  Temperatures  -->
+                                    <Border
+                                        x:Name="TemperaturesCard"
+                                        Background="{DynamicResource CardBackground}"
+                                        BorderBrush="{DynamicResource CardBorderBrush}"
+                                        BorderThickness="1"
+                                        Classes="card">
+                                        <StackPanel Classes="card-content">
+                                            <TextBlock Classes="overline" Text="TEMPERATURES" />
+                                            <!--  One tile per nozzle, then the bed  -->
+                                            <ItemsControl ItemsSource="{Binding Item.Temperatures}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <UniformGrid
+                                                            x:Name="TemperatureTiles"
+                                                            ColumnSpacing="{DynamicResource Gap.CardContent}"
+                                                            RowSpacing="{DynamicResource Gap.CardContent}" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:TemperatureTileViewModel">
+                                                        <controls:TemperatureTile />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <!--  Actions: what the printer can do on request. An action that cannot run now stays in place, disabled, and says when it can  -->
                                 <Border
-                                    x:Name="JobCard"
+                                    services:DialogManager.Register="{Binding PrinterActions}"
                                     Background="{DynamicResource CardBackground}"
                                     BorderBrush="{DynamicResource CardBorderBrush}"
                                     BorderThickness="1"
-                                    Classes="card">
+                                    Classes="card"
+                                    IsVisible="{Binding HasActions}">
                                     <StackPanel Classes="card-content">
-                                        <TextBlock Classes="overline" Text="CURRENT JOB" />
-                                        <controls:FileThumbnail
-                                            Height="200"
-                                            Data="{Binding Item.ThumbnailData}"
-                                            PlaceholderText="NO PREVIEW"
-                                            ShowsPreview="False"
-                                            Stretch="Uniform" />
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Classes="overline"
+                                                Text="ACTIONS" />
+                                            <ToggleButton
+                                                Grid.Column="1"
+                                                MinWidth="{DynamicResource ControlHeightSm}"
+                                                VerticalAlignment="Stretch"
+                                                AutomationProperties.Name="Arrange actions"
+                                                Classes="icon"
+                                                IsChecked="{Binding PrinterActions.IsEditing}"
+                                                IsVisible="{Binding PrinterActions.CanArrange}"
+                                                ToolTip.Tip="Arrange actions: drag one to move it, right-click to pin it to the dashboard, hide it or show it again. Hidden actions are listed, and none runs.">
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
+                                            </ToggleButton>
+                                            <Button
+                                                Grid.Column="2"
+                                                Classes="small"
+                                                Command="{Binding PrinterActions.NewUserActionCommand}"
+                                                IsVisible="{Binding PrinterActions.CanEditUserActions}"
+                                                ToolTip.Tip="Write an action of G-code for this printer">
+                                                <StackPanel Classes="icon-label">
+                                                    <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
+                                                    <TextBlock Text="New action" />
+                                                </StackPanel>
+                                            </Button>
+                                            <!--  In the place of New action, as quiet as the console's hint  -->
+                                            <iconify:IconifyPathIcon
+                                                x:Name="ActionsExpertModeHint"
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Adding your own actions needs Expert mode (Settings, Advanced)"
+                                                Foreground="{DynamicResource Brush.TextSecondary}"
+                                                Icon="{x:Static iconify:Fluent.ErrorCircleHint20Regular}"
+                                                IsVisible="{Binding PrinterActions.ShowExpertModeHint}"
+                                                ToolTip.Tip="Adding your own actions needs Expert mode (Settings &gt; Advanced)" />
+                                        </Grid>
+                                        <ProgressBar IsIndeterminate="True" IsVisible="{Binding PrinterActions.IsLoading}" />
                                         <TextBlock
-                                            Classes="caption mono"
-                                            Text="{Binding Item.PrintFileName}"
-                                            TextTrimming="CharacterEllipsis"
-                                            ToolTip.Tip="{Binding Item.PrintFileName}" />
-                                        <!--  Progress with its times, and the layers: the layers move to the next line when there is no room  -->
-                                        <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardContent}">
-                                            <StackPanel Classes="inline">
-                                                <TextBlock Classes="display" Text="{Binding Item.Progress, StringFormat='{}{0:P0}'}" />
-                                                <TextBlock
-                                                    VerticalAlignment="Bottom"
-                                                    Classes="small secondary"
-                                                    IsVisible="{Binding Item.HasReportedElapsedTime}">
-                                                    <Run Text="{Binding Item.PrintTime, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
-                                                    <Run Text="/" />
-                                                    <Run Text="{Binding Item.PrintTimeTotal, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
-                                                </TextBlock>
-                                                <TextBlock
-                                                    VerticalAlignment="Bottom"
-                                                    Classes="small secondary"
-                                                    IsVisible="{Binding Item.HasOnlyRunningFor}"
-                                                    Text="{Binding Item.RunningFor, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
-                                                <TextBlock
-                                                    VerticalAlignment="Bottom"
-                                                    Classes="small secondary"
-                                                    IsVisible="{Binding Item.RemainingTime, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                                    Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left'}" />
-                                            </StackPanel>
-                                            <StackPanel VerticalAlignment="Center" Classes="inline">
-                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Layer20Regular}" />
-                                                <TextBlock VerticalAlignment="Center" Classes="caption secondary">
-                                                    <Run Text="{Binding Item.CurrentLayer, TargetNullValue='---'}" />
-                                                    <Run Text="/" />
-                                                    <Run Text="{Binding Item.TotalLayerCount, TargetNullValue='---'}" />
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </WrapPanel>
-                                        <ProgressBar
-                                            Height="4"
-                                            Background="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Background}}"
-                                            Foreground="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}"
-                                            Maximum="1"
-                                            Minimum="0"
-                                            ShowProgressText="False"
-                                            Value="{Binding Item.Progress}" />
-                                    </StackPanel>
-                                </Border>
-
-                                <!--  Temperatures  -->
-                                <Border
-                                    x:Name="TemperaturesCard"
-                                    Background="{DynamicResource CardBackground}"
-                                    BorderBrush="{DynamicResource CardBorderBrush}"
-                                    BorderThickness="1"
-                                    Classes="card">
-                                    <StackPanel Classes="card-content">
-                                        <TextBlock Classes="overline" Text="TEMPERATURES" />
-                                        <!--  One tile per nozzle, then the bed  -->
-                                        <ItemsControl ItemsSource="{Binding Item.Temperatures}">
+                                            Classes="body secondary"
+                                            IsVisible="{Binding PrinterActions.IsEmpty}"
+                                            Text="The printer offers no actions you can run."
+                                            TextWrapping="Wrap" />
+                                        <StackPanel Classes="inline" IsVisible="{Binding PrinterActions.HasLoadError}">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Classes="body"
+                                                Text="{Binding PrinterActions.LoadError}"
+                                                TextWrapping="Wrap" />
+                                            <Button
+                                                Classes="small"
+                                                Command="{Binding PrinterActions.LoadCommand}"
+                                                Content="Try again" />
+                                        </StackPanel>
+                                        <TextBlock
+                                            Classes="body secondary"
+                                            IsVisible="{Binding PrinterActions.AllHidden}"
+                                            Text="Every action of this printer is hidden."
+                                            TextWrapping="Wrap" />
+                                        <!--  The pinned actions, then one group per origin: the connector's own, found on the printer (macros), written by users  -->
+                                        <ItemsControl
+                                            x:Name="ActionGroups"
+                                            ClipToBounds="False"
+                                            DragDrop.AllowDrop="True"
+                                            ItemsSource="{Binding PrinterActions.Groups}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
-                                                    <UniformGrid
-                                                        x:Name="TemperatureTiles"
-                                                        ColumnSpacing="{DynamicResource Gap.CardContent}"
-                                                        RowSpacing="{DynamicResource Gap.CardContent}" />
+                                                    <StackPanel Spacing="{DynamicResource Gap.Form}" />
                                                 </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:TemperatureTileViewModel">
-                                                    <controls:TemperatureTile />
+                                                <DataTemplate x:DataType="vm:PrinterActionGroupViewModel">
+                                                    <StackPanel Spacing="{DynamicResource Gap.Inline}">
+                                                        <StackPanel Classes="inline">
+                                                            <TextBlock Classes="small secondary" Text="{Binding Title}" />
+                                                            <TextBlock
+                                                                Classes="caption secondary"
+                                                                IsVisible="{Binding HasPinnedNotice}"
+                                                                Text="{Binding PinnedNotice}" />
+                                                        </StackPanel>
+                                                        <StackPanel Classes="inline" IsVisible="{Binding HasSetupNotice}">
+                                                            <Ellipse Classes="setup-dot" />
+                                                            <TextBlock Classes="caption secondary" Text="{Binding SetupNotice}" />
+                                                        </StackPanel>
+                                                        <ItemsControl ClipToBounds="False" ItemsSource="{Binding Items}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:PrinterActionItemViewModel">
+                                                                    <!--  Right-click for what the user may change: edit or delete their own action, customize the printer's, pin, hide or show any  -->
+                                                                    <!--  In edit mode the whole action is a handle to drag it by (PrinterPageView.axaml.cs), so its button takes no clicks  -->
+                                                                    <Panel
+                                                                        Background="Transparent"
+                                                                        Classes="action-item"
+                                                                        Classes.editing="{Binding IsEditing}"
+                                                                        Classes.hidden-action="{Binding IsHidden}">
+                                                                        <Panel.Styles>
+                                                                            <!--  An action's colour: its icon, name and border; a checked toggle keeps the theme's fill  -->
+                                                                            <Style x:DataType="vm:PrinterActionItemViewModel" Selector=":is(Button).action-color:not(:checked)">
+                                                                                <Setter Property="Foreground" Value="{Binding Color}" />
+                                                                                <Setter Property="BorderBrush" Value="{Binding Color}" />
+                                                                            </Style>
+                                                                        </Panel.Styles>
+                                                                        <Panel.ContextMenu>
+                                                                            <ContextMenu IsVisible="{Binding HasMenu}">
+                                                                                <MenuItem
+                                                                                    Command="{Binding Owner.EditUserActionCommand, FallbackValue={x:Null}}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Header="Edit…"
+                                                                                    IsVisible="{Binding CanEdit}">
+                                                                                    <MenuItem.Icon>
+                                                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
+                                                                                    </MenuItem.Icon>
+                                                                                </MenuItem>
+                                                                                <MenuItem
+                                                                                    Command="{Binding Owner.DeleteUserActionCommand, FallbackValue={x:Null}}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Header="Delete…"
+                                                                                    IsVisible="{Binding CanEdit}">
+                                                                                    <MenuItem.Icon>
+                                                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
+                                                                                    </MenuItem.Icon>
+                                                                                </MenuItem>
+                                                                                <MenuItem
+                                                                                    Command="{Binding Owner.CustomizeActionCommand, FallbackValue={x:Null}}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Header="Customize…"
+                                                                                    IsVisible="{Binding CanCustomize}">
+                                                                                    <MenuItem.Icon>
+                                                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.PaintBrush20Regular}" />
+                                                                                    </MenuItem.Icon>
+                                                                                </MenuItem>
+                                                                                <Separator IsVisible="{Binding HasMenuSeparator}" />
+                                                                                <MenuItem
+                                                                                    Command="{Binding Owner.PinActionCommand, FallbackValue={x:Null}}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Header="Pin to dashboard"
+                                                                                    IsVisible="{Binding CanPin}">
+                                                                                    <MenuItem.Icon>
+                                                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Pin20Regular}" />
+                                                                                    </MenuItem.Icon>
+                                                                                </MenuItem>
+                                                                                <MenuItem
+                                                                                    Command="{Binding Owner.UnpinActionCommand, FallbackValue={x:Null}}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Header="Unpin from dashboard"
+                                                                                    IsVisible="{Binding CanUnpin}">
+                                                                                    <MenuItem.Icon>
+                                                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.PinOff20Regular}" />
+                                                                                    </MenuItem.Icon>
+                                                                                </MenuItem>
+                                                                                <MenuItem
+                                                                                    Command="{Binding Owner.HideActionCommand, FallbackValue={x:Null}}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Header="Hide for everyone"
+                                                                                    IsVisible="{Binding CanHide}">
+                                                                                    <MenuItem.Icon>
+                                                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.EyeOff20Regular}" />
+                                                                                    </MenuItem.Icon>
+                                                                                </MenuItem>
+                                                                                <MenuItem
+                                                                                    Command="{Binding Owner.UnhideActionCommand, FallbackValue={x:Null}}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Header="Show again"
+                                                                                    IsVisible="{Binding CanUnhide}">
+                                                                                    <MenuItem.Icon>
+                                                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Eye20Regular}" />
+                                                                                    </MenuItem.Icon>
+                                                                                </MenuItem>
+                                                                            </ContextMenu>
+                                                                        </Panel.ContextMenu>
+                                                                        <Button
+                                                                            AutomationProperties.HelpText="{Binding ToolTip}"
+                                                                            AutomationProperties.Name="{Binding Name}"
+                                                                            Classes.action-color="{Binding HasColor}"
+                                                                            Command="{Binding RunCommand}"
+                                                                            IsHitTestVisible="{Binding !IsEditing}"
+                                                                            IsVisible="{Binding IsButton}"
+                                                                            ToolTip.ShowOnDisabled="True"
+                                                                            ToolTip.Tip="{Binding ToolTip}">
+                                                                            <StackPanel Classes="icon-label">
+                                                                                <iconify:IconifyPathIcon
+                                                                                    Classes="drag-handle"
+                                                                                    Icon="{x:Static iconify:Fluent.ReOrderDotsVertical20Regular}"
+                                                                                    IsVisible="{Binding IsEditing}" />
+                                                                                <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
+                                                                                <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
+                                                                            </StackPanel>
+                                                                        </Button>
+                                                                        <ToggleButton
+                                                                            AutomationProperties.HelpText="{Binding ToolTip}"
+                                                                            AutomationProperties.Name="{Binding Name}"
+                                                                            Classes.action-color="{Binding HasColor}"
+                                                                            Command="{Binding ToggleCommand}"
+                                                                            IsChecked="{Binding IsOn, Mode=OneWay}"
+                                                                            IsHitTestVisible="{Binding !IsEditing}"
+                                                                            IsVisible="{Binding IsToggle}"
+                                                                            ToolTip.ShowOnDisabled="True"
+                                                                            ToolTip.Tip="{Binding ToolTip}">
+                                                                            <StackPanel Classes="icon-label">
+                                                                                <iconify:IconifyPathIcon
+                                                                                    Classes="drag-handle"
+                                                                                    Icon="{x:Static iconify:Fluent.ReOrderDotsVertical20Regular}"
+                                                                                    IsVisible="{Binding IsEditing}" />
+                                                                                <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
+                                                                                <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
+                                                                            </StackPanel>
+                                                                        </ToggleButton>
+                                                                        <Ellipse Classes="setup-dot" IsVisible="{Binding NeedsSetup}" />
+                                                                        <!--  Where a dragged action would land: before or after this one  -->
+                                                                        <Border Classes="drop-marker before" />
+                                                                        <Border Classes="drop-marker after" />
+                                                                    </Panel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
-                            </Grid>
 
-                            <!--  Actions: what the printer can do on request. An action that cannot run now stays in place, disabled, and says when it can  -->
-                            <Border
-                                services:DialogManager.Register="{Binding PrinterActions}"
-                                Background="{DynamicResource CardBackground}"
-                                BorderBrush="{DynamicResource CardBorderBrush}"
-                                BorderThickness="1"
-                                Classes="card"
-                                IsVisible="{Binding HasActions}">
-                                <StackPanel Classes="card-content">
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
-                                        <TextBlock
+                                <!--  Temperature history  -->
+                                <Border
+                                    Background="{DynamicResource CardBackground}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card">
+                                    <StackPanel Classes="card-content">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Classes="overline"
+                                                Text="TEMPERATURE HISTORY" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                Classes="small secondary"
+                                                Text="(dashed: target)" />
+                                        </Grid>
+                                        <!--  One toggle per sensor, on as many lines as it takes, so every toggle stays reachable  -->
+                                        <ItemsControl ItemsSource="{Binding TemperatureChart.Series}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:TemperatureSeriesViewModel">
+                                                    <ToggleButton
+                                                        AutomationProperties.Name="{Binding Label, StringFormat='Show {0} in the chart'}"
+                                                        Classes="chip"
+                                                        IsChecked="{Binding IsVisible}">
+                                                        <StackPanel Classes="inline">
+                                                            <Ellipse
+                                                                Width="8"
+                                                                Height="8"
+                                                                VerticalAlignment="Center"
+                                                                Fill="{Binding Line, Converter={x:Static controls:ChartSeriesBrushes.Converter}}" />
+                                                            <TextBlock Classes="small" Text="{Binding Label}" />
+                                                        </StackPanel>
+                                                    </ToggleButton>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <controls:TemperatureChart
+                                            Height="240"
+                                            AutomationProperties.Name="Temperature history over the last 20 minutes"
+                                            GridBrush="{DynamicResource CardBorderBrush}"
+                                            Lines="{Binding TemperatureChart.Lines}"
+                                            ReadOutBackground="{DynamicResource OverlayDialogBackground}"
+                                            Source="{Binding TemperatureChart.History}"
+                                            TextBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!--  Files on the printer  -->
+                        <TabItem Header="Files">
+                            <!--  The file list asks before it deletes, so it needs a place to show that question.  -->
+                            <StackPanel services:DialogManager.Register="{Binding Files}" Spacing="{DynamicResource Gap.CardContent}">
+                                <Grid Classes="tab-page" ColumnDefinitions="*,Auto">
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Classes="overline"
+                                        Text="FILES ON THE PRINTER" />
+                                    <StackPanel Grid.Column="1" Classes="inline">
+                                        <ComboBox
                                             VerticalAlignment="Center"
-                                            Classes="overline"
-                                            Text="ACTIONS" />
-                                        <ToggleButton
-                                            Grid.Column="1"
-                                            MinWidth="{DynamicResource ControlHeightSm}"
-                                            VerticalAlignment="Stretch"
-                                            AutomationProperties.Name="Arrange actions"
+                                            AutomationProperties.Name="Sort files"
+                                            ItemsSource="{Binding Files.SortOptions}"
+                                            SelectedItem="{Binding Files.SelectedSort}"
+                                            ToolTip.Tip="Sort files" />
+                                        <Button
+                                            AutomationProperties.Name="Upload a file"
                                             Classes="icon"
-                                            IsChecked="{Binding PrinterActions.IsEditing}"
-                                            IsVisible="{Binding PrinterActions.CanArrange}"
-                                            ToolTip.Tip="Arrange actions: drag one to move it, right-click to pin it to the dashboard, hide it or show it again. Hidden actions are listed, and none runs.">
-                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
-                                        </ToggleButton>
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="small"
-                                            Command="{Binding PrinterActions.NewUserActionCommand}"
-                                            IsVisible="{Binding PrinterActions.CanEditUserActions}"
-                                            ToolTip.Tip="Write an action of G-code for this printer">
-                                            <StackPanel Classes="icon-label">
-                                                <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
-                                                <TextBlock Text="New action" />
-                                            </StackPanel>
+                                            Click="UploadFileButton_Click"
+                                            IsEnabled="{Binding !Files.IsUploading}"
+                                            IsVisible="{Binding Card.Permissions.CanManageFiles}"
+                                            ToolTip.Tip="Upload a file">
+                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
                                         </Button>
-                                        <!--  In the place of New action, as quiet as the console's hint  -->
-                                        <iconify:IconifyPathIcon
-                                            x:Name="ActionsExpertModeHint"
-                                            Grid.Column="2"
-                                            VerticalAlignment="Center"
-                                            AutomationProperties.Name="Adding your own actions needs Expert mode (Settings, Advanced)"
-                                            Foreground="{DynamicResource Brush.TextSecondary}"
-                                            Icon="{x:Static iconify:Fluent.ErrorCircleHint20Regular}"
-                                            IsVisible="{Binding PrinterActions.ShowExpertModeHint}"
-                                            ToolTip.Tip="Adding your own actions needs Expert mode (Settings &gt; Advanced)" />
-                                    </Grid>
-                                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding PrinterActions.IsLoading}" />
-                                    <TextBlock
-                                        Classes="body secondary"
-                                        IsVisible="{Binding PrinterActions.IsEmpty}"
-                                        Text="The printer offers no actions you can run."
-                                        TextWrapping="Wrap" />
-                                    <StackPanel Classes="inline" IsVisible="{Binding PrinterActions.HasLoadError}">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            Classes="body"
-                                            Text="{Binding PrinterActions.LoadError}"
-                                            TextWrapping="Wrap" />
                                         <Button
-                                            Classes="small"
-                                            Command="{Binding PrinterActions.LoadCommand}"
-                                            Content="Try again" />
+                                            AutomationProperties.Name="Refresh files"
+                                            Classes="icon"
+                                            Command="{Binding Files.LoadDataCommand}"
+                                            ToolTip.Tip="Refresh files">
+                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowClockwise20Regular}" />
+                                        </Button>
                                     </StackPanel>
-                                    <TextBlock
-                                        Classes="body secondary"
-                                        IsVisible="{Binding PrinterActions.AllHidden}"
-                                        Text="Every action of this printer is hidden."
-                                        TextWrapping="Wrap" />
-                                    <!--  The pinned actions, then one group per origin: the connector's own, found on the printer (macros), written by users  -->
-                                    <ItemsControl
-                                        x:Name="ActionGroups"
-                                        ClipToBounds="False"
-                                        DragDrop.AllowDrop="True"
-                                        ItemsSource="{Binding PrinterActions.Groups}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Spacing="{DynamicResource Gap.Form}" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:PrinterActionGroupViewModel">
-                                                <StackPanel Spacing="{DynamicResource Gap.Inline}">
-                                                    <StackPanel Classes="inline">
-                                                        <TextBlock Classes="small secondary" Text="{Binding Title}" />
-                                                        <TextBlock
-                                                            Classes="caption secondary"
-                                                            IsVisible="{Binding HasPinnedNotice}"
-                                                            Text="{Binding PinnedNotice}" />
-                                                    </StackPanel>
-                                                    <StackPanel Classes="inline" IsVisible="{Binding HasSetupNotice}">
-                                                        <Ellipse Classes="setup-dot" />
-                                                        <TextBlock Classes="caption secondary" Text="{Binding SetupNotice}" />
-                                                    </StackPanel>
-                                                    <ItemsControl ClipToBounds="False" ItemsSource="{Binding Items}">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
-                                                            </ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate x:DataType="vm:PrinterActionItemViewModel">
-                                                                <!--  Right-click for what the user may change: edit or delete their own action, customize the printer's, pin, hide or show any  -->
-                                                                <!--  In edit mode the whole action is a handle to drag it by (PrinterPageView.axaml.cs), so its button takes no clicks  -->
-                                                                <Panel
-                                                                    Background="Transparent"
-                                                                    Classes="action-item"
-                                                                    Classes.editing="{Binding IsEditing}"
-                                                                    Classes.hidden-action="{Binding IsHidden}">
-                                                                    <Panel.Styles>
-                                                                        <!--  An action's colour: its icon, name and border; a checked toggle keeps the theme's fill  -->
-                                                                        <Style x:DataType="vm:PrinterActionItemViewModel" Selector=":is(Button).action-color:not(:checked)">
-                                                                            <Setter Property="Foreground" Value="{Binding Color}" />
-                                                                            <Setter Property="BorderBrush" Value="{Binding Color}" />
-                                                                        </Style>
-                                                                    </Panel.Styles>
-                                                                    <Panel.ContextMenu>
-                                                                        <ContextMenu IsVisible="{Binding HasMenu}">
-                                                                            <MenuItem
-                                                                                Command="{Binding Owner.EditUserActionCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Edit…"
-                                                                                IsVisible="{Binding CanEdit}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                            <MenuItem
-                                                                                Command="{Binding Owner.DeleteUserActionCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Delete…"
-                                                                                IsVisible="{Binding CanEdit}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                            <MenuItem
-                                                                                Command="{Binding Owner.CustomizeActionCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Customize…"
-                                                                                IsVisible="{Binding CanCustomize}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.PaintBrush20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                            <Separator IsVisible="{Binding HasMenuSeparator}" />
-                                                                            <MenuItem
-                                                                                Command="{Binding Owner.PinActionCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Pin to dashboard"
-                                                                                IsVisible="{Binding CanPin}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Pin20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                            <MenuItem
-                                                                                Command="{Binding Owner.UnpinActionCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Unpin from dashboard"
-                                                                                IsVisible="{Binding CanUnpin}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.PinOff20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                            <MenuItem
-                                                                                Command="{Binding Owner.HideActionCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Hide for everyone"
-                                                                                IsVisible="{Binding CanHide}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.EyeOff20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                            <MenuItem
-                                                                                Command="{Binding Owner.UnhideActionCommand, FallbackValue={x:Null}}"
-                                                                                CommandParameter="{Binding}"
-                                                                                Header="Show again"
-                                                                                IsVisible="{Binding CanUnhide}">
-                                                                                <MenuItem.Icon>
-                                                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Eye20Regular}" />
-                                                                                </MenuItem.Icon>
-                                                                            </MenuItem>
-                                                                        </ContextMenu>
-                                                                    </Panel.ContextMenu>
-                                                                    <Button
-                                                                        AutomationProperties.HelpText="{Binding ToolTip}"
-                                                                        AutomationProperties.Name="{Binding Name}"
-                                                                        Classes.action-color="{Binding HasColor}"
-                                                                        Command="{Binding RunCommand}"
-                                                                        IsHitTestVisible="{Binding !IsEditing}"
-                                                                        IsVisible="{Binding IsButton}"
-                                                                        ToolTip.ShowOnDisabled="True"
-                                                                        ToolTip.Tip="{Binding ToolTip}">
-                                                                        <StackPanel Classes="icon-label">
-                                                                            <iconify:IconifyPathIcon
-                                                                                Classes="drag-handle"
-                                                                                Icon="{x:Static iconify:Fluent.ReOrderDotsVertical20Regular}"
-                                                                                IsVisible="{Binding IsEditing}" />
-                                                                            <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
-                                                                            <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
-                                                                        </StackPanel>
-                                                                    </Button>
-                                                                    <ToggleButton
-                                                                        AutomationProperties.HelpText="{Binding ToolTip}"
-                                                                        AutomationProperties.Name="{Binding Name}"
-                                                                        Classes.action-color="{Binding HasColor}"
-                                                                        Command="{Binding ToggleCommand}"
-                                                                        IsChecked="{Binding IsOn, Mode=OneWay}"
-                                                                        IsHitTestVisible="{Binding !IsEditing}"
-                                                                        IsVisible="{Binding IsToggle}"
-                                                                        ToolTip.ShowOnDisabled="True"
-                                                                        ToolTip.Tip="{Binding ToolTip}">
-                                                                        <StackPanel Classes="icon-label">
-                                                                            <iconify:IconifyPathIcon
-                                                                                Classes="drag-handle"
-                                                                                Icon="{x:Static iconify:Fluent.ReOrderDotsVertical20Regular}"
-                                                                                IsVisible="{Binding IsEditing}" />
-                                                                            <iconify:IconifyPathIcon Fallback="{x:Static iconify:Fluent.Flash20Regular}" Icon="{Binding Icon}" />
-                                                                            <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
-                                                                        </StackPanel>
-                                                                    </ToggleButton>
-                                                                    <Ellipse Classes="setup-dot" IsVisible="{Binding NeedsSetup}" />
-                                                                    <!--  Where a dragged action would land: before or after this one  -->
-                                                                    <Border Classes="drop-marker before" />
-                                                                    <Border Classes="drop-marker after" />
-                                                                </Panel>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </Border>
+                                </Grid>
 
-                            <!--  Temperature history  -->
+                                <!--  Below the toolbar the tab takes the drop down to the bottom of the page, however short the list is.  -->
+                                <Grid
+                                    x:Name="FilesDropArea"
+                                    Background="Transparent"
+                                    DragDrop.AllowDrop="True">
+                                    <StackPanel
+                                        VerticalAlignment="Top"
+                                        Classes="tab-page"
+                                        Spacing="{DynamicResource Gap.CardContent}">
+                                        <ProgressBar IsIndeterminate="True" IsVisible="{Binding Files.IsFilesLoading}" />
+                                        <StackPanel Classes="field" IsVisible="{Binding Files.IsUploading}">
+                                            <TextBlock
+                                                Classes="body secondary"
+                                                Text="{Binding Files.UploadStatus}"
+                                                TextWrapping="Wrap" />
+                                            <ProgressBar
+                                                controls:ProgressBarRestart.RestartsWhenAttached="True"
+                                                AutomationProperties.Name="{Binding Files.UploadStatus}"
+                                                IsIndeterminate="True" />
+                                        </StackPanel>
+                                        <TextBlock
+                                            Classes="body secondary"
+                                            IsVisible="{Binding Files.IsOffline}"
+                                            Text="The printer is offline. Its files are shown when it connects again."
+                                            TextWrapping="Wrap" />
+                                        <StackPanel Classes="inline" IsVisible="{Binding Files.IsErrorVisible}">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Classes="body"
+                                                Text="{Binding Files.ErrorMessage}"
+                                                TextWrapping="Wrap" />
+                                            <Button Command="{Binding Files.LoadDataCommand}" Content="Try again" />
+                                        </StackPanel>
+                                        <!--  With the drop area shown, this text is part of it.  -->
+                                        <TextBlock Classes="body secondary" Text="There are no files on this printer.">
+                                            <TextBlock.IsVisible>
+                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                    <Binding Path="Files.IsEmpty" />
+                                                    <Binding Path="!Card.Permissions.CanManageFiles" />
+                                                </MultiBinding>
+                                            </TextBlock.IsVisible>
+                                        </TextBlock>
+                                        <ItemsControl
+                                            Classes="rows-card-content"
+                                            Grid.IsSharedSizeScope="True"
+                                            IsVisible="{Binding !Files.IsOffline}"
+                                            ItemsSource="{Binding FileRows}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <VirtualizingStackPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PrinterFileRowViewModel">
+                                                    <controls:PrinterFileRow />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <Panel
+                                        x:Name="FilesDropZone"
+                                        Classes="files-drop-zone"
+                                        Classes.can-manage="{Binding Card.Permissions.CanManageFiles}"
+                                        Classes.is-empty="{Binding Files.IsEmpty}">
+                                        <Rectangle
+                                            Classes="files-drop-outline"
+                                            IsHitTestVisible="False"
+                                            RadiusX="12"
+                                            RadiusY="12"
+                                            StrokeDashArray="4,4"
+                                            StrokeThickness="1.5" />
+                                        <StackPanel
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Spacing="{DynamicResource Gap.CardContent}">
+                                            <TextBlock
+                                                HorizontalAlignment="Center"
+                                                Classes="body secondary"
+                                                IsVisible="{Binding Files.IsEmpty}"
+                                                Text="There are no files on this printer." />
+                                            <StackPanel HorizontalAlignment="Center" Classes="inline">
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Classes="body secondary"
+                                                    Text="Drop a file here to" />
+                                                <HyperlinkButton
+                                                    MinHeight="0"
+                                                    Padding="0"
+                                                    VerticalAlignment="Center"
+                                                    Click="UploadFileButton_Click"
+                                                    Content="upload"
+                                                    IsEnabled="{Binding !Files.IsUploading}" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Classes="body secondary"
+                                                    Text="to the printer" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Panel>
+                                </Grid>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!--  What happened to the printer  -->
+                        <TabItem AutomationProperties.Name="{Binding Item.EventsLabel}" ToolTip.Tip="{Binding Item.EventsLabel}">
+                            <TabItem.Header>
+                                <Panel Classes="tab-header">
+                                    <TextBlock Text="Events" />
+                                    <Ellipse
+                                        Classes="unseen-dot"
+                                        Classes.severity-error="{Binding Item.HasUnseenError}"
+                                        Classes.severity-warning="{Binding Item.HasUnseenWarning}" />
+                                </Panel>
+                            </TabItem.Header>
                             <Border
                                 Background="{DynamicResource CardBackground}"
                                 BorderBrush="{DynamicResource CardBorderBrush}"
                                 BorderThickness="1"
-                                Classes="card">
-                                <StackPanel Classes="card-content">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            Classes="overline"
-                                            Text="TEMPERATURE HISTORY" />
-                                        <TextBlock
-                                            Grid.Column="1"
-                                            VerticalAlignment="Center"
-                                            Classes="small secondary"
-                                            Text="(dashed: target)" />
-                                    </Grid>
-                                    <!--  One toggle per sensor, on as many lines as it takes, so every toggle stays reachable  -->
-                                    <ItemsControl ItemsSource="{Binding TemperatureChart.Series}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:TemperatureSeriesViewModel">
-                                                <ToggleButton
-                                                    AutomationProperties.Name="{Binding Label, StringFormat='Show {0} in the chart'}"
-                                                    Classes="chip"
-                                                    IsChecked="{Binding IsVisible}">
-                                                    <StackPanel Classes="inline">
-                                                        <Ellipse
-                                                            Width="8"
-                                                            Height="8"
-                                                            VerticalAlignment="Center"
-                                                            Fill="{Binding Line, Converter={x:Static controls:ChartSeriesBrushes.Converter}}" />
-                                                        <TextBlock Classes="small" Text="{Binding Label}" />
-                                                    </StackPanel>
-                                                </ToggleButton>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <controls:TemperatureChart
-                                        Height="240"
-                                        AutomationProperties.Name="Temperature history over the last 20 minutes"
-                                        GridBrush="{DynamicResource CardBorderBrush}"
-                                        Lines="{Binding TemperatureChart.Lines}"
-                                        ReadOutBackground="{DynamicResource OverlayDialogBackground}"
-                                        Source="{Binding TemperatureChart.History}"
-                                        TextBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
-                                </StackPanel>
+                                Classes="card tab-page">
+                                <controls:PrinterEventsPanel DataContext="{Binding PrinterEvents}" />
                             </Border>
-                        </StackPanel>
-                    </TabItem>
+                        </TabItem>
 
-                    <!--  Files on the printer  -->
-                    <TabItem Header="Files">
-                        <!--  The file list asks before it deletes, so it needs a place to show that question.  -->
-                        <StackPanel services:DialogManager.Register="{Binding Files}" Spacing="{DynamicResource Gap.CardContent}">
-                            <Grid Classes="tab-page" ColumnDefinitions="*,Auto">
-                                <TextBlock
-                                    VerticalAlignment="Center"
-                                    Classes="overline"
-                                    Text="FILES ON THE PRINTER" />
-                                <StackPanel Grid.Column="1" Classes="inline">
-                                    <ComboBox
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.Name="Sort files"
-                                        ItemsSource="{Binding Files.SortOptions}"
-                                        SelectedItem="{Binding Files.SelectedSort}"
-                                        ToolTip.Tip="Sort files" />
-                                    <Button
-                                        AutomationProperties.Name="Upload a file"
-                                        Classes="icon"
-                                        Click="UploadFileButton_Click"
-                                        IsEnabled="{Binding !Files.IsUploading}"
-                                        IsVisible="{Binding Card.Permissions.CanManageFiles}"
-                                        ToolTip.Tip="Upload a file">
-                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
-                                    </Button>
-                                    <Button
-                                        AutomationProperties.Name="Refresh files"
-                                        Classes="icon"
-                                        Command="{Binding Files.LoadDataCommand}"
-                                        ToolTip.Tip="Refresh files">
-                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowClockwise20Regular}" />
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
+                        <!--  The printer's prints  -->
+                        <TabItem Header="History" IsVisible="{Binding HasHistory}">
+                            <controls:PrintHistoryPanel Classes="tab-page" DataContext="{Binding History}" />
+                        </TabItem>
 
-                            <!--  Below the toolbar the tab takes the drop down to the bottom of the page, however short the list is.  -->
-                            <Grid
-                                x:Name="FilesDropArea"
-                                Background="Transparent"
-                                DragDrop.AllowDrop="True">
-                                <StackPanel
-                                    VerticalAlignment="Top"
-                                    Classes="tab-page"
-                                    Spacing="{DynamicResource Gap.CardContent}">
-                                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding Files.IsFilesLoading}" />
-                                    <StackPanel Classes="field" IsVisible="{Binding Files.IsUploading}">
-                                        <TextBlock
-                                            Classes="body secondary"
-                                            Text="{Binding Files.UploadStatus}"
-                                            TextWrapping="Wrap" />
-                                        <ProgressBar
-                                            controls:ProgressBarRestart.RestartsWhenAttached="True"
-                                            AutomationProperties.Name="{Binding Files.UploadStatus}"
-                                            IsIndeterminate="True" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        Classes="body secondary"
-                                        IsVisible="{Binding Files.IsOffline}"
-                                        Text="The printer is offline. Its files are shown when it connects again."
-                                        TextWrapping="Wrap" />
-                                    <StackPanel Classes="inline" IsVisible="{Binding Files.IsErrorVisible}">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            Classes="body"
-                                            Text="{Binding Files.ErrorMessage}"
-                                            TextWrapping="Wrap" />
-                                        <Button Command="{Binding Files.LoadDataCommand}" Content="Try again" />
-                                    </StackPanel>
-                                    <!--  With the drop area shown, this text is part of it.  -->
-                                    <TextBlock Classes="body secondary" Text="There are no files on this printer.">
-                                        <TextBlock.IsVisible>
-                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                <Binding Path="Files.IsEmpty" />
-                                                <Binding Path="!Card.Permissions.CanManageFiles" />
-                                            </MultiBinding>
-                                        </TextBlock.IsVisible>
-                                    </TextBlock>
-                                    <ItemsControl
-                                        Classes="rows-card-content"
-                                        Grid.IsSharedSizeScope="True"
-                                        IsVisible="{Binding !Files.IsOffline}"
-                                        ItemsSource="{Binding FileRows}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <VirtualizingStackPanel />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:PrinterFileRowViewModel">
-                                                <controls:PrinterFileRow />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                                <Panel
-                                    x:Name="FilesDropZone"
-                                    Classes="files-drop-zone"
-                                    Classes.can-manage="{Binding Card.Permissions.CanManageFiles}"
-                                    Classes.is-empty="{Binding Files.IsEmpty}">
-                                    <Rectangle
-                                        Classes="files-drop-outline"
-                                        IsHitTestVisible="False"
-                                        RadiusX="12"
-                                        RadiusY="12"
-                                        StrokeDashArray="4,4"
-                                        StrokeThickness="1.5" />
-                                    <StackPanel
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        Spacing="{DynamicResource Gap.CardContent}">
-                                        <TextBlock
-                                            HorizontalAlignment="Center"
-                                            Classes="body secondary"
-                                            IsVisible="{Binding Files.IsEmpty}"
-                                            Text="There are no files on this printer." />
-                                        <StackPanel HorizontalAlignment="Center" Classes="inline">
-                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUpload20Regular}" />
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                Classes="body secondary"
-                                                Text="Drop a file here to" />
-                                            <HyperlinkButton
-                                                MinHeight="0"
-                                                Padding="0"
-                                                VerticalAlignment="Center"
-                                                Click="UploadFileButton_Click"
-                                                Content="upload"
-                                                IsEnabled="{Binding !Files.IsUploading}" />
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                Classes="body secondary"
-                                                Text="to the printer" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Panel>
-                            </Grid>
-                        </StackPanel>
-                    </TabItem>
+                        <!--  What the printer writes to its console; only for connectors that report one  -->
+                        <TabItem Header="Console" IsVisible="{Binding HasConsole}">
+                            <controls:PrinterConsolePanel Classes="tab-page" DataContext="{Binding PrinterConsole}" />
+                        </TabItem>
+                    </TabControl>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
 
-                    <!--  What happened to the printer  -->
-                    <TabItem AutomationProperties.Name="{Binding Item.EventsLabel}" ToolTip.Tip="{Binding Item.EventsLabel}">
-                        <TabItem.Header>
-                            <Panel Classes="tab-header">
-                                <TextBlock Text="Events" />
-                                <Ellipse
-                                    Classes="unseen-dot"
-                                    Classes.severity-error="{Binding Item.HasUnseenError}"
-                                    Classes.severity-warning="{Binding Item.HasUnseenWarning}" />
-                            </Panel>
-                        </TabItem.Header>
-                        <Border
-                            Background="{DynamicResource CardBackground}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            Classes="card tab-page">
-                            <controls:PrinterEventsPanel DataContext="{Binding PrinterEvents}" />
-                        </Border>
-                    </TabItem>
-
-                    <!--  The printer's prints  -->
-                    <TabItem Header="History" IsVisible="{Binding HasHistory}">
-                        <controls:PrintHistoryPanel Classes="tab-page" DataContext="{Binding History}" />
-                    </TabItem>
-
-                    <!--  What the printer writes to its console; only for connectors that report one  -->
-                    <TabItem Header="Console" IsVisible="{Binding HasConsole}">
-                        <controls:PrinterConsolePanel Classes="tab-page" DataContext="{Binding PrinterConsole}" />
-                    </TabItem>
-                </TabControl>
-            </StackPanel>
+        <!--  The printer and its print controls, while the header is scrolled out of view  -->
+        <Border
+            x:Name="StickyCard"
+            Margin="{DynamicResource Margin.StickyCard}"
+            Padding="{DynamicResource Padding.StickyCard}"
+            VerticalAlignment="Top"
+            Background="{DynamicResource OverlayDialogBackground}"
+            BorderBrush="{DynamicResource OverlayDialogBorderBrush}"
+            BorderThickness="1"
+            Classes="card"
+            IsVisible="False">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.CardContent}">
+                <StackPanel Classes="gap-0_5">
+                    <TextBlock
+                        Classes="lead"
+                        Text="{Binding Item.Name}"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTip.Tip="{Binding Item.Name}" />
+                    <controls:PrinterStateBadge
+                        HorizontalAlignment="Left"
+                        IsVisible="{Binding Item.IsConnectorAvailable}"
+                        State="{Binding Item.DisplayState}" />
+                    <controls:ConnectorUnavailableBadge HorizontalAlignment="Left" IsVisible="{Binding !Item.IsConnectorAvailable}" />
+                </StackPanel>
+                <ContentControl
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Content="{Binding}"
+                    ContentTemplate="{StaticResource PrintControls}" />
+            </Grid>
         </Border>
-    </ScrollViewer>
+    </Panel>
 </UserControl>
