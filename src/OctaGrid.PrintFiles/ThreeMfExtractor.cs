@@ -23,9 +23,7 @@ public static class ThreeMfExtractor
     /// Reads a 3MF/gcode.3mf stream and extracts print metadata and the thumbnail bytes. Details that cannot be read
     /// are null.
     /// </summary>
-    /// <exception cref="InvalidDataException">
-    /// The stream is not a ZIP archive, or holds more than <see cref="PrintFileLimits.MaxEntries"/> entries.
-    /// </exception>
+    /// <exception cref="InvalidDataException">The stream is not a ZIP archive, or its directory is over a limit.</exception>
     public static (PrintMetadata Metadata, byte[]? Thumbnail) ExtractFromStream(Stream stream, string fileName, long? fileSize = null, bool leaveOpen = false)
     {
         var resolvedFileSize = fileSize ?? (stream.CanSeek ? stream.Length : 0);
@@ -45,16 +43,10 @@ public static class ThreeMfExtractor
     }
 
     /// <summary>Everything read from a 3MF: its totals, plates and thumbnail, and whether it is sliced.</summary>
-    /// <exception cref="InvalidDataException">
-    /// The stream is not a ZIP archive, or holds more than <see cref="PrintFileLimits.MaxEntries"/> entries.
-    /// </exception>
+    /// <exception cref="InvalidDataException">The stream is not a ZIP archive, or its directory is over a limit.</exception>
     public static ThreeMfContent Read(Stream stream, bool leaveOpen = false)
     {
-        using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen);
-        if (archive.Entries.Count > PrintFileLimits.MaxEntries)
-        {
-            throw new InvalidDataException($"The archive holds more than {PrintFileLimits.MaxEntries} entries.");
-        }
+        using var archive = PrintFileArchive.Open(stream, leaveOpen);
 
         var sliceInfo = ReadMetadataEntry(archive, BambuSliceInfo.EntryName);
         var summary = sliceInfo is null ? new SliceSummary() : BambuSliceInfo.ReadSummary(sliceInfo);

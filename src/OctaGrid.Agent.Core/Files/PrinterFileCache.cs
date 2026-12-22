@@ -89,7 +89,7 @@ public sealed class PrinterFileCache
                 if (printer.Entries.TryGetValue(key, out var entry))
                 {
                     entry.LastSeen = now;
-                    result.Add(file.DetailsPending && entry.Metadata is { } cached ? cached : file);
+                    result.Add(file.DetailsPending && entry.Metadata is { } cached && HasDetails(cached) ? cached : file);
                     if (!file.DetailsPending && entry.Metadata is null)
                     {
                         entry.Metadata = file;
@@ -307,6 +307,15 @@ public sealed class PrinterFileCache
         printer.Entries.Remove(key);
         printer.Dirty = true;
     }
+
+    // Connectors may describe a file whose read failed with what the listing said, so an entry without any details
+    // does not show that the file has none.
+    private static bool HasDetails(PrintMetadata file) =>
+        file.MaterialType is not null
+        || file.NozzleDiameter is not null
+        || file.EstimatedTimeSeconds is not null
+        || file.FilamentWeightGrams is not null
+        || file.FilamentLengthMm is not null;
 
     private static Entry? EntryOfListed(PrinterIndex printer, string fileName) =>
         printer.Listed.TryGetValue(fileName, out var listed) &&

@@ -85,6 +85,19 @@ public class ThreeMfExtractorTests
         Assert.Null(metadata.EstimatedTimeSeconds);
     }
 
+    [Theory]
+    [InlineData(PrintFileLimits.MaxXmlDepth, "PLA")]
+    [InlineData(PrintFileLimits.MaxXmlDepth + 1, null)]
+    public void Slice_info_nested_deeper_than_the_limit_is_not_read(int depth, string? material)
+    {
+        // The root and the filament are two of the levels.
+        var nesting = depth - 2;
+        var sliceInfo = Encoding.UTF8.GetBytes(
+            $"<config>{string.Concat(Enumerable.Repeat("<a>", nesting))}<filament type=\"PLA\"/>{string.Concat(Enumerable.Repeat("</a>", nesting))}</config>");
+
+        Assert.Equal(material, BambuSliceInfo.ReadSummary(sliceInfo).MaterialType);
+    }
+
     [Fact]
     public void An_archive_with_too_many_entries_is_refused()
     {

@@ -1,3 +1,4 @@
+using FluentFTP.Exceptions;
 using OctaGrid.Connectors.BambuLab;
 
 namespace OctaGrid.Connectors.Tests;
@@ -61,6 +62,15 @@ public class BambuFtpPoolTests
                 TestContext.Current.CancellationToken));
 
         Assert.Single(_opened);
+    }
+
+    [Fact]
+    public void A_file_that_is_refused_is_not_taken_for_a_lost_connection()
+    {
+        // FluentFTP wraps what the destination throws; a retry would only download the file again.
+        Assert.False(BambuFtpPool.IsConnectionLost(new FtpException("Error while downloading", new InvalidDataException("too large"))));
+        Assert.False(BambuFtpPool.IsConnectionLost(new InvalidDataException("too large")));
+        Assert.True(BambuFtpPool.IsConnectionLost(new FtpException("Error while downloading", new IOException("reset"))));
     }
 
     [Fact]

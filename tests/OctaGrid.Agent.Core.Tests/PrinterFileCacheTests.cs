@@ -83,6 +83,21 @@ public sealed class PrinterFileCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_saved_without_any_details_is_asked_for_again()
+    {
+        // Connectors describe a file whose read failed with what the listing said.
+        var before = Cache();
+        await before.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct);
+        await before.StoreDetailsAsync(_printer, [Listed("a.3mf") with { DetailsPending = false }], Ct);
+
+        var cache = Cache();
+        Assert.True(Assert.Single(await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct)).DetailsPending);
+
+        await cache.StoreDetailsAsync(_printer, [Read("a.3mf")], Ct);
+        Assert.Equal("PLA", Assert.Single(await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct)).MaterialType);
+    }
+
+    [Fact]
     public async Task Files_whose_names_differ_only_in_case_are_kept_apart()
     {
         var cache = Cache();

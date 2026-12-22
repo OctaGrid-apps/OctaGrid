@@ -20,7 +20,10 @@ namespace OctaGrid.Connectors.Moonraker;
 /// <param name="apiKey">The printer's API key, sent with every request.</param>
 /// <param name="uploads">Sends uploads; by default the shared client with the upload timeout.</param>
 /// <param name="downloads">Fetches downloads and thumbnails; by default the shared client.</param>
-/// <param name="downloadStall">How long a download may receive nothing before it fails; by default <see cref="DefaultDownloadStall"/>.</param>
+/// <param name="downloadStall">
+/// How long a download may receive nothing before it fails, and how long a whole thumbnail may take; by default
+/// <see cref="DefaultDownloadStall"/>.
+/// </param>
 internal sealed class MoonrakerFileClient(
     Uri baseAddress,
     ILogger<MoonrakerFileClient>? logger = null,
@@ -31,6 +34,9 @@ internal sealed class MoonrakerFileClient(
 {
     /// <summary>How long a download may receive nothing before it fails.</summary>
     public static readonly TimeSpan DefaultDownloadStall = TimeSpan.FromMinutes(1);
+
+    /// <summary>The most bytes of a thumbnail that is kept.</summary>
+    public const int MaxThumbnailBytes = 10 * 1024 * 1024;
 
     // Shared across every call this instance makes (and safe to share across printers too, since
     // HttpClient is designed for concurrent reuse) — never `new HttpClient()` per request. An API key belongs to one
@@ -124,23 +130,33 @@ internal sealed class MoonrakerFileClient(
         var segments = fullPath.Split('/').Select(Uri.EscapeDataString);
         var url = $"{baseAddress.AbsoluteUri}server/files/gcodes/{string.Join('/', segments)}";
 
+        // HttpClient's timeout ends with the response headers when the body is not buffered with them.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_downloadStall);
         try
         {
             using var request = CreateRequest(HttpMethod.Get, url);
-            using var response = await _downloads.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var response = await _downloads.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogDebug("Thumbnail download returned HTTP {StatusCode} for '{FileName}' on {Host}", (int)response.StatusCode, fileName, baseAddress.Authority);
                 return null;
             }
 
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            // Fails with HttpRequestException over the limit, before the body is read when its declared length is.
+            await response.Content.LoadIntoBufferAsync(MaxThumbnailBytes, timeout.Token).ConfigureAwait(false);
+            var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
             var contentType = response.Content.Headers.ContentType?.MediaType ?? "image/png";
             return new PrintThumbnail(contentType, bytes);
         }
         catch (HttpRequestException ex)
         {
             _logger.LogDebug(ex, "Failed to download thumbnail for '{FileName}' from {Host}", fileName, baseAddress.Authority);
+            return null;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug(ex, "Downloading the thumbnail for '{FileName}' from {Host} timed out", fileName, baseAddress.Authority);
             return null;
         }
     }

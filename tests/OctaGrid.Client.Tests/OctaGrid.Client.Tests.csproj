@@ -12,6 +12,8 @@
     </PackageReference>
     <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <!-- A Linux host gets it from Avalonia.Desktop, which the tests do not use. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OctaGrid.Client\OctaGrid.Client\OctaGrid.Client.csproj" />

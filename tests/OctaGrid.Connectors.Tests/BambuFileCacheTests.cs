@@ -94,6 +94,84 @@ public class BambuFileCacheTests
 
         Assert.Equal("Salt & Pepper.3mf", BambuFileCache.ResolveJobFile("Salt &amp; Pepper", files));
     }
+
+    [Fact]
+    public void The_oldest_thumbnails_are_dropped_when_all_together_pass_the_limit()
+    {
+        // Each entry's thumbnail is three bytes.
+        var cache = new BambuFileCache(maxThumbnailBytes: 6);
+        cache.Store("a.gcode.3mf", Entry(1, Monday));
+        cache.Store("b.gcode.3mf", Entry(1, Monday));
+        cache.Store("a.gcode.3mf", Entry(2, Monday)); // replaced, so now the newest
+        cache.Store("c.gcode.3mf", Entry(1, Monday));
+
+        Assert.False(cache.TryGetWithThumbnail("b.gcode.3mf", 1, Monday, out _));
+        Assert.True(cache.TryGetWithThumbnail("a.gcode.3mf", 2, Monday, out _));
+        Assert.True(cache.TryGetWithThumbnail("c.gcode.3mf", 1, Monday, out _));
+
+        // The details stay, so the file list does not ask for them again.
+        Assert.True(cache.TryGet("b.gcode.3mf", 1, Monday, out var entry));
+        Assert.Equal("PLA", entry.Metadata.MaterialType);
+        Assert.Null(entry.Thumbnail);
+    }
+
+    [Fact]
+    public void Thumbnails_of_files_that_are_gone_do_not_count_against_the_limit()
+    {
+        var cache = new BambuFileCache(maxThumbnailBytes: 6);
+        cache.Store("a.gcode.3mf", Entry(1, Monday));
+        cache.Store("b.gcode.3mf", Entry(1, Monday));
+        cache.SetListing(["b.gcode.3mf"]);
+
+        cache.Store("c.gcode.3mf", Entry(1, Monday));
+
+        Assert.True(cache.TryGetWithThumbnail("b.gcode.3mf", 1, Monday, out _));
+        Assert.True(cache.TryGetWithThumbnail("c.gcode.3mf", 1, Monday, out _));
+    }
+
+    [Fact]
+    public void A_failed_read_for_a_dropped_thumbnail_keeps_the_details()
+    {
+        var cache = new BambuFileCache(maxThumbnailBytes: 3);
+        cache.Store("a.gcode.3mf", Entry(1, Monday));
+        cache.Store("b.gcode.3mf", Entry(1, Monday));
+
+        var result = cache.StoreUnread("a.gcode.3mf", Unread(1));
+
+        Assert.Equal("PLA", result.Metadata.MaterialType);
+        Assert.True(cache.TryGet("a.gcode.3mf", 1, Monday, out var entry));
+        Assert.Equal("PLA", entry.Metadata.MaterialType);
+
+        // Still to be read again for its picture.
+        Assert.False(cache.TryGetWithThumbnail("a.gcode.3mf", 1, Monday, out _));
+    }
+
+    [Fact]
+    public void A_failed_read_of_a_new_or_changed_file_is_kept_until_the_file_changes()
+    {
+        var cache = new BambuFileCache();
+        cache.Store("a.gcode.3mf", Entry(1, Monday));
+
+        var result = cache.StoreUnread("a.gcode.3mf", Unread(2));
+
+        Assert.Null(result.Metadata.MaterialType);
+        Assert.False(cache.TryGet("a.gcode.3mf", 1, Monday, out _));
+        Assert.True(cache.TryGetWithThumbnail("a.gcode.3mf", 2, Monday, out _));
+    }
+
+    private static BambuFileCache.Entry Unread(long size) =>
+        new(size, Monday, new PrintMetadata("a.gcode.3mf", size, null, null, null, Monday), null);
+
+    [Fact]
+    public void A_file_without_a_picture_is_found_with_its_thumbnail_missing()
+    {
+        var cache = new BambuFileCache();
+        cache.Store("a.gcode.3mf", Entry(1, Monday) with { Thumbnail = null });
+
+        Assert.True(cache.TryGetWithThumbnail("a.gcode.3mf", 1, Monday, out var entry));
+        Assert.Null(entry.Thumbnail);
+    }
+
     [Fact]
     public void A_listing_forgets_only_the_files_of_the_folder_it_lists()
     {

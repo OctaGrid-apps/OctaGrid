@@ -8,7 +8,7 @@ using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
-public static class TailThreeMfFtpReader
+internal static class TailThreeMfFtpReader
 {
     private const int CdHeaderFixedSize = 46;
     private const uint CdHeaderSignature = 0x02014b50;
@@ -18,8 +18,9 @@ public static class TailThreeMfFtpReader
     private const int LocalExtraMargin = 512;
     private const int LocalHeaderFixedSize = 30;
     private const uint LocalHeaderSignature = 0x04034b50;
-    private const int MaxCentralDirectoryBytes = 8 * 1024 * 1024;
-    private const int MaxEntryBytes = 50 * 1024 * 1024;
+
+    // Entries far apart are read separately, so the gaps between them cannot add up to one huge buffer.
+    private const int MaxMergedReadBytes = 32 * 1024 * 1024;
     private const int MaxTailSize = 1024 * 1024;
 
     // over-read to avoid a 2nd request when local extra field > CD extra field
@@ -42,15 +43,23 @@ public static class TailThreeMfFtpReader
 
     private static int _tailHint = DefaultTailSize;
 
+    /// <summary>
+    /// Reads the details and the thumbnail of a .3mf on the printer. Null when the file itself cannot be read, which
+    /// stays so until it changes.
+    /// </summary>
+    /// <exception cref="Exception">
+    /// The printer did not deliver the file, as when the connection was lost; another try may succeed.
+    /// </exception>
     public static Task<(PrintMetadata Metadata, byte[]? Thumbnail)?> ExtractFromTailAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         FtpListItem item,
         ILogger? logger = null,
         CancellationToken cancellationToken = default) =>
-        ExtractFromTailAsync(ftp, item, extractThumbnail: true, logger, cancellationToken);
+        ExtractFromTailAsync(source, item, extractThumbnail: true, logger, cancellationToken);
 
+    /// <inheritdoc cref="ExtractFromTailAsync(IThreeMfSource, FtpListItem, ILogger?, CancellationToken)"/>
     public static async Task<(PrintMetadata Metadata, byte[]? Thumbnail)?> ExtractFromTailAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         FtpListItem item,
         bool extractThumbnail,
         ILogger? logger = null,
@@ -61,20 +70,22 @@ public static class TailThreeMfFtpReader
             return null;
         }
 
+        var transfers = new TransferWatch(source);
+
         // Small files: just download them whole.
         if (item.Size <= SmallFileThreshold)
         {
             try
             {
-                return await DownloadSmallAsync(ftp, item, logger, cancellationToken);
+                return await DownloadSmallAsync(transfers, item, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!transfers.HasFailed)
             {
-                logger?.LogWarning(ex, "Failed to download small 3MF {File}", item.FullName);
+                logger?.LogWarning(ex, "Failed to read small 3MF {File}", item.FullName);
                 return null;
             }
         }
@@ -82,7 +93,7 @@ public static class TailThreeMfFtpReader
         // Large files: ranged reads (EOCD -> central directory -> only the entries we need).
         try
         {
-            var fast = await TryExtractViaRangesAsync(ftp, item, extractThumbnail, logger, cancellationToken);
+            var fast = await TryExtractViaRangesAsync(transfers, item, extractThumbnail, logger, cancellationToken);
             if (fast is not null)
             {
                 return fast;
@@ -94,20 +105,22 @@ public static class TailThreeMfFtpReader
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!transfers.HasFailed || item.Size <= PrintFileLimits.MaxFileBytes)
         {
             logger?.LogWarning(ex, "Tail extraction failed for {File}, using full download", item.FullName);
         }
 
+        // Some printers refuse ranged reads, so only the full download decides whether the file was delivered.
+        transfers = new TransferWatch(source);
         try
         {
-            return await FullDownloadFallbackAsync(ftp, item, logger, cancellationToken);
+            return await FullDownloadFallbackAsync(transfers, item, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!transfers.HasFailed)
         {
             logger?.LogError(ex, "Full download fallback failed for {File}", item.FullName);
             return null;
@@ -128,18 +141,12 @@ public static class TailThreeMfFtpReader
             FilamentWeightGrams: summary.FilamentWeightGrams);
 
     private static async Task<(PrintMetadata Metadata, byte[]? Thumbnail)?> DownloadSmallAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         FtpListItem item,
-        ILogger? logger,
         CancellationToken ct)
     {
         using var ms = new MemoryStream((int)item.Size);
-        if (!await ftp.DownloadStream(ms, item.FullName, token: ct))
-        {
-            logger?.LogWarning("FTP download returned failure for {File}", item.FullName);
-            return null;
-        }
-
+        await DownloadWholeAsync(source, item, ms, SmallFileThreshold, ct);
         ms.Position = 0;
         return ThreeMfExtractor.ExtractFromStream(ms, item.Name, item.Size);
     }
@@ -148,7 +155,7 @@ public static class TailThreeMfFtpReader
         Math.Min(fileSize, e.LocalHeaderOffset + LocalHeaderFixedSize + e.NameByteLength + LocalExtraMargin + e.CompressedSize);
 
     private static async Task<byte[]?> ExtractEntryAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         string path,
         byte[] buffer,
         long bufferStart,
@@ -186,7 +193,7 @@ public static class TailThreeMfFtpReader
         else
         {
             // Local extra field was larger than our margin: rare, fetch exactly the payload.
-            var exact = await ReadRangeAsync(ftp, path, dataStart, compSize, ct);
+            var exact = await source.ReadRangeAsync(path, dataStart, compSize, ct);
             payload = new MemoryStream(exact, writable: false);
         }
 
@@ -234,9 +241,8 @@ public static class TailThreeMfFtpReader
     // Whole-file paths
     // ---------------------------------------------------------------------
     private static async Task<(PrintMetadata Metadata, byte[]? Thumbnail)?> FullDownloadFallbackAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         FtpListItem item,
-        ILogger? logger,
         CancellationToken ct)
     {
         // Spool to a temp file instead of holding a multi-hundred-MB file in memory.
@@ -250,15 +256,17 @@ public static class TailThreeMfFtpReader
             bufferSize: 81920,
             FileOptions.Asynchronous | FileOptions.DeleteOnClose);
 
-        if (!await ftp.DownloadStream(fs, item.FullName, token: ct))
-        {
-            logger?.LogWarning("FTP full download returned failure for {File}", item.FullName);
-            return null;
-        }
-
+        await DownloadWholeAsync(source, item, fs, PrintFileLimits.MaxFileBytes, ct);
         fs.Position = 0;
         return ThreeMfExtractor.ExtractFromStream(fs, item.Name, item.Size);
     }
+
+    // The listing's size is only the printer's claim, so what arrives is counted too.
+    private static Task<bool> DownloadWholeAsync(
+        IThreeMfSource source, FtpListItem item, Stream destination, long maxBytes, CancellationToken ct) =>
+        item.Size > maxBytes
+            ? throw new InvalidDataException($"The file is larger than {maxBytes} bytes.")
+            : source.DownloadAsync(item.FullName, new LimitedWriteStream(destination, maxBytes), ct);
 
     private static bool IsReadable(ZipEntryRef e, out string? reason)
     {
@@ -266,7 +274,6 @@ public static class TailThreeMfFtpReader
         if (e.NeedsZip64) { reason = "ZIP64 entry"; return false; }
         if ((e.Flags & 0x0001) != 0) { reason = "encrypted"; return false; }
         if (e.Method != 0 && e.Method != 8) { reason = $"unsupported method {e.Method}"; return false; }
-        if (e.CompressedSize > MaxEntryBytes || e.UncompressedSize > MaxEntryBytes) { reason = "too large"; return false; }
         return true;
     }
 
@@ -314,7 +321,7 @@ public static class TailThreeMfFtpReader
     }
 
     private static async Task<Dictionary<string, byte[]>> ReadEntriesAsync(
-    AsyncFtpClient ftp,
+    IThreeMfSource source,
     string path,
     long fileSize,
     List<ZipEntryRef> wanted,
@@ -325,6 +332,7 @@ public static class TailThreeMfFtpReader
     {
         var result = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var remote = new List<ZipEntryRef>(wanted.Count);
+        var budget = new EntryBudget();
 
         foreach (var e in wanted)
         {
@@ -334,10 +342,16 @@ public static class TailThreeMfFtpReader
                 continue;
             }
 
+            if (!budget.TryTake(e.Name, Math.Max(e.CompressedSize, e.UncompressedSize)))
+            {
+                logger?.LogDebug("Skipping entry {Entry}: too large", e.Name);
+                continue;
+            }
+
             if (e.LocalHeaderOffset >= tailOffset)
             {
                 // Already downloaded as part of the tail: zero extra requests.
-                var data = await ExtractEntryAsync(ftp, path, tail, tailOffset, e, ct);
+                var data = await ExtractEntryAsync(source, path, tail, tailOffset, e, ct);
                 if (data is not null)
                 {
                     result[e.Name] = data;
@@ -360,15 +374,21 @@ public static class TailThreeMfFtpReader
             var j = i + 1;
             while (j < remote.Count && remote[j].LocalHeaderOffset <= end + MergeGapBytes)
             {
-                end = Math.Max(end, EstimateEnd(remote[j], fileSize));
+                var mergedEnd = Math.Max(end, EstimateEnd(remote[j], fileSize));
+                if (mergedEnd - start > MaxMergedReadBytes)
+                {
+                    break;
+                }
+
+                end = mergedEnd;
                 j++;
             }
 
-            var buffer = await ReadRangeAsync(ftp, path, start, checked((int)(end - start)), ct);
+            var buffer = await source.ReadRangeAsync(path, start, checked((int)(end - start)), ct);
 
             for (var k = i; k < j; k++)
             {
-                var data = await ExtractEntryAsync(ftp, path, buffer, start, remote[k], ct);
+                var data = await ExtractEntryAsync(source, path, buffer, start, remote[k], ct);
                 if (data is not null)
                 {
                     result[remote[k].Name] = data;
@@ -381,59 +401,27 @@ public static class TailThreeMfFtpReader
         return result;
     }
 
-    private static async Task<byte[]> ReadRangeAsync(
-        AsyncFtpClient ftp,
-        string path,
-        long offset,
-        int length,
-        CancellationToken ct)
-    {
-        var buffer = new byte[length];
-        if (length == 0)
-        {
-            return buffer;
-        }
-
-        // fileLen lets FluentFTP know where we intend to stop so it can finish the transfer cleanly.
-        using (var stream = await ftp.OpenRead(
-            path, FtpDataType.Binary, restart: offset, fileLen: offset + length, token: ct))
-        {
-            await stream.ReadExactlyAsync(buffer.AsMemory(0, length), ct);
-        }
-
-        try
-        {
-            await ftp.GetReply(ct);
-        }
-        catch
-        {
-            // If the server already sent completion or connection closed, ignore
-        }
-
-        return buffer;
-    }
-
     /// <summary>
     /// Reads one entry of a .3mf on the printer, such as <c>Metadata/slice_info.config</c>, with as few transfers as
     /// the file's layout allows. Null when the file has no such entry or cannot be read.
     /// </summary>
     internal static async Task<byte[]?> ReadEntryAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         FtpListItem item,
         string entryName,
         ILogger? logger,
         CancellationToken ct) =>
-        (await ReadEntriesAsync(ftp, item, name => string.Equals(name, entryName, StringComparison.OrdinalIgnoreCase), logger, ct))
+        (await ReadEntriesAsync(source, item, name => string.Equals(name, entryName, StringComparison.OrdinalIgnoreCase), logger, ct))
             .GetValueOrDefault(entryName);
 
     /// <summary>
     /// Reads the entries of a .3mf on the printer whose names pass <paramref name="isWanted"/>, in as few transfers as
     /// the file's layout allows, keyed by entry name (case-insensitive). Choosing by name rather than from a list
     /// lets one read take entries whose names are only known from the archive, such as every plate's picture.
-    /// Entries that cannot be read are left out.
+    /// Entries that cannot be read, or pass <see cref="PrintFileLimits"/>, are left out.
     /// </summary>
     internal static async Task<IReadOnlyDictionary<string, byte[]>> ReadEntriesAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         FtpListItem item,
         Func<string, bool> isWanted,
         ILogger? logger,
@@ -449,11 +437,11 @@ public static class TailThreeMfFtpReader
         {
             try
             {
-                if (await TryReadDirectoryAsync(ftp, item, ct) is { } directory)
+                if (await TryReadDirectoryAsync(source, item, ct) is { } directory)
                 {
                     var wanted = directory.Entries.Values.Where(e => isWanted(e.Name)).ToList();
                     foreach (var (name, data) in await ReadEntriesAsync(
-                                 ftp, item.FullName, item.Size, wanted, directory.Tail, directory.TailOffset, logger, ct))
+                                 source, item.FullName, item.Size, wanted, directory.Tail, directory.TailOffset, logger, ct))
                     {
                         result[name] = data;
                     }
@@ -477,17 +465,24 @@ public static class TailThreeMfFtpReader
                 FileShare.None,
                 bufferSize: 81920,
                 FileOptions.Asynchronous | FileOptions.DeleteOnClose);
-        if (!await ftp.DownloadStream(file, item.FullName, token: ct))
+        var maxBytes = item.Size <= SmallFileThreshold ? SmallFileThreshold : PrintFileLimits.MaxFileBytes;
+        if (!await DownloadWholeAsync(source, item, file, maxBytes, ct))
         {
             logger?.LogWarning("FTP download returned failure for {File}", item.FullName);
             return result;
         }
 
         file.Position = 0;
-        using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
+        using var archive = PrintFileArchive.Open(file, leaveOpen: true);
+        var budget = new EntryBudget();
         foreach (var found in archive.Entries)
         {
-            if (!isWanted(found.FullName) || found.Length > MaxEntryBytes)
+            ct.ThrowIfCancellationRequested();
+
+            // A name can be listed any number of times, and each time costs the work of unpacking it.
+            if (!isWanted(found.FullName)
+                || result.ContainsKey(found.FullName)
+                || !budget.TryTake(found.FullName, Math.Max(found.CompressedLength, found.Length)))
             {
                 continue;
             }
@@ -503,7 +498,7 @@ public static class TailThreeMfFtpReader
 
     // The zip's central directory, and the tail read to find it, which often already holds the wanted entries.
     private static async Task<(Dictionary<string, ZipEntryRef> Entries, byte[] Tail, long TailOffset)?> TryReadDirectoryAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         FtpListItem item,
         CancellationToken ct)
     {
@@ -513,7 +508,7 @@ public static class TailThreeMfFtpReader
         // 1. Tail
         var tailSize = Volatile.Read(ref _tailHint);
         var tailOffset = Math.Max(0, fileSize - tailSize);
-        var tail = await ReadRangeAsync(ftp, path, tailOffset, (int)(fileSize - tailOffset), ct);
+        var tail = await source.ReadRangeAsync(path, tailOffset, (int)(fileSize - tailOffset), ct);
 
         // 2. EOCD (validated); null => ZIP64 / multi-disk / not found
         if (!TryFindEocd(tail, out var cdOffset, out var cdSize))
@@ -521,7 +516,7 @@ public static class TailThreeMfFtpReader
             return null;
         }
 
-        if (cdSize <= 0 || cdSize > MaxCentralDirectoryBytes || cdOffset < 0 || cdOffset + cdSize > fileSize)
+        if (cdSize <= 0 || cdSize > PrintFileLimits.MaxDirectoryBytes || cdOffset < 0 || cdOffset + cdSize > fileSize)
         {
             return null;
         }
@@ -540,7 +535,7 @@ public static class TailThreeMfFtpReader
         else
         {
             var headLen = (int)Math.Min(tailOffset - cdOffset, cdSize);
-            var head = await ReadRangeAsync(ftp, path, cdOffset, headLen, ct);
+            var head = await source.ReadRangeAsync(path, cdOffset, headLen, ct);
             head.CopyTo(cd, 0);
 
             var fromTail = (int)cdSize - headLen;
@@ -555,7 +550,7 @@ public static class TailThreeMfFtpReader
     }
 
     private static async Task<(PrintMetadata Metadata, byte[]? Thumbnail)?> TryExtractViaRangesAsync(
-        AsyncFtpClient ftp,
+        IThreeMfSource source,
         FtpListItem item,
         bool extractThumbnail,
         ILogger? logger,
@@ -563,7 +558,7 @@ public static class TailThreeMfFtpReader
     {
         var fileSize = item.Size;
         var path = item.FullName;
-        if (await TryReadDirectoryAsync(ftp, item, ct) is not { } directory)
+        if (await TryReadDirectoryAsync(source, item, ct) is not { } directory)
         {
             return null;
         }
@@ -585,7 +580,7 @@ public static class TailThreeMfFtpReader
         }
 
         // 5. Read them with as few requests as possible
-        var payloads = await ReadEntriesAsync(ftp, path, fileSize, wanted, tail, tailOffset, logger, ct);
+        var payloads = await ReadEntriesAsync(source, path, fileSize, wanted, tail, tailOffset, logger, ct);
         UpdateTailHint(fileSize, wanted, logger);
 
         var summary = hasSlice && payloads.TryGetValue(sliceEntry.Name, out var sliceData)
@@ -668,6 +663,34 @@ public static class TailThreeMfFtpReader
     // ---------------------------------------------------------------------
     // ZIP parsing
     // ---------------------------------------------------------------------
+
+    /// <summary>What one read may still unpack. Only pictures share a total, so they never crowd out the plates' details.</summary>
+    private sealed class EntryBudget
+    {
+        private long _picturesLeft = PrintFileLimits.MaxPicturesBytes;
+
+        public bool TryTake(string name, long bytes)
+        {
+            if (!IsPicture(name))
+            {
+                return bytes <= PrintFileLimits.MaxMetadataBytes;
+            }
+
+            if (bytes > PrintFileLimits.MaxThumbnailBytes || bytes > _picturesLeft)
+            {
+                return false;
+            }
+
+            _picturesLeft -= bytes;
+            return true;
+        }
+
+        private static bool IsPicture(string name) =>
+            name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase);
+    }
+
     private readonly record struct ZipEntryRef(
         string Name,
         ushort Flags,

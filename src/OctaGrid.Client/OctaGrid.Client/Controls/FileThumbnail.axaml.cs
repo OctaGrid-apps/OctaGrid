@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using SkiaSharp;
 
 namespace OctaGrid.Client.Controls;
 
@@ -15,6 +16,9 @@ namespace OctaGrid.Client.Controls;
 /// </summary>
 public partial class FileThumbnail : UserControl
 {
+    /// <summary>The longest side of a picture that is decoded at all, well above the 512 px slicers write.</summary>
+    internal const int MaxSourceSide = 4096;
+
     private bool _isAttached;
     private PixelSize _sourceSize;
 
@@ -162,6 +166,12 @@ public partial class FileThumbnail : UserControl
 
         try
         {
+            if (!IsWithinLimits(bytes))
+            {
+                Release();
+                return;
+            }
+
             ShowPicture(DecodeScaled(bytes, Bounds.Size, scaling));
             HasImage = true;
         }
@@ -170,6 +180,15 @@ public partial class FileThumbnail : UserControl
             // A picture the printer sent that cannot be read is the same to the user as no picture.
             Release();
         }
+    }
+
+    // Reads only the picture's header: a small file can decode to gigabytes of pixels. The preview needs no check of its
+    // own, because it opens only over a picture that passed this one.
+    private static bool IsWithinLimits(byte[] bytes)
+    {
+        using var data = SKData.CreateCopy(bytes);
+        using var codec = SKCodec.Create(data);
+        return codec is not null && codec.Info is { Width: > 0 and <= MaxSourceSide, Height: > 0 and <= MaxSourceSide };
     }
 
     private Bitmap DecodeScaled(byte[] bytes, Size box, double scaling)

@@ -85,7 +85,12 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // not set the clock.
     private long _clockOffsetTicks;
 
-    public MqttClient(PrinterProfile profile, ILogger<MqttClient>? logger = null, BambuDiscovery? discovery = null)
+    /// <param name="createFtpClient">Replaces the FTPS connection to the printer in tests.</param>
+    public MqttClient(
+        PrinterProfile profile,
+        ILogger<MqttClient>? logger = null,
+        BambuDiscovery? discovery = null,
+        Func<AsyncFtpClient>? createFtpClient = null)
     {
         _profile = profile;
         _url = profile.Get("url") ?? string.Empty;
@@ -102,7 +107,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         // A profile change starts a new session, so the access code is fixed for this one.
         if (profile.Settings.TryGetValue("apiKey", out var accessCode) && !string.IsNullOrEmpty(accessCode))
         {
-            _ftp = BambuFtpPool.Create(() => BambuFtps.CreateClient(_host ?? _url, accessCode, _logger), _logger);
+            _ftp = BambuFtpPool.Create(createFtpClient ?? (() => BambuFtps.CreateClient(_host ?? _url, accessCode, _logger)), _logger);
         }
     }
 
@@ -188,7 +193,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         var started = Stopwatch.GetTimestamp();
         var read = 0;
-        var details = new PrintMetadata[items.Count];
+        var details = new PrintMetadata?[items.Count];
         await Parallel.ForEachAsync(Enumerable.Range(0, items.Count), new ParallelOptions
         {
             MaxDegreeOfParallelism = _ftp.MaxConnections,
@@ -209,15 +214,14 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Described with what the listing says, so the app does not ask for it again.
+                // Left out, so nothing keeps it as a file without details and the next listing offers it again.
                 _logger.LogWarning(ex, "Failed to read 3MF file '{FileName}' on Bambu printer {PrinterId}", item.Name, PrinterId);
-                details[index] = ListedOnly(item);
             }
         });
 
         _logger.LogDebug("Read {ReadCount} of {FileCount} requested 3MF file(s) on Bambu printer {PrinterId} in {ElapsedMs}ms",
             read, items.Count, PrinterId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        return details;
+        return [.. details.OfType<PrintMetadata>()];
     }
 
     private static PrintMetadata ListedOnly(FtpListItem item) => new(item.Name, item.Size, null, null, null, ModifiedAt(item));
@@ -249,7 +253,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                         return null;
                     }
 
-                    return _files.TryGet(CacheKey(item), item.Size, ModifiedAt(item), out var cached)
+                    return _files.TryGetWithThumbnail(CacheKey(item), item.Size, ModifiedAt(item), out var cached)
                         ? cached
                         : await ReadFileAsync(ftp, item, cancellationToken);
                 }, cancellationToken);
@@ -295,7 +299,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             return null;
         }
 
-        return _files.TryGet(CacheKey(item), item.Size, ModifiedAt(item), out var entry)
+        return _files.TryGetWithThumbnail(CacheKey(item), item.Size, ModifiedAt(item), out var entry)
             ? entry
             : await ReadFileAsync(pool, item, cancellationToken);
 
@@ -346,17 +350,18 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private async Task<BambuFileCache.Entry?> ReadFileAsync(AsyncFtpClient ftp, FtpListItem item, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        var result = await TailThreeMfFtpReader.ExtractFromTailAsync(ftp, item, extractThumbnail: true, logger: _logger, cancellationToken: cancellationToken);
+        var result = await TailThreeMfFtpReader.ExtractFromTailAsync(new FtpThreeMfSource(ftp), item, extractThumbnail: true, logger: _logger, cancellationToken: cancellationToken);
         _logger.LogDebug("Read 3MF file '{FileName}' ({FileSize} bytes) in {ElapsedMs}ms on Bambu printer {PrinterId}",
             item.Name, item.Size, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, PrinterId);
 
         var modifiedAt = ModifiedAt(item);
-        var metadata = result?.Metadata is { } read
-            ? read with { FileName = item.Name, FileSize = item.Size, ModifiedAt = modifiedAt }
-            : ListedOnly(item);
+        if (result is not { } read)
+        {
+            return _files.StoreUnread(CacheKey(item), new BambuFileCache.Entry(item.Size, modifiedAt, ListedOnly(item), null));
+        }
 
-        // Unreadable files are cached too, so they are not read again until they change.
-        var entry = new BambuFileCache.Entry(item.Size, modifiedAt, metadata, result?.Thumbnail);
+        var metadata = read.Metadata with { FileName = item.Name, FileSize = item.Size, ModifiedAt = modifiedAt };
+        var entry = new BambuFileCache.Entry(item.Size, modifiedAt, metadata, read.Thumbnail);
         _files.Store(CacheKey(item), entry);
         return entry;
     }
@@ -631,7 +636,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 var item = await ftp.GetObjectInfo("/" + name, token: cancellationToken);
                 return item is null
                     ? null
-                    : await TailThreeMfFtpReader.ReadEntriesAsync(ftp, item, isWanted, _logger, cancellationToken);
+                    : await TailThreeMfFtpReader.ReadEntriesAsync(new FtpThreeMfSource(ftp), item, isWanted, _logger, cancellationToken);
             }, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not AppException)

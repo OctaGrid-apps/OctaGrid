@@ -44,6 +44,7 @@
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+    <PackageReference Include="SkiaSharp" />
     <PackageReference Include="System.Reactive" />
     <PackageReference Include="Xaml.Behaviors.Avalonia" />
   </ItemGroup>

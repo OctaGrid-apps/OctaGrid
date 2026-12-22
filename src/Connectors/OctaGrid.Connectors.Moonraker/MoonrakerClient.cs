@@ -178,7 +178,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
     /// <summary>
     /// A listed file with what its metadata says. When the metadata could not be read, the file keeps what the listing
-    /// said, and is no longer pending, so it is not asked for again.
+    /// said, and is no longer pending; the file cache asks for it again with the next listing.
     /// </summary>
     internal static PrintMetadata Describe(PrintMetadata listed, MoonrakerFileClient.FileMetadataResult read) =>
         read.FileName is null
