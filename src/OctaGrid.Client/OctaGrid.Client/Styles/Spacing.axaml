@@ -136,6 +136,8 @@ Merge into App.axaml:
     <!--  a print history search filter: wider, as it is typed into  -->
     <x:Double x:Key="Width.FigureColumn">96</x:Double>
     <!--  the narrowest a figure column of a long list gets (date, size, print time), so it keeps its width while rows scroll in and out  -->
+    <x:Double x:Key="Width.RowMenu">26</x:Double>
+    <!--  the "⋮" button of a row, kept free in a row without one: a Space4 icon, Padding.IconButton and its border  -->
     <Thickness x:Key="Padding.Badge">8,2</Thickness>
     <!--  Space2 / Space0_5 · status pills  -->
     <Thickness x:Key="Padding.ScrollGutter">0,0,12,0</Thickness>
@@ -158,7 +160,7 @@ Merge into App.axaml:
     <!--  The dot on an action that needs setup: small, and over its top-right corner  -->
     <x:Double x:Key="Size.SetupDot">8</x:Double>
     <Thickness x:Key="Margin.SetupDot">0,-3,-3,0</Thickness>
-    <!--  the narrowest severity column of the events list: shared sizes count only the rows on screen  -->
+    <!--  the narrowest severity column of the events list  -->
     <x:Double x:Key="Width.SeverityBadge">72</x:Double>
     <!--  The dot that says a button has something new behind it: on its top-right corner  -->
     <x:Double x:Key="Size.CornerDot">10</x:Double>

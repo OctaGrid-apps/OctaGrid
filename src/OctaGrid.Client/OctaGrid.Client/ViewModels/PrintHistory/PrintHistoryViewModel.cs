@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -25,6 +26,8 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     private const int TopTotals = 5;
 
     private readonly ApplicationState _appState;
+    private readonly HashSet<string> _durationNotes = [];
+    private readonly HashSet<string> _filamentNotes = [];
     private readonly IPrintHistoryClient _client;
     private readonly IByteArrayImageCache _images;
     private readonly ILogger<PrintHistoryViewModel> _logger;
@@ -62,7 +65,11 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         SelectedOutcome = Outcomes[0];
         AskToStart = ShowStartDialogAsync;
         AskToConfirm = ShowConfirmAsync;
-        Jobs.CollectionChanged += (_, _) => UpdateSelection();
+        Jobs.CollectionChanged += (_, e) =>
+        {
+            UpdateSelection();
+            UpdateNotes(e);
+        };
         Permissions.Changed += OnPermissionsChanged;
         WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
     }
@@ -165,6 +172,12 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     // List
 
     public ObservableCollection<PrintJobRowViewModel> Jobs { get; } = [];
+
+    /// <summary>The different <see cref="PrintJobRowViewModel.DurationNote" /> of the loaded prints, one per line: how wide the column has to be.</summary>
+    public string DurationNotes => string.Join('\n', _durationNotes);
+
+    /// <summary>As <see cref="DurationNotes" />, for <see cref="PrintJobRowViewModel.FilamentNote" />.</summary>
+    public string FilamentNotes => string.Join('\n', _filamentNotes);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -627,6 +640,34 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     {
         _cursor = cursor;
         HasMore = cursor is not null;
+    }
+
+    // Rows are added one by one, so an added row must not read all the others again: a long history would freeze.
+    private void UpdateNotes(NotifyCollectionChangedEventArgs e)
+    {
+        var added = e.Action == NotifyCollectionChangedAction.Add;
+        IReadOnlyList<PrintJobRowViewModel> rows = added ? [.. e.NewItems!.Cast<PrintJobRowViewModel>()] : Jobs;
+        if (UpdateNotes(_durationNotes, rows.Select(row => row.DurationNote), keep: added))
+        {
+            OnPropertyChanged(nameof(DurationNotes));
+        }
+
+        if (UpdateNotes(_filamentNotes, rows.Select(row => row.FilamentNote), keep: added))
+        {
+            OnPropertyChanged(nameof(FilamentNotes));
+        }
+    }
+
+    private static bool UpdateNotes(HashSet<string> notes, IEnumerable<string?> texts, bool keep)
+    {
+        var before = notes.Count;
+        if (!keep)
+        {
+            notes.Clear();
+        }
+
+        notes.UnionWith(texts.OfType<string>());
+        return !keep || notes.Count != before;
     }
 
     private void ClearJobs()
