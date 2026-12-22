@@ -417,9 +417,8 @@ public class PrinterOrchestrator : IAsyncDisposable
             throw new ValidationException("command", "This printer's connector cannot send commands.");
         }
 
-        // Only the name of the command is logged: its arguments can hold a secret (a Wi-Fi password in M587, for example).
-        var commandName = normalized.Split(' ', 2)[0];
-        _logger.LogInformation("Sending console command {CommandName} to printer {PrinterId}", commandName, printerId);
+        _logger.LogInformation("Sending console command {CommandName} to printer {PrinterId}",
+            ConsoleCommandName.ForLog(normalized), printerId);
         _console?.Echo(printerId, $"> {normalized}");
         await input.SendCommandAsync(normalized, cancellationToken);
     }

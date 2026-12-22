@@ -222,8 +222,23 @@ public class PrinterOrchestratorTests
         }
     }
 
-    [Fact]
-    public async Task The_log_names_a_command_but_never_shows_its_arguments_which_can_hold_a_secret()
+    [Theory]
+    [InlineData("M587 S\"home\" P\"hunter2\"", "M587")]
+    [InlineData("M587S\"home\"P\"hunter2\"", "M587")]
+    [InlineData("m587s\"home\"p\"hunter2\"", "m587")]
+    [InlineData("M587\u00A0P\"hunter2\"", "M587")]
+    [InlineData("N12 M587 S\"home\" P\"hunter2\"*71", "M587")]
+    [InlineData("N12M587P\"hunter2\"", "M587")]
+    [InlineData("M587.1P\"hunter2\"", "M587.1")]
+    [InlineData("SET_WIFI PASSWORD=hunter2", "SET_WIFI")]
+    [InlineData("set_wifi PASSWORD=hunter2", "set_wifi")]
+    [InlineData("SET_WIFI\"hunter2\"", "SET_WIFI")]
+    [InlineData("SET_WIFI=hunter2", "SET_WIFI")]
+    [InlineData("_CONNECT2 KEY=hunter2", "_CONNECT2")]
+    [InlineData("; hunter2", "(unrecognized)")]
+    [InlineData("\"hunter2\"", "(unrecognized)")]
+    [InlineData("AVeryLongTokenThatIsMoreLikelyToBeAKeyOrAPasswordThanACommandhunter2", "(unrecognized)")]
+    public async Task The_log_names_a_command_but_never_shows_its_arguments_which_can_hold_a_secret(string command, string loggedName)
     {
         var session = new CommandSession();
         var loggerFactory = new CapturingLoggerFactory();
@@ -233,10 +248,10 @@ public class PrinterOrchestratorTests
         var profile = Profile();
         await orchestrator.ApplyProfilesAsync([profile]);
 
-        await orchestrator.SendConsoleCommandAsync(profile.PrinterId, "M587 S\"home\" P\"hunter2\"", CancellationToken.None);
+        await orchestrator.SendConsoleCommandAsync(profile.PrinterId, command, CancellationToken.None);
 
-        Assert.Equal(["M587 S\"home\" P\"hunter2\""], session.Received);
-        Assert.Contains(loggerFactory.Messages, m => m.Contains("M587", StringComparison.Ordinal));
+        Assert.Equal([command], session.Received);
+        Assert.Contains($"Sending console command {loggedName} to printer {profile.PrinterId}", loggerFactory.Messages);
         Assert.DoesNotContain(loggerFactory.Messages, m => m.Contains("hunter2", StringComparison.Ordinal));
         await orchestrator.DisposeAsync();
     }
