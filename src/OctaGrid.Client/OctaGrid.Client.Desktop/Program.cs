@@ -33,6 +33,7 @@ internal sealed class Program
                 RunKeyStartupLaunch.Remove();
                 WindowsNotifications.Unregister();
             })
+            .OnAfterUpdateFastCallback(_ => InstalledAppEntry.ShowFullVersion())
             .Run();
 
         // Checked before logging starts: when OctaGrid is already running, this process only asks it to show its window
@@ -42,6 +43,9 @@ internal sealed class Program
         {
             return;
         }
+
+        // Setup.exe writes the entry after its install hook, so a new install is corrected on its first start.
+        InstalledAppEntry.ShowFullVersion();
 
         DesktopLogging.Initialize();
         Log.Information("Starting OctaGrid Desktop {Version}...", Helper.GetInfoVersion());

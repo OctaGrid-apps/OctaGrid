@@ -17,7 +17,7 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <Product>OctaGrid</Product>
     <Company>OctaGrid</Company>
-    <Authors>OctaGrid Contributors</Authors>
+    <Authors>OctaGrid</Authors>
     <Copyright>Copyright (c) 2026 OctaGrid</Copyright>
     <Description>Modern, cross-platform 3D printer management dashboard</Description>
   </PropertyGroup>

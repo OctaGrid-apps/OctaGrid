@@ -49,6 +49,7 @@ Precedence example: `1.1.0-pre-alpha.1` < `1.1.0-pre-alpha.2` < `1.1.0-preview.1
 | Assembly / InformationalVersion | `1.0.0.4-pre-alpha.2+4f6d5bb` (the 4th number is the git height, the part after `+` the commit) | NBGV |
 | App UI (window title, Settings) | `v1.0.0-pre-alpha.2` (height and commit removed) | `Helper.GetAppVersion()` |
 | Velopack package / installer | `1.0.0-pre-alpha.2` | `version.json` |
+| Windows Installed apps (Setup.exe) | `1.0.0-pre-alpha.2` | Velopack writes `1.0.0`; the app writes the full version back (`InstalledAppEntry`) |
 | GitHub release | Title `OctaGrid 1.0.0-pre-alpha.2 (pre-alpha)`, flagged *Pre-release* | Derived from the label |
 | MSIX / Microsoft Store | `1.0.17.0` | Numeric part only; Store builds are stable only |
 
