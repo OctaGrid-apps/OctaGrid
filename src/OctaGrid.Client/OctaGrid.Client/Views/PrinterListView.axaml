@@ -186,6 +186,10 @@
                                         </Button>
                                         <StackPanel>
                                             <TextBlock Classes="subtitle" Text="{Binding Name}" />
+                                            <controls:PrinterStateBadge
+                                                HorizontalAlignment="Left"
+                                                IsVisible="{Binding LiveState, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                State="{Binding LiveState.State}" />
                                             <controls:ConnectorUnavailableBadge IsVisible="{Binding !IsConnectorAvailable}" />
                                         </StackPanel>
                                     </DockPanel>
