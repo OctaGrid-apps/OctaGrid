@@ -585,6 +585,50 @@ public class PrinterListPageTests
     }
 
     [Fact]
+    public async Task A_printer_moved_to_another_connector_while_a_reload_runs_keeps_its_new_state()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("Voron", enabled: true, Agent);
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            var slow = _client.HoldNextList();
+            var loading = vm.LoadDataCommand.ExecuteAsync(null);
+
+            _client.Change(printer, p => p with { ConnectorId = Other.Id, Version = 2 });
+            Upserted(printer, version: 2);
+            await WatchedAsync();
+            Report(printer, UniversalPrinterState.Printing);
+            var moved = Row(vm, printer);
+            slow.SetResult();
+            await loading;
+
+            Assert.Same(moved.LiveState, Row(vm, printer).LiveState);
+            Assert.Equal(UniversalPrinterState.Printing, Row(vm, printer).LiveState?.State);
+            Assert.Equal(Other.Id, Row(vm, printer).ConnectorId);
+        });
+    }
+
+    [Fact]
+    public async Task An_older_load_is_shown_when_the_newer_one_failed_and_nothing_is_listed()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("Voron", enabled: true, Agent);
+            var slow = _client.HoldNextList();
+            var vm = Page();
+            var older = vm.LoadDataCommand.ExecuteAsync(null);
+
+            _client.Failure = new AgentUnavailableException(Agent, "The agent is not connected.");
+            await Assert.ThrowsAsync<AgentUnavailableException>(() => vm.LoadDataCommand.ExecuteAsync(null));
+            slow.SetResult();
+            await older;
+
+            Assert.Equal([printer], vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
+        });
+    }
+
+    [Fact]
     public async Task An_older_load_of_a_workspace_selected_again_does_not_bring_back_older_rows()
     {
         await HeadlessUi.RunAsync(async () =>
@@ -598,13 +642,19 @@ public class PrinterListPageTests
             _appState.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Garage" };
             _client.Change(printer, p => p with { Enabled = false, Version = 2 });
             Upserted(printer, version: 2);
+            var added = _client.Add("Prusa", enabled: true, Agent);
+            Upserted(added);
             _appState.SelectedWorkspace = workspace;
+
+            // Reading the changes again cannot repair the rows, so they must not have been replaced.
+            _client.ReadFailure = new AgentUnavailableException(Agent, "The agent is not connected.");
             slow.SetResult();
             await loading;
             Dispatcher.UIThread.RunJobs();
 
+            Assert.Equal([printer, added], vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
             Assert.Equal(2, Row(vm, printer).Version);
-            Assert.Empty(await WatchedAsync());
+            Assert.Equal([added], await WatchedAsync());
         });
     }
 
@@ -712,6 +762,9 @@ public class PrinterListPageTests
 
         public Exception? Failure { get; set; }
 
+        /// <summary>Fails reading a single printer.</summary>
+        public Exception? ReadFailure { get; set; }
+
         /// <summary>The switches asked for; each waits until the test completes it.</summary>
         public List<Save> Saves { get; } = [];
 
@@ -755,6 +808,11 @@ public class PrinterListPageTests
 
         public async Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken)
         {
+            if (ReadFailure is { } failure)
+            {
+                throw failure;
+            }
+
             var printer = _printers.SingleOrDefault(p => p.Id == printerId) ?? throw new NotFoundException("The printer is gone.");
             if (_heldRead is { } held)
             {

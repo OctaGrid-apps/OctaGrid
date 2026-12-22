@@ -535,12 +535,17 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var response = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
-            if (_workspaceId != workspaceId)
+            // A newer load cancels this one, but its answer can still arrive. It is used only while no load has succeeded.
+            if (_workspaceId != workspaceId || (cancellationToken.IsCancellationRequested && PrinterCount is not null))
             {
                 return;
             }
 
-            IEnumerable<IPrinterListItem> items = response.Where(p => !_deleted.Contains(p.Id)).Select(ToListItem);
+            // A row changed while the list was read can be newer than the list.
+            var rows = Printers.OfType<PrinterListItem>().ToDictionary(row => row.Id);
+            IEnumerable<IPrinterListItem> items = response
+                .Where(p => !_deleted.Contains(p.Id))
+                .Select(p => rows.TryGetValue(p.Id, out var row) && row.Version > p.Version ? row : ToListItem(p));
             Printers = [with(items.Append(AddPrinterListItem.Instance))];
             UpdatePrinterCount();
             ReleaseUnusedWatches();
