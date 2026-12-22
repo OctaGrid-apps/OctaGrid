@@ -32,7 +32,7 @@ public sealed class AgentRequestDispatcher : IDisposable
     private readonly AgentWorker _worker;
 
     // Replaced as a whole and read without a lock: telemetry arrives on connector threads while a request changes it.
-    private volatile FrozenSet<Guid> _watched = FrozenSet<Guid>.Empty;
+    private volatile FrozenSet<Guid> _watched = [];
 
     public AgentRequestDispatcher(
         AgentWorker worker,

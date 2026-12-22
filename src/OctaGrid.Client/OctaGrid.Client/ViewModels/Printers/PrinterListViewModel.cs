@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
-using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Printers;
 
@@ -131,7 +130,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         {
             Id = printer.Id,
             Name = printer.Name,
-            Settings = new Dictionary<string, string>(printer.Settings),
+            Settings = [with(printer.Settings)],
             ConnectorId = printer.ConnectorId,
             Enabled = printer.Enabled,
             SavedSecretKeys = printer.SecretKeys,
@@ -367,7 +366,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         {
             var response = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
             IEnumerable<IPrinterListItem> items = response.Select(ToListItem);
-            Printers = new ObservableCollection<IPrinterListItem>(items.Append(AddPrinterListItem.Instance));
+            Printers = [with(items.Append(AddPrinterListItem.Instance))];
             _logger.LogDebug("Loaded {PrinterCount} printer(s) for workspace {WorkspaceId}", response.Count, workspaceId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

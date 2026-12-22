@@ -22,7 +22,7 @@ public class MoonrakerFileDetailsTests
     [Fact]
     public void The_listing_gives_each_files_path_size_and_date_with_the_details_still_to_read()
     {
-        var files = MoonrakerClient.ParseListing(JsonDocument.Parse(Listing).RootElement);
+        var files = MoonrakerClient.ParseListing(JsonElement.Parse(Listing));
 
         Assert.Equal(["benchy.gcode", "parts/bracket.gcode"], files.Select(f => f.FileName));
         Assert.All(files, f => Assert.True(f.DetailsPending));
@@ -33,7 +33,7 @@ public class MoonrakerFileDetailsTests
 
     [Fact]
     public void A_listing_that_is_not_a_list_has_no_files() =>
-        Assert.Empty(MoonrakerClient.ParseListing(JsonDocument.Parse("""{ "error": "nope" }""").RootElement));
+        Assert.Empty(MoonrakerClient.ParseListing(JsonElement.Parse("""{ "error": "nope" }""")));
 
     [Fact]
     public void The_details_come_from_the_metadata_and_the_size_and_date_from_the_listing()

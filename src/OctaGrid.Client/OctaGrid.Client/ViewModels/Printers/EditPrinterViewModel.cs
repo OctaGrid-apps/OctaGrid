@@ -23,7 +23,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     internal const int FilterThreshold = 8;
 
     // Everything the last search found; DiscoveredPrinters is what of it is listed.
-    private IReadOnlyList<DiscoveredPrinterItem> _found = [];
+    private List<DiscoveredPrinterItem> _found = [];
     private bool _searchFailed;
 
     // Set while the list is rebuilt, so putting the chosen printer back does not fill the form in again.

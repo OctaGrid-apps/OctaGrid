@@ -6,7 +6,7 @@ namespace OctaGrid.Agent.Core.Tests;
 
 internal sealed class FakeTelemetry : ITelemetrySink
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly List<PrinterTelemetry> _sent = [];
 
     /// <summary>What was sent so far. A copy, because sessions send from their own threads.</summary>
@@ -52,7 +52,6 @@ internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage
 
     public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
         Task.FromResult(ConnectionTestResult.Ok());
-
 
     public Task StartPrintAsync(string fileName, CancellationToken cancellationToken) => Record($"start:{fileName}");
 
@@ -108,7 +107,6 @@ internal sealed class MinimalSession : IPrinterSession
     public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
         Task.FromResult(ConnectionTestResult.Ok());
 
-
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
@@ -131,8 +129,8 @@ internal sealed class FakeConnector(string id, Func<PrinterProfile, IPrinterSess
 
 internal sealed class InMemoryStateStore : IExtensionStateStore
 {
-    private HashSet<string> _disabled = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, string> _trusted = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _disabled = [with(StringComparer.OrdinalIgnoreCase)];
+    private Dictionary<string, string> _trusted = [with(StringComparer.OrdinalIgnoreCase)];
 
     public int Saves { get; private set; }
 

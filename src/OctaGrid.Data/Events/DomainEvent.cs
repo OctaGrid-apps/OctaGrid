@@ -27,7 +27,7 @@ namespace OctaGrid.Data.Events;
 [JsonDerivedType(typeof(WorkspaceRenamed), "workspace.renamed")]
 public abstract record DomainEvent
 {
-    private static readonly IReadOnlyDictionary<Type, string> TypeNames = typeof(DomainEvent)
+    private static readonly Dictionary<Type, string> TypeNames = typeof(DomainEvent)
         .GetCustomAttributes<JsonDerivedTypeAttribute>()
         .ToDictionary(a => a.DerivedType, a => (string)a.TypeDiscriminator!);
 

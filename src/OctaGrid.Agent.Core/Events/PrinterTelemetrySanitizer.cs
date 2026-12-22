@@ -47,11 +47,11 @@ public sealed class PrinterTelemetrySanitizer
             return telemetry;
         }
 
-        PrinterCondition[] conditions = !hasConditions ? []
+        var conditions = !hasConditions ? []
             : IsClean(telemetry.Conditions) ? [.. telemetry.Conditions]
             : CleanConditions(telemetry.Conditions);
-        PrinterTool[] tools = hasTools ? CleanTools(telemetry.Tools) : [];
-        TemperatureSensor[] temperatures = hasTemperatures ? CleanTemperatures(telemetry.Temperatures, tools) : [];
+        var tools = hasTools ? CleanTools(telemetry.Tools) : [];
+        var temperatures = hasTemperatures ? CleanTemperatures(telemetry.Temperatures, tools) : [];
         return telemetry with { Conditions = conditions, Tools = tools, Temperatures = temperatures };
     }
 

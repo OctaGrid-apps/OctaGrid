@@ -576,7 +576,7 @@ public class DialogKeyboardTests
 
         public Control? Focused => _window.FocusManager!.GetFocusedElement() as Control;
 
-        public IReadOnlyList<OverlayDialog> Dialogs => _window.GetVisualDescendants().OfType<OverlayDialog>().ToList();
+        public List<OverlayDialog> Dialogs => _window.GetVisualDescendants().OfType<OverlayDialog>().ToList();
 
         public static void Settle() => Dispatcher.UIThread.RunJobs();
 

@@ -114,8 +114,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     private int _settingsPushed;
 
     // What users set about the printers' actions (their own actions, changes and order), as the backend last pushed it.
-    private IReadOnlyDictionary<Guid, PrinterActionSettings> _actionSettings =
-        new Dictionary<Guid, PrinterActionSettings>();
+    private Dictionary<Guid, PrinterActionSettings> _actionSettings = [];
     private readonly TimeSpan _stopTimeout;
     private readonly ITelemetrySink _telemetry;
 
@@ -283,7 +282,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         var plates = await ReadPlatesAsync(session.Session, file.FileName, cancellationToken);
         var details = new PrintJobDetails(file.FileName, file.FileSize, file.ModifiedAt) { MaterialType = file.MaterialType };
         var wholeFile = plates.Count <= 1;
-        var printed = plate is { } number ? plates.FirstOrDefault(p => p.Number == number) : wholeFile ? plates.FirstOrDefault() : null;
+        var printed = plate is { } number ? plates.FirstOrDefault(p => p.Number == number) : plates is [var only] ? only : null;
         if (printed is null && !wholeFile)
         {
             return details;
@@ -676,7 +675,7 @@ public class PrinterOrchestrator : IAsyncDisposable
 
             var send = ((IConsoleInput)printer.Session).PrepareActionLineSender();
             var commands = lines.Select<string, Func<CancellationToken, Task>>(line => ct => send(line, ct));
-            return RunCommandsAsync(printer, action.Descriptor, run, maxDanger, commands.ToArray(), cancellationToken);
+            return RunCommandsAsync(printer, action.Descriptor, run, maxDanger, commands.ToList(), cancellationToken);
         }
 
         if (printer.Session is IVerifiedPrinterActions verified)
@@ -687,7 +686,7 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         if (printer.Session is IMultiCommandPrinterActions multiple)
         {
-            var commands = multiple.PrepareCommands(run).ToArray();
+            var commands = multiple.PrepareCommands(run).ToList();
             return RunCommandsAsync(printer, action.Descriptor, run, maxDanger, commands, cancellationToken);
         }
 
@@ -696,7 +695,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     }
 
     private async Task RunCommandsAsync(RunningPrinter printer, PrinterActionDescriptor action, PrinterActionRun run, PrinterActionDanger maxDanger,
-        IReadOnlyList<Func<CancellationToken, Task>> commands, CancellationToken cancellationToken)
+        List<Func<CancellationToken, Task>> commands, CancellationToken cancellationToken)
     {
         if (commands.Count == 0)
         {
@@ -738,7 +737,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     }
 
     // The changes the backend pushed for the printer that pass the rules.
-    private IReadOnlyList<PrinterActionOverride> OverridesOf(Guid printerId)
+    private List<PrinterActionOverride> OverridesOf(Guid printerId)
     {
         if (!_actionSettings.TryGetValue(printerId, out var settings))
         {
@@ -976,16 +975,13 @@ public class PrinterOrchestrator : IAsyncDisposable
         var state = new LastState();
         var actions = session as IPrinterActions;
         var sink = new StateKeepingSink(_telemetry, state, () => ReportActions(profile.PrinterId, actions, state, cameOnline: true, cts.Token));
-        EventHandler onActionsChanged = (_, _) =>
+        void onActionsChanged(object? _1, EventArgs _2)
         {
             Interlocked.Increment(ref state.ActionChanges);
             ActionsChanged?.Invoke(new PrinterActionsChanged(profile.PrinterId));
             ReportActions(profile.PrinterId, actions, state, cameOnline: false, cts.Token);
-        };
-        if (actions is not null)
-        {
-            actions.ActionsChanged += onActionsChanged;
         }
+        actions?.ActionsChanged += onActionsChanged;
 
         // Until the connector reports, clients would otherwise keep the previous session's state (or none).
         // The connector replaces this with Offline if its attempt fails.
@@ -1012,10 +1008,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         var targetKeys = ActionConfirmation.TargetKeys(connector.Descriptor.Settings);
         _sessions[profile.PrinterId] = new RunningPrinter(snapshot, targetKeys, session, cts, task, state, () =>
         {
-            if (actions is not null)
-            {
-                actions.ActionsChanged -= onActionsChanged;
-            }
+            actions?.ActionsChanged -= onActionsChanged;
         });
     }
 

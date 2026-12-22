@@ -63,6 +63,6 @@ internal sealed class LibraryFileConfiguration : EntityConfiguration<LibraryFile
     private static string Serialize(IReadOnlyList<PrintPlate> plates) =>
         JsonSerializer.Serialize(plates, StoredJson.Options);
 
-    private static IReadOnlyList<PrintPlate> Deserialize(string json) =>
+    private static List<PrintPlate> Deserialize(string json) =>
         JsonSerializer.Deserialize<List<PrintPlate>>(json, StoredJson.Options) ?? [];
 }

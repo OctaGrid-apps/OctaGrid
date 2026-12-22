@@ -24,7 +24,7 @@ internal sealed class BambuDiscovery
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan MinRetryDelay = TimeSpan.FromSeconds(5);
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly ILogger _logger;
     private readonly int _port;
     private readonly ConcurrentDictionary<string, Seen> _seen = new(StringComparer.Ordinal);

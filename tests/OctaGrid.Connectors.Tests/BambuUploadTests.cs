@@ -10,7 +10,7 @@ public class BambuUploadTests
 {
     private const string Name = "part.gcode.3mf";
 
-    private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> _files = [with(StringComparer.Ordinal)];
     private readonly List<FakeCard> _cards = [];
     private Action<FakeCard>? _setUp;
 

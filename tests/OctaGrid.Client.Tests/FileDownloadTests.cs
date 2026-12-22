@@ -113,9 +113,9 @@ public class FileDownloadTests
         await page.FileRows[0].DownloadCommand.ExecuteAsync(target.Save);
 
         Assert.False(target.Opened);
-        var error = Assert.Single(_notifications.Errors);
-        Assert.Equal("File not downloaded", error.Title);
-        Assert.Equal("'benchy.gcode' is not on the printer.", error.Message);
+        var (Title, Message) = Assert.Single(_notifications.Errors);
+        Assert.Equal("File not downloaded", Title);
+        Assert.Equal("'benchy.gcode' is not on the printer.", Message);
     }
 
     [Fact]

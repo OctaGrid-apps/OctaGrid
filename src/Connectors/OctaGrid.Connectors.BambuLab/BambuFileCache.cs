@@ -9,7 +9,7 @@ namespace OctaGrid.Connectors.BambuLab;
 /// </summary>
 internal sealed class BambuFileCache
 {
-    private readonly Dictionary<string, Entry> _files = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Entry> _files = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Lock _lock = new();
 
     /// <summary>Finds a file's entry if its size and modified time match.</summary>

@@ -63,7 +63,7 @@ public sealed class PrintStart : Entity
         UserId = userId;
         FileName = fileName;
         Plate = choices?.Plate;
-        Options = choices?.Options is { } options ? new Dictionary<string, string>(options) : new Dictionary<string, string>();
+        Options = choices?.Options is { } options ? new Dictionary<string, string>(options) : [];
         LibraryFileId = copy?.LibraryFileId;
         LibraryFileSha256 = copy?.Sha256;
         LibraryFileSize = copy?.SizeBytes;

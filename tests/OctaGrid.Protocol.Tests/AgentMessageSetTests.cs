@@ -18,13 +18,13 @@ public sealed class AgentMessageSetTests
     private static readonly Guid AgentId = Guid.Parse("00000000-0000-0000-0000-00000000aaaa");
     private static readonly Guid CorrelationId = Guid.Parse("00000000-0000-0000-0000-00000000cccc");
 
-    private static IReadOnlyList<Type> ConcreteTypes(Type baseType) =>
+    private static List<Type> ConcreteTypes(Type baseType) =>
         baseType.Assembly.GetTypes()
             .Where(t => t is { IsAbstract: false, IsClass: true } && baseType.IsAssignableFrom(t))
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
 
-    private static IReadOnlyDictionary<Type, string> WireNames(Type baseType) =>
+    private static Dictionary<Type, string> WireNames(Type baseType) =>
         baseType.GetCustomAttributes<JsonDerivedTypeAttribute>()
             .ToDictionary(a => a.DerivedType, a => (string)a.TypeDiscriminator!);
 

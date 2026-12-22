@@ -1,13 +1,12 @@
 using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Contracts;
+using OctaGrid.Client.DesignTime;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
-using OctaGrid.Client.DesignTime;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Messaging;
-
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.Tests;
@@ -333,7 +332,7 @@ public class PrinterPageTabsTests
         /// <summary>The messages of the work run with progress shown.</summary>
         public List<string?> Progress { get; } = [];
 
-        public Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, CancellationToken cancellationToken = default, object? subject = null)
+        public Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, object? subject = null, CancellationToken cancellationToken = default)
         {
             Progress.Add(message);
             return work(new Progress<double?>(), cancellationToken);
@@ -463,9 +462,9 @@ public class PrinterPageTabsTests
 
         await page.FileRows[0].PrintCommand.ExecuteAsync(null);
 
-        var error = Assert.Single(notifications.Errors);
-        Assert.Equal("The print could not be started", error.Title);
-        Assert.DoesNotContain("secret", error.Message, StringComparison.Ordinal);
+        var (Title, Message) = Assert.Single(notifications.Errors);
+        Assert.Equal("The print could not be started", Title);
+        Assert.DoesNotContain("secret", Message, StringComparison.Ordinal);
     }
 
     [Fact]

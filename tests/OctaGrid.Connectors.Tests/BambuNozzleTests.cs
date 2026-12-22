@@ -44,7 +44,7 @@ public class BambuNozzleTests
         var mapper = new BambuReportMapper(Guid.NewGuid());
         foreach (var report in reports)
         {
-            mapper.Apply(JsonDocument.Parse(report).RootElement);
+            mapper.Apply(JsonElement.Parse(report));
         }
 
         return mapper.Snapshot();

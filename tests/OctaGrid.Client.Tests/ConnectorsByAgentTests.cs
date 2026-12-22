@@ -1,4 +1,3 @@
-using OctaGrid.Client.Contracts;
 using OctaGrid.Client.DesignTime;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
@@ -16,6 +15,7 @@ namespace OctaGrid.Client.Tests;
 public class ConnectorsByAgentTests
 {
     private const string Acme = "acme.printer";
+    private static readonly string[] SourceArray = ["On older", "On newer", "On agent without it", "Unassigned"];
 
     [Fact]
     public async Task Each_printer_card_shows_the_controls_its_own_agent_offers()
@@ -51,7 +51,7 @@ public class ConnectorsByAgentTests
                 ("On agent without it", false, Acme, false, false),
                 ("Unassigned", false, Acme, false, false),
             ],
-            new[] { "On older", "On newer", "On agent without it", "Unassigned" }.Select(name => (
+SourceArray.Select(name => (
                 name,
                 cards[name].Item.IsConnectorAvailable,
                 cards[name].ConnectorName,

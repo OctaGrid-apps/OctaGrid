@@ -38,8 +38,7 @@ public sealed class ConnectorCatalog
     private readonly AgentDirectory _directory;
     private readonly ILogger<ConnectorCatalog> _logger;
     private readonly TimeProvider _time;
-    private volatile ImmutableDictionary<Guid, IReadOnlyList<ConnectorDescriptor>> _byAgent =
-        ImmutableDictionary<Guid, IReadOnlyList<ConnectorDescriptor>>.Empty;
+    private volatile ImmutableDictionary<Guid, IReadOnlyList<ConnectorDescriptor>> _byAgent = [];
 
     public ConnectorCatalog(
         IPrinterCommandsClient commands,
@@ -115,7 +114,7 @@ public sealed class ConnectorCatalog
         var complete = true;
         foreach (var agent in agents)
         {
-            complete &= await RefreshQuietlyAsync(agent.Id, cancellationToken, notify: false);
+            complete &= await RefreshQuietlyAsync(agent.Id, notify: false, cancellationToken: cancellationToken);
         }
 
         var known = agents.Select(a => a.Id).ToHashSet();
@@ -138,7 +137,7 @@ public sealed class ConnectorCatalog
         Notify();
     }
 
-    private async Task<bool> RefreshQuietlyAsync(Guid agentId, CancellationToken cancellationToken = default, bool notify = true)
+    private async Task<bool> RefreshQuietlyAsync(Guid agentId, bool notify = true, CancellationToken cancellationToken = default)
     {
         try
         {

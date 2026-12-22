@@ -103,7 +103,7 @@ public sealed class ExtensionLoaderTests : IDisposable
         var connector = Loader().LoadAll(_root).Single().Connector!;
 
         // It is an IConnector of the host's SDK assembly, so the host can call it without reflection.
-        Assert.IsAssignableFrom<IConnector>(connector);
+        Assert.IsType<IConnector>(connector, exactMatch: false);
         Assert.NotNull(connector.CreateSession(new PrinterProfile(Guid.NewGuid(), SampleFolderConnector.Id,
             new Dictionary<string, string>()), null!));
     }

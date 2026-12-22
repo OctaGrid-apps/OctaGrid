@@ -98,6 +98,7 @@ public class BambuDiscoveryTests
 
 
         """;
+    private static readonly string[] Expected = ["22E8BJ620700748", "0948DB5C0700060"];
 
     private static byte[] Datagram(string message) => Encoding.UTF8.GetBytes(message.ReplaceLineEndings("\r\n"));
 
@@ -228,7 +229,7 @@ public class BambuDiscoveryTests
             }
         }
 
-        Assert.Equal(new[] { "22E8BJ620700748", "0948DB5C0700060" }, found);
+        Assert.Equal(Expected, found);
     }
 
     [Fact]

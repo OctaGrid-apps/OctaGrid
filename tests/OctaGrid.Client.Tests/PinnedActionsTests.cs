@@ -384,7 +384,7 @@ public class PinnedActionsTests
         Assert.Same(button, page.Actions[0]);
 
         static PrinterActionDescriptor WithChoices() =>
-            Action("speed") with { Parameters = [new SettingField("mode", "Mode", SettingFieldType.Choice, Choices: new List<string> { "silent", "sport" })] };
+            Action("speed") with { Parameters = [new SettingField("mode", "Mode", SettingFieldType.Choice, Choices: ["silent", "sport"])] };
     }
 
     [Fact]

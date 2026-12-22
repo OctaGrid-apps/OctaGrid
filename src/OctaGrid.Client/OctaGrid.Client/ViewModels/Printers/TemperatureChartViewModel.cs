@@ -108,7 +108,7 @@ public partial class TemperatureChartViewModel : ViewModelBase
         Lines = VisibleLines();
     }
 
-    private IReadOnlyList<ChartLine> VisibleLines() => Series.Where(s => s.IsVisible).Select(s => s.Line).ToList();
+    private List<ChartLine> VisibleLines() => Series.Where(s => s.IsVisible).Select(s => s.Line).ToList();
 
     private void OnSeriesChanged(object? sender, PropertyChangedEventArgs e)
     {

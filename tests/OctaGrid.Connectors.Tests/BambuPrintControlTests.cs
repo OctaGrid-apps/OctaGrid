@@ -1,10 +1,9 @@
-using System.Text;
 using System.Text.Json;
 using MQTTnet.Exceptions;
 using OctaGrid.Connectors.BambuLab;
-using OctaGrid.PrintFiles;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.PrintFiles;
 using OctaGrid.Testing;
 
 namespace OctaGrid.Connectors.Tests;
@@ -42,7 +41,7 @@ public class BambuPrintControlTests
         var tracker = new BambuAmsTracker();
         foreach (var report in reports)
         {
-            tracker.Apply(JsonDocument.Parse(report).RootElement);
+            tracker.Apply(JsonElement.Parse(report));
         }
 
         return tracker.Loaded;
@@ -50,7 +49,7 @@ public class BambuPrintControlTests
 
     private static BambuPlate Plate(params BambuPlateFilament[] filaments) => new(1, filaments);
 
-    private static JsonElement Print(string json) => JsonDocument.Parse(json).RootElement;
+    private static JsonElement Print(string json) => JsonElement.Parse(json);
 
     // ───────────────────────── Commands and answers ─────────────────────────
 
@@ -162,7 +161,7 @@ public class BambuPrintControlTests
     [Fact]
     public void The_lines_of_an_action_go_to_the_printer_in_one_command()
     {
-        var print = JsonDocument.Parse(Payload.GcodeLines(["G28", "M140 S60"]).Json).RootElement.GetProperty("print");
+        var print = JsonElement.Parse(Payload.GcodeLines(["G28", "M140 S60"]).Json).GetProperty("print");
 
         Assert.Equal("gcode_line", print.GetProperty("command").GetString());
         Assert.Equal("G28\nM140 S60\n", print.GetProperty("param").GetString());
@@ -210,7 +209,7 @@ public class BambuPrintControlTests
     {
         var options = ProjectFileOptions.ForFile("Bambu Lab X1-Carbon", "Benchy_PLA_1h.gcode.3mf", 2, new BambuFilamentMapping(true, [3, -1, 0]));
 
-        var print = JsonDocument.Parse(Payload.PrintProjectFile(options).Json).RootElement.GetProperty("print");
+        var print = JsonElement.Parse(Payload.PrintProjectFile(options).Json).GetProperty("print");
 
         Assert.Equal("project_file", print.GetProperty("command").GetString());
         Assert.Equal("Metadata/plate_2.gcode", print.GetProperty("param").GetString());
@@ -235,7 +234,7 @@ public class BambuPrintControlTests
             _ => Payload.Stop(),
         };
 
-        var print = JsonDocument.Parse(command.Json).RootElement.GetProperty("print");
+        var print = JsonElement.Parse(command.Json).GetProperty("print");
 
         Assert.Equal(name, command.Name);
         Assert.Equal(name, print.GetProperty("command").GetString());
@@ -633,8 +632,8 @@ public class BambuPrintControlTests
     {
         var mapping = new BambuFilamentMapping(true, [0, 254]) { PerNozzle = true };
 
-        var print = JsonDocument.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile("Bambu Lab H2D", "a.gcode.3mf", 1, mapping)).Json)
-            .RootElement.GetProperty("print");
+        var print = JsonElement.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile("Bambu Lab H2D", "a.gcode.3mf", 1, mapping)).Json)
+            .GetProperty("print");
 
         // Recorded from the command Bambu Studio sent an H2D.
         Assert.Equal("[0,254]", print.GetProperty("ams_mapping").GetRawText());
@@ -649,8 +648,8 @@ public class BambuPrintControlTests
         var plate = Plate(OnNozzle(0, 2, "PETG", "161616"));
         Assert.True(BambuFilamentMatcher.TryMatch(plate, Loaded(H2DReport), out var mapping, out _));
 
-        var print = JsonDocument.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile("Bambu Lab H2D", "a.gcode.3mf", 1, mapping)).Json)
-            .RootElement.GetProperty("print");
+        var print = JsonElement.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile("Bambu Lab H2D", "a.gcode.3mf", 1, mapping)).Json)
+            .GetProperty("print");
 
         Assert.Equal("[-1,1]", print.GetProperty("ams_mapping").GetRawText());
         Assert.Equal("""[{"ams_id":255,"slot_id":255},{"ams_id":0,"slot_id":1}]""", print.GetProperty("ams_mapping2").GetRawText());
@@ -812,8 +811,8 @@ public class BambuPrintControlTests
         var plate = Plate(new BambuPlateFilament(filamentId, "PETG", "161616"));
         var loaded = Loaded("""{ "ams": { "ams": [] }, "vir_slot": [{ "id": "255", "tray_type": "PETG", "tray_color": "161616FF" }] }""");
         Assert.True(BambuFilamentMatcher.TryMatch(plate, loaded, out var mapping, out _));
-        return JsonDocument.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile(productName, "a.gcode.3mf", 1, mapping)).Json)
-            .RootElement.GetProperty("print");
+        return JsonElement.Parse(Payload.PrintProjectFile(ProjectFileOptions.ForFile(productName, "a.gcode.3mf", 1, mapping)).Json)
+            .GetProperty("print");
     }
 
     [Theory]
@@ -944,7 +943,7 @@ public class BambuPrintControlTests
 
         Assert.True(BambuStartOptions.TryApply(Defaults(), values, out var applied, out _));
 
-        var print = JsonDocument.Parse(Payload.PrintProjectFile(applied).Json).RootElement.GetProperty("print");
+        var print = JsonElement.Parse(Payload.PrintProjectFile(applied).Json).GetProperty("print");
         Assert.True(print.GetProperty("timelapse").GetBoolean());
         Assert.False(print.GetProperty("bed_levelling").GetBoolean());
         Assert.False(print.GetProperty("flow_cali").GetBoolean());
@@ -973,7 +972,7 @@ public class BambuPrintControlTests
         await using var client = new MqttClient(profile);
         var ct = TestContext.Current.CancellationToken;
 
-        Task action = operation switch
+        var action = operation switch
         {
             "start" => client.StartPrintAsync("benchy.gcode.3mf", ct),
             "start-with-choices" => client.StartPrintAsync("benchy.gcode.3mf", new PrintStartChoices(2), ct),

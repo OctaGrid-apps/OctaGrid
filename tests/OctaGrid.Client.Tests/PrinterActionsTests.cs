@@ -416,7 +416,6 @@ public class PrinterActionsTests
         Assert.Empty(commands.Saved);
     }
 
-
     [Fact]
     public async Task A_new_action_shows_once_the_agent_has_it_without_reopening_the_page()
     {
@@ -476,7 +475,6 @@ public class PrinterActionsTests
 
         Assert.False(actions.Actions.Single().IsAvailable);
     }
-
 
     private static readonly PrinterActionDescriptor Warm =
         new("user:0193c0de000070008000000000000001", "Warm up", PrinterActionKind.Button, PrinterActionDanger.Medium, [UniversalPrinterState.Idle])
@@ -550,7 +548,7 @@ public class PrinterActionsTests
         var (actions, commands, _) = Create(As(Admin), actions: [Light, Purge, Fan]);
         await actions.LoadCommand.ExecuteAsync(null);
         actions.IsEditing = true;
-        PrinterActionItemViewModel Named(string name) => actions.Actions.Single(a => a.Action.Id == name.ToLowerInvariant());
+        PrinterActionItemViewModel Named(string name) => actions.Actions.Single(a => string.Equals(a.Action.Id, name, StringComparison.OrdinalIgnoreCase));
         var drop = new PrinterActionDrop(Named(dragged), Named(target), after);
 
         await actions.DropActionCommand.ExecuteAsync(drop);

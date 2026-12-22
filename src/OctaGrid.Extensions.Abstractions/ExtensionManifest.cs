@@ -35,7 +35,7 @@ public static class ExtensionKinds
 /// Optional web page of the extension (its repository or home page), shown as a link in the extension list.
 /// It must be an absolute <c>http</c> or <c>https</c> address; anything else is ignored.
 /// </param>
-public sealed record ExtensionManifest(
+public sealed partial record ExtensionManifest(
     string Id,
     string Name,
     string Version,
@@ -51,9 +51,8 @@ public sealed record ExtensionManifest(
     /// <summary>File name of the manifest inside an extension package.</summary>
     public const string FileName = "octagrid-extension.json";
 
-    private static readonly Regex SemVer = new(
-        @"^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$",
-        RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex SemVer { get; }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

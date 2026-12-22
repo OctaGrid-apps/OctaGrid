@@ -16,10 +16,11 @@ public class ConnectorDescriptorTests
         public string DataDirectory => Path.GetTempPath();
     }
 
-    public static TheoryData<IConnector> Connectors => new()
+    private static IConnector Connector(string id) => id switch
     {
-        new MoonrakerConnector(),
-        new BambuLabConnector(),
+        MoonrakerConnector.Id => new MoonrakerConnector(),
+        BambuLabConnector.Id => new BambuLabConnector(),
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, null),
     };
 
     [Fact]
@@ -30,9 +31,11 @@ public class ConnectorDescriptorTests
     }
 
     [Theory]
-    [MemberData(nameof(Connectors))]
-    public void Descriptor_is_well_formed(IConnector connector)
+    [InlineData(MoonrakerConnector.Id)]
+    [InlineData(BambuLabConnector.Id)]
+    public void Descriptor_is_well_formed(string id)
     {
+        var connector = Connector(id);
         var descriptor = connector.Descriptor;
 
         Assert.True(ExtensionId.IsValid(descriptor.Id));
@@ -45,9 +48,11 @@ public class ConnectorDescriptorTests
     }
 
     [Theory]
-    [MemberData(nameof(Connectors))]
-    public async Task Declared_capabilities_match_what_the_session_implements(IConnector connector)
+    [InlineData(MoonrakerConnector.Id)]
+    [InlineData(BambuLabConnector.Id)]
+    public async Task Declared_capabilities_match_what_the_session_implements(string id)
     {
+        var connector = Connector(id);
         var profile = new PrinterProfile(
             Guid.NewGuid(), connector.Descriptor.Id, new Dictionary<string, string> { ["url"] = "127.0.0.1" });
 

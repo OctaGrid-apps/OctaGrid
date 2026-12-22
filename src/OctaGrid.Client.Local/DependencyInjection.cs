@@ -1,17 +1,12 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using OctaGrid.Agent.Hosting;
-using OctaGrid.Application.Agents;
 using OctaGrid.Application;
+using OctaGrid.Application.Agents;
 using OctaGrid.Application.Library;
 using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Telemetry;
 using OctaGrid.Client.Contracts;
-using OctaGrid.Data;
-using OctaGrid.Data.Models;
 using OctaGrid.Data.Sqlite;
-using OctaGrid.Protocol.Dashboards;
 
 namespace OctaGrid.Client.Local;
 

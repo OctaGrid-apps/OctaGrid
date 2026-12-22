@@ -19,7 +19,7 @@ public sealed record ImportAgentChoice(Guid Id, string Name)
 public partial class ImportPrinterRowViewModel : ObservableObject
 {
     private readonly PrinterProfileEntry _entry;
-    private readonly IReadOnlyDictionary<string, string> _givenSecrets;
+    private readonly Dictionary<string, string> _givenSecrets;
 
     public ImportPrinterRowViewModel(PrinterProfileEntry entry, ConnectorDescriptor? connector, string suggestedName)
     {
@@ -130,7 +130,7 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
         _existingNames = existingNames.Select(n => n.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Agents = agents;
         HasSecrets = file.Printers.Any(p => p.Secrets is { Count: > 0 });
-        SelectedAgent = agents.FirstOrDefault();
+        SelectedAgent = agents is [var first, ..] ? first : null;
         if (SelectedAgent is null)
         {
             Printers = BuildRows(null);

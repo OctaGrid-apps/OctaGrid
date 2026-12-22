@@ -29,20 +29,27 @@ public sealed class AgentErrorTests
         Assert.Equal(original.Errors, back.Errors);
     }
 
-    public static TheoryData<AppException> KnownErrors =>
-    [
-        new NotFoundException("Printer", Guid.Empty),
-        new AuthenticationException("No user is signed in."),
-        new ForbiddenException("This action needs permission to send commands to the printer."),
-        new ActionUnavailableException("Light cannot run while the printer is Printing."),
-        new ActionChangedException("The action changed. Review it again."),
-        new UnconfirmedCommandException("The printer did not answer."),
-    ];
+    private static AppException KnownError(string type) => type switch
+    {
+        nameof(NotFoundException) => new NotFoundException("Printer", Guid.Empty),
+        nameof(AuthenticationException) => new AuthenticationException("No user is signed in."),
+        nameof(ForbiddenException) => new ForbiddenException("This action needs permission to send commands to the printer."),
+        nameof(ActionUnavailableException) => new ActionUnavailableException("Light cannot run while the printer is Printing."),
+        nameof(ActionChangedException) => new ActionChangedException("The action changed. Review it again."),
+        nameof(UnconfirmedCommandException) => new UnconfirmedCommandException("The printer did not answer."),
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
+    };
 
     [Theory]
-    [MemberData(nameof(KnownErrors))]
-    public void A_known_kind_of_error_comes_back_as_its_own_type_with_its_message(AppException original)
+    [InlineData(nameof(NotFoundException))]
+    [InlineData(nameof(AuthenticationException))]
+    [InlineData(nameof(ForbiddenException))]
+    [InlineData(nameof(ActionUnavailableException))]
+    [InlineData(nameof(ActionChangedException))]
+    [InlineData(nameof(UnconfirmedCommandException))]
+    public void A_known_kind_of_error_comes_back_as_its_own_type_with_its_message(string type)
     {
+        var original = KnownError(type);
         var back = AgentError.From(original).ToException();
 
         Assert.IsType(original.GetType(), back);

@@ -92,7 +92,7 @@ public class DialogCommand : ICommand
     /// <summary>
     /// Executes the command when the button is clicked.
     /// If a custom Command was assigned, it gets executed.
-    /// Otherwise, the InternalCommandExecutor is invoked with DialogResult as the parameter.
+    /// Otherwise, the <see cref="DialogCommand.InternalCommandExecutor"/> is invoked with DialogResult as the parameter.
     ///
     /// Example: When the OK button is clicked, it might return DialogResult.OK.
     /// </summary>

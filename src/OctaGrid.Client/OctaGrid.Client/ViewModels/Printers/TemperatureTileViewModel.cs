@@ -1,7 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OctaGrid.Client.Models;
-using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.ViewModels;
 

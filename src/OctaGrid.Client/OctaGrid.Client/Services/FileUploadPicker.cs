@@ -28,5 +28,5 @@ internal static class FileUploadPicker
     }
 
     public static Task UploadAsync(IStorageFile file, FilePickerViewModel files) =>
-        files.UploadFileAsync(file.Name, () => file.OpenReadAsync());
+        files.UploadFileAsync(file.Name, file.OpenReadAsync);
 }

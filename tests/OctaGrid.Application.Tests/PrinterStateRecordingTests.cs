@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
 using OctaGrid.Application.Services;
-using OctaGrid.Data;
 using OctaGrid.Data.Events;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
@@ -463,9 +462,9 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
                 }
 
                 _received.Add(domainEvent);
-                foreach (var waiter in _waiters.Where(w => _received.Count >= w.Count))
+                foreach (var (Count, Done) in _waiters.Where(w => _received.Count >= w.Count))
                 {
-                    waiter.Done.TrySetResult();
+                    Done.TrySetResult();
                 }
             }
 

@@ -181,7 +181,7 @@ public class SettingsStoreTests
     }
 }
 
-file sealed class RecordingLogger : ILogger
+sealed file class RecordingLogger : ILogger
 {
     private readonly TaskCompletionSource<Exception?> _firstError = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

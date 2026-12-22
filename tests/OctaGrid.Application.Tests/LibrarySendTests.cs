@@ -1,4 +1,3 @@
-using OctaGrid.Application.Agents;
 using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
@@ -37,9 +36,9 @@ public sealed class LibrarySendTests : IDisposable
         var name = await Send(file.Id, printer.Id);
 
         Assert.Equal("part.gcode", name);
-        var stored = Assert.Single(_fixture.Link.Sent, s => s.Request is StorePrinterFileRequest);
-        Assert.Equal(_fixture.AgentId, stored.AgentId);
-        var request = Assert.IsType<StorePrinterFileRequest>(stored.Request);
+        var (AgentId, Request) = Assert.Single(_fixture.Link.Sent, s => s.Request is StorePrinterFileRequest);
+        Assert.Equal(_fixture.AgentId, AgentId);
+        var request = Assert.IsType<StorePrinterFileRequest>(Request);
         Assert.Equal(printer.Id, request.PrinterId);
         Assert.Equal("part.gcode", request.FileName);
     }

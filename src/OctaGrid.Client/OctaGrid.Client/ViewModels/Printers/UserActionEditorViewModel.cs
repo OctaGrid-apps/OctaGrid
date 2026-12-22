@@ -303,7 +303,7 @@ public partial class UserActionParameterViewModel : ObservableObject
             var colon = line.IndexOf(':', StringComparison.Ordinal);
             var name = (colon < 0 ? line : line[..colon]).Trim();
             var values = new Dictionary<string, double>(StringComparer.Ordinal);
-            string? error = colon < 0 ? $"Give {name} its values after a colon, such as \"{name}: nozzle=200\"." : null;
+            var error = colon < 0 ? $"Give {name} its values after a colon, such as \"{name}: nozzle=200\"." : null;
             foreach (var pair in colon < 0 ? [] : line[(colon + 1)..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
                 var equals = pair.IndexOf('=', StringComparison.Ordinal);

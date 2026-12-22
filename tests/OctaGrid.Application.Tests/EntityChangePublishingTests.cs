@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
-using OctaGrid.Application.Events;
 using OctaGrid.Application.Agents;
+using OctaGrid.Application.Events;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Application.Telemetry;
@@ -54,7 +54,7 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         await call(scope.ServiceProvider);
     }
 
-    private Task Deliver() => _services.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync(CancellationToken.None);
+    private Task<bool> Deliver() => _services.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync(CancellationToken.None);
 
     private Task<PrinterResponse> CreatePrinter() => Call(sp => sp.GetRequiredService<PrintersService>().Create(
         _fixture.UserId,
@@ -213,7 +213,7 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         private readonly List<EntityChanged> _messages = [];
         private readonly List<(int Count, TaskCompletionSource Done)> _waiters = [];
 
-        public IReadOnlyList<EntityChanged> Messages
+        public List<EntityChanged> Messages
         {
             get
             {
@@ -229,9 +229,9 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
             lock (_messages)
             {
                 _messages.Add(entity);
-                foreach (var waiter in _waiters.Where(w => _messages.Count >= w.Count))
+                foreach (var (Count, Done) in _waiters.Where(w => _messages.Count >= w.Count))
                 {
-                    waiter.Done.TrySetResult();
+                    Done.TrySetResult();
                 }
             }
         }

@@ -9,7 +9,7 @@ namespace OctaGrid.Extensions.Abstractions.Tests;
 /// </summary>
 public sealed class SdkDependencyTests
 {
-    private static IReadOnlyList<string> References(Assembly assembly) =>
+    private static List<string> References(Assembly assembly) =>
         assembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty).ToList();
 
     [Fact]

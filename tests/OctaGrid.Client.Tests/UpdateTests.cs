@@ -152,9 +152,10 @@ public class UpdateTests
         var settings = new HeldSettingsStore();
         var state = new ApplicationState(settings);
         var service = new HeldChecksService();
-        var viewModel = new SettingsViewModel(settings, state, service);
-
-        viewModel.ReceivePreReleaseUpdates = true;
+        var viewModel = new SettingsViewModel(settings, state, service)
+        {
+            ReceivePreReleaseUpdates = true
+        };
         var found = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         state.PropertyChanged += (_, e) =>
         {

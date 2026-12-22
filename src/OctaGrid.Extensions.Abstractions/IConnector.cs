@@ -1,6 +1,5 @@
 using OctaGrid.Extensions.Models;
 
-
 namespace OctaGrid.Extensions.Abstractions;
 
 /// <summary>

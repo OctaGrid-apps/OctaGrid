@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Contracts;
-using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;

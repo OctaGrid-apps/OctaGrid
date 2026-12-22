@@ -182,7 +182,7 @@ public static class BambuSliceInfo
             : null;
 
     // The nozzle of each of the slicer's extruders; empty when the settings do not say.
-    private static IReadOnlyList<int> ReadNozzlesOfExtruders(byte[]? projectSettings)
+    private static List<int> ReadNozzlesOfExtruders(byte[]? projectSettings)
     {
         if (projectSettings is null)
         {

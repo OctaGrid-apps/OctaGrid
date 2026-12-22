@@ -70,9 +70,10 @@ public class FileListTests
     {
         var settings = new InMemorySettingsStore();
         var commands = new PrinterPageTabsTests.FakeCommands();
-        var first = new FilePickerViewModel(Guid.NewGuid(), commands, new ByteArrayImageCache(), settings: settings);
-
-        first.SelectedSort = FileSortOption.Of(FileSortOrder.NameAscending);
+        _ = new FilePickerViewModel(Guid.NewGuid(), commands, new ByteArrayImageCache(), settings: settings)
+        {
+            SelectedSort = FileSortOption.Of(FileSortOrder.NameAscending)
+        };
         var next = new FilePickerViewModel(Guid.NewGuid(), commands, new ByteArrayImageCache(), settings: settings);
 
         Assert.Equal(FileSortOrder.NameAscending, settings.ClientSettings.FileSortOrder);

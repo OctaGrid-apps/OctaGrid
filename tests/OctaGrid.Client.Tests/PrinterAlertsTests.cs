@@ -32,32 +32,35 @@ public class PrinterAlertsTests
     private static PrinterEvent StateChanged(UniversalPrinterState state, PrinterSeverity severity = PrinterSeverity.Info) =>
         new(1, DateTimeOffset.UnixEpoch, severity, "state.changed", $"State changed to {state}.") { State = state };
 
-    private static PrinterEvent Condition(PrinterSeverity severity, string message = "Filament ran out") =>
-        new(1, DateTimeOffset.UnixEpoch, severity, "filament.runout", message);
-
-    public static TheoryData<PrinterEvent, UniversalPrinterState?, string?> Events => new()
+    [Theory]
+    [InlineData(UniversalPrinterState.Completed, PrinterSeverity.Info, UniversalPrinterState.Printing, "Print finished.")]
+    [InlineData(UniversalPrinterState.Failed, PrinterSeverity.Warning, UniversalPrinterState.Printing, "Print failed.")]
+    [InlineData(UniversalPrinterState.Paused, PrinterSeverity.Info, UniversalPrinterState.Printing, "Print paused.")]
+    [InlineData(UniversalPrinterState.Error, PrinterSeverity.Error, UniversalPrinterState.Paused, "The printer reports an error.")]
+    // What a printer is in when the app connects to it is not news.
+    [InlineData(UniversalPrinterState.Completed, PrinterSeverity.Info, null, null)]
+    [InlineData(UniversalPrinterState.Completed, PrinterSeverity.Info, UniversalPrinterState.Offline, null)]
+    [InlineData(UniversalPrinterState.Error, PrinterSeverity.Error, UniversalPrinterState.Idle, null)]
+    // Nor are ordinary states.
+    [InlineData(UniversalPrinterState.Cancelled, PrinterSeverity.Info, UniversalPrinterState.Printing, null)]
+    [InlineData(UniversalPrinterState.Offline, PrinterSeverity.Warning, UniversalPrinterState.Printing, null)]
+    public void Describe_tells_only_the_state_changes_that_end_or_interrupt_a_print(
+        UniversalPrinterState state, PrinterSeverity severity, UniversalPrinterState? previous, string? expected)
     {
-        { StateChanged(UniversalPrinterState.Completed), UniversalPrinterState.Printing, "Print finished." },
-        { StateChanged(UniversalPrinterState.Failed, PrinterSeverity.Warning), UniversalPrinterState.Printing, "Print failed." },
-        { StateChanged(UniversalPrinterState.Paused), UniversalPrinterState.Printing, "Print paused." },
-        { StateChanged(UniversalPrinterState.Error, PrinterSeverity.Error), UniversalPrinterState.Paused, "The printer reports an error." },
-        { Condition(PrinterSeverity.Warning), UniversalPrinterState.Printing, "Filament ran out" },
-        // What a printer is in when the app connects to it is not news.
-        { StateChanged(UniversalPrinterState.Completed), null, null },
-        { StateChanged(UniversalPrinterState.Completed), UniversalPrinterState.Offline, null },
-        { StateChanged(UniversalPrinterState.Error, PrinterSeverity.Error), UniversalPrinterState.Idle, null },
-        // Nor are ordinary states, warnings while idle, information, or the agent skipping events.
-        { StateChanged(UniversalPrinterState.Cancelled), UniversalPrinterState.Printing, null },
-        { StateChanged(UniversalPrinterState.Offline, PrinterSeverity.Warning), UniversalPrinterState.Printing, null },
-        { Condition(PrinterSeverity.Warning), UniversalPrinterState.Idle, null },
-        { Condition(PrinterSeverity.Info), UniversalPrinterState.Printing, null },
-        { new PrinterEvent(1, DateTimeOffset.UnixEpoch, PrinterSeverity.Warning, "events.suppressed", "3 events were skipped"), UniversalPrinterState.Printing, null },
-    };
+        Assert.Equal(expected, PrinterAlerts.Describe(StateChanged(state, severity), previous));
+    }
 
     [Theory]
-    [MemberData(nameof(Events))]
-    public void Describe_tells_only_what_ends_or_interrupts_a_print(PrinterEvent printerEvent, UniversalPrinterState? previous, string? expected)
+    [InlineData("filament.runout", PrinterSeverity.Warning, "Filament ran out", UniversalPrinterState.Printing, "Filament ran out")]
+    // Warnings while idle, information, and the agent skipping events are not news.
+    [InlineData("filament.runout", PrinterSeverity.Warning, "Filament ran out", UniversalPrinterState.Idle, null)]
+    [InlineData("filament.runout", PrinterSeverity.Info, "Filament ran out", UniversalPrinterState.Printing, null)]
+    [InlineData("events.suppressed", PrinterSeverity.Warning, "3 events were skipped", UniversalPrinterState.Printing, null)]
+    public void Describe_tells_only_the_conditions_that_interrupt_a_print(
+        string code, PrinterSeverity severity, string message, UniversalPrinterState previous, string? expected)
     {
+        var printerEvent = new PrinterEvent(1, DateTimeOffset.UnixEpoch, severity, code, message);
+
         Assert.Equal(expected, PrinterAlerts.Describe(printerEvent, previous));
     }
 

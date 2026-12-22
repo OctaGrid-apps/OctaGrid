@@ -17,15 +17,15 @@ namespace OctaGrid.Agent.Core.Extensions;
 /// </remarks>
 public sealed class ExtensionManager
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly HashSet<string> _disabled;
     private readonly Dictionary<string, string> _trusted;
-    private readonly Dictionary<string, ExtensionLoadResult> _notLoaded = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _folders = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _projectUrls = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _removed = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, ExtensionLoadResult> _development = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _reloading = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ExtensionLoadResult> _notLoaded = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string> _folders = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string> _projectUrls = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _removed = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, ExtensionLoadResult> _development = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _reloading = [with(StringComparer.OrdinalIgnoreCase)];
     private string? _developerFolder;
     private readonly ConnectorRegistry _registry;
     private readonly IExtensionStateStore _store;

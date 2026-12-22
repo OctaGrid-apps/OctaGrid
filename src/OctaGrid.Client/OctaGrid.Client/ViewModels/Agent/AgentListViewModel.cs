@@ -102,7 +102,7 @@ public partial class AgentListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var response = await _agentsClient.GetAgentListAsync(workspaceId, cancellationToken);
-            Agents = new ObservableCollection<AgentResponse>(response);
+            Agents = [with(response)];
             _logger.LogDebug("Loaded {AgentCount} agent(s) for workspace {WorkspaceId}", response.Count, workspaceId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

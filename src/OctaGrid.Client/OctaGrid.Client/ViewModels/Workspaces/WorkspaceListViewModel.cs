@@ -91,7 +91,7 @@ public partial class WorkspaceListViewModel : ViewModelBase, IDialogParticipant
         try
         {
             var response = await _workspacesClient.GetWorkspacesSummaryAsync(cancellationToken);
-            Workspaces = new ObservableCollection<WorkspaceSummaryResponse>(response);
+            Workspaces = [with(response)];
             _logger.LogDebug("Loaded {WorkspaceCount} workspace summary item(s)", response.Count);
 
             if (_appState.SelectedWorkspace is not null)
