@@ -147,10 +147,8 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
             await Service(context).SetHidden(_fixture.UserId, printer.Id, "macro:PURGE", false, None);
         }
 
-        await using (var check = _fixture.NewContext())
-        {
-            Assert.Equal(["light"], await Service(check).Hidden(_fixture.UserId, printer.Id, None));
-        }
+        await using var check = _fixture.NewContext();
+        Assert.Equal(["light"], await Service(check).Hidden(_fixture.UserId, printer.Id, None));
     }
 
     [Fact]
@@ -186,10 +184,8 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
             await service.Delete(_fixture.UserId, printer.Id, saved, None);
         }
 
-        await using (var check = _fixture.NewContext())
-        {
-            Assert.Equal(["light", "macro:PURGE"], (await Service(check).Pinned(_fixture.UserId, printer.Id, None)).Pinned);
-        }
+        await using var check = _fixture.NewContext();
+        Assert.Equal(["light", "macro:PURGE"], (await Service(check).Pinned(_fixture.UserId, printer.Id, None)).Pinned);
     }
 
     [Fact]
@@ -260,7 +256,10 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         var printer = await _fixture.CreatePrinter();
         var change = new PrinterActionOverride("macro:HOME_LAZY")
         {
-            Name = " Home ", Icon = "home", Color = "4C9AFF", Danger = PrinterActionDanger.Low,
+            Name = " Home ",
+            Icon = "home",
+            Color = "4C9AFF",
+            Danger = PrinterActionDanger.Low,
             AvailableStates = [UniversalPrinterState.Idle, UniversalPrinterState.Idle, UniversalPrinterState.Paused],
         };
         await using (var context = _fixture.NewContext())
@@ -297,20 +296,27 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
     }
 
-    public static TheoryData<PrinterActionOverride> BrokenChanges() =>
-    [
-        new PrinterActionOverride("") { Name = "Light" },
-        new PrinterActionOverride("light") { Name = " " },
-        new PrinterActionOverride("light") { Icon = "Fire!" },
-        new PrinterActionOverride("light") { Color = "#3FB68B" },
-        new PrinterActionOverride("light") { Danger = (PrinterActionDanger)7 },
-        new PrinterActionOverride("light") { AvailableStates = [] },
-    ];
+    private static PrinterActionOverride BrokenChange(string problem) => problem switch
+    {
+        "no action id" => new PrinterActionOverride("") { Name = "Light" },
+        "blank name" => new PrinterActionOverride("light") { Name = " " },
+        "unknown icon" => new PrinterActionOverride("light") { Icon = "Fire!" },
+        "bad colour" => new PrinterActionOverride("light") { Color = "#3FB68B" },
+        "unknown danger" => new PrinterActionOverride("light") { Danger = (PrinterActionDanger)7 },
+        "no available states" => new PrinterActionOverride("light") { AvailableStates = [] },
+        _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, null),
+    };
 
     [Theory]
-    [MemberData(nameof(BrokenChanges))]
-    public async Task A_change_that_breaks_a_rule_is_not_saved(PrinterActionOverride change)
+    [InlineData("no action id")]
+    [InlineData("blank name")]
+    [InlineData("unknown icon")]
+    [InlineData("bad colour")]
+    [InlineData("unknown danger")]
+    [InlineData("no available states")]
+    public async Task A_change_that_breaks_a_rule_is_not_saved(string problem)
     {
+        var change = BrokenChange(problem);
         var printer = await _fixture.CreatePrinter();
         await using var context = _fixture.NewContext();
 

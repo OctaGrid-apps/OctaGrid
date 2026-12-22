@@ -94,7 +94,13 @@ public partial class App : Application
         Logger.LogInformation("Application initialized");
 
 #if DEBUG
-        this.AttachDeveloperTools();
+        this.AttachDeveloperTools(options =>
+        {
+            if (Services?.GetService<ILoggerFactory>() is { } loggerFactory)
+            {
+                options.AddMicrosoftLoggerObservable(loggerFactory, LogLevel.Debug);
+            }
+        });
 #endif
     }
 

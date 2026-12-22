@@ -19,6 +19,9 @@ public class EditPrinterDiscoveryTests
     private static readonly ConnectorDescriptor Klipper = new(
         "acme.klipper", "Klipper", "1.0.0", "Tests", ConnectorCapabilities.None,
         [new SettingField("url", "Printer address", SettingFieldType.Url)]);
+    private static readonly string[] Expected = ["H2d"];
+    private static readonly string[] ExpectedR = ["Office"];
+    private static readonly string[] ExpectedArray = ["Farm 07"];
 
     private static DiscoveredPrinter Found(string name, string address, string serial) =>
         new("acme.bambu", name, address, "N7", new Dictionary<string, string> { ["url"] = address, ["serialNumber"] = serial });
@@ -126,7 +129,7 @@ public class EditPrinterDiscoveryTests
 
         Assert.True(adding.HideAddedPrinters);
         Assert.True(adding.HasAddedPrinters);
-        Assert.Equal(new[] { "H2d" }, adding.DiscoveredPrinters.Select(p => p.Name).ToArray());
+        Assert.Equal(Expected, adding.DiscoveredPrinters.Select(p => p.Name).ToArray());
 
         adding.HideAddedPrinters = false;
         Assert.Equal(new[] { "Already added as P2S-1", null }, adding.DiscoveredPrinters.Select(p => p.AddedNote).ToArray());
@@ -176,9 +179,9 @@ public class EditPrinterDiscoveryTests
         dialog.DiscoveryFilter = "farm 0";
         Assert.Equal(9, dialog.DiscoveredPrinters.Count);
         dialog.DiscoveryFilter = "o1d";
-        Assert.Equal(new[] { "Office" }, dialog.DiscoveredPrinters.Select(p => p.Name).ToArray());
+        Assert.Equal(ExpectedR, dialog.DiscoveredPrinters.Select(p => p.Name).ToArray());
         dialog.DiscoveryFilter = "10.0.0.7";
-        Assert.Equal(new[] { "Farm 07" }, dialog.DiscoveredPrinters.Select(p => p.Name).ToArray());
+        Assert.Equal(ExpectedArray, dialog.DiscoveredPrinters.Select(p => p.Name).ToArray());
     }
 
     [Fact]
@@ -232,8 +235,10 @@ public class EditPrinterDiscoveryTests
         };
         commands.ConnectorList.Add(Bambu);
         var dialog = new EditPrinterViewModel(
-            new PrinterViewModel(new Printer()), Guid.NewGuid(), commands, commands.Catalog(), existingPrinters: [saved]);
-        dialog.HideAddedPrinters = false;
+            new PrinterViewModel(new Printer()), Guid.NewGuid(), commands, commands.Catalog(), existingPrinters: [saved])
+        {
+            HideAddedPrinters = false
+        };
 
         await dialog.DiscoverPrintersCommand.ExecuteAsync(null);
 

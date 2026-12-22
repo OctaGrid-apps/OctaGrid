@@ -50,8 +50,8 @@ public class FileUploadTests
 
         await _picker.UploadFileCommand.ExecuteAsync(Request("part.gcode"));
 
-        var success = Assert.Single(_notifications.Successes);
-        Assert.Contains("part.gcode", success.Message);
+        var (_, Message) = Assert.Single(_notifications.Successes);
+        Assert.Contains("part.gcode", Message);
         Assert.Empty(_notifications.Errors);
         Assert.Equal("part.gcode", Assert.Single(_picker.Files).Metadata.FileName);
     }
@@ -83,8 +83,8 @@ public class FileUploadTests
 
         await _picker.UploadFileCommand.ExecuteAsync(Request("part.gcode"));
 
-        var error = Assert.Single(_notifications.Errors);
-        Assert.Equal(expected, error.Message);
+        var (_, Message) = Assert.Single(_notifications.Errors);
+        Assert.Equal(expected, Message);
         Assert.Empty(_notifications.Successes);
         Assert.False(_picker.IsUploading);
         Assert.True(_picker.UploadFileCommand.CanExecute(Request()));
@@ -99,8 +99,8 @@ public class FileUploadTests
     {
         await _picker.UploadFileAsync("part.gcode", () => Task.FromException<Stream>((Exception)Activator.CreateInstance(failure)!));
 
-        var error = Assert.Single(_notifications.Errors);
-        Assert.Contains("part.gcode", error.Message);
+        var (_, Message) = Assert.Single(_notifications.Errors);
+        Assert.Contains("part.gcode", Message);
         Assert.Empty(_commands.Uploads);
         Assert.False(_picker.IsUploading);
     }

@@ -1,6 +1,6 @@
 namespace OctaGrid.Client.Tests;
 
-public class VersionTests
+public partial class VersionTests
 {
     [Theory]
     [InlineData("1.0.20.1-pre-alpha+4f6d5bbd0b", "1.0.20-pre-alpha")]
@@ -56,9 +56,12 @@ public class VersionTests
             var version = document.RootElement.GetProperty("version").GetString();
 
             Assert.True(
-                version is not null && System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$"),
+                version is not null && MyRegex.IsMatch(version),
                 $"{Path.GetRelativePath(root.FullName, file)} has version '{version}'. Use major.minor.patch (for example 1.0.20-pre-alpha): " +
                 "with only major.minor the git height becomes the patch number.");
         }
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")]
+    private static partial System.Text.RegularExpressions.Regex MyRegex { get; }
 }

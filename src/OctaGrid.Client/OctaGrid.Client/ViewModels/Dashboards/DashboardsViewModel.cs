@@ -166,7 +166,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         // Replacing the collection re-creates every card view, so only do it when membership changed.
         if (!visible.SequenceEqual(Printers))
         {
-            Printers = new ObservableCollection<PrinterDashboardCardViewModel>(visible);
+            Printers = [with(visible)];
         }
 
         IsFilterHidingAll = _allPrinters.Count > 0 && visible.Count == 0;
@@ -187,7 +187,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         _isUpdatingFilters = true;
         try
         {
-            ConnectorOptions = new ObservableCollection<ConnectorFilterOption>(options);
+            ConnectorOptions = [with(options)];
             SelectedConnector = options.FirstOrDefault(o => o.ConnectorId == saved) ?? ConnectorFilterOption.All;
         }
         finally
@@ -267,7 +267,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                 response = [defaultDashboard];
             }
 
-            Dashboards = new ObservableCollection<DashboardResponse>(response);
+            Dashboards = [with(response)];
 
             // Stay on the open dashboard; if it is gone (deleted), fall back to the workspace default.
             var next = response.FirstOrDefault(d => d.Id == openDashboardId)

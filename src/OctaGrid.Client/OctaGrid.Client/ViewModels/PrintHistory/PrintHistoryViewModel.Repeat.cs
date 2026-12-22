@@ -75,8 +75,8 @@ public partial class PrintHistoryViewModel
                     "File uploading",
                     fileName,
                     (_, token) => repeat.Library.SendToPrinterAsync(libraryFileId, printerId, token),
-                    cancellationToken,
-                    printerId);
+                    printerId,
+                    cancellationToken);
             }
 
             var warning = plan.Source == PrintRepeatSource.ChangedOnPrinter ? ChangedOnPrinterWarning : null;

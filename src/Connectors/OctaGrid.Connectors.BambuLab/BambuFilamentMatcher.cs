@@ -189,7 +189,7 @@ internal static class BambuFilamentMatcher
     {
         var external = loaded.HasSeveralExternalHolders
             ? externals.FirstOrDefault(s => s.Nozzle == filament.Nozzle)
-            : externals.FirstOrDefault();
+            : externals is [var first, ..] ? first : null;
         var trays = loaded.HasSeveralExternalHolders
             ? loaded.AmsTrays.Where(t => t.Nozzle is not null && t.Nozzle == filament.Nozzle)
             : loaded.AmsTrays;

@@ -6,8 +6,8 @@ using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Requests;
-using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
+using OctaGrid.Protocol.PrintHistory;
 
 namespace OctaGrid.Application.Tests;
 
@@ -30,7 +30,7 @@ public sealed class PrintHistoryServiceTests : IDisposable
     [Fact]
     public async Task Statistics_add_up_ended_jobs_in_all_and_per_printer()
     {
-        var sample = await RecordSample();
+        var (AlphaId, _) = await RecordSample();
 
         var statistics = await Statistics(new GetPrintStatisticsQuery());
 
@@ -39,7 +39,7 @@ public sealed class PrintHistoryServiceTests : IDisposable
             statistics.Totals);
         Assert.Equal(
             [
-                new PrinterPrintStatistics(sample.AlphaId, "Alpha", new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(80), 0, 1300, 2, 0.5) { JobsWithoutFilamentGrams = 3 }),
+                new PrinterPrintStatistics(AlphaId, "Alpha", new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(80), 0, 1300, 2, 0.5) { JobsWithoutFilamentGrams = 3 }),
                 new PrinterPrintStatistics(null, "Bravo", new PrintTotals(1, 0, 0, 1, TimeSpan.FromMinutes(30), 1, 500, 1, 1) { JobsWithoutFilamentGrams = 2 }),
             ],
             statistics.Printers);
@@ -62,9 +62,9 @@ public sealed class PrintHistoryServiceTests : IDisposable
     [Fact]
     public async Task Statistics_count_only_the_asked_printers_and_start_range()
     {
-        var sample = await RecordSample();
+        var (AlphaId, _) = await RecordSample();
 
-        var alpha = await Statistics(new GetPrintStatisticsQuery { PrinterIds = [sample.AlphaId] });
+        var alpha = await Statistics(new GetPrintStatisticsQuery { PrinterIds = [AlphaId] });
         var range = await Statistics(new GetPrintStatisticsQuery { From = Day.AddDays(1), To = Day.AddDays(3) });
 
         Assert.Equal(new PrintTotals(1, 1, 1, 0, TimeSpan.FromMinutes(80), 0, 1300, 2, 0.5) { JobsWithoutFilamentGrams = 3 }, alpha.Totals);
@@ -83,14 +83,14 @@ public sealed class PrintHistoryServiceTests : IDisposable
     [Fact]
     public async Task History_lists_every_job_newest_first_with_its_printer_and_measurements()
     {
-        var sample = await RecordSample();
+        var (AlphaId, _) = await RecordSample();
 
         var page = await History(new GetPrintHistoryQuery());
 
         Assert.Null(page.NextCursor);
         Assert.Equal(
             [
-                ("Alpha", (PrintOutcome?)null),
+                ("Alpha", null),
                 ("Bravo", PrintOutcome.Unknown),
                 ("Bravo", PrintOutcome.Completed),
                 ("Alpha", PrintOutcome.Cancelled),
@@ -99,7 +99,7 @@ public sealed class PrintHistoryServiceTests : IDisposable
             ],
             page.Jobs.Select(j => (j.PrinterName, j.Outcome)));
         Assert.All(page.Jobs.Where(j => j.PrinterName == "Bravo"), j => Assert.Null(j.PrinterId));
-        Assert.All(page.Jobs.Where(j => j.PrinterName == "Alpha"), j => Assert.Equal(sample.AlphaId, j.PrinterId));
+        Assert.All(page.Jobs.Where(j => j.PrinterName == "Alpha"), j => Assert.Equal(AlphaId, j.PrinterId));
 
         var failed = page.Jobs[4];
         Assert.Equal(Day.AddDays(1), failed.StartedAt);
@@ -147,15 +147,15 @@ public sealed class PrintHistoryServiceTests : IDisposable
     [Fact]
     public async Task History_lists_only_the_asked_outcomes_printers_and_start_range()
     {
-        var sample = await RecordSample();
+        var (AlphaId, _) = await RecordSample();
 
         var outcomes = await History(new GetPrintHistoryQuery { Outcomes = [PrintOutcome.Failed, PrintOutcome.Unknown] });
-        var alpha = await History(new GetPrintHistoryQuery { PrinterIds = [sample.AlphaId] });
+        var alpha = await History(new GetPrintHistoryQuery { PrinterIds = [AlphaId] });
         var range = await History(new GetPrintHistoryQuery { From = Day.AddDays(1), To = Day.AddDays(3) });
 
         Assert.Equal([PrintOutcome.Unknown, PrintOutcome.Failed], outcomes.Jobs.Select(j => j.Outcome!.Value));
         Assert.Equal(4, alpha.Jobs.Count);
-        Assert.All(alpha.Jobs, j => Assert.Equal(sample.AlphaId, j.PrinterId));
+        Assert.All(alpha.Jobs, j => Assert.Equal(AlphaId, j.PrinterId));
         Assert.Equal([Day.AddDays(2), Day.AddDays(1)], range.Jobs.Select(j => j.StartedAt));
     }
 
@@ -198,24 +198,33 @@ public sealed class PrintHistoryServiceTests : IDisposable
         Assert.Equal((12.5, false), (both.Jobs[0].FilamentUsedGrams!.Value, both.Jobs[0].FilamentUsedEstimated!.Value));
     }
 
-    public static TheoryData<GetPrintHistoryQuery> RefusedHistoryQueries => new()
+    private static GetPrintHistoryQuery RefusedHistoryQuery(string problem) => problem switch
     {
-        new GetPrintHistoryQuery { Limit = 0 },
-        new GetPrintHistoryQuery { Limit = GetPrintHistoryQuery.MaxLimit + 1 },
-        new GetPrintHistoryQuery { From = Day, To = Day },
-        new GetPrintHistoryQuery { Cursor = "not-a-cursor" },
-        new GetPrintHistoryQuery { Outcomes = [(PrintOutcome)42] },
-        new GetPrintHistoryQuery { PrinterIds = Enumerable.Range(0, GetPrintHistoryQuery.MaxPrinters + 1).Select(_ => Guid.NewGuid()).ToList() },
-        new GetPrintHistoryQuery { MaterialTypes = [""] },
-        new GetPrintHistoryQuery { MaterialTypes = [new string('x', GetPrintHistoryQuery.MaxMaterialTypeLength + 1)] },
-        new GetPrintHistoryQuery { MaterialTypes = Enumerable.Range(0, GetPrintHistoryQuery.MaxMaterialTypes + 1).Select(i => $"M{i}").ToList() },
+        "zero limit" => new GetPrintHistoryQuery { Limit = 0 },
+        "limit too large" => new GetPrintHistoryQuery { Limit = GetPrintHistoryQuery.MaxLimit + 1 },
+        "empty range" => new GetPrintHistoryQuery { From = Day, To = Day },
+        "bad cursor" => new GetPrintHistoryQuery { Cursor = "not-a-cursor" },
+        "unknown outcome" => new GetPrintHistoryQuery { Outcomes = [(PrintOutcome)42] },
+        "too many printers" => new GetPrintHistoryQuery { PrinterIds = Enumerable.Range(0, GetPrintHistoryQuery.MaxPrinters + 1).Select(_ => Guid.NewGuid()).ToList() },
+        "empty material" => new GetPrintHistoryQuery { MaterialTypes = [""] },
+        "material too long" => new GetPrintHistoryQuery { MaterialTypes = [new string('x', GetPrintHistoryQuery.MaxMaterialTypeLength + 1)] },
+        "too many materials" => new GetPrintHistoryQuery { MaterialTypes = Enumerable.Range(0, GetPrintHistoryQuery.MaxMaterialTypes + 1).Select(i => $"M{i}").ToList() },
+        _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, null),
     };
 
     [Theory]
-    [MemberData(nameof(RefusedHistoryQueries))]
-    public async Task History_refuses_a_query_out_of_bounds(GetPrintHistoryQuery query)
+    [InlineData("zero limit")]
+    [InlineData("limit too large")]
+    [InlineData("empty range")]
+    [InlineData("bad cursor")]
+    [InlineData("unknown outcome")]
+    [InlineData("too many printers")]
+    [InlineData("empty material")]
+    [InlineData("material too long")]
+    [InlineData("too many materials")]
+    public async Task History_refuses_a_query_out_of_bounds(string problem)
     {
-        await Assert.ThrowsAsync<ValidationException>(() => History(query));
+        await Assert.ThrowsAsync<ValidationException>(() => History(RefusedHistoryQuery(problem)));
     }
 
     [Fact]
@@ -536,7 +545,10 @@ public sealed class PrintHistoryServiceTests : IDisposable
             job, _fixture.WorkspaceId, printerId, "Printer",
             new PrinterObservation(end, startedAt.AddHours(1))
             {
-                Previous = UniversalPrinterState.Printing, FileName = file, Progress = progress, FilamentUsedMm = filamentMm,
+                Previous = UniversalPrinterState.Printing,
+                FileName = file,
+                Progress = progress,
+                FilamentUsedMm = filamentMm,
             });
 
         await using var context = _fixture.NewContext();

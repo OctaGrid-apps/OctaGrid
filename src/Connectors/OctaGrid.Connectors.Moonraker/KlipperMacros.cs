@@ -133,7 +133,7 @@ internal static partial class KlipperMacros
     // left out, as Mainsail does: by convention they are for other macros. A field is filled in only with a default that
     // is written out (a number or a quoted text) and can be sent as it is; one taken from a variable is not known until
     // the macro runs.
-    private static IReadOnlyList<SettingField> ParametersOf(string? gcode)
+    private static List<SettingField> ParametersOf(string? gcode)
     {
         if (string.IsNullOrEmpty(gcode))
         {

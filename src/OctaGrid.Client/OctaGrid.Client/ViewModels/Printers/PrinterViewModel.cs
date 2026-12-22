@@ -130,7 +130,7 @@ public partial class PrinterViewModel : ViewModelValidatorBase
         {
             // The connector is not available, so its fields are unknown: keep what was saved. Saved secrets
             // stay as they are when none are sent.
-            settings = new Dictionary<string, string>(_original.Settings);
+            settings = [with(_original.Settings)];
         }
         else
         {

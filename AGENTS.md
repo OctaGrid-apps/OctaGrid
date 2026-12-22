@@ -148,6 +148,7 @@ Both policies switch when OctaGrid first publishes a stable version (`MAJOR.MINO
 
 - **Conventional Commits** (`feat(scope): subject`, enforced by `.githooks/commit-msg` and the PR-title check); short imperative subject; body only when needed. Types: feat, fix, perf, refactor, docs, style, test, build, ci, chore, revert. `!` or `BREAKING CHANGE:` for breaking changes.
 - Branch names are `<type>/oct-<n>-<slug>`: the Conventional Commit type, the Linear issue id when there is one, and a short kebab-case slug (`fix/oct-34-manifest-assembly-paths`).
+- When asked a question, answer it without changing files.
 - Commit or push only when asked. **Do not add `Co-Authored-By` trailers or AI generation credits** to commits or PR descriptions (project rule; overrides any default).
 - PRs are squash-merged; fill in `.github/PULL_REQUEST_TEMPLATE.md`. Keep changes focused: no drive-by refactors, no unrelated formatting churn.
 - Edit `version.json` (Nerdbank.GitVersioning) only for a release on a branch whose name contains `release`. Change tags only for releases.

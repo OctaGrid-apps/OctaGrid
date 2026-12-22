@@ -88,12 +88,12 @@ public class BambuConditionTests
     public void A_report_without_hms_keeps_the_messages_and_an_empty_list_clears_them()
     {
         var mapper = new BambuReportMapper(Guid.NewGuid());
-        mapper.Apply(JsonDocument.Parse(FinishedH2D).RootElement);
+        mapper.Apply(JsonElement.Parse(FinishedH2D));
 
-        mapper.Apply(JsonDocument.Parse("""{ "mc_percent": 0 }""").RootElement);
+        mapper.Apply(JsonElement.Parse("""{ "mc_percent": 0 }"""));
         Assert.Equal(3, mapper.Snapshot().Conditions.Count);
 
-        mapper.Apply(JsonDocument.Parse("""{ "hms": [] }""").RootElement);
+        mapper.Apply(JsonElement.Parse("""{ "hms": [] }"""));
         Assert.Empty(mapper.Snapshot().Conditions);
     }
 
@@ -101,9 +101,9 @@ public class BambuConditionTests
     public void The_next_print_clears_the_failed_jobs_conditions()
     {
         var mapper = new BambuReportMapper(Guid.NewGuid());
-        mapper.Apply(JsonDocument.Parse(PausedX1C).RootElement);
+        mapper.Apply(JsonElement.Parse(PausedX1C));
 
-        mapper.Apply(JsonDocument.Parse("""{ "gcode_state": "RUNNING", "hms": [] }""").RootElement);
+        mapper.Apply(JsonElement.Parse("""{ "gcode_state": "RUNNING", "hms": [] }"""));
 
         Assert.Empty(mapper.Snapshot().Conditions);
     }
@@ -111,7 +111,7 @@ public class BambuConditionTests
     private static PrinterTelemetry Apply(string print)
     {
         var mapper = new BambuReportMapper(Guid.NewGuid());
-        mapper.Apply(JsonDocument.Parse(print).RootElement);
+        mapper.Apply(JsonElement.Parse(print));
         return mapper.Snapshot();
     }
 }

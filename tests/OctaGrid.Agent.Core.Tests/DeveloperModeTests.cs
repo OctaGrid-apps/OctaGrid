@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using OctaGrid.Agent.Core.Connectors;
 using OctaGrid.Agent.Core.Extensions;
@@ -38,7 +37,6 @@ public sealed class DevSession(PrinterProfile profile) : IPrinterSession
     public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
         Task.FromResult(ConnectionTestResult.Ok());
 
-
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
@@ -61,7 +59,6 @@ public sealed class DeveloperModeTests : IDisposable
             // An assembly that is still loaded stays locked on Windows.
         }
     }
-
 
     /// <summary>Writes what a build leaves behind: the manifest and a copy of this test assembly, which holds the connectors.</summary>
     private void Build(Type entryType, string? hostRange = null)

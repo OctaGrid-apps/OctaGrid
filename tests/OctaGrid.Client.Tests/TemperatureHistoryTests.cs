@@ -1,13 +1,12 @@
-using OctaGrid.Extensions.Models;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
-using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using OctaGrid.Client.Controls;
 using OctaGrid.Client.Models;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Messaging;
 
 namespace OctaGrid.Client.Tests;

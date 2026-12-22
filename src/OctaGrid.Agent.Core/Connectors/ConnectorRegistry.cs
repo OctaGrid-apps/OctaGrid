@@ -8,9 +8,9 @@ namespace OctaGrid.Agent.Core.Connectors;
 /// <summary>The connectors the agent knows about, found by connector id.</summary>
 public sealed class ConnectorRegistry
 {
-    private readonly Dictionary<string, IConnector> _byId = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IConnector> _byId = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly List<IConnector> _connectors = [];
-    private readonly Dictionary<string, ExtensionSource> _sources = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ExtensionSource> _sources = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>All registered connectors, in registration order.</summary>
     public IReadOnlyList<IConnector> Connectors => _connectors;

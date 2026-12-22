@@ -11,6 +11,8 @@ namespace OctaGrid.Data.Models;
 /// </summary>
 public sealed class PrintJob : Entity
 {
+    private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
+
     /// <summary>The longest <see cref="FailureMessage"/> kept; a longer one is cut.</summary>
     public const int MaxFailureMessageLength = 500;
 
@@ -539,7 +541,7 @@ public sealed class PrintJob : Entity
         value is { } v && double.IsFinite(v) && v > 0 && v <= max ? v : null;
 
     private static bool IsColor(string? value) =>
-        value is { Length: 6 } && !value.AsSpan().ContainsAnyExcept("0123456789abcdefABCDEF");
+        value is { Length: 6 } && !value.AsSpan().ContainsAnyExcept(HexDigits);
 
     private void EndPause(DateTimeOffset at)
     {

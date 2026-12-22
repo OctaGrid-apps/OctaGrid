@@ -20,7 +20,7 @@ public class OverlayDialogTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            var scrim = Assert.IsAssignableFrom<ISolidColorBrush>(dialog.OverlayBrush);
+            var scrim = Assert.IsType<ISolidColorBrush>(dialog.OverlayBrush, exactMatch: false);
             Assert.Equal(Color.Parse("#80000000"), scrim.Color);
             window.Close();
         });

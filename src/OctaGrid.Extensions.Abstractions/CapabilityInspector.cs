@@ -1,6 +1,5 @@
 using OctaGrid.Extensions.Models;
 
-
 namespace OctaGrid.Extensions.Abstractions;
 
 /// <summary>
@@ -15,14 +14,46 @@ public static class CapabilityInspector
         ArgumentNullException.ThrowIfNull(session);
 
         var found = ConnectorCapabilities.None;
-        if (session is IPrintControl) found |= ConnectorCapabilities.PrintControl;
-        if (session is IFileStorage) found |= ConnectorCapabilities.Files;
-        if (session is IThumbnails) found |= ConnectorCapabilities.Thumbnails;
-        if (session is IPrinterActions) found |= ConnectorCapabilities.Actions;
-        if (session is IConsoleOutput) found |= ConnectorCapabilities.Console;
-        if (session is IConsoleInput) found |= ConnectorCapabilities.ConsoleCommands;
-        if (session is IFileDownload) found |= ConnectorCapabilities.FileDownload;
-        if (session is IUserActions) found |= ConnectorCapabilities.UserActions;
+        if (session is IPrintControl)
+        {
+            found |= ConnectorCapabilities.PrintControl;
+        }
+
+        if (session is IFileStorage)
+        {
+            found |= ConnectorCapabilities.Files;
+        }
+
+        if (session is IThumbnails)
+        {
+            found |= ConnectorCapabilities.Thumbnails;
+        }
+
+        if (session is IPrinterActions)
+        {
+            found |= ConnectorCapabilities.Actions;
+        }
+
+        if (session is IConsoleOutput)
+        {
+            found |= ConnectorCapabilities.Console;
+        }
+
+        if (session is IConsoleInput)
+        {
+            found |= ConnectorCapabilities.ConsoleCommands;
+        }
+
+        if (session is IFileDownload)
+        {
+            found |= ConnectorCapabilities.FileDownload;
+        }
+
+        if (session is IUserActions)
+        {
+            found |= ConnectorCapabilities.UserActions;
+        }
+
         return found;
     }
 
@@ -32,7 +63,11 @@ public static class CapabilityInspector
         ArgumentNullException.ThrowIfNull(connector);
 
         var found = Detect(session);
-        if (connector is IPrinterDiscovery) found |= ConnectorCapabilities.Discovery;
+        if (connector is IPrinterDiscovery)
+        {
+            found |= ConnectorCapabilities.Discovery;
+        }
+
         return found;
     }
 

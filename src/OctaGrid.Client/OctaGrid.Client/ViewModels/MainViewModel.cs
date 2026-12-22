@@ -208,12 +208,12 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     private async Task LoadWorkspacesAsync(CancellationToken cancellationToken)
     {
         var response = await _workspacesClient.GetWorkspaceListAsync(cancellationToken);
-        Workspaces = new ObservableCollection<Workspace>(response.Select(w => new Workspace()
+        Workspaces = [with(response.Select(w => new Workspace()
         {
             Id = w.Id,
             Name = w.Name,
             Permissions = w.Permissions
-        }));
+        }))];
 
         _logger.LogDebug("Loaded {WorkspaceCount} workspace(s)", Workspaces.Count);
 

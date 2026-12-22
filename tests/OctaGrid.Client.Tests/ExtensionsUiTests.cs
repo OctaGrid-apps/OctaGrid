@@ -148,7 +148,7 @@ public class ExtensionsUiTests
     public async Task The_project_link_is_shown_only_for_a_web_address(string? url, bool shown)
     {
         var client = new DesignExtensionsClient();
-        var info = (await client.GetExtensionsAsync(DesignOctaGridClient.DesignAgentId, CancellationToken.None)).First() with { ProjectUrl = url };
+        var info = (await client.GetExtensionsAsync(DesignOctaGridClient.DesignAgentId, CancellationToken.None))[0] with { ProjectUrl = url };
 
         var item = new ExtensionItemViewModel(info, (_, _) => { }, _ => { }, _ => { });
 
@@ -192,7 +192,7 @@ public class ExtensionsUiTests
             Assert.Contains("Choose folder…", buttons);
             var remove = window.GetVisualDescendants().OfType<Button>()
                 .First(b => AutomationProperties.GetName(b) == "Remove extension");
-            Assert.IsAssignableFrom<PathIcon>(remove.Content);
+            Assert.IsType<PathIcon>(remove.Content, exactMatch: false);
             window.Close();
 
             var trust = new Window

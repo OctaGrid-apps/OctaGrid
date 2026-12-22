@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
-using OctaGrid.Protocol.Printers;
 using OctaGrid.Data;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Application.Agents;
 

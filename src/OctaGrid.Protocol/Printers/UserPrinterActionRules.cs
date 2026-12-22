@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -175,7 +174,7 @@ public static partial class UserPrinterActionRules
 
     private static void ValidateParameters(
         IReadOnlyList<SettingField> parameters,
-        IReadOnlyDictionary<string, IReadOnlyList<UserPrinterActionChoice>> choiceValues,
+        Dictionary<string, List<UserPrinterActionChoice>> choiceValues,
         Action<string, string> add)
     {
         if (parameters.Count > MaxParameters)
@@ -314,7 +313,7 @@ public static partial class UserPrinterActionRules
     private static void ValidateGcode(
         string? gcode,
         IReadOnlyList<SettingField> parameters,
-        IReadOnlyDictionary<string, IReadOnlyList<UserPrinterActionChoice>> choiceValues,
+        Dictionary<string, List<UserPrinterActionChoice>> choiceValues,
         Action<string, string> add)
     {
         if (string.IsNullOrWhiteSpace(gcode))
@@ -357,9 +356,9 @@ public static partial class UserPrinterActionRules
             var rest = Placeholder().Replace(line, m =>
             {
                 var used = m.Groups[1].Value;
-                if (choiceValues.ContainsKey(used))
+                if (choiceValues.TryGetValue(used, out var choiceValue))
                 {
-                    var example = choiceValues[used].FirstOrDefault()?.Values?.Keys.FirstOrDefault() ?? "value";
+                    var example = choiceValue.FirstOrDefault()?.Values?.Keys.FirstOrDefault() ?? "value";
                     add("Gcode", $"Use the values of {used}'s choices, such as {{{used}.{example}}}.");
                 }
                 else if (!keys.Contains(used))
@@ -420,11 +419,11 @@ public static partial class UserPrinterActionRules
         return (rounded == 0 ? 0 : rounded).ToString("0.#####", CultureInfo.InvariantCulture);
     }
 
-    private static IReadOnlyDictionary<string, IReadOnlyList<UserPrinterActionChoice>> ValuesByParameter(UserPrinterAction action) =>
+    private static Dictionary<string, List<UserPrinterActionChoice>> ValuesByParameter(UserPrinterAction action) =>
         (action.ChoiceValues ?? [])
             .Where(c => c?.ParameterKey is not null)
             .GroupBy(c => c.ParameterKey, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<UserPrinterActionChoice>)g.ToList(), StringComparer.Ordinal);
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
     private static IEnumerable<string> Lines(string gcode) =>
         gcode.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);

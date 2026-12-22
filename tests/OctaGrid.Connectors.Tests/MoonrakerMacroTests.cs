@@ -81,7 +81,7 @@ public class MoonrakerMacroTests
         """;
 
     private static PrinterActionDescriptor WithTemplate(string macro) =>
-        KlipperMacros.Discover(JsonDocument.Parse(Templates).RootElement).Single(a => a.Name == macro);
+        KlipperMacros.Discover(JsonElement.Parse(Templates)).Single(a => a.Name == macro);
 
     private sealed class AbortingPrinter
     {
@@ -90,6 +90,7 @@ public class MoonrakerMacroTests
         public int Queries { get; private set; }
 
         [JsonRpcMethod("printer.objects.query")]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "StreamJsonRpc binds the request's named argument to this parameter.")]
         public void Query(JsonElement objects)
         {
             Queries++;
@@ -283,10 +284,10 @@ public class MoonrakerMacroTests
     [InlineData("""M109.1 {rawparams}""", null)]
     public void Every_way_a_template_names_a_parameter_is_found_and_rawparams_names_none(string gcode, string? expected)
     {
-        var answer = JsonDocument.Parse(JsonSerializer.Serialize(new
+        var answer = JsonElement.Parse(JsonSerializer.Serialize(new
         {
             status = new { configfile = new { config = new Dictionary<string, object> { ["gcode_macro TEST"] = new { gcode } } } },
-        })).RootElement;
+        }));
 
         Assert.Equal(expected is null ? [] : [expected], Assert.Single(KlipperMacros.Discover(answer)).Parameters.Select(p => p.Key));
     }
@@ -297,10 +298,10 @@ public class MoonrakerMacroTests
     [InlineData("""{% set m = params.MIN|default('20,20') %}""", "20,20")]
     public void A_written_out_default_is_filled_in_only_when_it_can_be_sent_as_it_is(string gcode, string? expected)
     {
-        var answer = JsonDocument.Parse(JsonSerializer.Serialize(new
+        var answer = JsonElement.Parse(JsonSerializer.Serialize(new
         {
             status = new { configfile = new { config = new Dictionary<string, object> { ["gcode_macro TEST"] = new { gcode } } } },
-        })).RootElement;
+        }));
 
         Assert.Equal(expected, Assert.Single(Assert.Single(KlipperMacros.Discover(answer)).Parameters).DefaultValue);
     }
@@ -332,7 +333,7 @@ public class MoonrakerMacroTests
     }
 
     private static IReadOnlyList<PrinterActionDescriptor> Discovered() =>
-        KlipperMacros.Discover(JsonDocument.Parse(Config).RootElement);
+        KlipperMacros.Discover(JsonElement.Parse(Config));
 
     [Fact]
     public async Task A_macro_without_a_template_cannot_be_verified_or_submitted()
@@ -382,7 +383,7 @@ public class MoonrakerMacroTests
 
         Assert.Equal(revision, KlipperMacros.RevisionOf("  G28\n\n   G1 Z10 F600  \n"));
         Assert.NotEqual(revision, KlipperMacros.RevisionOf("G28\nG1 Z20 F600"));
-        Assert.Equal(revision, KlipperMacros.Discover(JsonDocument.Parse(Macros("G28\nG1 Z10 F600")).RootElement).Single().Revision);
+        Assert.Equal(revision, KlipperMacros.Discover(JsonElement.Parse(Macros("G28\nG1 Z10 F600"))).Single().Revision);
     }
 
     private static string Macros(string gcode) =>
@@ -422,7 +423,7 @@ public class MoonrakerMacroTests
     [Fact]
     public void A_name_that_is_not_a_plain_command_word_is_not_offered()
     {
-        var answer = JsonDocument.Parse("""{"status":{"configfile":{"config":{"gcode_macro HOME; M112":{},"gcode_macro OK":{}}}}}""").RootElement;
+        var answer = JsonElement.Parse("""{"status":{"configfile":{"config":{"gcode_macro HOME; M112":{},"gcode_macro OK":{}}}}}""");
 
         Assert.Equal(["OK"], KlipperMacros.Discover(answer).Select(a => a.Name));
     }
@@ -430,6 +431,6 @@ public class MoonrakerMacroTests
     [Fact]
     public void An_answer_without_a_configfile_offers_nothing()
     {
-        Assert.Empty(KlipperMacros.Discover(JsonDocument.Parse("""{"status":{}}""").RootElement));
+        Assert.Empty(KlipperMacros.Discover(JsonElement.Parse("""{"status":{}}""")));
     }
 }

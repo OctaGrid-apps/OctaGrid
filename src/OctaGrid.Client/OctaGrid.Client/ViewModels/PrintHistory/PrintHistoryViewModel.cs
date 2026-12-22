@@ -9,8 +9,8 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Messaging;
-using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
+using OctaGrid.Protocol.PrintHistory;
 
 namespace OctaGrid.Client.ViewModels;
 
@@ -370,13 +370,13 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 
     private Task ReloadAsync(CancellationToken cancellationToken, bool keepShown = false)
     {
-        var reload = ReadPageAsync(cancellationToken, keepShown);
+        var reload = ReadPageAsync(keepShown, cancellationToken);
         Reloading = reload;
         return reload;
     }
 
     // Only the newest load is shown: a filter change and a change notice can ask at the same time.
-    private async Task ReadPageAsync(CancellationToken cancellationToken, bool keepShown)
+    private async Task ReadPageAsync(bool keepShown, CancellationToken cancellationToken)
     {
         if (_appState.SelectedWorkspace is not { } workspace)
         {

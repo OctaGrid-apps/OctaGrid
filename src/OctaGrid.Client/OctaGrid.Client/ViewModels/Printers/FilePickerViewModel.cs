@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Client.Contracts;
-using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -265,7 +264,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
                 return;
             }
 
-            await _notifications.RunWithProgressAsync("File downloading", fileName, Download, cancellationToken);
+            await _notifications.RunWithProgressAsync("File downloading", fileName, Download, cancellationToken: cancellationToken);
             _notifications.ShowSuccess("File downloaded", fileName);
         }
         catch (OperationCanceledException)
@@ -323,8 +322,8 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
             ErrorMessage = null;
             _logger.LogDebug("Loading printer files for printer {PrinterId}", _printerId);
             var files = await _printerCommands.GetPrinterFilesAsync(_printerId, cancellationToken);
-            Files = new ObservableCollection<PrintMetadataListItem>(
-                FileSortOption.Sort(files.Select(x => new PrintMetadataListItem(x, [])), f => f.Metadata, SelectedSort.Order));
+            Files = [with(
+                FileSortOption.Sort(files.Select(x => new PrintMetadataListItem(x, [])), f => f.Metadata, SelectedSort.Order))];
             _logger.LogInformation("Loaded {FileCount} file(s) from printer {PrinterId}", Files.Count, _printerId);
 
             // Details and thumbnails fill in after the list is shown. An overlapping load may have started its own.
@@ -584,7 +583,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
             }
 
             await (_notifications is { } notifications
-                ? notifications.RunWithProgressAsync("File uploading", fileName, Upload, cancellationToken, _printerId)
+                ? notifications.RunWithProgressAsync("File uploading", fileName, Upload, _printerId, cancellationToken)
                 : Upload(new Progress<double?>(), cancellationToken));
         }
         catch (OperationCanceledException)

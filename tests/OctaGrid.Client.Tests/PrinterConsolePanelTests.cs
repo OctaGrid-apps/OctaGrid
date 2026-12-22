@@ -41,7 +41,6 @@ public class PrinterConsolePanelTests
         Dispatcher.UIThread.RunJobs();
     }
 
-
     [Fact]
     public async Task The_copy_button_puts_the_lines_on_the_clipboard_and_the_lines_can_be_selected()
     {
@@ -104,7 +103,6 @@ public class PrinterConsolePanelTests
 
     private static List<TextBox> CommandBoxes(PrinterConsolePanel panel) =>
         panel.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).ToList();
-
 
     [Fact]
     public async Task Lines_are_shown_with_their_time_and_text()

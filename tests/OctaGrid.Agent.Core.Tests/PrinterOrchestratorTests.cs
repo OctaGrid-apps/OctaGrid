@@ -55,7 +55,6 @@ public class PrinterOrchestratorTests
         public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
             Task.FromResult(ConnectionTestResult.Ok());
 
-
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
@@ -81,7 +80,6 @@ public class PrinterOrchestratorTests
 
         public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
             Task.FromResult(ConnectionTestResult.Ok());
-
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -132,7 +130,6 @@ public class PrinterOrchestratorTests
 
         public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
             Task.FromResult(ConnectionTestResult.Ok());
-
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

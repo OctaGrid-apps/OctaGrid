@@ -6,7 +6,7 @@ namespace OctaGrid.Testing;
 /// </summary>
 internal sealed class ManualTimeProvider : TimeProvider
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
     private TaskCompletionSource _nextTimer = new(TaskCreationOptions.RunContinuationsAsynchronously);

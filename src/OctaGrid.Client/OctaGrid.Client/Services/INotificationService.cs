@@ -22,13 +22,13 @@ public interface INotificationService
     /// The work. It reports a share from 0 to 1 through the progress, or <see langword="null"/> when it cannot tell how far it is.
     /// Its token is cancelled when the user cancels or closes the toast, or when <paramref name="cancellationToken"/> is.
     /// </param>
-    /// <param name="cancellationToken">Cancels the work from the caller's side.</param>
     /// <param name="subject">
     /// What the work is done to, such as a printer's id. <see cref="FindProgress"/> finds the work by it while it runs, so a
     /// page that is opened later can show it.
     /// </param>
+    /// <param name="cancellationToken">Cancels the work from the caller's side.</param>
     /// <returns>The task of the work. A failure or a cancellation reaches the caller as it is: reporting it is the caller's.</returns>
-    Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, CancellationToken cancellationToken = default, object? subject = null);
+    Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, object? subject = null, CancellationToken cancellationToken = default);
 
     /// <summary>The progress of the work that runs on <paramref name="subject"/>, or <see langword="null"/> when none does.</summary>
     ToastContent? FindProgress(object subject);

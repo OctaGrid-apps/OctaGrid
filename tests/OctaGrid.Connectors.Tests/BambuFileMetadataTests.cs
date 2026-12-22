@@ -14,7 +14,7 @@ public class BambuFileMetadataTests
     {
         var mapper = new BambuReportMapper(Guid.NewGuid());
 
-        mapper.Apply(JsonDocument.Parse(print).RootElement);
+        mapper.Apply(JsonElement.Parse(print));
 
         Assert.Equal(expected, mapper.HasSdCard);
     }
@@ -24,8 +24,8 @@ public class BambuFileMetadataTests
     {
         var mapper = new BambuReportMapper(Guid.NewGuid());
 
-        mapper.Apply(JsonDocument.Parse("""{ "sdcard": false }""").RootElement);
-        mapper.Apply(JsonDocument.Parse("""{ "mc_percent": 50 }""").RootElement);
+        mapper.Apply(JsonElement.Parse("""{ "sdcard": false }"""));
+        mapper.Apply(JsonElement.Parse("""{ "mc_percent": 50 }"""));
 
         Assert.False(mapper.HasSdCard);
     }

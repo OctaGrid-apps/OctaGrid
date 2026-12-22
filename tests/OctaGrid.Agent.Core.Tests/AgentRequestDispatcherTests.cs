@@ -8,9 +8,8 @@ using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Messaging;
-using OctaGrid.Testing;
-
 using OctaGrid.Protocol.Printers;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Agent.Core.Tests;
 
@@ -94,7 +93,6 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
         public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
             Task.FromResult(ConnectionTestResult.Fail("No route to host"));
-
 
         public Task StartPrintAsync(string fileName, CancellationToken cancellationToken) => Record($"start:{fileName}");
 
@@ -222,7 +220,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         return session;
     }
 
-    private IReadOnlyList<T> Notified<T>()
+    private List<T> Notified<T>()
     {
         lock (_notifications)
         {

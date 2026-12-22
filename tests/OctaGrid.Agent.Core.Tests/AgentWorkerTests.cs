@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Agent.Core.Connectors;
 using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Agent.Core.Files;
-using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Messaging;
@@ -400,11 +399,11 @@ public class AgentWorkerTests
     {
         var (worker, _, sessions, _) = Create(Printer());
         await worker.PushProfilesAsync(CancellationToken.None);
-        Assert.Single(sessions);
+        var item = Assert.Single(sessions);
 
         await worker.SetExtensionEnabledAsync("acme.fake", false, CancellationToken.None);
 
-        Assert.True(sessions.Single().Disposed);
+        Assert.True(item.Disposed);
         Assert.Empty(worker.ConnectorDescriptors);
         Assert.Equal(ExtensionState.Disabled, Assert.Single(worker.GetExtensions()).State);
     }

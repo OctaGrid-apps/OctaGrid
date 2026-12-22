@@ -47,7 +47,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     private readonly Guid _printerId;
     private readonly TimeProvider _timeProvider;
     private UniversalPrinterState _state = UniversalPrinterState.Offline;
-    private IReadOnlyDictionary<string, PrinterActionOverride> _overrides = new Dictionary<string, PrinterActionOverride>();
+    private Dictionary<string, PrinterActionOverride> _overrides = [];
 
     public PrinterActionsViewModel(
         Guid printerId,
@@ -850,7 +850,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         && a.AvailableStates.SequenceEqual(b.AvailableStates);
 
     /// <summary>Waits between reads of the list after a change; replaced in tests.</summary>
-    internal Func<TimeSpan, Task> Delay { get; set; } = d => Task.Delay(d);
+    internal Func<TimeSpan, Task> Delay { get; set; } = Task.Delay;
 
     // The agent gets a saved change through the backend's outbox, a moment after the save returns, so the list is read
     // until it shows the change, for a few seconds at most; the next load (the page reopening) shows it in any case.

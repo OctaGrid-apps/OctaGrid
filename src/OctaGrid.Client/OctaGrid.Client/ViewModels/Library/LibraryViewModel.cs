@@ -191,7 +191,7 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
                         problems.Add($"{upload.Name}: {(ex is AppException ? ex.Message : Unexpected)}");
                     }
                 }
-            }, cancellationToken);
+            }, cancellationToken: cancellationToken);
         }
         finally
         {
@@ -335,8 +335,8 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
                 "File uploading",
                 file.Name,
                 (_, token) => _client.SendToPrinterAsync(file.File.Id, printer.PrinterId, token),
-                cancellationToken,
-                printer.PrinterId);
+                printer.PrinterId,
+                cancellationToken);
             _notifications.ShowSuccess("File sent", $"{file.Name} is on {printer.Name}.");
         }
         catch (OperationCanceledException)
@@ -468,21 +468,18 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
 
     private Task MoveAsync(LibraryMoveRequest request, CancellationToken cancellationToken)
     {
-        switch (request.Item)
+        return request.Item switch
         {
-            case LibraryFileRowViewModel file when file.File.FolderId != request.FolderId:
-                return ChangeAsync(
-                    "File not moved",
-                    () => _client.MoveFileAsync(file.File.Id, request.FolderId, file.File.Version, cancellationToken),
-                    cancellationToken);
-            case LibraryFolderRowViewModel folder when folder.Folder.Id != request.FolderId && folder.Folder.ParentId != request.FolderId:
-                return ChangeAsync(
-                    "Folder not moved",
-                    () => _client.MoveFolderAsync(folder.Folder.Id, request.FolderId, cancellationToken),
-                    cancellationToken);
-            default:
-                return Task.CompletedTask;
-        }
+            LibraryFileRowViewModel file when file.File.FolderId != request.FolderId => ChangeAsync(
+                                "File not moved",
+                                () => _client.MoveFileAsync(file.File.Id, request.FolderId, file.File.Version, cancellationToken),
+                                cancellationToken),
+            LibraryFolderRowViewModel folder when folder.Folder.Id != request.FolderId && folder.Folder.ParentId != request.FolderId => ChangeAsync(
+                                "Folder not moved",
+                                () => _client.MoveFolderAsync(folder.Folder.Id, request.FolderId, cancellationToken),
+                                cancellationToken),
+            _ => Task.CompletedTask,
+        };
     }
 
     // Reports a failure and never rethrows: these run from buttons and drops, where an escaping exception ends the app.

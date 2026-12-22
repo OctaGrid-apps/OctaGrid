@@ -6,8 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Library;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
-using OctaGrid.Data.Sqlite;
 using OctaGrid.Data.Events;
+using OctaGrid.Data.Sqlite;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Library;
 
@@ -59,7 +59,7 @@ public sealed class LibraryServiceTests : IAsyncLifetime
         return await call(_folder.Service(context, store, limits));
     }
 
-    private Task Run(Func<LibraryService, Task> call) => Run(async service =>
+    private Task<bool> Run(Func<LibraryService, Task> call) => Run(async service =>
     {
         await call(service);
         return true;

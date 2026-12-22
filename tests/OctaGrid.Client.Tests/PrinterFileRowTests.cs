@@ -122,8 +122,8 @@ public class PrinterFileRowTests
 
             await page.FileRows[0].DeleteCommand.ExecuteAsync(null);
 
-            var error = Assert.Single(notifications.Errors);
-            Assert.Equal("The file could not be deleted", error.Title);
+            var (Title, _) = Assert.Single(notifications.Errors);
+            Assert.Equal("The file could not be deleted", Title);
         });
     }
 

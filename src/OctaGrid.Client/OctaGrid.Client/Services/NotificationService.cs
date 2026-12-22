@@ -113,7 +113,7 @@ public class NotificationService : INotificationService
 
     public void ShowWarning(string title, string message) => Show(title, message, NotificationType.Warning);
 
-    public async Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, CancellationToken cancellationToken = default, object? subject = null)
+    public async Task RunWithProgressAsync(string title, string? message, Func<IProgress<double?>, CancellationToken, Task> work, object? subject = null, CancellationToken cancellationToken = default)
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var content = new ToastContent(title, message, NotificationType.Information)

@@ -108,7 +108,7 @@ public sealed class Printer : Entity
             WorkspaceId = workspaceId,
             Name = name,
             ConnectorId = connectorId,
-            Settings = new Dictionary<string, string>(settings),
+            Settings = [with(settings)],
             Enabled = enabled,
             Status = new PrinterStatus(),
         };
@@ -159,7 +159,7 @@ public sealed class Printer : Entity
 
         Name = name;
         ConnectorId = connectorId;
-        Settings = new Dictionary<string, string>(settings);
+        Settings = [with(settings)];
         Enabled = enabled;
         RaiseChanged();
     }

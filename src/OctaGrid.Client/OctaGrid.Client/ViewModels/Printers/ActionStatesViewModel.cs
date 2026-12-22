@@ -105,7 +105,7 @@ public sealed partial class ActionStatesViewModel : ObservableObject
         return PrintOrder.Where(chosen.Contains).ToList();
     }
 
-    private static string JoinWithOr(IReadOnlyList<string> words) =>
+    private static string JoinWithOr(List<string> words) =>
         words.Count == 1 ? words[0] : $"{string.Join(", ", words.Take(words.Count - 1))} or {words[^1]}";
 }
 

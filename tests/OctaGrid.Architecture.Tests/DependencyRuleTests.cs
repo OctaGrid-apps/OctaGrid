@@ -75,7 +75,7 @@ public sealed class DependencyRuleTests
 
         var referencing = Graph.Projects.Where(p => p.IsProduct && p.References.Overlaps(connectors)).Select(p => p.Name);
 
-        Assert.Equal(new[] { AgentHosting }, referencing);
+        Assert.Equal([AgentHosting], referencing);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class DependencyRuleTests
     {
         var referencing = Graph.Projects.Where(p => p.IsProduct && p.References.Contains(SqliteProvider)).Select(p => p.Name);
 
-        Assert.Equal(new[] { "OctaGrid.Client.Local" }, referencing);
+        Assert.Equal(["OctaGrid.Client.Local"], referencing);
     }
 
     [Fact]

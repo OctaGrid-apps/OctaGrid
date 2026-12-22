@@ -108,7 +108,7 @@ public class ToastTests
             Assert.True(bar.IsIndeterminate);
             Assert.False(card.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CloseButton").IsVisible);
             Assert.True(card.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Cancel")).IsVisible);
-            Assert.True(((ISolidColorBrush)card.Background!).Color.A == 255);
+            Assert.Equal(255, ((ISolidColorBrush)card.Background!).Color.A);
 
             (await report.Task).Report(0.25);
             Dispatcher.UIThread.RunJobs();

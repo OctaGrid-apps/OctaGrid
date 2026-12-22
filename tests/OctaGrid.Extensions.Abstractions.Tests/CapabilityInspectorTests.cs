@@ -1,6 +1,5 @@
 using OctaGrid.Extensions.Models;
 
-
 namespace OctaGrid.Extensions.Abstractions.Tests;
 
 public class CapabilityInspectorTests
@@ -92,7 +91,6 @@ public class CapabilityInspectorTests
 
         public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
             Task.FromResult(ConnectionTestResult.Ok());
-
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

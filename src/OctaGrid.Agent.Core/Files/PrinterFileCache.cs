@@ -274,7 +274,7 @@ public sealed class PrinterFileCache
 
     private async Task EnforceSizeLimitAsync(CancellationToken cancellationToken)
     {
-        var total = _printers.Values.Sum(p => p.Entries.Values.Sum(e => e.Bytes));
+        var total = _printers.Values.SelectMany(p => p.Entries.Values).Sum(e => e.Bytes);
         if (total <= _maxBytes)
         {
             return;
@@ -481,7 +481,7 @@ public sealed class PrinterFileCache
 
         /// <summary>Files of the last listing by name, for checking single-file requests.</summary>
         public Dictionary<string, (long Size, DateTimeOffset? ModifiedAt)> Listed { get; set; } =
-            new(StringComparer.Ordinal);
+            [with(StringComparer.Ordinal)];
 
         public bool Dirty { get; set; }
     }

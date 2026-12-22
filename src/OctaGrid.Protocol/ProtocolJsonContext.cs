@@ -7,8 +7,8 @@ using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Messaging;
-using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
+using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Workspaces;
 
 namespace OctaGrid.Protocol;

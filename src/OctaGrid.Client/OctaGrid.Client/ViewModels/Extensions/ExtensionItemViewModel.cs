@@ -98,11 +98,31 @@ public partial class ExtensionItemViewModel : ObservableObject
         get
         {
             var parts = new List<string>();
-            if (Info.Capabilities.HasFlag(ConnectorCapabilities.PrintControl)) parts.Add("Print control");
-            if (Info.Capabilities.HasFlag(ConnectorCapabilities.Files)) parts.Add("Files");
-            if (Info.Capabilities.HasFlag(ConnectorCapabilities.Thumbnails)) parts.Add("Thumbnails");
-            if (Info.Capabilities.HasFlag(ConnectorCapabilities.Actions)) parts.Add("Actions");
-            if (Info.Capabilities.HasFlag(ConnectorCapabilities.Discovery)) parts.Add("Discovery");
+            if (Info.Capabilities.HasFlag(ConnectorCapabilities.PrintControl))
+            {
+                parts.Add("Print control");
+            }
+
+            if (Info.Capabilities.HasFlag(ConnectorCapabilities.Files))
+            {
+                parts.Add("Files");
+            }
+
+            if (Info.Capabilities.HasFlag(ConnectorCapabilities.Thumbnails))
+            {
+                parts.Add("Thumbnails");
+            }
+
+            if (Info.Capabilities.HasFlag(ConnectorCapabilities.Actions))
+            {
+                parts.Add("Actions");
+            }
+
+            if (Info.Capabilities.HasFlag(ConnectorCapabilities.Discovery))
+            {
+                parts.Add("Discovery");
+            }
+
             return parts.Count == 0 ? "Connector" : "Connector · " + string.Join(" · ", parts);
         }
     }

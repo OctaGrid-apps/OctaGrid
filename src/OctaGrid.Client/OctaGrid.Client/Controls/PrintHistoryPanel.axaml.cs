@@ -76,19 +76,13 @@ public partial class PrintHistoryPanel : UserControl
     {
         base.OnAttachedToVisualTree(e);
         _scroller = this.FindAncestorOfType<ScrollViewer>();
-        if (_scroller is not null)
-        {
-            _scroller.ScrollChanged += OnScrollChanged;
-        }
+        _scroller?.ScrollChanged += OnScrollChanged;
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        if (_scroller is not null)
-        {
-            _scroller.ScrollChanged -= OnScrollChanged;
-            _scroller = null;
-        }
+        _scroller?.ScrollChanged -= OnScrollChanged;
+        _scroller = null;
 
         base.OnDetachedFromVisualTree(e);
     }

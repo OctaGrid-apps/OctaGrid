@@ -11,13 +11,13 @@ using MQTTnet.Formatter;
 using MQTTnet.Protocol;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
+using OctaGrid.PrintFiles;
 using ActionChangedException = OctaGrid.Extensions.Models.Exceptions.ActionChangedException;
 using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
-using NotFoundException =OctaGrid.Extensions.Models.Exceptions.NotFoundException;
+using NotFoundException = OctaGrid.Extensions.Models.Exceptions.NotFoundException;
 using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
 using UnconfirmedCommandException = OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException;
 using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationException;
-using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
@@ -1052,7 +1052,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         return _productName.Task.IsCompletedSuccessfully ? await _productName.Task.ConfigureAwait(false) : string.Empty;
     }
 
-    private static Task PublishVersionRequestAsync(IMqttClient client, string serial, BambuCommand command, CancellationToken cancellationToken) =>
+    private static Task<MqttClientPublishResult> PublishVersionRequestAsync(IMqttClient client, string serial, BambuCommand command, CancellationToken cancellationToken) =>
         client.PublishAsync(
             new MqttApplicationMessageBuilder()
                 .WithTopic(BambuTopics.Request(serial))

@@ -76,7 +76,7 @@ public class BambuFtpsTests
                 cancellationToken);
 
             var tls = stream.GetBaseStream();
-            await tls.WriteAsync(new byte[] { 42 }, cancellationToken);
+            await tls.WriteAsync("*"u8.ToArray(), cancellationToken);
             var echo = new byte[1];
             Assert.Equal(1, await tls.ReadAsync(echo, cancellationToken));
             Assert.Equal(42, echo[0]);

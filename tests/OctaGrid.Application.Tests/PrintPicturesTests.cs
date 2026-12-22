@@ -117,11 +117,11 @@ public sealed class PrintPicturesTests : IDisposable
         Assert.Equal(2, _pictures.Files().Count);
     }
 
-    public static TheoryData<byte[]> Unreadable => new()
-    {
+    public static TheoryData<byte[]> Unreadable =>
+    [
         "not an image"u8.ToArray(),
         TempPictureFolder.Png(PrintPictureEncoder.MaxSourceSide + 1, 8),
-    };
+    ];
 
     [Theory]
     [MemberData(nameof(Unreadable))]

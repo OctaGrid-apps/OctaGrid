@@ -45,14 +45,14 @@ public class BambuClockTests
     public void The_next_report_carries_the_clock_warning_until_the_clock_is_right_again()
     {
         var mapper = new BambuReportMapper(Guid.NewGuid());
-        mapper.Apply(JsonDocument.Parse("""{ "gcode_state": "IDLE" }""").RootElement);
+        mapper.Apply(JsonElement.Parse("""{ "gcode_state": "IDLE" }"""));
 
         mapper.ClockOffset = BambuClock.Offset(StampedByH2S, UploadedAt);
-        Assert.True(mapper.Apply(JsonDocument.Parse("""{ "nozzle_temper": 25 }""").RootElement));
+        Assert.True(mapper.Apply(JsonElement.Parse("""{ "nozzle_temper": 25 }""")));
         Assert.Equal(["clock.wrong"], mapper.Snapshot().Conditions.Select(c => c.Code));
 
         mapper.ClockOffset = TimeSpan.Zero;
-        Assert.True(mapper.Apply(JsonDocument.Parse("""{ "nozzle_temper": 25 }""").RootElement));
+        Assert.True(mapper.Apply(JsonElement.Parse("""{ "nozzle_temper": 25 }""")));
         Assert.Empty(mapper.Snapshot().Conditions);
     }
 }

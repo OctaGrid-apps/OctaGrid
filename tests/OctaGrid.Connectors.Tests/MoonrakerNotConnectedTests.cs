@@ -22,7 +22,7 @@ public class MoonrakerNotConnectedTests
         await using var client = CreateClient();
         var ct = TestContext.Current.CancellationToken;
 
-        Task action = operation switch
+        var action = operation switch
         {
             "list" => client.ListFilesAsync(ct),
             "details" => client.GetFileDetailsAsync(["benchy.gcode"], ct),

@@ -2,8 +2,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
-using OctaGrid.Data.Sqlite;
 using OctaGrid.Data.Models;
+using OctaGrid.Data.Sqlite;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Dashboards;
 

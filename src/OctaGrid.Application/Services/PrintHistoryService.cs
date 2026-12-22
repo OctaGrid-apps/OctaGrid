@@ -156,7 +156,7 @@ public sealed class PrintHistoryService
             Choices = new PrintStartChoices(job.StartedPlate, job.StartOptions.Count > 0 ? new Dictionary<string, string>(job.StartOptions) : null),
         };
         if (job.PrinterId is not { } printerId
-            || await _context.Printers.AsNoTracking().Where(p => p.Id == printerId).Select(p => new { State = p.Status!.State, HasAgent = p.AgentId != null }).FirstOrDefaultAsync(cancellationToken)
+            || await _context.Printers.AsNoTracking().Where(p => p.Id == printerId).Select(p => new { p.Status!.State, HasAgent = p.AgentId != null }).FirstOrDefaultAsync(cancellationToken)
                 is not { } printer)
         {
             return plan with { Unavailable = PrintRepeatUnavailable.PrinterDeleted };
@@ -445,7 +445,7 @@ public sealed class PrintHistoryService
         };
     }
 
-    private static PrintJobResponse ToResponse(PrintJob job, IReadOnlyDictionary<Guid, string> names) =>
+    private static PrintJobResponse ToResponse(PrintJob job, Dictionary<Guid, string> names) =>
         new(
             job.Id,
             job.PrinterId,

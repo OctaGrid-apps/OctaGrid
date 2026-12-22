@@ -31,7 +31,7 @@ public class BambuActionsTests
         }
         """;
 
-    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;
+    private static JsonElement Json(string json) => JsonElement.Parse(json);
 
     private static PrinterActionDescriptor Action(BambuActions actions, string id) =>
         Assert.Single(actions.Actions(), a => a.Id == id);

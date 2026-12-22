@@ -1,6 +1,5 @@
 using System.Text.Json;
 using OctaGrid.Connectors.BambuLab;
-using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Connectors.Tests;
 
@@ -78,5 +77,5 @@ public class BambuPrintTimeTests
         Assert.Equal(expected, mapper.JobFile);
     }
 
-    private static JsonElement Print(string json) => JsonDocument.Parse(json).RootElement;
+    private static JsonElement Print(string json) => JsonElement.Parse(json);
 }

@@ -31,9 +31,9 @@ public class PrinterWatcherTests
         _watcher.Watch(printer);
         await _watcher.Synced;
 
-        var call = Assert.Single(_client.Calls);
-        Assert.Equal([printer], call.PrinterIds);
-        Assert.Equal(DateTimeOffset.MinValue, call.Resume[printer]);
+        var (PrinterIds, Resume) = Assert.Single(_client.Calls);
+        Assert.Equal([printer], PrinterIds);
+        Assert.Equal(DateTimeOffset.MinValue, Resume[printer]);
         Assert.Equal([200.0, 201], _store.GetOrCreate(printer).Snapshot().Select(s => Value(s)));
         Assert.Equal(UniversalPrinterState.Idle, Assert.Single(_messages.States).State);
     }
@@ -49,9 +49,9 @@ public class PrinterWatcherTests
         _watcher.Watch(printer);
         await _watcher.Synced;
 
-        var call = _client.Calls[^1];
-        Assert.Equal([printer], call.PrinterIds);
-        Assert.Equal(Sample(0, 200).Time, call.Resume[printer]);
+        var (PrinterIds, Resume) = _client.Calls[^1];
+        Assert.Equal([printer], PrinterIds);
+        Assert.Equal(Sample(0, 200).Time, Resume[printer]);
         Assert.Equal(2, _messages.States.Count);
     }
 

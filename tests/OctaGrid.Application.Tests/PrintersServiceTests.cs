@@ -5,9 +5,9 @@ using OctaGrid.Application.Agents;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
-using OctaGrid.Data.Sqlite;
 using OctaGrid.Data.Events;
 using OctaGrid.Data.Models;
+using OctaGrid.Data.Sqlite;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Permissions;
@@ -65,12 +65,12 @@ public sealed class PrintersServiceTests : IDisposable
     private static PrinterRouting Routing(OctaGridContext context) => new(context, TestAccess.For(context));
 
     /// <summary>What is saved for a printer, read from its row and decrypted the way the service does it.</summary>
-    private IReadOnlyDictionary<string, string> SavedSecrets(Guid printerId)
+    private Dictionary<string, string> SavedSecrets(Guid printerId)
     {
         using var context = NewContext();
         var saved = context.Printers.AsNoTracking().SingleOrDefault(p => p.Id == printerId)?.ProtectedSecrets;
         return saved is null
-            ? new Dictionary<string, string>()
+            ? []
             : JsonSerializer.Deserialize<Dictionary<string, string>>(_protector.Unprotect(saved, printerId.ToString("N")))!;
     }
 

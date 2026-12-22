@@ -138,7 +138,8 @@ public class UserPrinterActionRulesTests
 
     private static UserPrinterAction Preheat(string gcode, params UserPrinterActionChoice[] choices) =>
         Action(gcode, new SettingField("material", "Material", SettingFieldType.Choice, DefaultValue: "PLA", Choices: choices.Select(c => c.Name).ToList()))
-            with { ChoiceValues = choices };
+            with
+        { ChoiceValues = choices };
 
     private static UserPrinterActionChoice Choice(string name, double nozzle, double bed) =>
         new("material", name, new Dictionary<string, double> { ["nozzle"] = nozzle, ["bed"] = bed });
@@ -171,21 +172,27 @@ public class UserPrinterActionRulesTests
         Assert.Contains(failures["Gcode"], m => m.Contains(expected, StringComparison.Ordinal));
     }
 
-    public static TheoryData<UserPrinterActionChoice[]> UnboundedChoices => new()
+    private static UserPrinterActionChoice[] UnboundedChoices(string problem) => problem switch
     {
-        { [Choice("PLA", 200, 60), new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["nozzle"] = 240 })] },
-        { [Choice("PLA", double.NaN, 60)] },
-        { [Choice("PLA", 2_000_000, 60)] },
-        { [Choice("P{LA}", 200, 60)] },
-        { [Choice("PLA", 200, 60), Choice("PLA", 210, 60)] },
-        { [new UserPrinterActionChoice("material", "PLA", new Dictionary<string, double> { ["Bad key"] = 1 })] },
+        "missing value" => [Choice("PLA", 200, 60), new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["nozzle"] = 240 })],
+        "not a number" => [Choice("PLA", double.NaN, 60)],
+        "too large" => [Choice("PLA", 2_000_000, 60)],
+        "braces in name" => [Choice("P{LA}", 200, 60)],
+        "repeated name" => [Choice("PLA", 200, 60), Choice("PLA", 210, 60)],
+        "bad value key" => [new UserPrinterActionChoice("material", "PLA", new Dictionary<string, double> { ["Bad key"] = 1 })],
+        _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, null),
     };
 
     [Theory]
-    [MemberData(nameof(UnboundedChoices))]
-    public void Named_choices_must_all_hold_the_same_bounded_numbers(UserPrinterActionChoice[] choices)
+    [InlineData("missing value")]
+    [InlineData("not a number")]
+    [InlineData("too large")]
+    [InlineData("braces in name")]
+    [InlineData("repeated name")]
+    [InlineData("bad value key")]
+    public void Named_choices_must_all_hold_the_same_bounded_numbers(string problem)
     {
-        var failures = UserPrinterActionRules.Validate(Preheat("M104 S{material.nozzle}", choices));
+        var failures = UserPrinterActionRules.Validate(Preheat("M104 S{material.nozzle}", UnboundedChoices(problem)));
 
         Assert.True(failures.ContainsKey("Parameters.material"));
     }

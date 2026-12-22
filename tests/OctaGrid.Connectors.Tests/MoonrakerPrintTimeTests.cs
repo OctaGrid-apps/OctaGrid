@@ -18,7 +18,7 @@ public class MoonrakerPrintTimeTests
         public void Send(PrinterTelemetry telemetry) => Sent.Add(telemetry);
     }
 
-    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;
+    private static JsonElement Json(string json) => JsonElement.Parse(json);
 
     private static (MoonrakerListener Listener, RecordingSink Sink) Printing(string fileName = "a.gcode")
     {
