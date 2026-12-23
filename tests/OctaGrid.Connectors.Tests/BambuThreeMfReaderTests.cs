@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Runtime.Versioning;
 using System.Text;
 using FluentFTP;
 using OctaGrid.Connectors.BambuLab;
@@ -40,6 +41,9 @@ public class BambuThreeMfReaderTests
 
         public bool RefusesDownloads { get; init; }
 
+        /// <summary>Called with the path of the file on disk when a download to one starts.</summary>
+        public Action<string>? Downloading { get; init; }
+
         public long BytesAccepted { get; private set; }
 
         public Task<byte[]> ReadRangeAsync(string path, long offset, int length, CancellationToken cancellationToken) =>
@@ -48,6 +52,7 @@ public class BambuThreeMfReaderTests
         public async Task<bool> DownloadAsync(string path, Stream destination, CancellationToken cancellationToken)
         {
             Downloads++;
+            Downloading?.Invoke(Assert.IsType<FileStream>(Assert.IsType<LimitedWriteStream>(destination).Inner).Name);
             if (DownloadFailure is not null)
             {
                 throw DownloadFailure;
@@ -263,6 +268,62 @@ public class BambuThreeMfReaderTests
             new FakeSource(file) { RangeFailure = new IOException("Not supported.") }, Item(file.Length), cancellationToken: Ct);
 
         Assert.Equal("PLA", result?.Metadata.MaterialType);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [UnsupportedOSPlatform("windows")]
+    public async Task A_file_kept_on_disk_while_it_is_read_is_for_the_owner_only(bool details)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes do not exist on Windows.");
+        string? created = null;
+        UnixFileMode? mode = null;
+
+        await ReadWholeAsync(details, path =>
+        {
+            created = path;
+            mode = File.GetUnixFileMode(path);
+        });
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, mode);
+        Assert.False(File.Exists(created));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_file_put_in_place_of_the_one_on_disk_is_not_read(bool details)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows does not let anyone replace a file that is open without sharing.");
+        var replaced = false;
+
+        await ReadWholeAsync(details, path =>
+        {
+            File.Delete(path);
+            File.WriteAllText(path, "Not the file the printer sent.");
+            replaced = true;
+        });
+
+        Assert.True(replaced);
+    }
+
+    // Both ways to read a large file whose ranges cannot be read, which put the whole file on disk.
+    private static async Task ReadWholeAsync(bool details, Action<string> downloading)
+    {
+        var file = Archive(large: true, (BambuSliceInfo.EntryName, SliceInfo));
+        var source = new FakeSource(file) { RangeFailure = new IOException("Not supported."), Downloading = downloading };
+
+        if (details)
+        {
+            var result = await TailThreeMfFtpReader.ExtractFromTailAsync(source, Item(file.Length), cancellationToken: Ct);
+            Assert.Equal("PLA", result?.Metadata.MaterialType);
+        }
+        else
+        {
+            var entry = await TailThreeMfFtpReader.ReadEntryAsync(source, Item(file.Length), BambuSliceInfo.EntryName, logger: null, Ct);
+            Assert.Equal(SliceInfo, entry);
+        }
     }
 
     [Fact]
