@@ -240,21 +240,34 @@ internal static class TailThreeMfFtpReader
     // ---------------------------------------------------------------------
     // Whole-file paths
     // ---------------------------------------------------------------------
+
+    // Other accounts share the system's temporary folder on Unix. So the file is readable by its owner only, must not
+    // exist yet, and is used only through the returned stream: opening it again by name could reach another file.
+    private static FileStream CreateTemporaryFile()
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            BufferSize = 81920,
+            Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose,
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(Path.Combine(Path.GetTempPath(), $"octagrid-{Guid.NewGuid():N}.3mf"), options);
+    }
+
     private static async Task<(PrintMetadata Metadata, byte[]? Thumbnail)?> FullDownloadFallbackAsync(
         IThreeMfSource source,
         FtpListItem item,
         CancellationToken ct)
     {
         // Spool to a temp file instead of holding a multi-hundred-MB file in memory.
-        var tempPath = Path.Combine(Path.GetTempPath(), $"octagrid-{Guid.NewGuid():N}.3mf");
-
-        await using var fs = new FileStream(
-            tempPath,
-            FileMode.CreateNew,
-            FileAccess.ReadWrite,
-            FileShare.None,
-            bufferSize: 81920,
-            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await using var fs = CreateTemporaryFile();
 
         await DownloadWholeAsync(source, item, fs, PrintFileLimits.MaxFileBytes, ct);
         fs.Position = 0;
@@ -458,13 +471,7 @@ internal static class TailThreeMfFtpReader
         // Small files, and files the ranged read cannot handle (ZIP64), are downloaded whole.
         await using var file = item.Size <= SmallFileThreshold
             ? new MemoryStream((int)item.Size)
-            : (Stream)new FileStream(
-                Path.Combine(Path.GetTempPath(), $"octagrid-{Guid.NewGuid():N}.3mf"),
-                FileMode.CreateNew,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                bufferSize: 81920,
-                FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+            : (Stream)CreateTemporaryFile();
         var maxBytes = item.Size <= SmallFileThreshold ? SmallFileThreshold : PrintFileLimits.MaxFileBytes;
         if (!await DownloadWholeAsync(source, item, file, maxBytes, ct))
         {

@@ -15,6 +15,8 @@ internal sealed class LimitedWriteStream : Stream
         _maxBytes = maxBytes;
     }
 
+    internal Stream Inner => _inner;
+
     public override bool CanRead => _inner.CanRead;
 
     public override bool CanSeek => _inner.CanSeek;
