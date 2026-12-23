@@ -38,6 +38,9 @@ internal static class MoonrakerJson
         };
     }
 
+    /// <summary>Whether a number of seconds fits a <see cref="TimeSpan"/>; infinity and NaN do not.</summary>
+    public static bool FitsTimeSpan(double seconds) => Math.Abs(seconds) < TimeSpan.MaxValue.TotalSeconds;
+
     extension(JsonElement element)
     {
         public bool TryGetDouble(string propertyName, out double value)

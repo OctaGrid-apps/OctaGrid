@@ -92,8 +92,8 @@ internal sealed class MoonrakerFileClient(
             return default;
         }
 
-        double? estimatedTime = metadata.TryGetProperty("estimated_time", out var est) && est.ValueKind == JsonValueKind.Number
-            ? est.GetDouble()
+        double? estimatedTime = metadata.TryGetDouble("estimated_time", out var estimate) && MoonrakerJson.FitsTimeSpan(estimate)
+            ? estimate
             : null;
 
         var size = metadata.TryGetProperty("size", out var fileSize) && fileSize.ValueKind == JsonValueKind.Number

@@ -157,6 +157,19 @@ public class MoonrakerPrintTimeTests
         Assert.Null(sink.Sent[^1].PrintStatus.FilamentUsedMm);
     }
 
+    [Theory]
+    [InlineData("1e999")]
+    [InlineData("1e300")]
+    public void A_time_left_no_duration_can_hold_is_unknown_and_the_update_still_arrives(string elapsed)
+    {
+        var (listener, sink) = Printing();
+
+        listener.OnStatusUpdate(Json("""{"print_stats":{"print_duration":ELAPSED},"display_status":{"progress":0.25}}""".Replace("ELAPSED", elapsed)), 1);
+
+        Assert.Null(RemainingTime(sink));
+        Assert.Equal(0.25, sink.Sent[^1].PrintStatus.Progress);
+    }
+
     [Fact]
     public void The_filament_a_job_used_is_reported_in_whole_millimetres_and_kept_between_updates()
     {
