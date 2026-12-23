@@ -20,8 +20,8 @@ internal static class PrivateFolder
     /// <exception cref="IOException">The folder is a link, belongs to another account or cannot be created.</exception>
     public static void Create(string path)
     {
-        // With a separator at the end, Unix looks at what a link leads to instead of at the link.
-        path = Path.TrimEndingDirectorySeparator(path);
+        // With a separator or a dot at the end, Unix looks at what a link leads to instead of at the link.
+        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (new DirectoryInfo(path).LinkTarget is not null)
         {
             throw new IOException($"The folder '{path}' is a link to another place, so OctaGrid does not use it. Delete the link and try again.");

@@ -16,15 +16,17 @@ public sealed class PrivateFolderTests : IDisposable
     public void Dispose() => Directory.Delete(_work, recursive: true);
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_link_is_refused_and_named(bool trailingSeparator)
+    [InlineData("")]
+    [InlineData("/")]
+    [InlineData("//")]
+    [InlineData("/.")]
+    public void A_link_is_refused_and_named(string ending)
     {
         var elsewhere = Path.Combine(_work, "elsewhere");
         Directory.CreateDirectory(elsewhere);
         FolderLink.Create(Folder, elsewhere);
 
-        var error = Assert.Throws<IOException>(() => PrivateFolder.Create(trailingSeparator ? Folder + Path.DirectorySeparatorChar : Folder));
+        var error = Assert.Throws<IOException>(() => PrivateFolder.Create(Folder + ending));
 
         Assert.Contains(Folder, error.Message);
     }

@@ -31,6 +31,9 @@ public sealed class AgentUploads : IDisposable
     private static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromMinutes(10);
 
     private readonly string _folder;
+
+    // An upload that is being completed is closed for a moment, and the cleanup deletes old files that nobody has open.
+    private readonly Lock _handover = new();
     private readonly TimeSpan _idleTimeout;
     private readonly ILogger<AgentUploads> _logger;
     private readonly long _maxBytes;
@@ -77,7 +80,11 @@ public sealed class AgentUploads : IDisposable
         }
 
         PrivateFolder.CreateForRequest(_folder, "upload");
-        PrivateFolder.DeleteLeftovers(_folder, _time, FileExtension, PackageExtension);
+        lock (_handover)
+        {
+            PrivateFolder.DeleteLeftovers(_folder, _time, FileExtension, PackageExtension);
+        }
+
         var id = Guid.NewGuid();
         var path = Path.Combine(_folder, $"{id:N}{FileExtension}");
         _uploads[id] = new Upload(path, OpenFile(path), _time.GetUtcNow());
@@ -145,22 +152,26 @@ public sealed class AgentUploads : IDisposable
             await upload.Gate.WaitAsync(cancellationToken);
             try
             {
-                await upload.Stream!.DisposeAsync();
-                upload.Stream = null;
+                await upload.Stream!.FlushAsync(cancellationToken);
+                lock (_handover)
+                {
+                    upload.Stream.Dispose();
+                    upload.Stream = null;
+
+                    if (!string.IsNullOrEmpty(extension))
+                    {
+                        var path = Path.ChangeExtension(upload.Path, extension);
+                        File.Move(upload.Path, path);
+                        upload.Path = path;
+                    }
+
+                    return new ReceivedUpload(upload.Path, upload.Length, _logger);
+                }
             }
             finally
             {
                 upload.Gate.Release();
             }
-
-            if (!string.IsNullOrEmpty(extension))
-            {
-                var path = Path.ChangeExtension(upload.Path, extension);
-                File.Move(upload.Path, path);
-                upload.Path = path;
-            }
-
-            return new ReceivedUpload(upload.Path, upload.Length, _logger);
         }
         catch
         {

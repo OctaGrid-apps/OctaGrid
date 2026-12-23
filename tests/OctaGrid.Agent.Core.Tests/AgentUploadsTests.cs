@@ -272,6 +272,37 @@ public sealed class AgentUploadsTests : IDisposable
     }
 
     [Fact]
+    public async Task An_old_upload_survives_the_cleanup_of_another_that_starts_while_it_completes()
+    {
+        var time = new ManualTime { Now = TimeProvider.System.GetUtcNow() };
+        AgentUploads? uploads = null;
+        Task<Guid>? other = null;
+        uploads = new AgentUploads(_folder, idleTimeout: TimeSpan.FromDays(10), timeProvider: time)
+        {
+            OpenFile = path => other is not null
+                ? new FileStream(path, FileMode.CreateNew)
+                : new ClosingStream(path, () =>
+                {
+                    // Without protection the other upload starts, and cleans up, within this wait.
+                    other = Task.Run(() => uploads!.Begin(null));
+                    other.Wait(TimeSpan.FromMilliseconds(500));
+                }),
+        };
+        using (uploads)
+        {
+            var id = uploads.Begin(null);
+            await uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct);
+            time.Now += TimeSpan.FromDays(2);
+
+            using var received = await uploads.CompleteAsync(id, ".octaext", Ct);
+
+            Assert.Equal(1, received.Length);
+            Assert.True(File.Exists(received.Path));
+            await other!;
+        }
+    }
+
+    [Fact]
     public async Task An_abort_during_a_write_waits_for_the_write_then_discards_the_upload()
     {
         HeldStream? stream = null;
@@ -290,6 +321,24 @@ public sealed class AgentUploadsTests : IDisposable
         Assert.False(stream.DisposedDuringWrite);
         Assert.Empty(FilesOnDisk());
         await Assert.ThrowsAsync<ValidationException>(() => uploads.AppendAsync(id, 1, new byte[] { 2 }, Ct));
+    }
+
+    /// <summary>A file stream that calls back once, right after its file was closed.</summary>
+    private sealed class ClosingStream : FileStream
+    {
+        private Action? _closed;
+
+        public ClosingStream(string path, Action closed)
+            : base(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true)
+        {
+            _closed = closed;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            Interlocked.Exchange(ref _closed, null)?.Invoke();
+        }
     }
 
     /// <summary>A file stream whose writes wait until the test lets them finish.</summary>

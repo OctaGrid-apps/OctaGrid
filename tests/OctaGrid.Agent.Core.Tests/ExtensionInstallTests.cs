@@ -354,6 +354,19 @@ public sealed class ExtensionInstallTests : IDisposable
     }
 
     [Fact]
+    public void An_approval_applies_when_only_the_case_of_the_id_differs()
+    {
+        var (installer, store) = Create();
+        installer.Install(Package("sample"));
+        store.SaveTrusted(new Dictionary<string, string> { [TrustSampleConnector.Id.ToUpperInvariant()] = "1.0.0" });
+
+        var (manager, _) = Create(store);
+        manager.LoadInstalledExtensions();
+
+        Assert.Equal(ExtensionState.Loaded, Assert.Single(manager.GetExtensions()).State);
+    }
+
+    [Fact]
     public void Approving_something_that_is_not_waiting_fails()
     {
         var (manager, _) = Create();
