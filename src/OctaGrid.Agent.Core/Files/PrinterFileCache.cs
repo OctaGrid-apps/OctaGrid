@@ -13,8 +13,14 @@ namespace OctaGrid.Agent.Core.Files;
 /// An entry is valid while the file's name, size and modified time match the ones it was read with.
 /// <para>
 /// Entries outlive their file's listing, so a card that is swapped back in is not read again. An entry is
-/// removed after <c>maxAge</c> without a listing showing it, oldest first when the total passes
-/// <c>maxBytes</c>, and with its printer's folder when the printer is no longer the agent's.
+/// removed after <c>maxAge</c> (and up to <see cref="LastSeenSaveInterval"/> more) without a listing showing it,
+/// and with its printer's folder when the printer is no longer the agent's.
+/// </para>
+/// <para>
+/// A printer decides what its listings say, so each printer has limits of its own, next to <c>maxBytes</c> for all
+/// printers together. Past a limit only that printer's files missing from its last listing make room, seen longest
+/// ago first. When that is not enough the new details or thumbnail are not kept: replacing files that are still listed
+/// would read them again, and save the index, with every refresh.
 /// </para>
 /// Best effort: disk errors are logged and the file is read from the printer instead.
 /// </summary>
@@ -26,12 +32,28 @@ public sealed class PrinterFileCache
     /// <summary>The most the cache keeps on disk, details and thumbnails together.</summary>
     public const long DefaultMaxBytes = 256L * 1024 * 1024;
 
+    /// <summary>The most one printer's files keep on disk, details and thumbnails together.</summary>
+    public const long DefaultMaxPrinterBytes = 64L * 1024 * 1024;
+
+    /// <summary>The most files of one printer that are kept.</summary>
+    public const int DefaultMaxPrinterEntries = 5000;
+
+    /// <summary>The most one printer's index takes. It is read and written whole.</summary>
+    public const long MaxPrinterIndexBytes = 8L * 1024 * 1024;
+
+    /// <summary>
+    /// How far a saved last-seen time may fall behind, so a listing that changes nothing else is not saved each time.
+    /// </summary>
+    public static readonly TimeSpan LastSeenSaveInterval = TimeSpan.FromHours(12);
+
     private const string IndexFileName = "index.json";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ILogger _logger;
     private readonly long _maxBytes;
+    private readonly long _maxPrinterBytes;
+    private readonly int _maxPrinterEntries;
     private readonly TimeSpan _maxAge;
     private readonly Dictionary<Guid, PrinterIndex> _printers = [];
     private readonly string _root;
@@ -44,13 +66,17 @@ public sealed class PrinterFileCache
         TimeProvider? time = null,
         ILogger<PrinterFileCache>? logger = null,
         TimeSpan? maxAge = null,
-        long maxBytes = DefaultMaxBytes)
+        long maxBytes = DefaultMaxBytes,
+        long maxPrinterBytes = DefaultMaxPrinterBytes,
+        int maxPrinterEntries = DefaultMaxPrinterEntries)
     {
         _root = root;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<PrinterFileCache>.Instance;
         _maxAge = maxAge ?? DefaultMaxAge;
         _maxBytes = maxBytes;
+        _maxPrinterBytes = maxPrinterBytes;
+        _maxPrinterEntries = maxPrinterEntries;
 
         // A folder whose name is not a printer id, so the cache's own loading and cleanup leave it alone.
         Jobs = new PrinterJobPictures(Path.Combine(root, "jobs"), _logger, _time);
@@ -64,7 +90,7 @@ public sealed class PrinterFileCache
 
     /// <summary>
     /// Records a printer's file listing and returns it with cached details filled in. Details the listing
-    /// itself carries are cached.
+    /// itself carries are cached, within the limits; the returned listing is always complete.
     /// </summary>
     public async Task<IReadOnlyList<PrintMetadata>> ApplyListingAsync(
         Guid printerId, IReadOnlyList<PrintMetadata> listing, CancellationToken cancellationToken)
@@ -83,35 +109,37 @@ public sealed class PrinterFileCache
             }
 
             var result = new List<PrintMetadata>(listing.Count);
+            var described = new List<Entry>();
             foreach (var file in listing)
             {
-                var key = Key(file.FileName, file.FileSize, file.ModifiedAt);
-                if (printer.Entries.TryGetValue(key, out var entry))
+                printer.Entries.TryGetValue(Key(file.FileName, file.FileSize, file.ModifiedAt), out var entry);
+                if (entry is not null)
                 {
                     entry.LastSeen = now;
-                    result.Add(file.DetailsPending && entry.Metadata is { } cached && HasDetails(cached) ? cached : file);
-                    if (!file.DetailsPending && entry.Metadata is null)
+                    if (entry.SavedLastSeen is { } saved && (now - saved).Duration() >= LastSeenSaveInterval)
                     {
-                        entry.Metadata = file;
+                        printer.Dirty = true;
                     }
                 }
-                else
+
+                result.Add(file.DetailsPending && entry?.Metadata is { } cached ? cached : file);
+                if (!file.DetailsPending && HasDetails(file) && entry?.Metadata is null)
                 {
-                    printer.Entries[key] = new Entry
-                    {
-                        Name = file.FileName,
-                        Size = file.FileSize,
-                        ModifiedAt = file.ModifiedAt,
-                        LastSeen = now,
-                        Metadata = file.DetailsPending ? null : file,
-                    };
-                    result.Add(file);
+                    described.Add((entry ?? NewEntry(file.FileName, file.FileSize, file.ModifiedAt, now)) with { Metadata = file });
                 }
             }
 
-            printer.Dirty = true;
             RemoveExpired(printer, now);
-            await SaveAsync(printer, cancellationToken);
+            await LoadAllAsync(cancellationToken);
+            var unlisted = UnlistedOf(printer);
+
+            // Of a name listed twice only the last file can be asked for, so only that one is kept.
+            foreach (var entry in described.Where(e => IsListed(printer, e)))
+            {
+                TryKeep(printer, entry, unlisted);
+            }
+
+            await SaveIfChangedAsync(printer, cancellationToken);
             return result;
         }
         finally
@@ -128,16 +156,17 @@ public sealed class PrinterFileCache
         try
         {
             var printer = await PrinterAsync(printerId, cancellationToken);
+            await LoadAllAsync(cancellationToken);
+            var unlisted = UnlistedOf(printer);
             foreach (var file in details.Where(f => !f.DetailsPending))
             {
                 if (EntryOfListed(printer, file.FileName) is { } entry)
                 {
-                    entry.Metadata = file;
-                    printer.Dirty = true;
+                    TryKeep(printer, entry with { Metadata = HasDetails(file) ? file : null }, unlisted);
                 }
             }
 
-            await SaveAsync(printer, cancellationToken);
+            await SaveIfChangedAsync(printer, cancellationToken);
         }
         finally
         {
@@ -167,9 +196,7 @@ public sealed class PrinterFileCache
             {
                 _logger.LogDebug(ex, "Cached thumbnail of '{FileName}' on printer {PrinterId} could not be read",
                     fileName, printerId);
-                entry.ThumbnailFile = null;
-                entry.ThumbnailBytes = 0;
-                printer.Dirty = true;
+                DropThumbnail(printer, entry);
                 return null;
             }
         }
@@ -181,13 +208,13 @@ public sealed class PrinterFileCache
 
     /// <summary>
     /// Caches the thumbnail of a file in the last listing. A missing thumbnail is never cached: connectors
-    /// also return null when the read failed.
+    /// also return null when the read failed. One over <see cref="PrinterJobPictures.MaxPictureBytes"/> is not either.
     /// </summary>
     public async Task StoreThumbnailAsync(
         Guid printerId, string fileName, PrintThumbnail thumbnail, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(thumbnail);
-        if (thumbnail.Data.Length == 0)
+        if (thumbnail.Data.Length is 0 or > PrinterJobPictures.MaxPictureBytes)
         {
             return;
         }
@@ -196,30 +223,40 @@ public sealed class PrinterFileCache
         try
         {
             var printer = await PrinterAsync(printerId, cancellationToken);
-            if (EntryOfListed(printer, fileName) is not { } entry)
+            await LoadAllAsync(cancellationToken);
+            if (EntryOfListed(printer, fileName) is not { } listed)
             {
                 return;
             }
 
-            try
+            var file = $"{Hash(listed.Key)}.img";
+            var entry = listed with
             {
-                DeleteThumbnail(printerId, entry);
-                Directory.CreateDirectory(Folder(printerId));
-                var file = $"{Hash(entry.Key)}.img";
-                await File.WriteAllBytesAsync(Path.Combine(Folder(printerId), file), thumbnail.Data, cancellationToken);
-                entry.ThumbnailFile = file;
-                entry.ThumbnailContentType = thumbnail.ContentType;
-                entry.ThumbnailBytes = thumbnail.Data.Length;
-                printer.Dirty = true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                ThumbnailFile = file,
+                ThumbnailContentType = thumbnail.ContentType,
+                ThumbnailBytes = thumbnail.Data.Length,
+            };
+            if (TryKeep(printer, entry, UnlistedOf(printer)))
             {
-                _logger.LogDebug(ex, "Thumbnail of '{FileName}' on printer {PrinterId} could not be cached",
-                    fileName, printerId);
+                try
+                {
+                    Directory.CreateDirectory(Folder(printerId));
+                    await File.WriteAllBytesAsync(Path.Combine(Folder(printerId), file), thumbnail.Data, cancellationToken);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogDebug(ex, "Thumbnail of '{FileName}' on printer {PrinterId} could not be cached",
+                        fileName, printerId);
+                    DropThumbnail(printer, entry);
+                }
+                catch (OperationCanceledException)
+                {
+                    DropThumbnail(printer, entry);
+                    throw;
+                }
             }
 
-            await SaveAsync(printer, cancellationToken);
-            await EnforceSizeLimitAsync(cancellationToken);
+            await SaveIfChangedAsync(printer, cancellationToken);
         }
         finally
         {
@@ -251,10 +288,18 @@ public sealed class PrinterFileCache
             foreach (var printer in _printers.Values.ToList())
             {
                 RemoveExpired(printer, now);
-                await SaveAsync(printer, cancellationToken);
             }
 
-            await EnforceSizeLimitAsync(cancellationToken);
+            TrimToTotalLimit();
+            foreach (var printer in _printers.Values)
+            {
+                DeleteLeftoverThumbnails(printer);
+            }
+
+            foreach (var printer in _printers.Values)
+            {
+                await SaveIfChangedAsync(printer, cancellationToken);
+            }
         }
         finally
         {
@@ -266,62 +311,166 @@ public sealed class PrinterFileCache
 
     private void RemoveExpired(PrinterIndex printer, DateTimeOffset now)
     {
-        foreach (var (key, entry) in printer.Entries.Where(e => now - e.Value.LastSeen > _maxAge).ToList())
+        foreach (var entry in printer.Entries.Values.Where(e => now - e.LastSeen > _maxAge + LastSeenSaveInterval).ToList())
         {
-            RemoveEntry(printer, key, entry);
+            RemoveEntry(printer, entry);
         }
     }
 
-    private async Task EnforceSizeLimitAsync(CancellationToken cancellationToken)
+    // Stores the entry in place of the one its file has, if any. False when it was not kept: there is no room, or it
+    // has nothing worth keeping. For lack of room the file's old entry stays as it was.
+    private bool TryKeep(PrinterIndex printer, Entry entry, Lazy<Unlisted> unlisted)
     {
-        var total = _printers.Values.SelectMany(p => p.Entries.Values).Sum(e => e.Bytes);
+        printer.Entries.TryGetValue(entry.Key, out var current);
+        if (entry == current)
+        {
+            return true;
+        }
+
+        if (entry.IsEmpty)
+        {
+            if (current is not null)
+            {
+                RemoveEntry(printer, current);
+            }
+
+            return false;
+        }
+
+        if (!TryMakeRoom(printer, entry, current, unlisted))
+        {
+            return false;
+        }
+
+        printer.Set(entry);
+        printer.Dirty |= entry.SavedLastSeen is not null;
+        return true;
+    }
+
+    private bool TryMakeRoom(PrinterIndex printer, Entry entry, Entry? current, Lazy<Unlisted> unlisted)
+    {
+        var addedEntries = current is null ? 1 : 0;
+        var addedIndexBytes = entry.IndexBytes - (current?.IndexBytes ?? 0);
+        var addedBytes = addedIndexBytes + entry.ThumbnailBytes - (current?.ThumbnailBytes ?? 0);
+        var otherPrinters = _printers.Values.Where(p => p != printer).Sum(p => p.Bytes);
+
+        if (Fits(0, 0, 0))
+        {
+            return true;
+        }
+
+        // Checked before anything goes, so a file that cannot fit costs the printer nothing.
+        var removable = unlisted.Value;
+        if (!Fits(removable.Entries.Count, removable.IndexBytes, removable.Bytes))
+        {
+            return false;
+        }
+
+        while (!Fits(0, 0, 0))
+        {
+            RemoveEntry(printer, removable.Dequeue());
+        }
+
+        return true;
+
+        bool Fits(int freedEntries, long freedIndexBytes, long freedBytes)
+        {
+            var bytes = printer.Bytes + addedBytes - freedBytes;
+            return printer.Entries.Count + addedEntries - freedEntries <= _maxPrinterEntries
+                && printer.IndexBytes + addedIndexBytes - freedIndexBytes <= MaxPrinterIndexBytes
+                && bytes <= _maxPrinterBytes
+                && otherPrinters + bytes <= _maxBytes;
+        }
+    }
+
+    // Built only when room is needed: most changes fit.
+    private static Lazy<Unlisted> UnlistedOf(PrinterIndex printer) =>
+        new(() => new Unlisted(printer.Entries.Values.Where(e => !IsListed(printer, e)).OrderBy(e => e.LastSeen)));
+
+    private static bool IsListed(PrinterIndex printer, Entry entry) =>
+        printer.Listed.TryGetValue(entry.Name, out var listed) && listed == (entry.Size, entry.ModifiedAt);
+
+    // An index saved before the limits, or with other ones, can be past them.
+    private void TrimToPrinterLimits(PrinterIndex printer)
+    {
+        foreach (var entry in printer.Entries.Values.OrderBy(e => e.LastSeen).ToList())
+        {
+            if (printer.Entries.Count <= _maxPrinterEntries && printer.IndexBytes <= MaxPrinterIndexBytes && printer.Bytes <= _maxPrinterBytes)
+            {
+                return;
+            }
+
+            RemoveEntry(printer, entry);
+        }
+    }
+
+    private void TrimToTotalLimit()
+    {
+        var total = _printers.Values.Sum(p => p.Bytes);
         if (total <= _maxBytes)
         {
             return;
         }
 
         var oldestFirst = _printers.Values
-            .SelectMany(p => p.Entries.Select(e => (Printer: p, e.Key, Entry: e.Value)))
+            .SelectMany(p => p.Entries.Values.Select(e => (Printer: p, Entry: e)))
             .OrderBy(e => e.Entry.LastSeen)
             .ToList();
-        foreach (var (printer, key, entry) in oldestFirst)
+        foreach (var (printer, entry) in oldestFirst)
         {
             if (total <= _maxBytes)
             {
-                break;
+                return;
             }
 
             total -= entry.Bytes;
-            RemoveEntry(printer, key, entry);
-        }
-
-        foreach (var printer in _printers.Values.ToList())
-        {
-            await SaveAsync(printer, cancellationToken);
+            RemoveEntry(printer, entry);
         }
     }
 
-    private void RemoveEntry(PrinterIndex printer, string key, Entry entry)
+    private void RemoveEntry(PrinterIndex printer, Entry entry)
     {
-        DeleteThumbnail(printer.Id, entry);
-        printer.Entries.Remove(key);
-        printer.Dirty = true;
+        DeleteThumbnail(printer.Id, entry.ThumbnailFile);
+        printer.Remove(entry.Key);
+        printer.Dirty |= entry.SavedLastSeen is not null;
+    }
+
+    private void DropThumbnail(PrinterIndex printer, Entry entry)
+    {
+        var without = entry with { ThumbnailFile = null, ThumbnailContentType = null, ThumbnailBytes = 0 };
+        if (without.IsEmpty)
+        {
+            RemoveEntry(printer, entry);
+            return;
+        }
+
+        DeleteThumbnail(printer.Id, entry.ThumbnailFile);
+        printer.Set(without);
+        printer.Dirty |= entry.SavedLastSeen is not null;
     }
 
     // Connectors may describe a file whose read failed with what the listing said, so an entry without any details
-    // does not show that the file has none.
-    private static bool HasDetails(PrintMetadata file) =>
-        file.MaterialType is not null
-        || file.NozzleDiameter is not null
-        || file.EstimatedTimeSeconds is not null
-        || file.FilamentWeightGrams is not null
-        || file.FilamentLengthMm is not null;
+    // does not show that the file has none. A number too large for a double is read from the printer as infinity, which
+    // JSON cannot hold. Neither is kept, so the file is asked for again.
+    private static bool HasDetails(PrintMetadata file)
+    {
+        double?[] numbers =
+        [
+            file.NozzleDiameter, file.EstimatedTimeSeconds, file.FilamentWeightGrams, file.FilamentLengthMm,
+        ];
+        return numbers.All(n => n is null || double.IsFinite(n.Value))
+            && (file.MaterialType is not null || numbers.Any(n => n is not null));
+    }
 
-    private static Entry? EntryOfListed(PrinterIndex printer, string fileName) =>
-        printer.Listed.TryGetValue(fileName, out var listed) &&
-        printer.Entries.TryGetValue(Key(fileName, listed.Size, listed.ModifiedAt), out var entry)
-            ? entry
+    // The entry of a file in the last listing, a new one when nothing of it is kept; null for a file not in it.
+    private Entry? EntryOfListed(PrinterIndex printer, string fileName) =>
+        printer.Listed.TryGetValue(fileName, out var listed)
+            ? printer.Entries.GetValueOrDefault(Key(fileName, listed.Size, listed.ModifiedAt))
+                ?? NewEntry(fileName, listed.Size, listed.ModifiedAt, _time.GetUtcNow())
             : null;
+
+    private static Entry NewEntry(string name, long size, DateTimeOffset? modifiedAt, DateTimeOffset now) =>
+        new() { Name = name, Size = size, ModifiedAt = modifiedAt, LastSeen = now };
 
     private async Task<PrinterIndex> PrinterAsync(Guid printerId, CancellationToken cancellationToken)
     {
@@ -369,18 +518,38 @@ public sealed class PrinterFileCache
         {
             if (File.Exists(path))
             {
+                if (new FileInfo(path).Length > MaxPrinterIndexBytes)
+                {
+                    _logger.LogWarning("The file cache of printer {PrinterId} is too large to read and is reset", printerId);
+                    DeleteFolder(printerId);
+                    return new PrinterIndex(printerId);
+                }
+
                 await using var stream = File.OpenRead(path);
                 var stored = await JsonSerializer.DeserializeAsync<StoredIndex>(stream, JsonOptions, cancellationToken);
                 if (stored is not null)
                 {
-                    // Indexer, not ToDictionary: an index from an older key format may repeat a key.
-                    var entries = new Dictionary<string, Entry>(stored.Entries.Count);
+                    var printer = new PrinterIndex(printerId);
                     foreach (var entry in stored.Entries)
                     {
-                        entries[entry.Key] = entry;
+                        // Metadata without details was saved before only details were.
+                        var kept = entry with
+                        {
+                            Metadata = entry.Metadata is { } metadata && HasDetails(metadata) ? metadata : null,
+                            SavedLastSeen = entry.LastSeen,
+                        };
+                        if (kept.IsEmpty)
+                        {
+                            printer.Dirty = true;
+                        }
+                        else
+                        {
+                            printer.Set(kept);
+                        }
                     }
 
-                    return new PrinterIndex(printerId, entries);
+                    TrimToPrinterLimits(printer);
+                    return printer;
                 }
             }
         }
@@ -390,12 +559,12 @@ public sealed class PrinterFileCache
             DeleteFolder(printerId);
         }
 
-        return new PrinterIndex(printerId, []);
+        return new PrinterIndex(printerId);
     }
 
-    private async Task SaveAsync(PrinterIndex printer, CancellationToken cancellationToken)
+    private async Task SaveIfChangedAsync(PrinterIndex printer, CancellationToken cancellationToken)
     {
-        if (!printer.Dirty)
+        if (!printer.Dirty && printer.Entries.Values.All(e => e.SavedLastSeen is not null))
         {
             return;
         }
@@ -424,6 +593,10 @@ public sealed class PrinterFileCache
             }
 
             printer.Dirty = false;
+            foreach (var entry in printer.Entries.Values)
+            {
+                entry.SavedLastSeen = entry.LastSeen;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -431,9 +604,9 @@ public sealed class PrinterFileCache
         }
     }
 
-    private void DeleteThumbnail(Guid printerId, Entry entry)
+    private void DeleteThumbnail(Guid printerId, string? file)
     {
-        if (entry.ThumbnailFile is { } file)
+        if (file is not null)
         {
             try
             {
@@ -445,10 +618,29 @@ public sealed class PrinterFileCache
                     file, printerId);
             }
         }
+    }
 
-        entry.ThumbnailFile = null;
-        entry.ThumbnailContentType = null;
-        entry.ThumbnailBytes = 0;
+    // Thumbnails whose entry is gone: their deletion failed, or the agent stopped before it saved the index.
+    private void DeleteLeftoverThumbnails(PrinterIndex printer)
+    {
+        try
+        {
+            var folder = Folder(printer.Id);
+            if (!Directory.Exists(folder))
+            {
+                return;
+            }
+
+            var kept = printer.Entries.Values.Select(e => e.ThumbnailFile).ToHashSet();
+            foreach (var file in Directory.EnumerateFiles(folder, "*.img").Select(Path.GetFileName).Where(f => !kept.Contains(f)))
+            {
+                DeleteThumbnail(printer.Id, file);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Leftover thumbnails of printer {PrinterId} could not be listed", printer.Id);
+        }
     }
 
     private void DeleteFolder(Guid printerId)
@@ -478,48 +670,112 @@ public sealed class PrinterFileCache
 
     private sealed class PrinterIndex
     {
-        public PrinterIndex(Guid id, Dictionary<string, Entry> entries)
+        private readonly Dictionary<string, Entry> _entries = [];
+
+        public PrinterIndex(Guid id)
         {
             Id = id;
-            Entries = entries;
         }
 
         public Guid Id { get; }
 
-        public Dictionary<string, Entry> Entries { get; }
+        public IReadOnlyDictionary<string, Entry> Entries => _entries;
+
+        public long IndexBytes { get; private set; }
+
+        /// <summary>What the index and the thumbnails take together.</summary>
+        public long Bytes { get; private set; }
+
+        public void Set(Entry entry)
+        {
+            Remove(entry.Key);
+            _entries[entry.Key] = entry;
+            IndexBytes += entry.IndexBytes;
+            Bytes += entry.Bytes;
+        }
+
+        public void Remove(string key)
+        {
+            if (_entries.Remove(key, out var removed))
+            {
+                IndexBytes -= removed.IndexBytes;
+                Bytes -= removed.Bytes;
+            }
+        }
 
         /// <summary>Files of the last listing by name, for checking single-file requests.</summary>
         public Dictionary<string, (long Size, DateTimeOffset? ModifiedAt)> Listed { get; set; } =
             [with(StringComparer.Ordinal)];
 
+        /// <summary>Whether the saved index is out of date for more than entries that were never saved.</summary>
         public bool Dirty { get; set; }
     }
 
     private sealed record StoredIndex(List<Entry> Entries);
 
-    private sealed class Entry
+    /// <summary>A printer's files that its last listing did not show, seen longest ago first.</summary>
+    private sealed class Unlisted
+    {
+        public Unlisted(IEnumerable<Entry> oldestFirst)
+        {
+            Entries = new Queue<Entry>(oldestFirst);
+            IndexBytes = Entries.Sum(e => e.IndexBytes);
+            Bytes = Entries.Sum(e => e.Bytes);
+        }
+
+        public Queue<Entry> Entries { get; }
+
+        public long IndexBytes { get; private set; }
+
+        public long Bytes { get; private set; }
+
+        public Entry Dequeue()
+        {
+            var entry = Entries.Dequeue();
+            IndexBytes -= entry.IndexBytes;
+            Bytes -= entry.Bytes;
+            return entry;
+        }
+    }
+
+    private sealed record Entry
     {
         public required string Name { get; init; }
 
         public DateTimeOffset LastSeen { get; set; }
 
-        public PrintMetadata? Metadata { get; set; }
+        public PrintMetadata? Metadata { get; init; }
 
-        public string? ThumbnailFile { get; set; }
+        public string? ThumbnailFile { get; init; }
 
-        public string? ThumbnailContentType { get; set; }
+        public string? ThumbnailContentType { get; init; }
 
-        public long ThumbnailBytes { get; set; }
+        public long ThumbnailBytes { get; init; }
 
         public long Size { get; init; }
 
         public DateTimeOffset? ModifiedAt { get; init; }
 
-        // Size on disk: the thumbnail plus an estimate for the entry's share of the index.
+        /// <summary><see cref="LastSeen"/> as the saved index has it; null for an entry that was never saved.</summary>
         [JsonIgnore]
-        public long Bytes => ThumbnailBytes + 512;
+        public DateTimeOffset? SavedLastSeen { get; set; }
+
+        [JsonIgnore]
+        public bool IsEmpty => ThumbnailFile is null && Metadata is null;
+
+        [JsonIgnore]
+        public long Bytes => ThumbnailBytes + IndexBytes;
+
+        // The most the entry can take in the index: its property names, numbers and dates, and its text escaped.
+        [JsonIgnore]
+        public long IndexBytes =>
+            640 + EscapedBytes(Name) + EscapedBytes(Metadata?.FileName) + EscapedBytes(Metadata?.MaterialType) +
+            EscapedBytes(ThumbnailContentType);
 
         [JsonIgnore]
         public string Key => PrinterFileCache.Key(Name, Size, ModifiedAt);
+
+        // JSON writes any other character as up to six bytes (\u0000).
+        private static long EscapedBytes(string? text) => text?.Sum(c => char.IsAsciiLetterOrDigit(c) ? 1L : 6L) ?? 0;
     }
 }
