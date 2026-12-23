@@ -92,9 +92,17 @@ public sealed class ExtensionLoader
     private readonly ExtensionVersion _host;
     private readonly ILoggerFactory? _loggerFactory;
     private readonly ILogger _logger;
+    private readonly string _shadowRoot;
 
-    public ExtensionLoader(ExtensionVersion? hostVersion = null, ILoggerFactory? loggerFactory = null)
+    /// <param name="hostVersion">The version extensions must fit. Defaults to the running host's.</param>
+    /// <param name="loggerFactory">Used for the loader's own log and handed to connectors that ask for it.</param>
+    /// <param name="shadowRoot">
+    /// Where developer-mode extensions are copied to before they are loaded. Defaults to a folder in
+    /// <see cref="AgentLocalData.Temporary"/>. Only the current user may be able to change its parent folders.
+    /// </param>
+    public ExtensionLoader(ExtensionVersion? hostVersion = null, ILoggerFactory? loggerFactory = null, string? shadowRoot = null)
     {
+        _shadowRoot = shadowRoot ?? Path.Combine(AgentLocalData.Temporary, "extensions-dev");
         _host = hostVersion ?? ExtensionVersion.Host;
         _loggerFactory = loggerFactory;
         _logger = loggerFactory?.CreateLogger<ExtensionLoader>() ?? NullLogger<ExtensionLoader>.Instance;
@@ -239,26 +247,33 @@ public sealed class ExtensionLoader
     private static ExtensionLoadResult Fail(string folder, ExtensionManifest? manifest, ExtensionState state, string message) =>
         new(folder, manifest, state, message, null);
 
-    /// <summary>Where developer-mode extensions are copied to before they are loaded.</summary>
-    private static string ShadowRoot => Path.Combine(Path.GetTempPath(), "OctaGrid-extensions-dev");
-
     /// <summary>
     /// Deletes the shadow copies that earlier runs left behind (they cannot be deleted while the process that loaded them
     /// is still running). Only copies that have not been touched for <paramref name="olderThan"/> (an hour by default)
     /// are removed, so a copy another OctaGrid has just made, and is about to load, is never taken away; copies that are
-    /// still in use are skipped.
+    /// still in use are skipped. Nothing is removed when the folder that holds the copies is not private.
     /// </summary>
     /// <param name="olderThan">How long a copy must have been left untouched before it is removed.</param>
     /// <param name="time">The clock the copies' last write times are compared with. Defaults to the system clock.</param>
-    public static void CleanUpShadowCopies(TimeSpan? olderThan = null, TimeProvider? time = null)
+    public void CleanUpShadowCopies(TimeSpan? olderThan = null, TimeProvider? time = null)
     {
         var cutoff = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime - (olderThan ?? TimeSpan.FromHours(1));
-        if (!Directory.Exists(ShadowRoot))
+        if (!Directory.Exists(_shadowRoot))
         {
             return;
         }
 
-        foreach (var folder in Directory.EnumerateDirectories(ShadowRoot))
+        try
+        {
+            PrivateFolder.Create(_shadowRoot);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "Old copies of developer extensions were not cleaned up");
+            return;
+        }
+
+        foreach (var folder in Directory.EnumerateDirectories(_shadowRoot))
         {
             if (Directory.GetLastWriteTimeUtc(folder) > cutoff)
             {
@@ -298,7 +313,8 @@ public sealed class ExtensionLoader
 
         // Developer mode: run a copy, so that building the extension again can overwrite the original files while the
         // old version is still loaded, and use a context the host can unload before it loads the new build.
-        var shadow = Path.Combine(ShadowRoot, Guid.NewGuid().ToString("N"));
+        var shadow = Path.Combine(_shadowRoot, Guid.NewGuid().ToString("N"));
+        PrivateFolder.Create(_shadowRoot);
         CopyFolder(root, shadow);
         var shadowAssembly = Path.Combine(shadow, Path.GetRelativePath(root, assemblyPath));
 
@@ -317,7 +333,7 @@ public sealed class ExtensionLoader
 
     private static void CopyFolder(string source, string destination)
     {
-        Directory.CreateDirectory(destination);
+        PrivateFolder.Create(destination);
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var target = Path.Combine(destination, Path.GetRelativePath(source, file));

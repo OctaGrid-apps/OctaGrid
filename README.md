@@ -64,7 +64,7 @@ Uninstalling the installed version removes the app, its start at sign-in, and th
 
 To remove OctaGrid completely, after uninstalling delete:
 - `%AppData%\OctaGrid` (database, settings, logs, extensions)
-- `%LocalAppData%\OctaGrid.Data` (connector data, file caches and library files)
+- `%LocalAppData%\OctaGrid.Data` (connector data, file caches, library files and temporary files)
 - In **Credential Manager > Windows Credentials**, the entries `OctaGrid/secrets-key` (the key that encrypts printer credentials) and `OctaGrid`
 
 The portable version has no uninstaller: delete its folder, then the items above.

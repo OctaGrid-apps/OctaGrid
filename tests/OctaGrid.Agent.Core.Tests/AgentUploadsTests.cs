@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using OctaGrid.Agent.Core.Link;
 using OctaGrid.Extensions.Models.Exceptions;
 
@@ -171,6 +172,103 @@ public sealed class AgentUploadsTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => uploads.CompleteAsync(id, ".octaext", Ct));
 
         Assert.Equal(new[] { taken }, FilesOnDisk());
+    }
+
+    [Fact]
+    public async Task Content_swapped_after_the_upload_was_completed_is_not_used()
+    {
+        using var uploads = new AgentUploads(_folder);
+        var id = uploads.Begin(null);
+        await uploads.AppendAsync(id, 0, new byte[] { 1, 2, 3 }, Ct);
+        using var received = await uploads.CompleteAsync(id, ".octaext", Ct);
+        var other = Path.Combine(_folder, "other");
+        await File.WriteAllBytesAsync(other, [9, 9, 9], Ct);
+
+        try
+        {
+            File.Move(other, received.Path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Windows does not let go of a file that is in use, which protects the content as well.
+        }
+
+        var content = new byte[3];
+        await received.Content.ReadExactlyAsync(content, Ct);
+        Assert.Equal(new byte[] { 1, 2, 3 }, content);
+    }
+
+    [Fact]
+    public void An_upload_folder_that_is_a_link_is_refused()
+    {
+        var elsewhere = _folder + "-elsewhere";
+        Directory.CreateDirectory(elsewhere);
+        FolderLink.Create(_folder, elsewhere);
+        using var uploads = new AgentUploads(_folder);
+
+        var error = Assert.Throws<ValidationException>(() => uploads.Begin(null));
+
+        Assert.Contains(_folder, error.Message);
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+        Directory.Delete(_folder);
+        Directory.Delete(elsewhere);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task An_upload_can_be_read_only_by_the_current_user()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes do not exist on Windows.");
+        using var uploads = new AgentUploads(_folder);
+        var id = uploads.Begin(null);
+
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFolder, File.GetUnixFileMode(_folder));
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFile, File.GetUnixFileMode(Assert.Single(FilesOnDisk())));
+        using var received = await uploads.CompleteAsync(id, ".octaext", Ct);
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFile, File.GetUnixFileMode(received.Path));
+    }
+
+    [Fact]
+    public async Task Files_a_crashed_agent_left_behind_are_deleted_but_never_recent_or_unknown_ones()
+    {
+        Directory.CreateDirectory(_folder);
+        var time = new ManualTime();
+        string Leave(string name, TimeSpan age)
+        {
+            var path = Path.Combine(_folder, name);
+            File.WriteAllBytes(path, [1]);
+            File.SetLastWriteTimeUtc(path, (time.Now - age).UtcDateTime);
+            return path;
+        }
+
+        Leave($"{Guid.NewGuid():N}.upload", TimeSpan.FromHours(25));
+        Leave($"{Guid.NewGuid():N}.octaext", TimeSpan.FromHours(25));
+        var recent = Leave($"{Guid.NewGuid():N}.upload", TimeSpan.FromHours(23));
+        var unknown = Leave("notes.txt", TimeSpan.FromHours(25));
+        using var uploads = new AgentUploads(_folder, timeProvider: time);
+
+        await uploads.AbortAsync(uploads.Begin(null));
+
+        Assert.Equal(new[] { recent, unknown }.Order(), FilesOnDisk().Order());
+    }
+
+    [Fact]
+    public async Task An_old_upload_that_is_still_in_use_survives_the_cleanup()
+    {
+        var time = new ManualTime { Now = TimeProvider.System.GetUtcNow() };
+        using var uploads = new AgentUploads(_folder, idleTimeout: TimeSpan.FromDays(10), timeProvider: time);
+        var unfinished = uploads.Begin(null);
+        await uploads.AppendAsync(unfinished, 0, new byte[] { 1 }, Ct);
+        var finished = uploads.Begin(null);
+        using var received = await uploads.CompleteAsync(finished, ".octaext", Ct);
+
+        time.Now += TimeSpan.FromDays(2);
+        uploads.Begin(null);
+
+        Assert.True(File.Exists(received.Path));
+        using var completed = await uploads.CompleteAsync(unfinished, null, Ct);
+        Assert.Equal(1, completed.Length);
     }
 
     [Fact]

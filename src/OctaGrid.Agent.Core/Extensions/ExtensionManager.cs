@@ -62,12 +62,15 @@ public sealed class ExtensionManager
     /// <summary>Raised after an extension is enabled, disabled, installed, approved or removed.</summary>
     public event Action? Changed;
 
-    /// <summary>True when the user agreed to run this version of the extension.</summary>
+    /// <summary>
+    /// True when the user agreed to run this version of the extension. Upper and lower case differ in a version
+    /// (SemVer 2.0), but not in an id.
+    /// </summary>
     public bool IsTrusted(ExtensionManifest manifest)
     {
         lock (_gate)
         {
-            return _trusted.TryGetValue(manifest.Id, out var version) && string.Equals(version, manifest.Version, StringComparison.OrdinalIgnoreCase);
+            return _trusted.TryGetValue(manifest.Id, out var version) && string.Equals(version, manifest.Version, StringComparison.Ordinal);
         }
     }
 
@@ -293,6 +296,10 @@ public sealed class ExtensionManager
             _developerFolder = string.IsNullOrWhiteSpace(folder) ? null : Path.GetFullPath(folder);
         }
     }
+
+    /// <summary>Deletes the copies of developer extensions that earlier runs left behind.</summary>
+    /// <param name="time">The clock the age of a copy is measured with.</param>
+    public void CleanUpShadowCopies(TimeProvider time) => _loader.CleanUpShadowCopies(time: time);
 
     /// <summary>
     /// First half of a developer reload: turns the loaded developer extensions off, so that the caller can stop the

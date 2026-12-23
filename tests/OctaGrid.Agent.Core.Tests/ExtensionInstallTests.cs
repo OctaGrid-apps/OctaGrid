@@ -340,6 +340,20 @@ public sealed class ExtensionInstallTests : IDisposable
     }
 
     [Fact]
+    public void A_version_that_differs_from_the_approved_one_only_in_case_waits_for_approval_at_start()
+    {
+        var (installer, store) = Create();
+        installer.Install(Package("sample", Manifest("1.0.0-rc1")));
+        store.SaveTrusted(new Dictionary<string, string> { [TrustSampleConnector.Id.ToUpperInvariant()] = "1.0.0-RC1" });
+
+        var (manager, _) = Create(store);
+        manager.LoadInstalledExtensions();
+
+        Assert.Equal(ExtensionState.NeedsApproval, Assert.Single(manager.GetExtensions()).State);
+        Assert.False(CodeWasLoaded());
+    }
+
+    [Fact]
     public void Approving_something_that_is_not_waiting_fails()
     {
         var (manager, _) = Create();

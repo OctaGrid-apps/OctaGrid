@@ -23,6 +23,11 @@ public sealed class AgentUploads : IDisposable
     /// <summary>The most bytes one upload may hold unless the host sets another limit.</summary>
     public const long DefaultMaxBytes = 1024L * 1024 * 1024;
 
+    /// <summary>The extension the file of an extension package gets, because the installer decides by file name.</summary>
+    public const string PackageExtension = ".octaext";
+
+    private const string FileExtension = ".upload";
+
     private static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromMinutes(10);
 
     private readonly string _folder;
@@ -32,7 +37,10 @@ public sealed class AgentUploads : IDisposable
     private readonly TimeProvider _time;
     private readonly ConcurrentDictionary<Guid, Upload> _uploads = new();
 
-    /// <param name="folder">Where the temporary files go. Created when the first upload starts.</param>
+    /// <param name="folder">
+    /// Where the temporary files go. Created when the first upload starts and closed to other accounts. A link is
+    /// refused, and only the current user may be able to change its parent folders.
+    /// </param>
     /// <param name="maxBytes">The most bytes one upload may hold.</param>
     /// <param name="idleTimeout">How long an upload may receive nothing before it is discarded.</param>
     /// <param name="timeProvider">The clock, for tests.</param>
@@ -53,12 +61,12 @@ public sealed class AgentUploads : IDisposable
 
     /// <summary>Opens the temporary file of an upload; replaced by tests that need to hold a write.</summary>
     internal Func<string, Stream> OpenFile { get; init; } =
-        path => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+        path => PrivateFolder.CreateFile(path, FileAccess.Write, FileOptions.Asynchronous);
 
     /// <summary>Starts an upload.</summary>
     /// <param name="length">The total size when the sender knows it, so an upload that is too large is refused before it is sent.</param>
     /// <returns>The id the pieces and the request that uses the upload refer to.</returns>
-    /// <exception cref="ValidationException">The announced size is over the limit.</exception>
+    /// <exception cref="ValidationException">The announced size is over the limit, or the folder is a link or belongs to another account.</exception>
     public Guid Begin(long? length)
     {
         DiscardIdleUploads();
@@ -68,9 +76,10 @@ public sealed class AgentUploads : IDisposable
             throw new ValidationException("upload", $"The file is too large. The limit is {_maxBytes / (1024 * 1024)} MB.");
         }
 
-        Directory.CreateDirectory(_folder);
+        PrivateFolder.CreateForRequest(_folder, "upload");
+        PrivateFolder.DeleteLeftovers(_folder, _time, FileExtension, PackageExtension);
         var id = Guid.NewGuid();
-        var path = Path.Combine(_folder, $"{id:N}.upload");
+        var path = Path.Combine(_folder, $"{id:N}{FileExtension}");
         _uploads[id] = new Upload(path, OpenFile(path), _time.GetUtcNow());
         return id;
     }
@@ -144,14 +153,14 @@ public sealed class AgentUploads : IDisposable
                 upload.Gate.Release();
             }
 
-            var path = upload.Path;
             if (!string.IsNullOrEmpty(extension))
             {
-                path = Path.ChangeExtension(upload.Path, extension);
+                var path = Path.ChangeExtension(upload.Path, extension);
                 File.Move(upload.Path, path);
+                upload.Path = path;
             }
 
-            return new ReceivedUpload(path, upload.Length, _logger);
+            return new ReceivedUpload(upload.Path, upload.Length, _logger);
         }
         catch
         {
@@ -254,7 +263,7 @@ public sealed class AgentUploads : IDisposable
 
         public int NextSequence { get; set; }
 
-        public string Path { get; }
+        public string Path { get; set; }
 
         public Stream? Stream { get; set; }
     }

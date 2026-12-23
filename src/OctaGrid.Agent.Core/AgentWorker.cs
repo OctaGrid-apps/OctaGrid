@@ -325,7 +325,7 @@ public class AgentWorker : IAsyncDisposable
 
         if (_extensions.DeveloperFolder is null && !string.IsNullOrWhiteSpace(folder))
         {
-            ExtensionLoader.CleanUpShadowCopies(time: _time);
+            _extensions.CleanUpShadowCopies(_time);
         }
 
         _developerWatcher?.Dispose();
