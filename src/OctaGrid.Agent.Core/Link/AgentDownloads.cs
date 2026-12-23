@@ -22,6 +22,8 @@ public sealed class AgentDownloads : IDisposable
     /// <summary>The most bytes one download may hold unless the host sets another limit.</summary>
     public const long DefaultMaxBytes = 1024L * 1024 * 1024;
 
+    private const string FileExtension = ".download";
+
     private static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromMinutes(10);
 
     private readonly ConcurrentDictionary<Guid, Download> _downloads = new();
@@ -32,7 +34,10 @@ public sealed class AgentDownloads : IDisposable
     private readonly TimeProvider _time;
     private volatile bool _disposed;
 
-    /// <param name="folder">Where the temporary files go. Created when the first download starts.</param>
+    /// <param name="folder">
+    /// Where the temporary files go. Created when the first download starts and closed to other accounts. A link is
+    /// refused, and only the current user may be able to change its parent folders.
+    /// </param>
     /// <param name="maxBytes">The most bytes one download may hold.</param>
     /// <param name="idleTimeout">How long a download may be left unread before it is discarded.</param>
     /// <param name="timeProvider">The clock, for tests.</param>
@@ -58,21 +63,19 @@ public sealed class AgentDownloads : IDisposable
     /// Nothing is kept when <paramref name="fill"/> fails or is cancelled.
     /// </summary>
     /// <returns>The id the pieces are asked for by, and the size of the content.</returns>
-    /// <exception cref="ValidationException">The content is larger than the limit.</exception>
+    /// <exception cref="ValidationException">The content is larger than the limit, or the folder is a link or belongs to another account.</exception>
     public async Task<(Guid DownloadId, long Length)> BeginAsync(Func<Stream, CancellationToken, Task> fill, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fill);
         ObjectDisposedException.ThrowIf(_disposed, this);
         DiscardIdleDownloads();
 
-        Directory.CreateDirectory(_folder);
+        PrivateFolder.CreateForRequest(_folder, "download");
+        PrivateFolder.DeleteLeftovers(_folder, _time, FileExtension);
         var id = Guid.NewGuid();
-        var file = new FileStream(
-            Path.Combine(_folder, $"{id:N}.download"),
-            FileMode.CreateNew,
+        var file = PrivateFolder.CreateFile(
+            Path.Combine(_folder, $"{id:N}{FileExtension}"),
             FileAccess.ReadWrite,
-            FileShare.None,
-            81920,
             FileOptions.Asynchronous | FileOptions.DeleteOnClose);
         try
         {

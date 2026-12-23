@@ -104,8 +104,8 @@ be on another computer.
 
 **Trust.** An installed extension starts as *Needs approval*. **Review…** shows the publisher and the declared
 permissions and asks whether to trust it. Only then is its code loaded, and it works immediately, with no restart.
-The approval is saved for that exact version: installing another version asks again. Extensions that are already
-approved load at start. Built-in extensions need no approval.
+The approval is saved for that exact version, upper and lower case included: installing another version asks again.
+Extensions that are already approved load at start. Built-in extensions need no approval.
 
 **Remove** deletes an installed extension and forgets the approval. An extension that is running has its files locked on
 Windows, so it is turned off at once and its folder is marked and deleted the next time OctaGrid starts. Built-in
@@ -154,8 +154,10 @@ What the developer folder does:
 - **Reloads on every build.** OctaGrid watches the folder (`.dll` and `.json` files) and, 0.75 seconds after the last
   write, stops the printers that use the extension, unloads the old version, loads the new one and starts the printers
   again. **Reload** in the dialog does the same on demand.
-- **Runs from a copy.** The files are copied to a temporary folder first, so your next build can overwrite the originals
-  while the old version is still loaded. Leftover copies are cleaned up the next time a developer folder is set.
+- **Runs from a copy.** The files are copied to `%LocalAppData%\OctaGrid.Data\temp\extensions-dev` first, so your next build
+  can overwrite the originals while the old version is still loaded. Leftover copies are cleaned up the next time a
+  developer folder is set. OctaGrid keeps that folder private to your account, and neither loads nor deletes anything
+  through it when it is a link: the extension is then listed as *Failed*.
 - **Shows build errors.** A manifest that is broken or an extension that cannot be created is listed as *Failed* with the
   reason, and the next good build fixes it.
 - **Debugging works.** The extension runs in the OctaGrid process: start OctaGrid with `--extensions-dev <folder>` from

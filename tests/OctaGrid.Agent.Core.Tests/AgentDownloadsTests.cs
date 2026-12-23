@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using OctaGrid.Agent.Core.Link;
 using OctaGrid.Extensions.Models.Exceptions;
 
@@ -43,6 +44,58 @@ public sealed class AgentDownloadsTests : IDisposable
             Assert.True(piece.Length <= AgentDownloads.MaxChunkSize);
             content.AddRange(piece);
         }
+    }
+
+    [Fact]
+    public async Task A_download_folder_that_is_a_link_is_refused_before_anything_is_written()
+    {
+        var elsewhere = _folder + "-elsewhere";
+        Directory.CreateDirectory(elsewhere);
+        FolderLink.Create(_folder, elsewhere);
+        using var downloads = new AgentDownloads(_folder);
+        var filled = false;
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => downloads.BeginAsync(
+            (_, _) =>
+            {
+                filled = true;
+                return Task.CompletedTask;
+            },
+            Ct));
+
+        Assert.Contains(_folder, error.Message);
+        Assert.False(filled);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+        Directory.Delete(_folder);
+        Directory.Delete(elsewhere);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task A_download_can_be_read_only_by_the_current_user()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes do not exist on Windows.");
+        using var downloads = new AgentDownloads(_folder);
+
+        await downloads.BeginAsync(Writing([1]), Ct);
+
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFolder, File.GetUnixFileMode(_folder));
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFile, File.GetUnixFileMode(Assert.Single(FilesOnDisk())));
+    }
+
+    [Fact]
+    public async Task A_file_a_crashed_agent_left_behind_is_deleted_when_the_next_download_starts()
+    {
+        Directory.CreateDirectory(_folder);
+        var time = new ManualTime();
+        var left = Path.Combine(_folder, $"{Guid.NewGuid():N}.download");
+        await File.WriteAllBytesAsync(left, [1], Ct);
+        File.SetLastWriteTimeUtc(left, time.Now.AddHours(-25).UtcDateTime);
+        using var downloads = new AgentDownloads(_folder, timeProvider: time);
+
+        await downloads.BeginAsync(Writing([1]), Ct);
+
+        Assert.False(File.Exists(left));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using OctaGrid.Agent.Core.Link;
 using OctaGrid.Extensions.Models.Exceptions;
 
@@ -174,6 +175,134 @@ public sealed class AgentUploadsTests : IDisposable
     }
 
     [Fact]
+    public async Task Content_swapped_after_the_upload_was_completed_is_not_used()
+    {
+        using var uploads = new AgentUploads(_folder);
+        var id = uploads.Begin(null);
+        await uploads.AppendAsync(id, 0, new byte[] { 1, 2, 3 }, Ct);
+        using var received = await uploads.CompleteAsync(id, ".octaext", Ct);
+        var other = Path.Combine(_folder, "other");
+        await File.WriteAllBytesAsync(other, [9, 9, 9], Ct);
+
+        try
+        {
+            File.Move(other, received.Path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Windows does not let go of a file that is in use, which protects the content as well.
+        }
+
+        var content = new byte[3];
+        await received.Content.ReadExactlyAsync(content, Ct);
+        Assert.Equal(new byte[] { 1, 2, 3 }, content);
+    }
+
+    [Fact]
+    public void An_upload_folder_that_is_a_link_is_refused()
+    {
+        var elsewhere = _folder + "-elsewhere";
+        Directory.CreateDirectory(elsewhere);
+        FolderLink.Create(_folder, elsewhere);
+        using var uploads = new AgentUploads(_folder);
+
+        var error = Assert.Throws<ValidationException>(() => uploads.Begin(null));
+
+        Assert.Contains(_folder, error.Message);
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+        Directory.Delete(_folder);
+        Directory.Delete(elsewhere);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task An_upload_can_be_read_only_by_the_current_user()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes do not exist on Windows.");
+        using var uploads = new AgentUploads(_folder);
+        var id = uploads.Begin(null);
+
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFolder, File.GetUnixFileMode(_folder));
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFile, File.GetUnixFileMode(Assert.Single(FilesOnDisk())));
+        using var received = await uploads.CompleteAsync(id, ".octaext", Ct);
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFile, File.GetUnixFileMode(received.Path));
+    }
+
+    [Fact]
+    public async Task Files_a_crashed_agent_left_behind_are_deleted_but_never_recent_or_unknown_ones()
+    {
+        Directory.CreateDirectory(_folder);
+        var time = new ManualTime();
+        string Leave(string name, TimeSpan age)
+        {
+            var path = Path.Combine(_folder, name);
+            File.WriteAllBytes(path, [1]);
+            File.SetLastWriteTimeUtc(path, (time.Now - age).UtcDateTime);
+            return path;
+        }
+
+        Leave($"{Guid.NewGuid():N}.upload", TimeSpan.FromHours(25));
+        Leave($"{Guid.NewGuid():N}.octaext", TimeSpan.FromHours(25));
+        var recent = Leave($"{Guid.NewGuid():N}.upload", TimeSpan.FromHours(23));
+        var unknown = Leave("notes.txt", TimeSpan.FromHours(25));
+        using var uploads = new AgentUploads(_folder, timeProvider: time);
+
+        await uploads.AbortAsync(uploads.Begin(null));
+
+        Assert.Equal(new[] { recent, unknown }.Order(), FilesOnDisk().Order());
+    }
+
+    [Fact]
+    public async Task An_old_upload_that_is_still_in_use_survives_the_cleanup()
+    {
+        var time = new ManualTime { Now = TimeProvider.System.GetUtcNow() };
+        using var uploads = new AgentUploads(_folder, idleTimeout: TimeSpan.FromDays(10), timeProvider: time);
+        var unfinished = uploads.Begin(null);
+        await uploads.AppendAsync(unfinished, 0, new byte[] { 1 }, Ct);
+        var finished = uploads.Begin(null);
+        using var received = await uploads.CompleteAsync(finished, ".octaext", Ct);
+
+        time.Now += TimeSpan.FromDays(2);
+        uploads.Begin(null);
+
+        Assert.True(File.Exists(received.Path));
+        using var completed = await uploads.CompleteAsync(unfinished, null, Ct);
+        Assert.Equal(1, completed.Length);
+    }
+
+    [Fact]
+    public async Task An_old_upload_survives_the_cleanup_of_another_that_starts_while_it_completes()
+    {
+        var time = new ManualTime { Now = TimeProvider.System.GetUtcNow() };
+        AgentUploads? uploads = null;
+        Task<Guid>? other = null;
+        uploads = new AgentUploads(_folder, idleTimeout: TimeSpan.FromDays(10), timeProvider: time)
+        {
+            OpenFile = path => other is not null
+                ? new FileStream(path, FileMode.CreateNew)
+                : new ClosingStream(path, () =>
+                {
+                    // Without protection the other upload starts, and cleans up, within this wait.
+                    other = Task.Run(() => uploads!.Begin(null));
+                    other.Wait(TimeSpan.FromMilliseconds(500));
+                }),
+        };
+        using (uploads)
+        {
+            var id = uploads.Begin(null);
+            await uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct);
+            time.Now += TimeSpan.FromDays(2);
+
+            using var received = await uploads.CompleteAsync(id, ".octaext", Ct);
+
+            Assert.Equal(1, received.Length);
+            Assert.True(File.Exists(received.Path));
+            await other!;
+        }
+    }
+
+    [Fact]
     public async Task An_abort_during_a_write_waits_for_the_write_then_discards_the_upload()
     {
         HeldStream? stream = null;
@@ -192,6 +321,24 @@ public sealed class AgentUploadsTests : IDisposable
         Assert.False(stream.DisposedDuringWrite);
         Assert.Empty(FilesOnDisk());
         await Assert.ThrowsAsync<ValidationException>(() => uploads.AppendAsync(id, 1, new byte[] { 2 }, Ct));
+    }
+
+    /// <summary>A file stream that calls back once, right after its file was closed.</summary>
+    private sealed class ClosingStream : FileStream
+    {
+        private Action? _closed;
+
+        public ClosingStream(string path, Action closed)
+            : base(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true)
+        {
+            _closed = closed;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            Interlocked.Exchange(ref _closed, null)?.Invoke();
+        }
     }
 
     /// <summary>A file stream whose writes wait until the test lets them finish.</summary>

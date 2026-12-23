@@ -47,10 +47,10 @@ public static class AgentHosting
         // What the worker reports reaches the hub through the dispatcher; the host's transport picks it up there.
         services.AddSingleton<AgentNotificationHub>();
         services.AddSingleton(sp => new AgentUploads(
-            options().UploadsFolder ?? Path.Combine(Path.GetTempPath(), "OctaGrid", "uploads"),
+            options().UploadsFolder ?? Path.Combine(AgentLocalData.Temporary, "uploads"),
             logger: sp.GetService<ILogger<AgentUploads>>()));
         services.AddSingleton(sp => new AgentDownloads(
-            options().DownloadsFolder ?? Path.Combine(Path.GetTempPath(), "OctaGrid", "downloads"),
+            options().DownloadsFolder ?? Path.Combine(AgentLocalData.Temporary, "downloads"),
             logger: sp.GetService<ILogger<AgentDownloads>>()));
         services.AddSingleton(sp => new PrinterFileCache(
             options().FileCacheFolder ?? PrinterFileCache.DefaultRoot,

@@ -50,7 +50,7 @@ public sealed class SampleExtensionTests : IDisposable
     }
 
     private ExtensionManager NewManager() =>
-        new(new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(), Path.Combine(_work, "extensions"),
+        new(new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(shadowRoot: Path.Combine(_work, "shadow")), Path.Combine(_work, "extensions"),
             new FakeDeveloperModePolicy());
 
     [Theory]

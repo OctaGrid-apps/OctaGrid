@@ -19,9 +19,6 @@ namespace OctaGrid.Agent.Core.Link;
 /// </summary>
 public sealed class AgentRequestDispatcher : IDisposable
 {
-    /// <summary>The extension an uploaded package gets, so the installer treats it as a package file.</summary>
-    private const string PackageExtension = ".octaext";
-
     private static readonly AgentAck Ack = new();
 
     private readonly AgentDownloads _downloads;
@@ -138,8 +135,7 @@ public sealed class AgentRequestDispatcher : IDisposable
             case StorePrinterFileRequest r:
                 using (var upload = await _uploads.CompleteAsync(r.UploadId, extension: null, ct))
                 {
-                    await using var content = upload.OpenRead();
-                    await _worker.UploadFileAsync(r.PrinterId, content, r.FileName, ct);
+                    await _worker.UploadFileAsync(r.PrinterId, upload.Content, r.FileName, ct);
                 }
 
                 return Ack;
@@ -191,7 +187,7 @@ public sealed class AgentRequestDispatcher : IDisposable
                 await _worker.SetExtensionEnabledAsync(r.ExtensionId, r.Enabled, ct);
                 return Ack;
             case InstallExtensionRequest r:
-                using (var upload = await _uploads.CompleteAsync(r.UploadId, PackageExtension, ct))
+                using (var upload = await _uploads.CompleteAsync(r.UploadId, AgentUploads.PackageExtension, ct))
                 {
                     // Unpacking is blocking file work, so it is kept off the caller's thread.
                     var path = upload.Path;

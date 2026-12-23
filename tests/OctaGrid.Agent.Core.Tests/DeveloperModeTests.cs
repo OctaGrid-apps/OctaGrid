@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.Versioning;
 using OctaGrid.Agent.Core.Connectors;
 using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Extensions.Abstractions;
@@ -48,6 +49,10 @@ public sealed class DeveloperModeTests : IDisposable
 
     private string DevFolder => Path.Combine(_work, "build-output");
 
+    private string ShadowRoot => Path.Combine(_work, "shadow");
+
+    private ExtensionLoader NewLoader() => new(Host, shadowRoot: ShadowRoot);
+
     public void Dispose()
     {
         try
@@ -80,8 +85,8 @@ public sealed class DeveloperModeTests : IDisposable
             """);
     }
 
-    private static ExtensionManager NewManager(ConnectorRegistry? registry = null, IDeveloperModePolicy? developerMode = null) =>
-        new(registry ?? new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host),
+    private ExtensionManager NewManager(ConnectorRegistry? registry = null, IDeveloperModePolicy? developerMode = null) =>
+        new(registry ?? new ConnectorRegistry(), new InMemoryStateStore(), NewLoader(),
             developerMode: developerMode ?? new FakeDeveloperModePolicy());
 
     private static void Reload(ExtensionManager manager)
@@ -257,7 +262,7 @@ public sealed class DeveloperModeTests : IDisposable
     public void A_developer_extension_is_not_removed_with_the_uninstall_button()
     {
         Build(typeof(DevConnectorA));
-        var manager = new ExtensionManager(new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host), Path.Combine(_work, "extensions"), new FakeDeveloperModePolicy());
+        var manager = new ExtensionManager(new ConnectorRegistry(), new InMemoryStateStore(), NewLoader(), Path.Combine(_work, "extensions"), new FakeDeveloperModePolicy());
         manager.SetDeveloperFolder(DevFolder);
         Reload(manager);
 
@@ -286,7 +291,7 @@ public sealed class DeveloperModeTests : IDisposable
     {
         Build(typeof(DevConnectorA));
 
-        var weak = LoadAndUnload(new ExtensionLoader(Host), DevFolder);
+        var weak = LoadAndUnload(NewLoader(), DevFolder);
 
         for (var i = 0; i < 40 && weak.IsAlive; i++)
         {
@@ -301,9 +306,8 @@ public sealed class DeveloperModeTests : IDisposable
     [Fact]
     public void Cleaning_up_removes_old_shadow_copies_but_never_a_fresh_one()
     {
-        var root = Path.Combine(Path.GetTempPath(), "OctaGrid-extensions-dev");
-        var old = Path.Combine(root, "test-old-" + Guid.NewGuid().ToString("N"));
-        var fresh = Path.Combine(root, "test-fresh-" + Guid.NewGuid().ToString("N"));
+        var old = Path.Combine(ShadowRoot, "test-old-" + Guid.NewGuid().ToString("N"));
+        var fresh = Path.Combine(ShadowRoot, "test-fresh-" + Guid.NewGuid().ToString("N"));
         var clock = new ManualTimeProvider();
         var now = clock.GetUtcNow().UtcDateTime;
         Directory.CreateDirectory(old);
@@ -311,16 +315,62 @@ public sealed class DeveloperModeTests : IDisposable
         Directory.SetLastWriteTimeUtc(old, now.AddHours(-2));
         Directory.SetLastWriteTimeUtc(fresh, now.AddMinutes(-59));
 
-        ExtensionLoader.CleanUpShadowCopies(time: clock);
+        NewLoader().CleanUpShadowCopies(time: clock);
 
         Assert.False(Directory.Exists(old));
         Assert.True(Directory.Exists(fresh));
         Directory.Delete(fresh);
     }
 
+    [Fact]
+    public void Cleaning_up_deletes_nothing_when_the_shadow_folder_is_a_link()
+    {
+        var elsewhere = Path.Combine(_work, "elsewhere");
+        var precious = Path.Combine(elsewhere, "precious");
+        Directory.CreateDirectory(precious);
+        var clock = new ManualTimeProvider();
+        Directory.SetLastWriteTimeUtc(precious, clock.GetUtcNow().UtcDateTime.AddHours(-2));
+        FolderLink.Create(ShadowRoot, elsewhere);
+
+        NewLoader().CleanUpShadowCopies(time: clock);
+
+        Assert.True(Directory.Exists(precious));
+    }
+
+    [Fact]
+    public void A_developer_extension_is_not_loaded_through_a_shadow_folder_that_is_a_link()
+    {
+        Build(typeof(DevConnectorA));
+        var elsewhere = Path.Combine(_work, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        FolderLink.Create(ShadowRoot, elsewhere);
+
+        var result = Assert.Single(NewLoader().LoadDevelopment(DevFolder));
+
+        Assert.Equal(ExtensionState.Failed, result.State);
+        Assert.Contains(ShadowRoot, result.Message);
+        Assert.Contains("link", result.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void Shadow_copies_can_be_reached_only_by_the_current_user()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes do not exist on Windows.");
+        Build(typeof(DevConnectorA));
+
+        var result = Assert.Single(NewLoader().LoadDevelopment(DevFolder));
+
+        Assert.Equal(ExtensionState.Loaded, result.State);
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFolder, File.GetUnixFileMode(ShadowRoot));
+        Assert.Equal(PrivateFolderTests.OwnerOnlyFolder, File.GetUnixFileMode(Assert.Single(Directory.GetDirectories(ShadowRoot))));
+        result.Handle!.Unload();
+    }
+
     // ---- The worker: sessions and the file watcher ----
 
-    private static (TestWorker Worker, FakeTelemetry Telemetry, PrinterProfile Printer) NewWorker()
+    private (TestWorker Worker, FakeTelemetry Telemetry, PrinterProfile Printer) NewWorker()
     {
         var printer = new PrinterProfile(Guid.NewGuid(), DevConnectorA.Id, new Dictionary<string, string>());
         var telemetry = new FakeTelemetry();
@@ -385,7 +435,7 @@ public sealed class DeveloperModeTests : IDisposable
     public async Task A_developer_folder_is_refused_while_developer_mode_is_not_allowed(bool hasPolicy)
     {
         Build(typeof(DevConnectorA));
-        var manager = new ExtensionManager(new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host),
+        var manager = new ExtensionManager(new ConnectorRegistry(), new InMemoryStateStore(), NewLoader(),
             developerMode: hasPolicy ? new FakeDeveloperModePolicy { IsDeveloperModeAllowed = false } : null);
         var worker = new TestWorker(new FakeTelemetry(), () => [], manager);
 
