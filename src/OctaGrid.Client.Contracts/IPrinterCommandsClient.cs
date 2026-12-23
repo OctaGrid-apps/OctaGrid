@@ -156,8 +156,8 @@ public interface IPrinterCommandsClient
     Task ResetPrinterActionOverrideAsync(Guid printerId, string actionId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Puts a printer's actions in this order, for everyone. List every action the printer offers: what users changed
-    /// about an action left out, and whether they hid it, is forgotten as belonging to an action that is gone.
+    /// Puts a printer's actions in this order, for everyone. List every action the printer offers now. An action left out,
+    /// for example because the printer is off, keeps its place, what users changed about it and whether they hid it.
     /// </summary>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The order lists an action twice, or too many.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not manage the printer.</exception>
