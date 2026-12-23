@@ -19,6 +19,29 @@
         RowSpacing="{DynamicResource Gap.Form}">
         <ScrollViewer Padding="{DynamicResource Padding.ScrollGutter}">
             <StackPanel Classes="form">
+                <StackPanel Classes="field" IsVisible="{Binding HasIdentityToTrust}">
+                    <TextBlock
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{DynamicResource Severity.Warning.Foreground}"
+                        Text="{Binding IdentityCondition.Message}"
+                        TextWrapping="Wrap" />
+                    <SelectableTextBlock
+                        AutomationProperties.Name="Fingerprint of the new certificate"
+                        Classes="caption secondary"
+                        Text="{Binding IdentityCondition.IdentityToTrust}"
+                        TextWrapping="Wrap" />
+                    <Button
+                        HorizontalAlignment="Left"
+                        Command="{Binding TrustIdentityCommand}"
+                        Content="Trust new certificate" />
+                </StackPanel>
+                <TextBlock
+                    AutomationProperties.LiveSetting="Polite"
+                    Classes="caption secondary"
+                    IsVisible="{Binding HasTrustMessage}"
+                    Text="{Binding TrustMessage}"
+                    TextWrapping="Wrap" />
+
                 <StackPanel Classes="field" IsVisible="{Binding CanDiscoverPrinters}">
                     <Button HorizontalAlignment="Left" Command="{Binding DiscoverPrintersCommand}">
                         <StackPanel Classes="inline">

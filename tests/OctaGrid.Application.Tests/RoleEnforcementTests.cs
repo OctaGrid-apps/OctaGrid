@@ -58,6 +58,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["print.plan"] = (Permission.ControlPrint, (s, u) => s.Commands.GetPrintStartPlan(u, s.PrinterId, "a.gcode", None)),
         ["print.pause"] = (Permission.ControlPrint, (s, u) => s.Commands.PausePrint(u, s.PrinterId, None)),
         ["print.resume"] = (Permission.ControlPrint, (s, u) => s.Commands.ResumePrint(u, s.PrinterId, None)),
+        ["printers.trust-identity"] = (Permission.ManagePrinters, (s, u) => s.Commands.TrustIdentity(u, s.PrinterId, "AB12", None)),
         ["print.stop"] = (Permission.ControlPrint, (s, u) => s.Commands.StopPrint(u, s.PrinterId, None)),
         ["files.list"] = (Permission.View, (s, u) => s.Commands.GetFiles(u, s.PrinterId, None)),
         ["files.details"] = (Permission.View, (s, u) => s.Commands.GetFileDetails(u, s.PrinterId, ["a.gcode.3mf"], None)),

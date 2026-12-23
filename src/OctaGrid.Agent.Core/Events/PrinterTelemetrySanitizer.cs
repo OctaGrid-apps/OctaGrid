@@ -25,7 +25,8 @@ public sealed class PrinterTelemetrySanitizer
     /// <list type="bullet">
     /// <item>Conditions: at most <see cref="PrinterTelemetryLimits.MaxConditions"/> (the most serious kept), each with a
     /// trimmed, length-limited code and message, one per code; entries without text are dropped, and
-    /// <see cref="PrinterCondition.Since"/> is cleared, because only the host sets it.</item>
+    /// <see cref="PrinterCondition.Since"/> is cleared, because only the host sets it. An identity to trust that is too
+    /// long or has control characters becomes null.</item>
     /// <item>Tools: entries without an id, with an id that is too long, or repeating an earlier id or index are dropped,
     /// as is a negative index; at most <see cref="PrinterTelemetryLimits.MaxTools"/>.</item>
     /// <item>Temperatures: entries without an id, with an id that is too long, or repeating an earlier id are dropped;
@@ -121,7 +122,13 @@ public sealed class PrinterTelemetrySanitizer
                 continue;
             }
 
-            cleaned.Add(condition with { Code = code, Message = Limit(condition.Message.Trim(), Limits.MaxMessageLength), Since = null });
+            cleaned.Add(condition with
+            {
+                Code = code,
+                Message = Limit(condition.Message.Trim(), Limits.MaxMessageLength),
+                Since = null,
+                IdentityToTrust = IsUsableIdentity(condition.IdentityToTrust) ? condition.IdentityToTrust : null,
+            });
             if (cleaned.Count == Limits.MaxConditions)
             {
                 break;
@@ -144,6 +151,7 @@ public sealed class PrinterTelemetrySanitizer
             var condition = conditions[i];
             if (!IsUsable(condition)
                 || condition.Since is not null
+                || !IsUsableIdentity(condition.IdentityToTrust)
                 || !IsTidy(condition.Code, Limits.MaxCodeLength)
                 || !IsTidy(condition.Message, Limits.MaxMessageLength))
             {
@@ -164,6 +172,10 @@ public sealed class PrinterTelemetrySanitizer
 
     private static bool IsUsable(PrinterCondition? condition) =>
         condition is not null && !string.IsNullOrWhiteSpace(condition.Code) && !string.IsNullOrWhiteSpace(condition.Message);
+
+    private bool IsUsableIdentity(string? identity) =>
+        identity is null
+        || (!string.IsNullOrWhiteSpace(identity) && IsTidy(identity, Limits.MaxIdentityLength) && !identity.Any(char.IsControl));
 
     private static bool IsTidy(string text, int maxLength) =>
         text.Length <= maxLength && !char.IsWhiteSpace(text[0]) && !char.IsWhiteSpace(text[^1]);

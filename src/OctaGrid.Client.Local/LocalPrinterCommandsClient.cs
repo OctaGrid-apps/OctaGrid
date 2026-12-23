@@ -47,6 +47,9 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService>((printers, userId) => printers.PausePrint(userId, printerId, cancellationToken), cancellationToken);
 
+    public Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService>((printers, userId) => printers.TrustIdentity(userId, printerId, identity, cancellationToken), cancellationToken);
+
     public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService>((printers, userId) => printers.ResumePrint(userId, printerId, cancellationToken), cancellationToken);
 

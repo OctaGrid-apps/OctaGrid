@@ -3,6 +3,7 @@ using FluentFTP;
 using FluentFTP.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
 
 namespace OctaGrid.Connectors.BambuLab;
 
@@ -16,12 +17,23 @@ internal static class BambuFtpPool
                 var client = factory();
                 try
                 {
+                    if (client is BambuFtpClient printer)
+                    {
+                        await printer.PrepareAsync(cancellationToken);
+                    }
+
                     await client.Connect(cancellationToken);
                     return client;
                 }
-                catch
+                catch (Exception ex)
                 {
                     client.Dispose();
+                    if (client is BambuFtpClient { Refusal: { } refusal } && !cancellationToken.IsCancellationRequested)
+                    {
+                        logger?.LogWarning(ex, "The certificate of a Bambu printer's file server was not accepted");
+                        throw new StorageUnavailableException(refusal);
+                    }
+
                     throw;
                 }
             },

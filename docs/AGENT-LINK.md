@@ -11,6 +11,13 @@
 - JSON: every transport writes `Protocol` types with `ProtocolJson.Options` (source-generated, web defaults), never reflection-based options, so they keep working trimmed and on WASM. A type a transport sends on its own gets a `[JsonSerializable]` in `ProtocolJsonContext`; a new client/server DTO gets a sample in `ClientDtoSamples`. Enum converters are the generic `JsonStringEnumConverter<T>`. `Protocol.Tests` runs with reflection serialization off, which is what proves it.
 - Version compatibility: client, agent and extensions update independently. Connect with a version handshake and show an "update required" state instead of failing; disable incompatible extensions rather than crashing.
 
+## Trusting a printer's identity
+
+A condition with `IdentityToTrust` waits for the user. `printers.trust-identity` carries back exactly the value that was
+shown, and the connector refuses any other, so a change while the user decides is never approved. It needs
+`ManagePrinters`: whoever may approve decides which device gets the printer's saved secrets, also without
+`ExportPrinterSecrets`. The agent stores the decision; the backend does not.
+
 ## Action confirmation
 
 Before counting another day toward expiry of missing actions, the host asks the assigned agent for the current

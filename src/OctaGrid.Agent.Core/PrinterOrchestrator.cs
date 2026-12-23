@@ -393,6 +393,14 @@ public class PrinterOrchestrator : IAsyncDisposable
         await PrintControl(printerId).ResumePrintAsync(cancellationToken);
     }
 
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector remembers no identity, or waits for another one.</exception>
+    public async Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken)
+    {
+        await RequireCapability<IPrinterIdentityTrust>(printerId, "identity", "This printer's connector has nothing to trust.")
+            .TrustIdentityAsync(identity, cancellationToken);
+    }
+
     /// <summary>
     /// Sends a command the user typed to the printer. The command is checked here again, whatever the client did, because
     /// it is the one thing that reaches a printer unchanged. It is written to the console first, so what the printer

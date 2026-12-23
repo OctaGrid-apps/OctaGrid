@@ -40,7 +40,11 @@ public sealed class BambuLabConnector : IConnector, IPrinterDiscovery
     };
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) =>
-        new MqttClient(profile, _loggerFactory.CreateLogger<MqttClient>(), _discovery);
+        new MqttClient(
+            profile,
+            _loggerFactory.CreateLogger<MqttClient>(),
+            _discovery,
+            certificates: new BambuCertificates(() => context.DataDirectory, _loggerFactory.CreateLogger<BambuCertificates>()));
 
     /// <summary>
     /// The printers that announce themselves on the LAN. Their announcements are broadcasts received on every

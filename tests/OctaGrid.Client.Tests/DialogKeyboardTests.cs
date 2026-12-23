@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Controls;
 using OctaGrid.Client.Controls.Dialogs;
 using OctaGrid.Client.DesignTime;
@@ -127,6 +128,79 @@ public class DialogKeyboardTests
         Assert.True(answer.IsCompleted);
         return Task.CompletedTask;
     });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task A_new_certificate_is_trusted_only_after_the_confirmation(bool confirms) => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        var printer = new Printer { Id = Guid.NewGuid(), Name = "Printer", ConnectorId = "acme.two" };
+        var form = new EditPrinterViewModel(new PrinterViewModel(printer), Guid.NewGuid(), commands, commands.Catalog());
+        var answer = page.Participant.ShowOverlayDialogAsync("Edit printer", form);
+        Report("AB12");
+        Page.Settle();
+        var button = page.Dialogs[0].GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Trust new certificate"));
+        Assert.True(button.IsEffectivelyVisible);
+
+        button.Command!.Execute(null);
+        Page.Settle();
+        var confirm = Assert.IsType<ConfirmViewModel>(page.Dialogs[^1].Content);
+        Assert.Contains("AB12", confirm.Message);
+        Assert.Empty(commands.Trusted);
+
+        (confirms ? confirm.ConfirmCommand : confirm.CancelCommand).Execute(null);
+        Page.Settle();
+        Assert.Equal(confirms ? [(printer.Id, "AB12")] : [], commands.Trusted);
+        Assert.Equal(confirms, form.HasTrustMessage);
+        Report("DE78");
+        Assert.False(form.HasTrustMessage);
+
+        page.Press(Key.Escape);
+        Assert.True(answer.IsCompleted);
+        Report("EF56");
+        Assert.Equal("DE78", form.IdentityCondition!.IdentityToTrust);
+        return Task.CompletedTask;
+
+        void Report(string identity) => ReportIdentity(printer.Id, identity);
+    });
+
+    [Fact]
+    public Task An_approval_that_ends_late_says_nothing_about_a_newer_certificate() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var saving = new TaskCompletionSource();
+        var commands = new PrinterPageTabsTests.FakeCommands { OnTrust = () => saving.Task };
+        var printer = new Printer { Id = Guid.NewGuid(), Name = "Printer", ConnectorId = "acme.two" };
+        var form = new EditPrinterViewModel(new PrinterViewModel(printer), Guid.NewGuid(), commands, commands.Catalog());
+        _ = page.Participant.ShowOverlayDialogAsync("Edit printer", form);
+        ReportIdentity(printer.Id, "AB12");
+        Page.Settle();
+        form.TrustIdentityCommand.Execute(null);
+        Page.Settle();
+        var confirm = Assert.IsType<ConfirmViewModel>(page.Dialogs[^1].Content);
+
+        // Another certificate while the question is open, and one while the approval is stored.
+        ReportIdentity(printer.Id, "CD34");
+        confirm.ConfirmCommand.Execute(null);
+        Page.Settle();
+        Assert.Equal([(printer.Id, "AB12")], commands.Trusted);
+        ReportIdentity(printer.Id, "EF56");
+        saving.SetResult();
+        Page.Settle();
+
+        Assert.Equal("EF56", form.IdentityCondition!.IdentityToTrust);
+        Assert.False(form.HasTrustMessage);
+        return Task.CompletedTask;
+    });
+
+    private static void ReportIdentity(Guid printerId, string identity) => WeakReferenceMessenger.Default.Send(
+        new PrinterTelemetryData(new PrinterTelemetry(printerId)
+        {
+            Conditions = [new PrinterCondition("certificate.changed", PrinterSeverity.Error, "It changed") { IdentityToTrust = identity }],
+        }),
+        printerId);
 
     [Fact]
     public Task Esc_asks_before_it_drops_a_changed_printer_setting() => HeadlessUi.RunAsync(() =>

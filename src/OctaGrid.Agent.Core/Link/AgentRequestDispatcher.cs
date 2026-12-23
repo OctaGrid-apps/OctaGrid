@@ -119,6 +119,10 @@ public sealed class AgentRequestDispatcher : IDisposable
                 await _worker.StopPrintJobAsync(r.PrinterId, ct);
                 return Ack;
 
+            case TrustPrinterIdentityRequest r:
+                await _worker.TrustPrinterIdentityAsync(r.PrinterId, r.Identity, ct);
+                return Ack;
+
             case ListPrinterFilesRequest r:
                 return new PrinterFilesReply(await _worker.GetPrinterFilesAsync(r.PrinterId, ct));
             case GetPrinterFileDetailsRequest r:

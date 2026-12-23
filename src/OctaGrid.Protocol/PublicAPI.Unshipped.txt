@@ -324,3 +324,18 @@ override OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.T
 override sealed OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? left, OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? left, OctaGrid.Protocol.AgentLink.Requests.RunConfirmedPrinterActionRequest? right) -> bool
+OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest
+OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.Deconstruct(out System.Guid PrinterId, out string! Identity) -> void
+OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.Identity.get -> string!
+OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.Identity.init -> void
+OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.PrinterId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.TrustPrinterIdentityRequest(System.Guid PrinterId, string! Identity) -> void
+override OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest!
+override OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? left, OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? left, OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? right) -> bool

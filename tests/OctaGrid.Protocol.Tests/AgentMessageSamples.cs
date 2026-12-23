@@ -98,6 +98,7 @@ internal static class AgentMessageSamples
         new TestConnectionRequest("acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5" }),
         new GetConnectorsRequest(),
         new DiscoverPrintersRequest(),
+        new TrustPrinterIdentityRequest(PrinterId, "AB12"),
         new GetExtensionsRequest(),
         new SetExtensionEnabledRequest("acme.printer", false),
         new InstallExtensionRequest(UploadId),
@@ -218,7 +219,7 @@ internal static class AgentMessageSamples
                 new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 60.1),
                 new TemperatureSensor("temperature_sensor mcu_temp", TemperatureRole.Board, 41.2) { Name = "MCU" },
             ],
-            Conditions = [new PrinterCondition("filament.low", PrinterSeverity.Warning, "Filament is running low") { Since = At }],
+            Conditions = [new PrinterCondition("filament.low", PrinterSeverity.Warning, "Filament is running low") { Since = At, IdentityToTrust = "AB12" }],
             PrintStatus = new PrintStatus
             {
                 FileName = "benchy.gcode",

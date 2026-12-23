@@ -76,7 +76,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     /// <summary>A session that keeps what is uploaded to it and can be told to refuse commands.</summary>
-    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput, IVerifiedPrinterActions
+    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput, IVerifiedPrinterActions, IPrinterIdentityTrust
     {
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -105,6 +105,8 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         public Task ResumePrintAsync(CancellationToken cancellationToken) => Record("resume");
 
         public Task StopPrintAsync(CancellationToken cancellationToken) => Record("stop");
+
+        public Task TrustIdentityAsync(string identity, CancellationToken cancellationToken) => Record($"trust:{identity}");
 
         public Task<IReadOnlyList<PrintMetadata>> ListFilesAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<PrintMetadata>>([new PrintMetadata("a.gcode", 10, null, null, null)]);
@@ -491,6 +493,16 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Trusting_an_identity_reaches_the_printer_session()
+    {
+        var session = await StartPrinterAsync();
+
+        await Ask(new TrustPrinterIdentityRequest(_printer.PrinterId, "AB12"));
+
+        Assert.Equal(["trust:AB12"], session.Calls);
+    }
+
+    [Fact]
     public async Task Queries_answer_with_what_the_worker_knows()
     {
         await StartPrinterAsync();
@@ -685,6 +697,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     [InlineData("pause")]
     [InlineData("resume")]
     [InlineData("stop")]
+    [InlineData("trust")]
     [InlineData("delete")]
     [InlineData("download")]
     public async Task A_command_for_a_printer_without_a_session_is_an_error_not_an_ack(string command)
@@ -695,6 +708,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             "pause" => new PausePrintRequest(unknown),
             "resume" => new ResumePrintRequest(unknown),
             "stop" => new StopPrintRequest(unknown),
+            "trust" => new TrustPrinterIdentityRequest(unknown, "AB12"),
             "delete" => new DeletePrinterFileRequest(unknown, "a.gcode"),
             "download" => new DownloadPrinterFileRequest(unknown, "a.gcode"),
             _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),

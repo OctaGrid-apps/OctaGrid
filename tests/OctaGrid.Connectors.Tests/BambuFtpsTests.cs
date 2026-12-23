@@ -25,7 +25,7 @@ public class BambuFtpsTests
     [Fact]
     public void CreateClient_TargetsPort990AsTheLanUser()
     {
-        using var client = BambuFtps.CreateClient("192.0.2.1", "12345678", NullLogger.Instance);
+        using var client = BambuFtps.CreateClient("192.0.2.1", "12345678", new BambuCertificates(), NullLogger.Instance);
 
         Assert.Equal(990, client.Port);
         Assert.Equal("bblp", client.Credentials.UserName);
@@ -70,7 +70,7 @@ public class BambuFtpsTests
         var stream = new BouncyCastleFtpStream();
         try
         {
-            // The validation callback stands in for FluentFTP's, which accepts any certificate here.
+            // The validation callback stands in for the client's; BambuCertificateTests cover its decision.
             await Task.Run(() => stream.Init(
                 ftpClient, "127.0.0.1", socket, (_, _, _, _) => true, isControl, controlStream!, config.CustomStreamConfig),
                 cancellationToken);

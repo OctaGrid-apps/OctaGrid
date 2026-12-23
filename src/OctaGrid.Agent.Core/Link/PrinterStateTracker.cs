@@ -72,6 +72,7 @@ public sealed class PrinterStateTracker
     }
 
     // Connectors explain a failed print through the conditions they report; the most severe one is the reason.
+    // An identity that waits for the user is about the connection, not the print.
     private static string? FailureMessage(PrinterTelemetry telemetry)
     {
         if (telemetry.State is not (UniversalPrinterState.Failed or UniversalPrinterState.Error))
@@ -80,7 +81,7 @@ public sealed class PrinterStateTracker
         }
 
         var message = telemetry.Conditions
-            .Where(c => c.Severity >= PrinterSeverity.Warning && !string.IsNullOrWhiteSpace(c.Message))
+            .Where(c => c.IdentityToTrust is null && c.Severity >= PrinterSeverity.Warning && !string.IsNullOrWhiteSpace(c.Message))
             .OrderByDescending(c => c.Severity)
             .Select(c => c.Message.Trim())
             .FirstOrDefault();

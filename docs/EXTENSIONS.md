@@ -274,6 +274,25 @@ encrypted only for some addresses, list their URL schemes in `EncryptedSchemes` 
 the address has another scheme or none. Leave it out when your connector always encrypts. A connector that never
 encrypts should say so in the `Help` of the secret.
 
+### Trusting a printer's identity
+
+A printer on the local network usually has a certificate that no public authority vouches for. A connector can remember
+what the printer identified itself with on the first connection, in `IConnectorContext.DataDirectory`, and refuse to send
+the secret when that changes. To let the user accept the change, report a condition with `IdentityToTrust` set (such as
+the certificate's fingerprint, at most 128 characters; a longer one is dropped) and implement `IPrinterIdentityTrust` on
+the session. The printer's settings then show the condition with a **Trust new certificate** button, for users who may
+manage printers. `TrustIdentityAsync` gets the value the user was shown: refuse any other, store the decision, then
+connect again. Never trust an identity because the stored one cannot be read.
+
+The Bambu Lab connector remembers the SHA-256 of the certificate's public key after the first accepted login, so a
+renewed certificate with the same key is not a change. It checks the key before every login, over MQTT and FTPS.
+
+- The first connection is trusted: a device that poses as the printer then is not noticed. A printer moved to another
+  agent, or imported from a file, starts over with a first connection.
+- FTPS must show the key MQTT is known by. A printer that uses another one for its files asks once more.
+- Changing the address or serial number keeps the remembered key, so pointing a printer at another one asks. Exports
+  leave the key out. Deleting a printer leaves its small file behind.
+
 ### Printer actions
 
 A connector that can do things on request, such as switching the printer's light or running a Klipper macro,

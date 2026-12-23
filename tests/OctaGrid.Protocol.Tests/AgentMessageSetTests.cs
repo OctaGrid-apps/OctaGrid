@@ -58,7 +58,7 @@ public sealed class AgentMessageSetTests
             "extensions.get", "extensions.install", "extensions.set-enabled", "extensions.uninstall",
             "files.delete", "files.details", "files.download", "files.list", "files.store", "files.thumbnail",
             "print.details", "print.pause", "print.picture", "print.plan", "print.resume", "print.start", "print.stop",
-            "printers.discover", "profiles.apply", "telemetry.backfill", "telemetry.watch", "upload.abort", "upload.begin", "upload.chunk",
+            "printers.discover", "printers.trust-identity", "profiles.apply", "telemetry.backfill", "telemetry.watch", "upload.abort", "upload.begin", "upload.chunk",
         ];
 
         Assert.Equal(expected, WireNames(typeof(AgentRequest)).Values.Order(StringComparer.Ordinal));
