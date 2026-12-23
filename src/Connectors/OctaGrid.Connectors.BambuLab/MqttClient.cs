@@ -473,6 +473,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             {
                 _telemetry = null;
             }
+
+            await _certificates.CloseAsync().ConfigureAwait(false);
         }
     }
 

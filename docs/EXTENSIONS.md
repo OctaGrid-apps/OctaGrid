@@ -282,7 +282,9 @@ the secret when that changes. To let the user accept the change, report a condit
 the certificate's fingerprint, at most 128 characters; a longer one is dropped) and implement `IPrinterIdentityTrust` on
 the session. The printer's settings then show the condition with a **Trust new certificate** button, for users who may
 manage printers. `TrustIdentityAsync` gets the value the user was shown: refuse any other, store the decision, then
-connect again. Never trust an identity because the stored one cannot be read.
+connect again. Never trust an identity because the stored one cannot be read. If two decisions can wait at once, give each
+its own value, so an approval never counts for the other one. Finish or refuse an approval before `RunAsync` returns: the
+printer's next session may already read what is stored.
 
 The Bambu Lab connector remembers the SHA-256 of the certificate's public key after the first accepted login, so a
 renewed certificate with the same key is not a change. It checks the key before every login, over MQTT and FTPS.

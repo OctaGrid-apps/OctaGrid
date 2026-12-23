@@ -35,6 +35,7 @@ internal sealed class BambuCertificates
 
     // Lets one read or change of the file run at a time. The handshakes only take _gate, so they never wait for the disk.
     private readonly SemaphoreSlim _storage = new(1, 1);
+    private bool _closed;
     private bool _loaded;
     private Pins? _pins;
     private Pending? _pending;
@@ -70,13 +71,22 @@ internal sealed class BambuCertificates
 
                 if (_pendingFiles is { } files)
                 {
-                    conditions.Add(new PrinterCondition(FilesConditionCode, PrinterSeverity.Error, FilesChangedMessage) { IdentityToTrust = files });
+                    conditions.Add(new PrinterCondition(FilesConditionCode, PrinterSeverity.Error, FilesChangedMessage)
+                    {
+                        IdentityToTrust = FilesIdentity(files),
+                    });
                 }
 
                 return conditions;
             }
         }
     }
+
+    /// <summary>
+    /// What the user trusts for the files only. It differs from the key alone, so an approval of the file server never
+    /// counts for the connection when that shows the same key by then.
+    /// </summary>
+    public static string FilesIdentity(string key) => $"File server {key}";
 
     /// <summary>The SHA-256 of a certificate's public key: it stays the same when a certificate is renewed with its key.</summary>
     public static string? KeyOf(X509Certificate? certificate)
@@ -243,26 +253,36 @@ internal sealed class BambuCertificates
         return refusal;
     }
 
-    /// <summary>Trusts a key that waits for the user's decision, and only that one.</summary>
+    /// <summary>Trusts what waits for the user's decision, and only that.</summary>
+    /// <param name="identity">The <see cref="PrinterCondition.IdentityToTrust"/> the user was shown.</param>
+    /// <param name="cancellationToken">Cancels the decision before it is stored.</param>
     /// <returns>The host to connect to again, or null when only the files waited.</returns>
-    /// <exception cref="ValidationException">No such key is waiting.</exception>
+    /// <exception cref="ValidationException">It is not waiting, or the session has ended.</exception>
     /// <exception cref="StorageUnavailableException">The decision could not be stored, so it does not hold.</exception>
-    public async Task<string?> TrustAsync(string key, CancellationToken cancellationToken)
+    public async Task<string?> TrustAsync(string identity, CancellationToken cancellationToken)
     {
         string? host = null;
         await _storage.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_closed)
+            {
+                throw new ValidationException("identity", "The printer is connecting again. Check the certificate it shows then.");
+            }
+
             Pins pins;
+            string key;
             lock (_gate)
             {
-                if (_pending is { } pending && pending.Key == key)
+                if (_pending is { } pending && pending.Key == identity)
                 {
+                    key = pending.Key;
                     pins = new Pins(key, _pins?.Ftps);
                     host = pending.Host;
                 }
-                else if (_pendingFiles == key && _pins is { } known)
+                else if (_pendingFiles is { } files && FilesIdentity(files) == identity && _pins is { } known)
                 {
+                    key = files;
                     pins = known with { Ftps = key };
                 }
                 else
@@ -278,7 +298,7 @@ internal sealed class BambuCertificates
                 _loaded = true;
 
                 // Another certificate can have appeared while this one was stored. It still waits for the user.
-                if (_pending?.Key == key)
+                if (host is not null && _pending?.Key == key)
                 {
                     _pending = null;
                 }
@@ -296,6 +316,17 @@ internal sealed class BambuCertificates
 
         Changed?.Invoke();
         return host;
+    }
+
+    /// <summary>
+    /// Waits for an approval that is being stored and refuses later ones. The printer's next session reads the file only
+    /// once, so nothing may change it after this session ended.
+    /// </summary>
+    public async Task CloseAsync()
+    {
+        await _storage.WaitAsync().ConfigureAwait(false);
+        _closed = true;
+        _storage.Release();
     }
 
     private async Task<Pins?> ReadAsync(CancellationToken cancellationToken)

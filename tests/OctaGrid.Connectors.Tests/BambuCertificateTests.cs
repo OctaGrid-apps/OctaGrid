@@ -307,10 +307,76 @@ public sealed class BambuCertificateTests : IDisposable
         var report = await session.UntilAsync(t => t.Conditions.Count > 0);
 
         Assert.Equal(UniversalPrinterState.Idle, report.State);
-        Assert.Equal(Key("BB"), Assert.Single(report.Conditions).IdentityToTrust);
+        var identity = Assert.Single(report.Conditions).IdentityToTrust;
+        Assert.Equal(BambuCertificates.FilesIdentity(Key("BB")), identity);
 
-        await session.Client.TrustIdentityAsync(Key("BB"), TestContext.Current.CancellationToken);
+        await session.Client.TrustIdentityAsync(identity!, TestContext.Current.CancellationToken);
         Assert.Equal(UniversalPrinterState.Idle, (await session.UntilAsync(t => t.Conditions.Count == 0)).State);
+    }
+
+    [Fact]
+    public async Task Trusting_a_certificate_for_files_does_not_trust_it_for_the_connection()
+    {
+        Known("AA");
+        var store = await LoadedAsync();
+        store.RefuseFiles(Key("CC"));
+        var shown = Assert.Single(store.Conditions).IdentityToTrust!;
+        store.AcceptConnection(Key("CC"), "host", announced: false, namesPrinter: true);
+
+        Assert.Null(await store.TrustAsync(shown, TestContext.Current.CancellationToken));
+
+        Assert.Null(store.RefuseFiles(Key("CC")));
+        Assert.False(store.AcceptConnection(Key("CC"), "host", announced: false, namesPrinter: true));
+        Assert.Equal(BambuCertificates.ConditionCode, Assert.Single(store.Conditions).Code);
+    }
+
+    [Fact]
+    public async Task A_stopped_session_stores_no_approval()
+    {
+        await using var printer = new FakeBambuPrinter(FakeBambuPrinter.CreateCertificate());
+        await ConnectOnceAsync(printer);
+        var stored = await File.ReadAllTextAsync(StoredFile, TestContext.Current.CancellationToken);
+        printer.Certificate = FakeBambuPrinter.CreateCertificate();
+        await using var session = new Session(printer, Store());
+        var blocked = await session.UntilAsync(IsBlocked);
+        await session.StopAsync();
+
+        await Assert.ThrowsAsync<ValidationException>(
+            () => session.Client.TrustIdentityAsync(blocked.Conditions[0].IdentityToTrust!, TestContext.Current.CancellationToken));
+
+        Assert.Equal(stored, await File.ReadAllTextAsync(StoredFile, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Closing_waits_for_an_approval_that_is_being_stored()
+    {
+        Known("AA");
+        using var saving = new ManualResetEventSlim();
+        using var mayFinish = new ManualResetEventSlim();
+        var loaded = false;
+        var store = new BambuCertificates(() =>
+        {
+            if (loaded)
+            {
+                saving.Set();
+                mayFinish.Wait(TimeSpan.FromSeconds(30));
+            }
+
+            return _folder;
+        });
+        await store.LoadAsync(TestContext.Current.CancellationToken);
+        loaded = true;
+        store.AcceptConnection(Key("BB"), "host", announced: false, namesPrinter: true);
+        var approval = Task.Run(() => store.TrustAsync(Key("BB"), TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        Assert.True(saving.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        var closing = store.CloseAsync();
+        Assert.False(closing.IsCompleted);
+
+        mayFinish.Set();
+        await closing;
+        Assert.True((await LoadedAsync()).AcceptConnection(Key("BB"), "host", announced: false, namesPrinter: true));
+        await approval;
     }
 
     private static bool IsBlocked(PrinterTelemetry telemetry) =>
@@ -377,10 +443,15 @@ public sealed class BambuCertificateTests : IDisposable
             }
         }
 
-        public async ValueTask DisposeAsync()
+        public async Task StopAsync()
         {
             await _cts.CancelAsync();
             await _run;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await StopAsync();
             await Client.DisposeAsync();
             _cts.Dispose();
         }
