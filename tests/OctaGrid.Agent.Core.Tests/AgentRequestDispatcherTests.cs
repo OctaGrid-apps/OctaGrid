@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using OctaGrid.Agent.Core.Connectors;
 using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Agent.Core.Link;
@@ -25,6 +27,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     private readonly AgentRequestDispatcher _dispatcher;
     private readonly AgentDownloads _downloads;
     private readonly string _downloadFolder = Path.Combine(Path.GetTempPath(), "octagrid-tests", "dispatcher-downloads", Guid.NewGuid().ToString("N"));
+    private readonly string _extensionsFolder = Path.Combine(Path.GetTempPath(), "octagrid-tests", "dispatcher-extensions", Guid.NewGuid().ToString("N"));
     private readonly AgentNotificationHub _hub = new();
     private readonly List<AgentNotification> _notifications = [];
     private readonly PrinterProfile _printer = new(Guid.NewGuid(), "acme.fake", new Dictionary<string, string> { ["url"] = "10.0.0.1" });
@@ -41,7 +44,8 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             _sessions.Add(session);
             return session;
         });
-        _worker = new AgentWorker(new ExtensionManager(new ConnectorRegistry().Add(_connector), new InMemoryStateStore()));
+        _worker = new AgentWorker(new ExtensionManager(
+            new ConnectorRegistry().Add(_connector), new InMemoryStateStore(), extensionsRoot: _extensionsFolder));
         _uploads = new AgentUploads(_uploadFolder);
         _downloads = new AgentDownloads(_downloadFolder);
         _dispatcher = new AgentRequestDispatcher(_worker, _uploads, _downloads, _hub);
@@ -62,7 +66,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         _uploads.Dispose();
         _downloads.Dispose();
         await _worker.DisposeAsync();
-        foreach (var folder in new[] { _uploadFolder, _downloadFolder })
+        foreach (var folder in new[] { _uploadFolder, _downloadFolder, _extensionsFolder })
         {
             if (Directory.Exists(folder))
             {
@@ -563,6 +567,38 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
         Assert.True(sequence > 1);
         Assert.Equal(content, session.Stored["part.gcode"]);
+        Assert.Empty(Directory.GetFiles(_uploadFolder));
+    }
+
+    [Fact]
+    public async Task An_uploaded_extension_package_is_installed_and_the_temporary_file_is_removed()
+    {
+        const string manifest = """
+            {
+              "id": "acme.uploaded",
+              "name": "Uploaded",
+              "version": "1.0.0",
+              "publisher": "Acme",
+              "kind": "connector",
+              "host": ">=1.0.0 <2.0.0",
+              "assembly": "Acme.dll",
+              "entryType": "Acme.Connector"
+            }
+            """;
+        using var package = new MemoryStream();
+        using (var zip = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        await using (var entry = zip.CreateEntry(ExtensionManifest.FileName).Open())
+        {
+            await entry.WriteAsync(Encoding.UTF8.GetBytes(manifest), TestContext.Current.CancellationToken);
+        }
+
+        var started = await Ask(new BeginUploadRequest(package.Length));
+        await Ask(new UploadChunkRequest(started.UploadId, 0, package.ToArray()));
+        var reply = await Ask(new InstallExtensionRequest(started.UploadId));
+
+        Assert.True(reply.Result.Success, reply.Result.Message);
+        Assert.Equal("acme.uploaded", reply.Result.ExtensionId);
+        Assert.True(File.Exists(Path.Combine(_extensionsFolder, "acme.uploaded", "1.0.0", ExtensionManifest.FileName)));
         Assert.Empty(Directory.GetFiles(_uploadFolder));
     }
 
