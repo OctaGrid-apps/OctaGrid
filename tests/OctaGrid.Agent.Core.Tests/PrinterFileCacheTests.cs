@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OctaGrid.Agent.Core.Files;
 using OctaGrid.Extensions.Models;
 
@@ -38,7 +39,11 @@ public sealed class PrinterFileCacheTests : IDisposable
     }
 
     // A new instance reads what an earlier one saved, as after an agent restart.
-    private PrinterFileCache Cache(long maxBytes = PrinterFileCache.DefaultMaxBytes) => new(_root, _time, maxBytes: maxBytes);
+    private PrinterFileCache Cache(
+        long maxBytes = PrinterFileCache.DefaultMaxBytes,
+        long maxPrinterBytes = PrinterFileCache.DefaultMaxPrinterBytes,
+        int maxPrinterEntries = PrinterFileCache.DefaultMaxPrinterEntries) =>
+        new(_root, _time, maxBytes: maxBytes, maxPrinterBytes: maxPrinterBytes, maxPrinterEntries: maxPrinterEntries);
 
     private static PrintMetadata Listed(string name, long size = 1000) => new(name, size, null, null, null, Monday, DetailsPending: true);
 
@@ -255,6 +260,369 @@ public sealed class PrinterFileCacheTests : IDisposable
             File.Delete(_root);
         }
     }
+
+    [Fact]
+    public async Task A_listing_with_more_files_than_the_entry_limit_is_returned_whole_but_only_the_limit_is_kept()
+    {
+        var names = Names("file", 25);
+
+        var listing = await Cache(maxPrinterEntries: 10).ApplyListingAsync(_printer, [.. names.Select(n => Read(n))], Ct);
+
+        Assert.Equal(names, listing.Select(f => f.FileName));
+        Assert.Equal(10, (await CachedAsync(names)).Count);
+    }
+
+    [Fact]
+    public async Task Listings_of_ever_new_names_stay_within_the_entry_limit_and_keep_the_newest()
+    {
+        var cache = Cache(maxPrinterEntries: 10);
+        var all = new List<string>();
+        var newest = new List<string>();
+        for (var round = 0; round < 5; round++)
+        {
+            _time.Now = Monday.AddHours(round);
+            newest = Names($"round{round}", 8);
+            all.AddRange(newest);
+            await cache.ApplyListingAsync(_printer, [.. newest.Select(n => Read(n))], Ct);
+        }
+
+        var cached = await CachedAsync(all);
+
+        Assert.InRange(cached.Count, newest.Count, 10);
+        Assert.All(newest, name => Assert.Contains(name, cached));
+    }
+
+    [Fact]
+    public async Task Details_stored_past_the_entry_limit_replace_files_no_longer_listed()
+    {
+        var cache = Cache(maxPrinterEntries: 10);
+        await cache.ApplyListingAsync(_printer, [.. Names("gone", 10).Select(n => Read(n))], Ct);
+        var names = Names("file", 5);
+        _time.Now = Monday.AddHours(1);
+        await cache.ApplyListingAsync(_printer, [.. names.Select(n => Listed(n))], Ct);
+
+        await cache.StoreDetailsAsync(_printer, [.. names.Select(n => Read(n))], Ct);
+
+        var cached = await CachedAsync([.. Names("gone", 10), .. names]);
+        Assert.Equal(10, cached.Count);
+        Assert.All(names, name => Assert.Contains(name, cached));
+    }
+
+    [Fact]
+    public async Task Reading_more_listed_files_than_the_entry_limit_settles_on_the_same_files()
+    {
+        var cache = Cache(maxPrinterEntries: 10);
+        var names = Names("file", 25);
+        await RefreshAsync(cache, names);
+        var kept = await CachedAsync(names);
+        var written = MarkIndexAsOld();
+
+        _time.Now = Monday.AddHours(1);
+        await RefreshAsync(cache, names);
+
+        Assert.Equal(10, kept.Count);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(IndexPath()));
+    }
+
+    [Fact]
+    public async Task A_thumbnail_past_the_printers_size_limit_replaces_only_files_no_longer_listed()
+    {
+        var cache = Cache(maxPrinterBytes: 50_000);
+        await ReadOnceAsync(cache, "gone.3mf", thumbnail: new byte[10_000]);
+        var names = Names("file", 6);
+        _time.Now = Monday.AddHours(1);
+        await RefreshAsync(cache, names);
+
+        foreach (var name in names)
+        {
+            _time.Now = _time.Now.AddMinutes(1);
+            await cache.StoreThumbnailAsync(_printer, name, Thumbnail(new byte[10_000]), Ct);
+        }
+
+        Assert.Equal(40_000, ThumbnailBytesOnDisk(PrinterFolder()));
+        Assert.Equal(names, await CachedAsync(["gone.3mf", .. names]));
+    }
+
+    [Fact]
+    public async Task A_file_too_large_to_keep_does_not_push_out_the_others()
+    {
+        var cache = Cache();
+        var names = Names("file", 5);
+        await cache.ApplyListingAsync(_printer, [.. names.Select(n => Read(n))], Ct);
+        _time.Now = Monday.AddHours(1);
+        await cache.ApplyListingAsync(_printer, [Listed("huge.3mf")], Ct);
+
+        var material = new string('-', (int)PrinterFileCache.MaxPrinterIndexBytes);
+        await cache.StoreDetailsAsync(_printer, [Read("huge.3mf") with { MaterialType = material }], Ct);
+
+        Assert.Equal(names, await CachedAsync(["huge.3mf", .. names]));
+    }
+
+    [Fact]
+    public async Task Reading_a_file_without_details_again_does_not_rewrite_the_index()
+    {
+        var cache = Cache();
+        await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct);
+        await cache.StoreThumbnailAsync(_printer, "a.3mf", Thumbnail(Png), Ct);
+        var written = MarkIndexAsOld();
+
+        await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct);
+        await cache.StoreDetailsAsync(_printer, [Listed("a.3mf") with { DetailsPending = false }], Ct);
+
+        Assert.Equal(written, File.GetLastWriteTimeUtc(IndexPath()));
+        Assert.NotNull(await cache.GetThumbnailAsync(_printer, "a.3mf", Ct));
+    }
+
+    [Fact]
+    public async Task An_index_that_cannot_be_saved_is_not_tried_again_for_another_printer()
+    {
+        var cache = Cache();
+        Directory.CreateDirectory(IndexPath()); // In the way of the index, so its save fails.
+        await cache.ApplyListingAsync(_printer, [Read("a.3mf")], Ct);
+        var temp = IndexPath() + ".tmp";
+        File.Delete(temp);
+
+        await cache.ApplyListingAsync(Guid.NewGuid(), [Read("b.3mf")], Ct);
+
+        Assert.False(File.Exists(temp));
+    }
+
+    [Fact]
+    public async Task A_printer_past_the_total_size_limit_makes_room_only_from_its_own_files()
+    {
+        var other = Guid.NewGuid();
+        var cache = Cache(maxBytes: 100_000);
+        var names = Names("file", 7);
+        await cache.ApplyListingAsync(other, [.. names.Select(n => Listed(n))], Ct);
+        foreach (var name in names)
+        {
+            await cache.StoreThumbnailAsync(other, name, Thumbnail(new byte[10_000]), Ct);
+        }
+
+        _time.Now = Monday.AddHours(1);
+        await cache.ApplyListingAsync(_printer, [.. names.Select(n => Listed(n))], Ct);
+        foreach (var name in names)
+        {
+            await cache.StoreThumbnailAsync(_printer, name, Thumbnail(new byte[10_000]), Ct);
+        }
+
+        Assert.Equal(70_000, ThumbnailBytesOnDisk(Path.Combine(_root, other.ToString("N"))));
+        Assert.Equal(20_000, ThumbnailBytesOnDisk(PrinterFolder()));
+    }
+
+    [Fact]
+    public async Task A_printer_flooding_the_total_size_limit_does_not_evict_another_printers_files()
+    {
+        var other = Guid.NewGuid();
+        var cache = Cache(maxBytes: 100_000);
+        await cache.ApplyListingAsync(other, [Read("other.3mf")], Ct);
+        await cache.StoreThumbnailAsync(other, "other.3mf", Thumbnail(new byte[10_000]), Ct);
+        var names = Names("flood", 30);
+        _time.Now = Monday.AddHours(1);
+        await cache.ApplyListingAsync(_printer, [.. names.Select(n => Listed(n))], Ct);
+
+        for (var i = 0; i < names.Count; i++)
+        {
+            _time.Now = Monday.AddHours(1).AddMinutes(i);
+            await cache.StoreDetailsAsync(_printer, [Read(names[i])], Ct);
+            await cache.StoreThumbnailAsync(_printer, names[i], Thumbnail(new byte[10_000]), Ct);
+        }
+
+        var afterRestart = Cache(maxBytes: 100_000);
+        var listing = await afterRestart.ApplyListingAsync(other, [Listed("other.3mf")], Ct);
+        Assert.False(Assert.Single(listing).DetailsPending);
+        Assert.NotNull(await afterRestart.GetThumbnailAsync(other, "other.3mf", Ct));
+        Assert.InRange(ThumbnailBytesOnDisk(_root), 10_000, 100_000);
+    }
+
+    [Fact]
+    public async Task The_total_size_limit_counts_printers_not_used_since_the_restart()
+    {
+        var other = Guid.NewGuid();
+        var names = Names("file", 4);
+        var before = Cache(maxBytes: 50_000);
+        await before.ApplyListingAsync(other, [.. names.Select(n => Listed(n))], Ct);
+        foreach (var name in names.Take(3))
+        {
+            await before.StoreThumbnailAsync(other, name, Thumbnail(new byte[10_000]), Ct);
+        }
+
+        _time.Now = Monday.AddHours(1);
+        var cache = Cache(maxBytes: 50_000);
+        await cache.ApplyListingAsync(_printer, [.. names.Select(n => Listed(n))], Ct);
+        foreach (var name in names)
+        {
+            await cache.StoreThumbnailAsync(_printer, name, Thumbnail(new byte[10_000]), Ct);
+        }
+
+        Assert.InRange(ThumbnailBytesOnDisk(_root), 10_000, 50_000);
+    }
+
+    [Fact]
+    public async Task Very_long_file_names_do_not_grow_the_index_past_its_limit()
+    {
+        var longName = new string('\u0457', 100_000);
+        var names = Enumerable.Range(0, 40).Select(i => $"{i:D2}{longName}").ToList();
+
+        var listing = await Cache().ApplyListingAsync(_printer, [.. names.Select(n => Read(n))], Ct);
+
+        Assert.Equal(names, listing.Select(f => f.FileName));
+        var index = new FileInfo(IndexPath());
+        var length = index.Exists ? index.Length : 0;
+        Assert.InRange(length, 0, PrinterFileCache.MaxPrinterIndexBytes);
+    }
+
+    [Fact]
+    public async Task A_listing_of_only_pending_files_writes_nothing()
+    {
+        await Cache().ApplyListingAsync(_printer, [Listed("a.3mf"), Listed("b.3mf")], Ct);
+
+        Assert.False(Directory.Exists(PrinterFolder()));
+    }
+
+    [Fact]
+    public async Task An_unchanged_listing_of_cached_files_does_not_rewrite_the_index()
+    {
+        var cache = Cache();
+        await cache.ApplyListingAsync(_printer, [Read("a.3mf"), Read("b.3mf")], Ct);
+        var written = MarkIndexAsOld();
+        _time.Now = Monday.AddHours(1);
+
+        await cache.ApplyListingAsync(_printer, [Listed("a.3mf"), Listed("b.3mf")], Ct);
+
+        Assert.Equal(written, File.GetLastWriteTimeUtc(IndexPath()));
+    }
+
+    [Fact]
+    public async Task A_repeated_listing_past_the_entry_limit_does_not_rewrite_the_index()
+    {
+        var cache = Cache(maxPrinterEntries: 10);
+        var listing = Names("file", 25).Select(n => Read(n)).ToList();
+        await cache.ApplyListingAsync(_printer, listing, Ct);
+        var written = MarkIndexAsOld();
+        _time.Now = Monday.AddHours(1);
+
+        await cache.ApplyListingAsync(_printer, listing, Ct);
+
+        Assert.Equal(written, File.GetLastWriteTimeUtc(IndexPath()));
+    }
+
+    [Fact]
+    public async Task A_file_seen_again_before_its_last_seen_time_is_saved_does_not_expire_early()
+    {
+        var cache = Cache();
+        await ReadOnceAsync(cache, "a.3mf");
+        _time.Now = Monday.AddHours(11);
+        await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct);
+
+        _time.Now = Monday.AddDays(30).AddHours(10);
+        await Cache().PruneAsync([_printer], Ct);
+
+        Assert.Equal(["a.3mf"], await CachedAsync(["a.3mf"]));
+    }
+
+    [Fact]
+    public async Task A_file_seen_again_shortly_after_another_save_keeps_its_new_last_seen_time()
+    {
+        var cache = Cache();
+        await ReadOnceAsync(cache, "a.3mf");
+        _time.Now = Monday.AddDays(20);
+        await cache.ApplyListingAsync(_printer, [Read("b.3mf")], Ct);
+        _time.Now = Monday.AddDays(20).AddHours(1);
+        await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct);
+
+        _time.Now = Monday.AddDays(45);
+        await Cache().PruneAsync([_printer], Ct);
+
+        Assert.Equal(["a.3mf"], await CachedAsync(["a.3mf"]));
+    }
+
+    [Fact]
+    public async Task An_index_larger_than_its_limit_is_started_again()
+    {
+        await ReadOnceAsync(Cache(), "a.3mf");
+        await File.AppendAllTextAsync(IndexPath(), new string(' ', (int)PrinterFileCache.MaxPrinterIndexBytes), Ct);
+
+        var listing = await Cache().ApplyListingAsync(_printer, [Listed("a.3mf")], Ct);
+
+        Assert.True(Assert.Single(listing).DetailsPending);
+    }
+
+    [Fact]
+    public async Task An_index_with_more_entries_than_the_limit_is_trimmed()
+    {
+        await Cache(maxPrinterEntries: 100).ApplyListingAsync(_printer, [.. Names("file", 25).Select(n => Read(n))], Ct);
+
+        await Cache(maxPrinterEntries: 10).PruneAsync([_printer], Ct);
+
+        using var index = JsonDocument.Parse(await File.ReadAllTextAsync(IndexPath(), Ct));
+        Assert.InRange(index.RootElement.GetProperty("entries").GetArrayLength(), 1, 10);
+    }
+
+    [Fact]
+    public async Task A_thumbnail_larger_than_a_picture_may_be_is_not_cached()
+    {
+        var cache = Cache();
+        await ReadOnceAsync(cache, "a.3mf");
+
+        await cache.StoreThumbnailAsync(_printer, "a.3mf", Thumbnail(new byte[PrinterJobPictures.MaxPictureBytes + 1]), Ct);
+
+        Assert.Equal(0, ThumbnailBytesOnDisk(PrinterFolder()));
+        Assert.Null(await cache.GetThumbnailAsync(_printer, "a.3mf", Ct));
+    }
+
+    [Fact]
+    public async Task Details_with_a_number_that_is_not_finite_do_not_fail_the_cache()
+    {
+        var other = Guid.NewGuid();
+        var cache = Cache();
+        await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct);
+
+        await cache.StoreDetailsAsync(
+            _printer, [Read("a.3mf") with { EstimatedTimeSeconds = double.PositiveInfinity }], Ct);
+
+        Assert.Single(await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct));
+        Assert.Single(await cache.ApplyListingAsync(other, [Read("b.3mf")], Ct));
+        await cache.PruneAsync([_printer, other], Ct);
+        var listing = await Cache().ApplyListingAsync(other, [Listed("b.3mf")], Ct);
+        Assert.False(Assert.Single(listing).DetailsPending);
+    }
+
+    // As the file picker does: the listing first, then the details of the files that lack them, a few at a time.
+    private async Task RefreshAsync(PrinterFileCache cache, IReadOnlyList<string> names)
+    {
+        var listing = await cache.ApplyListingAsync(_printer, [.. names.Select(n => Listed(n))], Ct);
+        foreach (var batch in listing.Where(f => f.DetailsPending).Chunk(8))
+        {
+            _time.Now = _time.Now.AddMinutes(1);
+            await cache.StoreDetailsAsync(_printer, [.. batch.Select(f => Read(f.FileName))], Ct);
+        }
+    }
+
+    private static List<string> Names(string prefix, int count) =>
+        [.. Enumerable.Range(0, count).Select(i => $"{prefix}-{i:D2}.3mf")];
+
+    // The names a restarted agent answers from the cache.
+    private async Task<List<string>> CachedAsync(IReadOnlyList<string> names)
+    {
+        var listing = await Cache().ApplyListingAsync(_printer, [.. names.Select(n => Listed(n))], Ct);
+        return [.. listing.Where(f => !f.DetailsPending).Select(f => f.FileName)];
+    }
+
+    private static long ThumbnailBytesOnDisk(string folder) =>
+        Directory.Exists(folder)
+            ? new DirectoryInfo(folder).EnumerateFiles("*.img", SearchOption.AllDirectories).Sum(f => f.Length)
+            : 0;
+
+    // A write after this is seen by the file's time, however coarse the file system's clock is.
+    private DateTime MarkIndexAsOld()
+    {
+        var old = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(IndexPath(), old);
+        return old;
+    }
+
+    private string IndexPath() => Path.Combine(PrinterFolder(), "index.json");
 
     private string PrinterFolder() => Path.Combine(_root, _printer.ToString("N"));
 }
