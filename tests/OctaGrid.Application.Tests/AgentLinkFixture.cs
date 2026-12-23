@@ -115,12 +115,14 @@ internal sealed class AgentLinkFixture : IDisposable
     }
 
     public PrintersService Printers(OctaGridContext context, TimeProvider? time = null) =>
-        new(context, TestAccess.For(context), Routing(context), Secrets(context), time: time);
+        new(context, TestAccess.For(context), Routing(context), Secrets(context), Declared(context), time: time);
 
     public PrinterSecretStore Secrets(OctaGridContext context) => new(context, _protector);
 
     public PrinterProfileFilesService ProfileFiles(OctaGridContext context, TimeProvider? time = null) =>
-        new(context, TestAccess.For(context), Routing(context), Secrets(context), Link, time: time);
+        new(context, TestAccess.For(context), Routing(context), Secrets(context), Declared(context), Link, time: time);
+
+    private DeclaredSecrets Declared(OctaGridContext context) => new(TestAccess.For(context), Link);
 
     public PrinterProfiles Profiles(OctaGridContext context) => new(context, Secrets(context));
 

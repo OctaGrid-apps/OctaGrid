@@ -22,6 +22,7 @@ public sealed class PrintersService
 
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
+    private readonly DeclaredSecrets _declaredSecrets;
     private readonly ILogger<PrintersService> _logger;
     private readonly PrinterRouting _routing;
     private readonly PrinterSecretStore _secrets;
@@ -32,6 +33,7 @@ public sealed class PrintersService
         WorkspaceAccess access,
         PrinterRouting routing,
         PrinterSecretStore secrets,
+        DeclaredSecrets declaredSecrets,
         ILogger<PrintersService>? logger = null,
         TimeProvider? time = null)
     {
@@ -39,10 +41,17 @@ public sealed class PrintersService
         _access = access;
         _routing = routing;
         _secrets = secrets;
+        _declaredSecrets = declaredSecrets;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<PrintersService>.Instance;
     }
 
+    /// <summary>
+    /// Creates a printer. A user who may not read secrets saves only the ones its connector declares
+    /// (<see cref="DeclaredSecrets"/>).
+    /// </summary>
+    /// <exception cref="ValidationException">The request is not valid, or a secret is not declared or cannot be checked.</exception>
+    /// <exception cref="AgentUnavailableException">The agent cannot be reached to check the secrets.</exception>
     public async Task<PrinterResponse> Create(Guid userId, Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken)
     {
         await _access.Require(userId, workspaceId, Permission.ManagePrinters, cancellationToken);
@@ -51,6 +60,7 @@ public sealed class PrintersService
         var agent = await _routing.AgentForNewPrinter(workspaceId, request.AgentId, cancellationToken);
 
         var printer = Printer.Create(workspaceId, request.Name, request.ConnectorId, request.Settings, request.Enabled, agent);
+        await _declaredSecrets.Require(userId, workspaceId, printer.AgentId, printer.ConnectorId, request.Secrets, cancellationToken);
         _secrets.Write(printer, PrinterSecrets.None.With(request.Secrets));
 
         // The secrets are part of the row, so they are saved or not saved together with the printer.
@@ -154,9 +164,12 @@ public sealed class PrintersService
     /// <summary>
     /// Replaces a printer's configuration. Saved secrets stay unless they are changed, with two exceptions: another
     /// connector starts without them, and a user who may not read them must enter or remove each of them to change the
-    /// connection settings or any one of the secrets.
+    /// connection settings or any one of the secrets, and saves only the ones the connector declares
+    /// (<see cref="DeclaredSecrets"/>).
     /// </summary>
-    /// <exception cref="ValidationException">The request is not valid, or a saved secret has to be entered again.</exception>
+    /// <exception cref="ValidationException">The request is not valid, a saved secret has to be entered again, or a secret
+    /// is not declared or cannot be checked.</exception>
+    /// <exception cref="AgentUnavailableException">The agent cannot be reached to check the secrets.</exception>
     public async Task<PrinterResponse> Update(Guid userId, Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken)
     {
         var printer = await _context.Printers.FindAsync([printerId], cancellationToken: cancellationToken)
@@ -180,6 +193,8 @@ public sealed class PrintersService
                     "The saved credentials of this printer cannot be read now, so they are not kept for a new destination. Enter them again, or undo the change.");
             }
         }
+
+        await _declaredSecrets.Require(userId, printer.WorkspaceId, printer.AgentId, request.ConnectorId!, request.Secrets, cancellationToken);
 
         // Drops the saved secrets when the connector changes: they belong to the connector they were entered for.
         printer.Reconfigure(request.Name!, request.ConnectorId!, request.Settings!, request.Enabled);
