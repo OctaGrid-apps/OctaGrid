@@ -266,6 +266,14 @@ Sending a command can change or stop what the printer is doing, so OctaGrid is c
 - The command is shown in the console as `> command` before it is sent. Only its name (`M587`, or a macro name) is written to the
   application log, because the arguments can hold a secret such as a Wi-Fi password.
 
+### Secrets and encryption
+
+OctaGrid stores a setting with `Secret` encrypted, but your connector decides how it travels to the printer. When it is
+encrypted only for some addresses, list their URL schemes in `EncryptedSchemes` of the address field, for example
+`EncryptedSchemes = ["https", "wss"]`. The printer form then warns, without refusing, when a secret is entered or saved and
+the address has another scheme or none. Leave it out when your connector always encrypts. A connector that never
+encrypts should say so in the `Help` of the secret.
+
 ### Printer actions
 
 A connector that can do things on request, such as switching the printer's light or running a Klipper macro,

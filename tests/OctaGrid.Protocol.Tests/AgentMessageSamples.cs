@@ -30,7 +30,7 @@ internal static class AgentMessageSamples
         "1.2.0",
         "Acme",
         ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files,
-        [new SettingField("url", "Address", SettingFieldType.Url), new SettingField("apiKey", "API key", Required: false, Secret: true)]);
+        [new SettingField("url", "Address", SettingFieldType.Url) { EncryptedSchemes = ["https"] }, new SettingField("apiKey", "API key", Required: false, Secret: true)]);
 
     private static UserPrinterAction PreheatAction { get; } =
         new(Guid.Parse("0193c0de-0000-7000-8000-000000000001"), "Preheat", "M140 S{bed}\nM104 S{nozzle}\nM106 S{material.fan}", PrinterActionDanger.Medium, [UniversalPrinterState.Idle])

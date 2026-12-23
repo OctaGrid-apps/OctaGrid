@@ -267,6 +267,11 @@ public static partial class UserPrinterActionRules
                 add(field, $"{p.Key} cannot be a secret.");
             }
 
+            if (p.EncryptedSchemes is not null)
+            {
+                add(field, $"{p.Key} cannot list encrypted schemes: it is not a connection address.");
+            }
+
             if (!p.Required && string.IsNullOrEmpty(p.DefaultValue))
             {
                 add(field, $"{p.Key} is optional, so it needs a default value.");

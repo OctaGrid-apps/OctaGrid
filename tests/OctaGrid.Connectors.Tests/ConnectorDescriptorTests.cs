@@ -74,6 +74,31 @@ public class ConnectorDescriptorTests
     }
 
     [Fact]
+    public void Only_moonraker_sends_its_secret_unencrypted_for_some_addresses()
+    {
+        var moonraker = new MoonrakerConnector().Descriptor.Settings.Single(s => s.Key == "url");
+
+        Assert.Equal(["https", "wss"], moonraker.EncryptedSchemes);
+        Assert.All(new BambuLabConnector().Descriptor.Settings, s => Assert.Null(s.EncryptedSchemes));
+    }
+
+    [Theory]
+    [InlineData("192.168.1.20:7125")]
+    [InlineData("http://printer.local")]
+    [InlineData("ws://printer.local")]
+    [InlineData("https://printer.local")]
+    [InlineData("WSS://printer.local")]
+    public void The_schemes_moonraker_declares_as_encrypted_are_the_ones_it_reaches_over_tls(string address)
+    {
+        var schemes = new MoonrakerConnector().Descriptor.Settings.Single(s => s.Key == "url").EncryptedSchemes!;
+        Assert.True(MoonrakerAddress.TryParse(address, out var parsed));
+
+        var declared = schemes.Any(s => address.StartsWith($"{s}://", StringComparison.OrdinalIgnoreCase));
+
+        Assert.Equal(parsed.Http.Scheme == "https" && parsed.WebSocket.Scheme == "wss", declared);
+    }
+
+    [Fact]
     public void Bambu_serial_number_is_optional() =>
         Assert.False(new BambuLabConnector().Descriptor.Settings.Single(s => s.Key == "serialNumber").Required);
 }

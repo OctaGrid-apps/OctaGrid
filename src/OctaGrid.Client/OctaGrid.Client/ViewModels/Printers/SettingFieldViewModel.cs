@@ -92,6 +92,13 @@ public partial class SettingFieldViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string? Error { get; set; }
 
+    public bool HasWarning => !string.IsNullOrEmpty(Warning);
+
+    /// <summary>A risk the user should know about; it does not stop them from saving.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWarning))]
+    public partial string? Warning { get; set; }
+
     /// <summary>Bridges the text value to a toggle switch.</summary>
     public bool BoolValue
     {

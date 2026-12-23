@@ -151,6 +151,12 @@ public sealed class PrintersService
             printer.Id, printer.Name, state, printer.WorkspaceId, userId);
     }
 
+    /// <summary>
+    /// Replaces a printer's configuration. Saved secrets stay unless they are changed, with two exceptions: another
+    /// connector starts without them, and a user who may not read them must enter or remove each of them to change the
+    /// connection settings or any one of the secrets.
+    /// </summary>
+    /// <exception cref="ValidationException">The request is not valid, or a saved secret has to be entered again.</exception>
     public async Task<PrinterResponse> Update(Guid userId, Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken)
     {
         var printer = await _context.Printers.FindAsync([printerId], cancellationToken: cancellationToken)
@@ -159,9 +165,22 @@ public sealed class PrintersService
         await _access.Require(userId, printer.WorkspaceId, Permission.ManagePrinters, cancellationToken);
         UpdateValidator.ValidateOrThrow(request);
 
+        var keepSaved = true;
+        if (string.Equals(printer.ConnectorId, request.ConnectorId, StringComparison.OrdinalIgnoreCase))
+        {
+            var current = new SavedPrinterSecrets(printer.WorkspaceId, printer.Settings, _secrets.Read(printer.Id, printer.ProtectedSecrets));
+            keepSaved = current.AreFor(request.Settings!, request.Secrets)
+                || await current.RequireMayRedirect(_access, userId, request.Secrets, cancellationToken);
+        }
+
         // Drops the saved secrets when the connector changes: they belong to the connector they were entered for.
         printer.Reconfigure(request.Name!, request.ConnectorId!, request.Settings!, request.Enabled);
-        if (request.Secrets is { Count: > 0 })
+        if (!keepSaved)
+        {
+            // Also drops secrets that cannot be decrypted now: they would go to the new destination once they can be.
+            _secrets.Write(printer, PrinterSecrets.None.With(request.Secrets));
+        }
+        else if (request.Secrets is { Count: > 0 })
         {
             // Encrypting again changes the stored text even for equal values, so only do it when something changed.
             var saved = _secrets.Read(printer.Id, printer.ProtectedSecrets);

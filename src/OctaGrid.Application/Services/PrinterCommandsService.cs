@@ -188,11 +188,13 @@ public sealed class PrinterCommandsService
     /// Tests connection settings. For a saved printer (<paramref name="printerId"/>) the secrets the user left
     /// untouched are filled in from the saved ones, and its own agent runs the test. A new printer, or a saved one
     /// without an agent, is tested by the agent it would be created with: <paramref name="agentId"/>, or else the
-    /// only agent of <paramref name="workspaceId"/>. The user must be allowed to use that agent.
+    /// only agent of <paramref name="workspaceId"/>. The user must be allowed to use that agent. A user who may not read
+    /// the saved secrets must enter or remove each of them to test anything else than what is saved, or to test on an
+    /// agent of another workspace.
     /// </summary>
     /// <exception cref="ValidationException">
     /// <paramref name="printerId"/> is given with another connector than the printer's: its saved secrets are not
-    /// sent to a connector they were not entered for.
+    /// sent to a connector they were not entered for. Or a saved secret has to be entered again.
     /// </exception>
     public async Task<ConnectionTestResult> TestConnection(
         Guid userId,
@@ -204,11 +206,14 @@ public sealed class PrinterCommandsService
         CancellationToken cancellationToken)
     {
         Guid? target = null;
+        SavedPrinterSecrets? saved = null;
+        var sameDestination = true;
         if (printerId is { } id)
         {
             // Authorizes the user before the saved secrets are read.
             target = await _routing.AssignedAgentOf(userId, id, Permission.ManagePrinters, cancellationToken);
-            settings = (await _secrets.ReadSavedAsync(id, connectorId, cancellationToken)).With(settings).Values;
+            saved = await _secrets.ReadSavedAsync(id, connectorId, cancellationToken);
+            sameDestination = saved.AreFor(settings);
         }
 
         if (target is null)
@@ -218,10 +223,21 @@ public sealed class PrinterCommandsService
                 await _access.Require(userId, workspaceId, Permission.ManagePrinters, cancellationToken);
             }
 
-            target = agentId
-                ?? (await _routing.AgentForNewPrinter(workspaceId, requested: null, cancellationToken))?.Id
+            var agent = await _routing.AgentForNewPrinter(workspaceId, agentId, cancellationToken)
                 ?? throw new ValidationException(nameof(agentId), "Choose the agent that tests the connection.");
-            await _access.RequireForAgent(userId, target.Value, Permission.ManagePrinters, cancellationToken);
+            await _access.Require(userId, agent.WorkspaceId, Permission.ManagePrinters, cancellationToken);
+            target = agent.Id;
+            sameDestination &= saved is null || saved.WorkspaceId == agent.WorkspaceId;
+        }
+
+        if (saved is not null)
+        {
+            if (!sameDestination)
+            {
+                await saved.RequireMayRedirect(_access, userId, settings, cancellationToken);
+            }
+
+            settings = saved.With(settings).Values;
         }
 
         return (await _link.SendAsync(target.Value, new TestConnectionRequest(connectorId, settings), cancellationToken)).Result;

@@ -21,7 +21,10 @@ public sealed class MoonrakerConnector(ILoggerFactory? loggerFactory = null) : I
             | ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands | ConnectorCapabilities.Actions,
         [
             new SettingField("url", "Printer address", SettingFieldType.Url,
-                Help: "Host name or IP address and port of the Moonraker API, for example 192.168.1.20:7125. Start with https:// when Moonraker is served over TLS."),
+                Help: "Host name or IP address and port of the Moonraker API, for example 192.168.1.20:7125. Start with https:// when Moonraker is served over TLS.")
+            {
+                EncryptedSchemes = ["https", "wss"],
+            },
             new SettingField("apiKey", "API key", Required: false, Secret: true,
                 Help: "Only needed when Moonraker requires authorization."),
         ])

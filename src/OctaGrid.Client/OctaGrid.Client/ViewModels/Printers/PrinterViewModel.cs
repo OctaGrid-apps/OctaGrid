@@ -12,6 +12,8 @@ namespace OctaGrid.Client.ViewModels;
 /// </summary>
 public partial class PrinterViewModel : ViewModelValidatorBase
 {
+    private const string EnterSecretAgain = "The connection settings or another secret changed. Enter this again, or undo the change.";
+
     private readonly Printer _original;
     private IReadOnlyList<ConnectorDescriptor> _connectors = [];
 
@@ -76,6 +78,11 @@ public partial class PrinterViewModel : ViewModelValidatorBase
     /// </summary>
     public Dictionary<string, string> CollectSettings()
     {
+        if (SendsSavedSettings())
+        {
+            return [with(_original.Settings)];
+        }
+
         var all = new Dictionary<string, string>();
         foreach (var field in Fields)
         {
@@ -87,6 +94,12 @@ public partial class PrinterViewModel : ViewModelValidatorBase
             {
                 all[field.Key] = string.Empty;
             }
+        }
+
+        foreach (var key in SecretsWithoutInput())
+        {
+            // A setting may have the key now; what was entered for it also replaces the secret.
+            all.TryAdd(key, string.Empty);
         }
 
         return all;
@@ -121,15 +134,67 @@ public partial class PrinterViewModel : ViewModelValidatorBase
         return !HasErrors && fieldsValid;
     }
 
+    /// <summary>
+    /// Whether the user has to enter the saved secrets again to change the connection, because they may not read them.
+    /// The form then sends the settings as they were saved until the user changes one or a secret: a setting the connector
+    /// added or dropped since would count as such a change. With a change it removes the saved secrets that have no
+    /// input to enter them in again.
+    /// </summary>
+    public bool MustReenterSecrets { get; set; }
+
+    /// <summary>
+    /// When the connection or a secret changed, asks for every other saved secret that would be kept. The backend refuses
+    /// such a change, but only after the form is closed.
+    /// </summary>
+    /// <returns>True when a secret has to be entered again.</returns>
+    public bool AskForKeptSecretsAgain()
+    {
+        if (!MustReenterSecrets || !ConnectionChanged())
+        {
+            return false;
+        }
+
+        var kept = Fields.Where(f => f.HasSavedValue && !f.IsSavedValueRemoved && string.IsNullOrWhiteSpace(f.Value)).ToList();
+        foreach (var field in kept)
+        {
+            field.Error = EnterSecretAgain;
+        }
+
+        return kept.Count > 0;
+    }
+
+    private void ClearResolvedSecretRequests()
+    {
+        var changed = ConnectionChanged();
+        foreach (var field in Fields.Where(f => f.Error == EnterSecretAgain && (f.IsSavedValueRemoved || !changed)))
+        {
+            field.Error = null;
+        }
+    }
+
+    private bool ConnectionChanged() => Fields.Any(f => f.IsSecret
+        ? f.IsSavedValueRemoved || !string.IsNullOrWhiteSpace(f.Value)
+        : (f.Value ?? string.Empty).Trim() != (_original.Settings.GetValueOrDefault(f.Key) ?? DefaultOf(f.Field)).Trim());
+
+    private bool SendsSavedSettings() => MustReenterSecrets && SavedPrinterId is not null && !ConnectionChanged();
+
+    private IEnumerable<string> SecretsWithoutInput() =>
+        MustReenterSecrets && SavedPrinterId is not null
+            ? _original.SavedSecretKeys.Where(key => !Fields.Any(f => f.IsSecret && f.Key == key))
+            : [];
+
+    private static string DefaultOf(SettingField setting) =>
+        setting.DefaultValue ?? (setting.Type == SettingFieldType.Boolean ? "false" : string.Empty);
+
     public Printer ToPrinter()
     {
         var settings = new Dictionary<string, string>();
         var secrets = new Dictionary<string, string>();
 
-        if (Connector is null)
+        if (Connector is null || SendsSavedSettings())
         {
-            // The connector is not available, so its fields are unknown: keep what was saved. Saved secrets
-            // stay as they are when none are sent.
+            // Nothing changed, or the connector is not available and its fields are unknown: keep what was saved. Saved
+            // secrets stay as they are when none are sent.
             settings = [with(_original.Settings)];
         }
         else
@@ -145,6 +210,11 @@ public partial class PrinterViewModel : ViewModelValidatorBase
                     // An empty value asks the backend to remove the saved secret; leaving the key out keeps it.
                     secrets[field.Key] = string.Empty;
                 }
+            }
+
+            foreach (var key in SecretsWithoutInput())
+            {
+                secrets[key] = string.Empty;
             }
         }
 
@@ -193,8 +263,7 @@ public partial class PrinterViewModel : ViewModelValidatorBase
             var value = typed.GetValueOrDefault(setting.Key)
                         ?? (setting.Secret ? string.Empty : null)
                         ?? _original.Settings.GetValueOrDefault(setting.Key)
-                        ?? setting.DefaultValue
-                        ?? (setting.Type == SettingFieldType.Boolean ? "false" : string.Empty);
+                        ?? DefaultOf(setting);
 
             // A saved secret is never sent to the client, so its input starts empty and means "keep it".
             var hasSavedValue = setting.Secret && connectorIsSaved && _original.SavedSecretKeys.Contains(setting.Key);
@@ -203,14 +272,45 @@ public partial class PrinterViewModel : ViewModelValidatorBase
             Fields.Add(field);
         }
 
+        WarnAboutUnencryptedSecrets();
         FieldsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnFieldPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(SettingFieldViewModel.Value) or nameof(SettingFieldViewModel.IsSavedValueRemoved))
+        {
+            WarnAboutUnencryptedSecrets();
+            ClearResolvedSecretRequests();
+        }
+
         if (e.PropertyName == nameof(SettingFieldViewModel.Value))
         {
             FieldsChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    // Only the connector knows how it encrypts, so it says so on its address fields (SettingField.EncryptedSchemes).
+    private void WarnAboutUnencryptedSecrets()
+    {
+        var schemes = Fields.FirstOrDefault(IsUnencryptedAddress)?.Field.EncryptedSchemes;
+        foreach (var field in Fields.Where(f => f.IsSecret))
+        {
+            var isSent = !string.IsNullOrWhiteSpace(field.Value) || (field.HasSavedValue && !field.IsSavedValueRemoved);
+            field.Warning = schemes is not null && isSent
+                ? $"Sent without encryption: anyone who can read the traffic between OctaGrid and the printer can copy it. Use it only on a network you trust, or set up TLS on the printer's side and enter an {schemes[0]}:// address."
+                : null;
+        }
+    }
+
+    private static bool IsUnencryptedAddress(SettingFieldViewModel field)
+    {
+        if (field.IsSecret || field.Field.EncryptedSchemes is not { Count: > 0 } schemes || string.IsNullOrWhiteSpace(field.Value))
+        {
+            return false;
+        }
+
+        var address = field.Value.Trim();
+        return !schemes.Any(scheme => address.StartsWith($"{scheme}://", StringComparison.OrdinalIgnoreCase));
     }
 }
