@@ -166,8 +166,9 @@ internal sealed class TestWorker : AgentWorker
         ITelemetrySink telemetry,
         Func<IReadOnlyList<PrinterProfile>> printers,
         ExtensionManager extensions,
-        string? connectorDataRoot = null)
-        : base(extensions, connectorDataRoot: connectorDataRoot)
+        string? connectorDataRoot = null,
+        TimeProvider? timeProvider = null)
+        : base(extensions, timeProvider: timeProvider, connectorDataRoot: connectorDataRoot)
     {
         _printers = printers;
         TelemetryReported += reported => telemetry.Send(reported.Telemetry);
