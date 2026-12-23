@@ -7,7 +7,7 @@ Guidance for AI coding agents working in this repository. Keep it short and fact
 OctaGrid is a cross-platform dashboard for monitoring and controlling 3D printers. Stack: **.NET 11, C# (latest), Avalonia 12, CommunityToolkit.Mvvm, EF Core (SQLite), xunit v3**.
 
 - **Status: pre-alpha.** Local mode only: the Avalonia client hosts an in-process agent and a SQLite database. Windows is the only shipped platform.
-- **Planned (architecture must not block it):** a separate Agent app (Windows/Linux/Docker) plus an ASP.NET Core server, client↔server over SignalR and telemetry over WebRTC; third-party connector extensions; Linux/macOS/WASM clients (WASM is Remote-mode only). **Local mode must keep working.**
+- **Planned (architecture must not block it):** a separate Agent app (Windows/Linux/Docker) plus an ASP.NET Core server, client↔server↔agent messages and telemetry over SignalR, camera video over WebRTC; third-party connector extensions; Linux/macOS/WASM clients (WASM is Remote-mode only). **Local mode must keep working.**
 - AI/MCP features inside the product are a later step, not current work: do not build them or add hooks for them yet.
 - Use the words in [docs/GLOSSARY.md](docs/GLOSSARY.md) for what they name: a printer is never a "device", and its state is a `UniversalPrinterState` everywhere.
 
