@@ -38,14 +38,18 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         IPrinterCommandsClient printerCommands,
         ConnectorCatalog? connectors = null,
         ILogger<EditPrinterViewModel>? logger = null,
-        IReadOnlyList<PrinterListItem>? existingPrinters = null)
+        IReadOnlyList<PrinterListItem>? existingPrinters = null,
+        WorkspacePermissions? permissions = null,
+        Guid? agentId = null)
     {
         Item = printer;
+        Item.MustReenterSecrets = !(permissions ?? WorkspacePermissions.Unrestricted).CanExportPrinterSecrets;
         _existing = existingPrinters ?? [];
         _workspaceId = workspaceId;
         _printerCommands = printerCommands;
         _logger = logger ?? NullLogger<EditPrinterViewModel>.Instance;
-        Connectors = connectors?.Connectors ?? [];
+        // Agents may have different versions of a connector; the printer's own agent is the one that will use the settings.
+        Connectors = connectors?.Connectors.Select(c => connectors.Find(agentId, c.Id) ?? c).ToList() ?? [];
         Item.SetConnectors(Connectors);
 
         if (string.IsNullOrWhiteSpace(Item.ConnectorId) && Connectors.Count > 0)
@@ -304,7 +308,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     [RelayCommand]
     private void Confirm()
     {
-        var valid = Item.ValidateAll();
+        var valid = Item.ValidateAll() && !Item.AskForKeptSecretsAgain();
         if (valid)
         {
             _logger.LogDebug("EditPrinter dialog confirmed for printer '{PrinterName}' ({ConnectorId})",

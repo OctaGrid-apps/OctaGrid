@@ -384,6 +384,35 @@ public class DialogKeyboardTests
     });
 
     [Fact]
+    public Task The_printer_form_uses_the_connector_of_the_printers_own_agent_even_when_the_printer_is_disabled() => HeadlessUi.RunAsync(async () =>
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.ConnectorList.Clear();
+        var catalog = commands.Catalog();
+        var agentId = new Guid("00000000-0000-0000-0000-000000000002");
+        catalog.Set(new Guid("00000000-0000-0000-0000-000000000001"), [Connector("Old")]);
+        catalog.Set(agentId, [Connector("New")]);
+        var list = new PrinterListViewModel(
+            new DashboardFilterTests.FakePrintersClient(), new PrinterPageTabsTests.RecordingNotifications(),
+            new ApplicationState(new InMemorySettingsStore()) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Lab" } },
+            commands, connectors: catalog);
+        using var page = new Page(list);
+        var saved = new PrinterResponse(Guid.NewGuid(), "Voron", "acme.printer", new Dictionary<string, string>(), [], Enabled: false, Version: 1, agentId);
+        var printer = new PrinterListItem(saved.Id, saved.Name, saved.ConnectorId, "Acme", "", saved.Settings, [], false, 1) { Saved = saved };
+
+        var editing = list.EditPrinterCommand.ExecuteAsync(printer);
+        Page.Settle();
+        var form = page.Dialogs.Single().GetVisualDescendants().Select(v => v.DataContext).OfType<EditPrinterViewModel>().First();
+        Assert.Equal("New", form.Item.Fields.Single().Field.Label);
+
+        page.Press(Key.Escape);
+        await editing;
+
+        static ConnectorDescriptor Connector(string label) =>
+            new("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, [new SettingField("host", label, Required: false)]);
+    });
+
+    [Fact]
     public Task Esc_closes_an_untouched_printer_form_whose_connector_is_not_available() => HeadlessUi.RunAsync(() =>
     {
         using var page = new Page();

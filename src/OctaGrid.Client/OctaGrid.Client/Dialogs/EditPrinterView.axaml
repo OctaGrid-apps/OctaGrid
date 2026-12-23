@@ -129,14 +129,30 @@
                                     Text="{Binding Help}"
                                     TextWrapping="Wrap" />
                                 <TextBlock
+                                    AutomationProperties.LiveSetting="Polite"
+                                    Classes="caption"
+                                    Foreground="{DynamicResource Severity.Warning.Foreground}"
+                                    IsVisible="{Binding HasWarning}"
+                                    Text="{Binding Warning}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
                                     Classes="caption"
                                     Foreground="{DynamicResource SystemErrorTextColor}"
                                     IsVisible="{Binding HasError}"
-                                    Text="{Binding Error}" />
+                                    Text="{Binding Error}"
+                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <TextBlock
+                    AutomationProperties.LiveSetting="Polite"
+                    Classes="caption"
+                    Foreground="{DynamicResource Severity.Warning.Foreground}"
+                    IsVisible="{Binding Item.HasRemovalNotice}"
+                    Text="{Binding Item.RemovalNotice}"
+                    TextWrapping="Wrap" />
 
                 <ToggleSwitch
                     IsChecked="{Binding Item.IsEnabled}"

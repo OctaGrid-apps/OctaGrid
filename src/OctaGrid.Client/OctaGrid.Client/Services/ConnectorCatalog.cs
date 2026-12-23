@@ -58,7 +58,7 @@ public sealed class ConnectorCatalog
     /// <see cref="RefreshAsync(CancellationToken)"/> finished.
     /// <para>
     /// Only for lists that do not depend on an agent (filters, the connector picker). What a printer can do depends
-    /// on its own agent's version of the connector: use <see cref="Find"/> for that.
+    /// on its own agent's version of the connector, and so do its settings: use <see cref="Find"/> for that.
     /// </para>
     /// </summary>
     public IReadOnlyList<ConnectorDescriptor> Connectors =>

@@ -28,7 +28,8 @@ public sealed class RoleEnforcementTests : IDisposable
 {
     private const string Connector = "octagrid.bambu-mqtt";
 
-    private static readonly IReadOnlyDictionary<string, string> Url = new Dictionary<string, string> { ["url"] = "192.168.1.9" };
+    // The address the fixture's printer is saved with: another one also needs its secret again (SavedSecretDestinationTests).
+    private static readonly IReadOnlyDictionary<string, string> Url = new Dictionary<string, string> { ["url"] = "192.168.1.5" };
     private static readonly IReadOnlyDictionary<string, string> NoSecrets = new Dictionary<string, string>();
     private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
     private static readonly UserPrinterAction Home = new(Guid.Empty, "Home", "G28", PrinterActionDanger.Medium, [UniversalPrinterState.Idle]);

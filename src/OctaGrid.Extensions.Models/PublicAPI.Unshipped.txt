@@ -61,6 +61,8 @@ OctaGrid.Extensions.Models.PrinterActionSource.Discovered = 1 -> OctaGrid.Extens
 OctaGrid.Extensions.Models.PrinterActionSource.UserDefined = 2 -> OctaGrid.Extensions.Models.PrinterActionSource
 OctaGrid.Extensions.Models.PrinterCondition.Since.get -> System.DateTimeOffset?
 OctaGrid.Extensions.Models.PrinterCondition.Since.init -> void
+OctaGrid.Extensions.Models.SettingField.EncryptedSchemes.get -> System.Collections.Generic.IReadOnlyList<string!>?
+OctaGrid.Extensions.Models.SettingField.EncryptedSchemes.init -> void
 OctaGrid.Extensions.Models.SettingField.Maximum.get -> double?
 OctaGrid.Extensions.Models.SettingField.Maximum.init -> void
 OctaGrid.Extensions.Models.SettingField.Minimum.get -> double?

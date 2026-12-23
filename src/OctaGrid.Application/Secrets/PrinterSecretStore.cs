@@ -59,16 +59,18 @@ public sealed class PrinterSecretStore
 
     /// <summary>
     /// The saved secrets of a printer, for use with <paramref name="connectorId"/>. Secrets belong to the connector
-    /// they were entered for, so they are never handed out for another one, whatever the caller sends.
+    /// they were entered for, so they are never handed out for another one, whatever the caller sends. Before sending
+    /// them anywhere the caller checks the destination (<see cref="SavedPrinterSecrets.RequireMayRedirect"/>).
     /// </summary>
     /// <exception cref="NotFoundException">There is no such printer.</exception>
     /// <exception cref="ValidationException"><paramref name="connectorId"/> is not the printer's connector.</exception>
-    public async Task<PrinterSecrets> ReadSavedAsync(Guid printerId, string connectorId, CancellationToken cancellationToken)
+    public async Task<SavedPrinterSecrets> ReadSavedAsync(Guid printerId, string connectorId, CancellationToken cancellationToken)
     {
+        // One read, so the secrets always come with the settings they were saved for.
         var printer = await _context.Printers
             .AsNoTracking()
             .Where(p => p.Id == printerId)
-            .Select(p => new { p.ConnectorId, p.ProtectedSecrets })
+            .Select(p => new { p.WorkspaceId, p.ConnectorId, p.Settings, p.ProtectedSecrets })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException(nameof(Printer), printerId);
 
@@ -78,6 +80,6 @@ public sealed class PrinterSecretStore
                 nameof(connectorId), "The saved secrets belong to the printer's own connector; enter them again for this one.");
         }
 
-        return Read(printerId, printer.ProtectedSecrets);
+        return new SavedPrinterSecrets(printer.WorkspaceId, printer.Settings, Read(printerId, printer.ProtectedSecrets));
     }
 }

@@ -96,6 +96,14 @@ public class UserPrinterActionRulesTests
         Assert.True(UserPrinterActionRules.Validate(Action("G1 X{x}", parameter)).ContainsKey("Parameters.x"));
     }
 
+    [Fact]
+    public void A_parameter_is_not_a_connection_address_with_encrypted_schemes()
+    {
+        var parameter = Bed with { EncryptedSchemes = ["https"] };
+
+        Assert.True(UserPrinterActionRules.Validate(Action("M140 S{bed}", parameter)).ContainsKey("Parameters.bed"));
+    }
+
     [Theory]
     [InlineData(PrinterActionDanger.Low, true)]
     [InlineData(PrinterActionDanger.High, true)]

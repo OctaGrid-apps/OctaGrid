@@ -49,4 +49,14 @@ public sealed record SettingField(
 
     /// <summary>For a <see cref="SettingFieldType.Number"/>: the largest value allowed. See <see cref="Minimum"/>.</summary>
     public double? Maximum { get; init; }
+
+    /// <summary>
+    /// For an address of a printer connection: the URL schemes, such as <c>https</c>, with which the connector encrypts
+    /// what it sends there. When it is set and the address has another scheme or none, the client warns that the
+    /// connector's secrets are sent unencrypted. The client does not refuse the address. Null, the default, and an empty list
+    /// never warn: leave it out when the connector always encrypts or does not send its secrets to this address, and say so
+    /// in the <see cref="Help"/> of the secret when it never encrypts. It is ignored on a field that is itself a
+    /// <see cref="Secret"/>. A parameter of an action a user writes cannot have it, not even an empty list.
+    /// </summary>
+    public IReadOnlyList<string>? EncryptedSchemes { get; init; }
 }
