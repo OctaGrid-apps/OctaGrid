@@ -47,12 +47,7 @@ public sealed class PrinterFileCache
     public static readonly TimeSpan LastSeenSaveInterval = TimeSpan.FromHours(12);
 
     private const string IndexFileName = "index.json";
-
-    // Named literals: a number too large for a double is read from the printer as infinity, which would fail every save.
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        NumberHandling = JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.AllowNamedFloatingPointLiterals,
-    };
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ILogger _logger;
@@ -137,7 +132,9 @@ public sealed class PrinterFileCache
             RemoveExpired(printer, now);
             await LoadAllAsync(cancellationToken);
             var unlisted = UnlistedOf(printer);
-            foreach (var entry in described)
+
+            // Of a name listed twice only the last file can be asked for, so only that one is kept.
+            foreach (var entry in described.Where(e => IsListed(printer, e)))
             {
                 TryKeep(printer, entry, unlisted);
             }
@@ -296,6 +293,11 @@ public sealed class PrinterFileCache
             TrimToTotalLimit();
             foreach (var printer in _printers.Values)
             {
+                DeleteLeftoverThumbnails(printer);
+            }
+
+            foreach (var printer in _printers.Values)
+            {
                 await SaveIfChangedAsync(printer, cancellationToken);
             }
         }
@@ -428,7 +430,7 @@ public sealed class PrinterFileCache
 
     private void RemoveEntry(PrinterIndex printer, Entry entry)
     {
-        DeleteThumbnail(printer.Id, entry);
+        DeleteThumbnail(printer.Id, entry.ThumbnailFile);
         printer.Remove(entry.Key);
         printer.Dirty |= entry.SavedLastSeen is not null;
     }
@@ -442,19 +444,23 @@ public sealed class PrinterFileCache
             return;
         }
 
-        DeleteThumbnail(printer.Id, entry);
+        DeleteThumbnail(printer.Id, entry.ThumbnailFile);
         printer.Set(without);
         printer.Dirty |= entry.SavedLastSeen is not null;
     }
 
     // Connectors may describe a file whose read failed with what the listing said, so an entry without any details
-    // does not show that the file has none.
-    private static bool HasDetails(PrintMetadata file) =>
-        file.MaterialType is not null
-        || file.NozzleDiameter is not null
-        || file.EstimatedTimeSeconds is not null
-        || file.FilamentWeightGrams is not null
-        || file.FilamentLengthMm is not null;
+    // does not show that the file has none. A number too large for a double is read from the printer as infinity, which
+    // JSON cannot hold. Neither is kept, so the file is asked for again.
+    private static bool HasDetails(PrintMetadata file)
+    {
+        double?[] numbers =
+        [
+            file.NozzleDiameter, file.EstimatedTimeSeconds, file.FilamentWeightGrams, file.FilamentLengthMm,
+        ];
+        return numbers.All(n => n is null || double.IsFinite(n.Value))
+            && (file.MaterialType is not null || numbers.Any(n => n is not null));
+    }
 
     // The entry of a file in the last listing, a new one when nothing of it is kept; null for a file not in it.
     private Entry? EntryOfListed(PrinterIndex printer, string fileName) =>
@@ -598,9 +604,9 @@ public sealed class PrinterFileCache
         }
     }
 
-    private void DeleteThumbnail(Guid printerId, Entry entry)
+    private void DeleteThumbnail(Guid printerId, string? file)
     {
-        if (entry.ThumbnailFile is { } file)
+        if (file is not null)
         {
             try
             {
@@ -611,6 +617,29 @@ public sealed class PrinterFileCache
                 _logger.LogDebug(ex, "Cached thumbnail {ThumbnailFile} of printer {PrinterId} could not be deleted",
                     file, printerId);
             }
+        }
+    }
+
+    // Thumbnails whose entry is gone: their deletion failed, or the agent stopped before it saved the index.
+    private void DeleteLeftoverThumbnails(PrinterIndex printer)
+    {
+        try
+        {
+            var folder = Folder(printer.Id);
+            if (!Directory.Exists(folder))
+            {
+                return;
+            }
+
+            var kept = printer.Entries.Values.Select(e => e.ThumbnailFile).ToHashSet();
+            foreach (var file in Directory.EnumerateFiles(folder, "*.img").Select(Path.GetFileName).Where(f => !kept.Contains(f)))
+            {
+                DeleteThumbnail(printer.Id, file);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Leftover thumbnails of printer {PrinterId} could not be listed", printer.Id);
         }
     }
 

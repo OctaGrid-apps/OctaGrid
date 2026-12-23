@@ -588,6 +588,70 @@ public sealed class PrinterFileCacheTests : IDisposable
         Assert.False(Assert.Single(listing).DetailsPending);
     }
 
+    [Fact]
+    public async Task Details_with_a_number_that_is_not_finite_are_asked_for_again()
+    {
+        var cache = Cache();
+        await cache.ApplyListingAsync(_printer, [Listed("a.3mf"), Listed("b.3mf")], Ct);
+        await cache.StoreDetailsAsync(
+            _printer, [Read("a.3mf") with { EstimatedTimeSeconds = double.PositiveInfinity }, Read("b.3mf")], Ct);
+
+        var listing = await cache.ApplyListingAsync(_printer, [Listed("a.3mf"), Listed("b.3mf")], Ct);
+
+        Assert.Equal(["a.3mf"], listing.Where(f => f.DetailsPending).Select(f => f.FileName));
+        Assert.Equal(["b.3mf"], await CachedAsync(["a.3mf", "b.3mf"]));
+    }
+
+    [Fact]
+    public async Task A_name_listed_twice_does_not_take_the_index_past_its_limit()
+    {
+        // Its name is saved once with a thumbnail only, which fits, and twice with details, which does not.
+        var name = new string('a', (int)(PrinterFileCache.MaxPrinterIndexBytes / 2) + 1000);
+        var cache = Cache();
+        await cache.ApplyListingAsync(_printer, [Listed(name)], Ct);
+        await cache.StoreThumbnailAsync(_printer, name, Thumbnail(Png), Ct);
+
+        await cache.ApplyListingAsync(_printer, [Read(name), Read(name, size: 2000)], Ct);
+
+        Assert.InRange(new FileInfo(IndexPath()).Length, 1, PrinterFileCache.MaxPrinterIndexBytes);
+    }
+
+    [Fact]
+    public async Task A_thumbnail_that_could_not_be_deleted_is_deleted_by_the_next_cleanup()
+    {
+        var cache = Cache(maxPrinterEntries: 1);
+        await ReadOnceAsync(cache, "gone.3mf", thumbnail: Png);
+        await using (File.OpenRead(Assert.Single(Directory.GetFiles(PrinterFolder(), "*.img"))))
+        {
+            await ReadOnceAsync(cache, "kept.3mf"); // Windows does not delete an open file.
+        }
+
+        await cache.StoreThumbnailAsync(_printer, "kept.3mf", Thumbnail(Png), Ct);
+        await cache.PruneAsync([_printer], Ct);
+
+        Assert.Equal(Png.Length, ThumbnailBytesOnDisk(PrinterFolder()));
+        Assert.NotNull(await cache.GetThumbnailAsync(_printer, "kept.3mf", Ct));
+    }
+
+    [Theory]
+    [InlineData("0.img", "1.img")]
+    [InlineData("1.img", "0.img")]
+    public async Task A_leftover_thumbnail_in_use_does_not_keep_the_other_ones(string inUse, string other)
+    {
+        var cache = Cache();
+        await ReadOnceAsync(cache, "a.3mf", thumbnail: Png);
+        await File.WriteAllBytesAsync(Path.Combine(PrinterFolder(), inUse), Png, Ct);
+        await File.WriteAllBytesAsync(Path.Combine(PrinterFolder(), other), Png, Ct);
+
+        await using (File.OpenRead(Path.Combine(PrinterFolder(), inUse)))
+        {
+            await cache.PruneAsync([_printer], Ct);
+        }
+
+        Assert.False(File.Exists(Path.Combine(PrinterFolder(), other)));
+        Assert.NotNull(await cache.GetThumbnailAsync(_printer, "a.3mf", Ct));
+    }
+
     // As the file picker does: the listing first, then the details of the files that lack them, a few at a time.
     private async Task RefreshAsync(PrinterFileCache cache, IReadOnlyList<string> names)
     {
