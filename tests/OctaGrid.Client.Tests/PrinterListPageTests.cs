@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -205,6 +206,34 @@ public class PrinterListPageTests
             Assert.Equal(UniversalPrinterState.Printing, Badge(window, enabled).State);
 
             window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task The_switch_stays_in_place_when_its_printer_is_enabled_and_disabled()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("Voron", enabled: false, Agent);
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            var window = Show(vm);
+            var disabled = Position();
+
+            _client.Change(printer, p => p with { Enabled = true, Version = 2 });
+            Upserted(printer, version: 2);
+            await WatchedAsync();
+            Assert.True(Badge(window, printer).IsEffectivelyVisible);
+            Assert.Equal(disabled, Position());
+
+            _client.Change(printer, p => p with { Enabled = false, Version = 3 });
+            Upserted(printer, version: 3);
+            await WatchedAsync();
+            Assert.Equal(disabled, Position());
+
+            window.Close();
+
+            Point? Position() => Toggle(window, printer).TranslatePoint(default, window);
         });
     }
 

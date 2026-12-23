@@ -186,11 +186,21 @@
                                         </Button>
                                         <StackPanel>
                                             <TextBlock Classes="subtitle" Text="{Binding Name}" />
-                                            <controls:PrinterStateBadge
-                                                HorizontalAlignment="Left"
-                                                IsVisible="{Binding LiveState, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                                State="{Binding LiveState.State}" />
-                                            <controls:ConnectorUnavailableBadge IsVisible="{Binding !IsConnectorAvailable}" />
+                                            <Panel>
+                                                <!--  Keeps the badge line on a card with no badge, so enabling a printer does not move its switch  -->
+                                                <controls:Badge
+                                                    HorizontalAlignment="Left"
+                                                    AutomationProperties.AccessibilityView="Raw"
+                                                    IsHitTestVisible="False"
+                                                    Opacity="0">
+                                                    <TextBlock AutomationProperties.AccessibilityView="Raw" Text=" " />
+                                                </controls:Badge>
+                                                <controls:PrinterStateBadge
+                                                    HorizontalAlignment="Left"
+                                                    IsVisible="{Binding LiveState, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                    State="{Binding LiveState.State}" />
+                                                <controls:ConnectorUnavailableBadge IsVisible="{Binding !IsConnectorAvailable}" />
+                                            </Panel>
                                         </StackPanel>
                                     </DockPanel>
 
