@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using OctaGrid.Agent.Core.Connectors;
@@ -370,12 +371,12 @@ public sealed class DeveloperModeTests : IDisposable
 
     // ---- The worker: sessions and the file watcher ----
 
-    private (TestWorker Worker, FakeTelemetry Telemetry, PrinterProfile Printer) NewWorker()
+    private (TestWorker Worker, FakeTelemetry Telemetry, PrinterProfile Printer) NewWorker(TimeProvider? timeProvider = null)
     {
         var printer = new PrinterProfile(Guid.NewGuid(), DevConnectorA.Id, new Dictionary<string, string>());
         var telemetry = new FakeTelemetry();
         var manager = NewManager();
-        return (new TestWorker(telemetry, () => [printer], manager), telemetry, printer);
+        return (new TestWorker(telemetry, () => [printer], manager, timeProvider: timeProvider), telemetry, printer);
     }
 
     private static async Task Eventually(Func<bool> condition, string because)
@@ -414,7 +415,7 @@ public sealed class DeveloperModeTests : IDisposable
     public async Task Reloading_restarts_the_session_with_the_new_version()
     {
         Build(typeof(DevConnectorA));
-        var (worker, telemetry, printer) = NewWorker();
+        var (worker, telemetry, printer) = NewWorker(new ManualTimeProvider());    // Keeps the watcher's own reload of the new build out of this test.
         await worker.PushProfilesAsync(CancellationToken.None);
         await worker.SetDeveloperFolderAsync(DevFolder, CancellationToken.None);
         await Eventually(() => telemetry.Sent.Any(t => t.PrinterId == printer.PrinterId), "The printer never started.");
@@ -426,6 +427,43 @@ public sealed class DeveloperModeTests : IDisposable
         Assert.Equal("Dev Sample B", Assert.Single(worker.GetExtensions()).Name);
         Assert.Equal(1, Assert.Single(worker.GetExtensions()).ActivePrinters);
         await Eventually(() => telemetry.Sent.Count(t => t.PrinterId == printer.PrinterId && t.State == UniversalPrinterState.Idle) > starts, "The session never restarted.");
+        await worker.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task The_automatic_reload_after_a_build_waits_for_the_agents_clock_and_restarts_the_session()
+    {
+        Build(typeof(DevConnectorA));
+        var time = new ManualTimeProvider();
+        var (worker, _, printer) = NewWorker(time);
+        await worker.PushProfilesAsync(CancellationToken.None);
+        var quietTimer = time.NextTimerCreated();
+        await worker.SetDeveloperFolderAsync(DevFolder, CancellationToken.None);
+        Assert.True(quietTimer.IsCompleted, "The watcher does not measure the quiet time with the agent's clock.");
+
+        Build(typeof(DevConnectorB));
+        await worker.ReloadDeveloperExtensionsAsync(CancellationToken.None);
+        Assert.Equal(1, Assert.Single(worker.GetExtensions()).ActivePrinters);
+
+        var activeWhileStopped = new ConcurrentQueue<int>();
+        worker.TelemetryReported += reported =>
+        {
+            if (reported.Telemetry.PrinterId == printer.PrinterId && reported.Telemetry.State == UniversalPrinterState.Offline)
+            {
+                activeWhileStopped.Enqueue(Assert.Single(worker.GetExtensions()).ActivePrinters);
+            }
+        };
+
+        await Eventually(
+            () =>
+            {
+                time.Advance(Quiet);
+                return !activeWhileStopped.IsEmpty;
+            },
+            "The watcher never reloaded the extension.");
+
+        Assert.All(activeWhileStopped, active => Assert.Equal(0, active));
+        await Eventually(() => worker.GetExtensions().SingleOrDefault()?.ActivePrinters == 1, "The session never restarted.");
         await worker.DisposeAsync();
     }
 

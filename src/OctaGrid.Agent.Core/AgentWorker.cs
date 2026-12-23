@@ -334,7 +334,7 @@ public class AgentWorker : IAsyncDisposable
 
         if (_extensions.DeveloperFolder is { } watched)
         {
-            _developerWatcher = new DeveloperExtensionWatcher(watched, () => _ = ReloadOnChangeAsync());
+            _developerWatcher = new DeveloperExtensionWatcher(watched, () => _ = ReloadOnChangeAsync(), timeProvider: _time);
         }
 
         await ReloadDeveloperExtensionsAsync(cancellationToken);
