@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using OctaGrid.Connectors.Moonraker;
 using OctaGrid.Extensions.Abstractions;
@@ -22,34 +21,16 @@ public class MoonrakerAuthorizationTests
         /// <summary>Completes when the session reported that it could not connect.</summary>
         public TaskCompletionSource Offline { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>What the session said about why it is offline.</summary>
+        public IReadOnlyList<PrinterCondition> Conditions { get; private set; } = [];
+
         public void Send(PrinterTelemetry telemetry)
         {
             if (telemetry.State == UniversalPrinterState.Offline)
             {
+                Conditions = telemetry.Conditions;
                 Offline.TrySetResult();
             }
-        }
-    }
-
-    private sealed class RecordingLoggers : ILoggerFactory, ILogger
-    {
-        public ConcurrentQueue<string> Lines { get; } = new();
-
-        public void AddProvider(ILoggerProvider provider)
-        {
-        }
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Lines.Enqueue($"{formatter(state, exception)} {exception}");
-
-        public void Dispose()
-        {
         }
     }
 
@@ -170,15 +151,44 @@ public class MoonrakerAuthorizationTests
     [InlineData("test", "/websocket")]
     [InlineData("upload", "/server/files/upload")]
     [InlineData("download", "/server/files/gcodes/part.gcode")]
-    public async Task A_printer_without_a_key_still_follows_a_redirect(string call, string path)
+    [InlineData("thumbnail", "/server/files/gcodes/.thumbs/part.png")]
+    public async Task A_printer_without_a_key_does_not_follow_a_redirect_either(string call, string path)
+    {
+        await using var other = new FakeMoonrakerServer();
+        await using var server = new FakeMoonrakerServer(redirectTo: other, redirectWebSockets: call != "thumbnail");
+        await using var client = Client(server, apiKey: null);
+
+        var error = await Record.ExceptionAsync(() => CallAsync(call, client, call == "thumbnail" ? server : other));
+
+        Assert.Empty(other.Requests);
+        Assert.Equal(call is "upload" or "download", error is StorageUnavailableException);
+        Assert.Equal(path, server.Requests[^1].Path);
+        Assert.Equal(call == "thumbnail" ? 2 : 1, server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_redirect_asks_for_the_final_address_without_repeating_where_it_leads()
     {
         await using var other = new FakeMoonrakerServer();
         await using var server = new FakeMoonrakerServer(redirectTo: other);
-        await using var client = Client(server, apiKey: null);
+        var loggers = new RecordingLoggers();
+        await using var client = Client(server, apiKey: null, loggers);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var sink = new OfflineSink();
 
-        await CallAsync(call, client, other);
+        var test = await client.TestConnectionAsync(Ct);
+        var upload = await Assert.ThrowsAsync<StorageUnavailableException>(() => client.UploadFileAsync(new MemoryStream([1]), "part.gcode", Ct));
+        var download = await Assert.ThrowsAsync<StorageUnavailableException>(() => client.DownloadFileAsync("part.gcode", Stream.Null, Ct));
+        var session = client.RunAsync(sink, stop.Token);
+        await sink.Offline.Task.WaitAsync(Ct);
+        await stop.CancelAsync();
+        await session;
 
-        Assert.Equal(new FakeMoonrakerServer.Request(path, null), Assert.Single(other.Requests));
+        Assert.False(test.Success);
+        var condition = Assert.Single(sink.Conditions);
+        Assert.Equal("connection.failed", condition.Code);
+        Assert.All([test.Error, upload.Message, download.Message, condition.Message], text => Assert.Contains("redirects to another", text));
+        Assert.DoesNotContain(other.Address, $"{test.Error} {upload} {download} {condition.Message} {string.Join('\n', loggers.Lines)}");
     }
 
     [Theory]

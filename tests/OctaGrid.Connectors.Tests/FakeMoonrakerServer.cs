@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using StreamJsonRpc;
+using StreamJsonRpc.Protocol;
 
 namespace OctaGrid.Connectors.Tests;
 
@@ -21,12 +22,20 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly Uri? _redirectTo;
     private readonly bool _redirectWebSockets;
+    private readonly SemaphoreSlim _subscribeArrived = new(0);
+    private readonly SemaphoreSlim _subscribeAnswers;
+    private readonly TaskCompletionSource _drop = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _accepting;
+    private volatile JsonRpc? _rpc;
+    private int _subscribeCount;
+    private volatile bool _cancelSubscribes;
 
     /// <param name="redirectTo">When set, requests are redirected to the same path on this server.</param>
     /// <param name="redirectWebSockets">Whether <paramref name="redirectTo"/> covers websockets too, or only HTTP requests.</param>
-    public FakeMoonrakerServer(FakeMoonrakerServer? redirectTo = null, bool redirectWebSockets = true)
+    /// <param name="holdSubscribes">Whether each subscribe waits for <see cref="AnswerSubscribe"/> before it is answered.</param>
+    public FakeMoonrakerServer(FakeMoonrakerServer? redirectTo = null, bool redirectWebSockets = true, bool holdSubscribes = false)
     {
+        _subscribeAnswers = new SemaphoreSlim(holdSubscribes ? 0 : int.MaxValue);
         _redirectWebSockets = redirectWebSockets;
         _redirectTo = redirectTo is null ? null : new Uri($"http://{redirectTo.Address}/");
         _listener.Start();
@@ -44,6 +53,47 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
 
     /// <summary>Completes when a client subscribed over the websocket, so its session is open.</summary>
     public TaskCompletionSource Subscribed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public int SubscribeCount => Volatile.Read(ref _subscribeCount);
+
+    /// <summary>Completes when the next subscribe has arrived, before it is answered.</summary>
+    public Task SubscribeArrivedAsync(CancellationToken cancellationToken) => _subscribeArrived.WaitAsync(cancellationToken);
+
+    /// <summary>Answers one held subscribe.</summary>
+    public void AnswerSubscribe() => _subscribeAnswers.Release();
+
+    /// <summary>Whether subscribes are answered with JSON-RPC's error for a cancelled request.</summary>
+    public bool CancelSubscribes
+    {
+        get => _cancelSubscribes;
+        set => _cancelSubscribes = value;
+    }
+
+    /// <summary>Tells the connected client that Klipper is ready.</summary>
+    public Task NotifyReadyAsync(CancellationToken cancellationToken) =>
+        _rpc!.NotifyAsync("notify_klippy_ready").WaitAsync(cancellationToken);
+
+    /// <summary>
+    /// Exchanges enough messages with the connected client for a subscribe it had started, with the queries before it,
+    /// to have arrived.
+    /// </summary>
+    public async Task SettleAsync(CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            try
+            {
+                await _rpc!.InvokeWithCancellationAsync("octagrid.test.unknown", cancellationToken: cancellationToken);
+            }
+            catch (RemoteMethodNotFoundException)
+            {
+                // The answer is all that is needed.
+            }
+        }
+    }
+
+    /// <summary>Closes the open websockets without a closing handshake.</summary>
+    public void DropConnections() => _drop.TrySetResult();
 
     public async ValueTask DisposeAsync()
     {
@@ -63,7 +113,7 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
                 connections.Add(ServeAsync(await _listener.AcceptTcpClientAsync(_stop.Token)));
             }
         }
-        catch (Exception ex) when (_stop.IsCancellationRequested && ex is (OperationCanceledException or SocketException or ObjectDisposedException))
+        catch (Exception ex) when (_stop.IsCancellationRequested && ex is (OperationCanceledException or SocketException or InvalidOperationException))
         {
             await Task.WhenAll(connections);
         }
@@ -134,8 +184,9 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
 
         using var webSocket = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
         using var rpc = new JsonRpc(new WebSocketMessageHandler(webSocket, new SystemTextJsonFormatter()), new Rpc(this));
+        _rpc = rpc;
         rpc.StartListening();
-        await rpc.Completion.WaitAsync(_stop.Token);
+        await await Task.WhenAny(rpc.Completion, _drop.Task).WaitAsync(_stop.Token);
     }
 
     private Task WriteAsync(NetworkStream stream, string text) =>
@@ -154,12 +205,20 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
         public static object Info() => new { klippy_state = "ready" };
 
         [JsonRpcMethod("printer.objects.query", UseSingleObjectParameterDeserialization = true)]
-        public static object Query(JsonElement query) => new { status = new { } };
+        public static object Query(JsonElement query) => new { status = new { configfile = new { config = new { } } } };
 
         [JsonRpcMethod("printer.objects.subscribe", UseSingleObjectParameterDeserialization = true)]
-        public object Subscribe(JsonElement objects)
+        public async Task<object> SubscribeAsync(JsonElement objects)
         {
+            Interlocked.Increment(ref _server._subscribeCount);
             _server.Subscribed.TrySetResult();
+            _server._subscribeArrived.Release();
+            await _server._subscribeAnswers.WaitAsync(_server._stop.Token);
+            if (_server.CancelSubscribes)
+            {
+                throw new LocalRpcException("Cancelled.") { ErrorCode = (int)JsonRpcErrorCode.RequestCanceled };
+            }
+
             return new { status = new { } };
         }
 
