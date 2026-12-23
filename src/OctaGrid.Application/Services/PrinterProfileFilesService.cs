@@ -35,6 +35,7 @@ public sealed class PrinterProfileFilesService
 
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
+    private readonly DeclaredSecrets _declaredSecrets;
     private readonly IAgentLink _link;
     private readonly ILogger<PrinterProfileFilesService> _logger;
     private readonly PrinterRouting _routing;
@@ -46,6 +47,7 @@ public sealed class PrinterProfileFilesService
         WorkspaceAccess access,
         PrinterRouting routing,
         PrinterSecretStore secrets,
+        DeclaredSecrets declaredSecrets,
         IAgentLink link,
         ILogger<PrinterProfileFilesService>? logger = null,
         TimeProvider? time = null)
@@ -54,6 +56,7 @@ public sealed class PrinterProfileFilesService
         _access = access;
         _routing = routing;
         _secrets = secrets;
+        _declaredSecrets = declaredSecrets;
         _link = link;
         _logger = logger ?? NullLogger<PrinterProfileFilesService>.Instance;
         _time = time ?? TimeProvider.System;
@@ -182,13 +185,14 @@ public sealed class PrinterProfileFilesService
     /// <summary>
     /// Creates printers from profiles, all of them or none. Each profile is checked against its connector as the printers'
     /// agent describes it: the connector must be there, every value must be one it declares, and every required one must
-    /// be given. Only a workspace with no agent yet skips that check; its printers wait for one to be assigned. The actions
-    /// a profile holds are created with its printer, under new ids.
+    /// be given. Only a workspace with no agent yet skips that check; its printers wait for one to be assigned, and a user who
+    /// may not read secrets cannot import any there (<see cref="DeclaredSecrets"/>). The actions a profile holds are created
+    /// with its printer, under new ids.
     /// </summary>
     /// <exception cref="ForbiddenException">The user may not manage printers, or a profile holds actions and the user may
     /// not send commands.</exception>
-    /// <exception cref="ValidationException">A name is taken or given twice, a profile does not suit its connector, or the
-    /// workspace has several agents and none was chosen.</exception>
+    /// <exception cref="ValidationException">A name is taken or given twice, a profile does not suit its connector, the
+    /// workspace has several agents and none was chosen, or secrets cannot be checked.</exception>
     /// <exception cref="AgentUnavailableException">The agent cannot be reached to describe its connectors.</exception>
     public async Task<IReadOnlyList<PrinterResponse>> Import(Guid userId, Guid workspaceId, ImportPrinterProfilesRequest request, CancellationToken cancellationToken)
     {
@@ -210,6 +214,14 @@ public sealed class PrinterProfileFilesService
         if (agent is null && await _context.Agents.AnyAsync(a => a.WorkspaceId == workspaceId, cancellationToken))
         {
             throw new ValidationException(nameof(request.AgentId), "Choose the agent that connects to the printers.");
+        }
+
+        if (agent is null)
+        {
+            foreach (var entry in request.Printers)
+            {
+                await _declaredSecrets.Require(userId, workspaceId, agentId: null, entry.ConnectorId, entry.Secrets, cancellationToken);
+            }
         }
 
         var connectors = agent is null

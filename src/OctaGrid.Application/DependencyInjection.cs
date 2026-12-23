@@ -32,6 +32,7 @@ public static class DependencyInjection
             .AddScoped<WorkspaceAccess>()
             .AddScoped<PrinterRouting>()
             .AddScoped<PrinterSecretStore>()
+            .AddScoped<DeclaredSecrets>()
             .AddScoped<PrinterProfiles>()
             .AddScoped<AgentsService>()
             .AddScoped<UserProvisioning>()

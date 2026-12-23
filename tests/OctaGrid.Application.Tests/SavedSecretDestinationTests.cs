@@ -4,6 +4,7 @@ using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Printers;
@@ -28,6 +29,13 @@ public sealed class SavedSecretDestinationTests : IDisposable
     public SavedSecretDestinationTests()
     {
         _adminId = _fixture.AddMember(Role.Admin);
+        _fixture.Link.Connectors.Add(new ConnectorDescriptor(
+            Connector,
+            "Printer",
+            "1.0.0",
+            "Acme",
+            ConnectorCapabilities.None,
+            [new SettingField("url", "Address"), new SettingField("apiKey", "API key", Secret: true), new SettingField("token", "Token", Secret: true)]));
     }
 
     private static CancellationToken None => CancellationToken.None;
@@ -69,7 +77,7 @@ public sealed class SavedSecretDestinationTests : IDisposable
     }
 
     private IReadOnlyDictionary<string, string> TestedWith() =>
-        Assert.IsType<TestConnectionRequest>(Assert.Single(_fixture.Link.Sent).Request).Settings;
+        Assert.Single(_fixture.Link.Sent.Select(s => s.Request).OfType<TestConnectionRequest>()).Settings;
 
     /// <summary>What the printer's agent is given: its settings and secrets together.</summary>
     private async Task<IReadOnlyDictionary<string, string>> Pushed()
@@ -274,9 +282,8 @@ public sealed class SavedSecretDestinationTests : IDisposable
     [InlineData("")]
     public async Task An_address_saved_as_a_secret_beforehand_does_not_redirect_a_secret_entered_later(string value)
     {
-        // The admin plants the address as a secret while there is nothing to protect; the owner then enters the key.
-        var printerId = await CreatePrinter([]);
-        await Update(_adminId, printerId, Values(("url", SavedUrl)), Values(("url", SavedUrl)));
+        // An admin cannot save such a secret (UndeclaredSecretTests), but a printer saved earlier may have one.
+        var printerId = await CreatePrinter(Values(("url", SavedUrl)));
         await Update(_fixture.UserId, printerId, Values(("url", SavedUrl)), OneSecret());
         var before = Stored(printerId);
 

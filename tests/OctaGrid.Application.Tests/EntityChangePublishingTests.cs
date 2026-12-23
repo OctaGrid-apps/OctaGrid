@@ -30,6 +30,8 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         services.AddScoped<IDomainEventHandler, EntityChangePublisher>();
         services.AddScoped<PrinterRouting>();
         services.AddScoped<PrinterSecretStore>();
+        services.AddSingleton<IAgentLink>(_fixture.Link);
+        services.AddScoped<DeclaredSecrets>();
         services.AddScoped<PrintersService>();
         services.AddScoped<WorkspacesService>();
         services.AddSingleton<OutboxDispatcher>();
