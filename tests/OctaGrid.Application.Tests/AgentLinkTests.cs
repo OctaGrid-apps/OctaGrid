@@ -23,6 +23,7 @@ public sealed class AgentLinkTests : IDisposable
     private static readonly Guid AgentId = Guid.NewGuid();
 
     private readonly AgentLinkFixture _fixture = new();
+    private readonly AgentPushGate _gate = new();
 
     public void Dispose() => _fixture.Dispose();
 
@@ -226,7 +227,8 @@ public sealed class AgentLinkTests : IDisposable
         await publisher.HandleAsync(new PrinterChanged(printer.Id, _fixture.WorkspaceId), CancellationToken.None);
         await publisher.HandleAsync(new PrinterAgentChanged(printer.Id, _fixture.WorkspaceId, _fixture.AgentId, other), CancellationToken.None);
 
-        Assert.Equal([_fixture.AgentId, _fixture.AgentId, other], _fixture.Link.Sent.Select(s => s.AgentId));
+        // The set of its first agent is the same after both events, so it is sent once.
+        Assert.Equal([_fixture.AgentId, other], _fixture.Link.Sent.Select(s => s.AgentId));
         Assert.All(_fixture.Link.Sent, s => Assert.IsType<ApplyPrinterProfilesRequest>(s.Request));
     }
 
@@ -296,14 +298,35 @@ public sealed class AgentLinkTests : IDisposable
     private PrinterCommandsService Commands(Data.OctaGridContext context) =>
         new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
 
-    private AgentProfilesPublisher Publisher(Data.OctaGridContext context, AgentProfileRetries? retries = null) =>
-        new(context, new AgentProfilesService(_fixture.Profiles(context), _fixture.Link, new AgentPushGate()), retries ?? Retries());
+    private SendingPublisher Publisher(Data.OctaGridContext context, AgentProfileRetries? retries = null) =>
+        new(context, new AgentProfilePushes(Scopes(), retries ?? Retries()));
 
-    private AgentProfileRetries Retries() =>
-        new(new ServiceCollection()
+    private AgentProfileRetries Retries() => new(Scopes());
+
+    private IServiceScopeFactory Scopes() =>
+        new ServiceCollection()
             .AddScoped(_ => _fixture.NewContext())
             .AddScoped(sp => _fixture.Profiles(sp.GetRequiredService<Data.OctaGridContext>()))
-            .AddScoped(sp => new AgentProfilesService(sp.GetRequiredService<PrinterProfiles>(), _fixture.Link, new AgentPushGate()))
+            .AddScoped(sp => new AgentProfilesService(sp.GetRequiredService<PrinterProfiles>(), _fixture.Link, _gate))
             .BuildServiceProvider()
-            .GetRequiredService<IServiceScopeFactory>());
+            .GetRequiredService<IServiceScopeFactory>();
+
+    /// <summary>The publisher together with the sends it requests, which a host runs in the background.</summary>
+    private sealed class SendingPublisher
+    {
+        private readonly AgentProfilesPublisher _publisher;
+        private readonly AgentProfilePushes _pushes;
+
+        public SendingPublisher(Data.OctaGridContext context, AgentProfilePushes pushes)
+        {
+            _publisher = new AgentProfilesPublisher(context, pushes);
+            _pushes = pushes;
+        }
+
+        public async Task HandleAsync(DomainEvent domainEvent, CancellationToken cancellationToken)
+        {
+            await _publisher.HandleAsync(domainEvent, cancellationToken);
+            await _pushes.ProcessPendingAsync(cancellationToken);
+        }
+    }
 }

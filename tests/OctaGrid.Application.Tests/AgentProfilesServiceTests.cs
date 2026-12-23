@@ -43,6 +43,48 @@ public sealed class AgentProfilesServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task An_agent_that_connects_is_sent_a_set_it_already_confirmed_but_a_change_that_keeps_it_sends_nothing()
+    {
+        await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+        var service = new AgentProfilesService(_fixture.Profiles(context), _fixture.Link, new AgentPushGate());
+
+        await service.PushIfChanged(_fixture.AgentId, CancellationToken.None);
+        await service.PushIfChanged(_fixture.AgentId, CancellationToken.None);
+        Assert.Single(_fixture.Link.Sent);
+
+        await service.Push(_fixture.AgentId, CancellationToken.None);
+        Assert.Equal(2, _fixture.Link.Sent.Count);
+    }
+
+    [Fact]
+    public async Task After_a_failed_send_the_set_confirmed_before_it_is_sent_again()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var printer = await _fixture.CreatePrinter();
+        await using var context = _fixture.NewContext();
+        var service = new AgentProfilesService(_fixture.Profiles(context), _fixture.Link, new AgentPushGate());
+        await service.PushIfChanged(_fixture.AgentId, token);
+
+        // The reply is lost, so the agent may have applied the set without the printer.
+        await SetEnabled(false);
+        _fixture.Link.CancelledAfterSending = typeof(ApplyPrinterProfilesRequest);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => service.PushIfChanged(_fixture.AgentId, token));
+        _fixture.Link.CancelledAfterSending = null;
+        await SetEnabled(true);
+
+        await service.PushIfChanged(_fixture.AgentId, token);
+
+        Assert.Equal([1, 0, 1], _fixture.Link.Sent.Select(s => Assert.IsType<ApplyPrinterProfilesRequest>(s.Request).Profiles.Count));
+
+        async Task SetEnabled(bool enabled)
+        {
+            await using var userContext = _fixture.NewContext();
+            await _fixture.Printers(userContext).SetEnabled(_fixture.UserId, printer.Id, enabled, token);
+        }
+    }
+
+    [Fact]
     public async Task Of_two_overlapping_sends_the_agent_keeps_the_newer_set()
     {
         var token = TestContext.Current.CancellationToken;

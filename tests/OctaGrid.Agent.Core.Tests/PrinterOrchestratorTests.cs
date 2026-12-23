@@ -39,6 +39,42 @@ public class PrinterOrchestratorTests
         return (orchestrator, connector, sessions, telemetry);
     }
 
+    /// <summary>A session that ignores being told to stop and ends only when the test lets it.</summary>
+    private sealed class LateSession : IPrinterSession, IConsoleOutput
+    {
+        private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IConsoleSink? Console { get; private set; }
+
+        public Task Disposed => _disposed.Task;
+
+        public Task Started => _started.Task;
+
+        public ITelemetrySink? Telemetry { get; private set; }
+
+        public void End() => _ended.SetResult();
+
+        public void SetConsoleSink(IConsoleSink sink) => Console = sink;
+
+        public Task RunAsync(ITelemetrySink telemetry, CancellationToken cancellationToken)
+        {
+            Telemetry = telemetry;
+            _started.TrySetResult();
+            return _ended.Task;
+        }
+
+        public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(ConnectionTestResult.Ok());
+
+        public ValueTask DisposeAsync()
+        {
+            _disposed.TrySetResult();
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>A session that never ends, whatever it is told: a connector stuck in a blocking call.</summary>
     private sealed class StuckSession : IPrinterSession
     {
@@ -350,6 +386,49 @@ public class PrinterOrchestratorTests
         await orchestrator.ApplyProfilesAsync([]).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
         Assert.Equal(0, orchestrator.ActiveSessionCount(Id));
+    }
+
+    [Fact]
+    public async Task A_session_that_ends_after_it_was_abandoned_is_disposed()
+    {
+        var late = new LateSession();
+        var (orchestrator, _, _) = CreateWithLate(late);
+        await orchestrator.ApplyProfilesAsync([Profile()]);
+        await late.Started;
+        await orchestrator.ApplyProfilesAsync([]);
+        Assert.False(late.Disposed.IsCompleted);
+
+        late.End();
+
+        await late.Disposed.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task What_an_abandoned_session_still_reports_is_ignored()
+    {
+        var late = new LateSession();
+        var (orchestrator, telemetry, console) = CreateWithLate(late);
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        await late.Started;
+        await orchestrator.ApplyProfilesAsync([]);
+
+        late.Telemetry!.Send(new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Printing });
+        late.Console!.WriteLine("late");
+
+        Assert.Equal(UniversalPrinterState.Offline, telemetry.Sent[^1].State);
+        Assert.Empty(console.Get(profile.PrinterId, null, 10).Lines);
+        late.End();
+    }
+
+    private static (PrinterOrchestrator Orchestrator, FakeTelemetry Telemetry, Events.PrinterConsoleLog Console) CreateWithLate(LateSession session)
+    {
+        var telemetry = new FakeTelemetry();
+        var console = new Events.PrinterConsoleLog();
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(new FakeConnector(Id, _ => session)), telemetry,
+            dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"), stopTimeout: TimeSpan.FromMilliseconds(50), console: console);
+        return (orchestrator, telemetry, console);
     }
 
     [Fact]

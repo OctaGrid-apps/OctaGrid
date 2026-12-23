@@ -20,6 +20,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
     private readonly LocalAgentNotifications _notifications;
     private readonly OutboxDispatcher _outbox;
     private readonly LibraryContentRetries _contentRetries;
+    private readonly AgentProfilePushes _profilePushes;
     private readonly AgentProfileRetries _profileRetries;
     private readonly PrintPictureCaptures _pictureCaptures;
     private readonly PrintJobFileDetailsReads _detailsReads;
@@ -40,6 +41,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
         PrinterStateRecorder printerStates,
         OutboxDispatcher outbox,
         LibraryContentRetries contentRetries,
+        AgentProfilePushes profilePushes,
         AgentProfileRetries profileRetries,
         PrintPictureCaptures pictureCaptures,
         PrintPictureRetries pictureRetries,
@@ -56,6 +58,7 @@ internal sealed class LocalClientRuntime : IClientRuntime
         _printerStates = printerStates;
         _outbox = outbox;
         _contentRetries = contentRetries;
+        _profilePushes = profilePushes;
         _profileRetries = profileRetries;
         _pictureCaptures = pictureCaptures;
         _pictureRetries = pictureRetries;
@@ -79,12 +82,13 @@ internal sealed class LocalClientRuntime : IClientRuntime
         using var recording = _printerStates.Start();
 
         // The backend's own background work. It runs for the app's lifetime and is stopped with the rest however
-        // startup ends. Printer changes reach the agent from the outbox (AgentProfilesPublisher).
+        // startup ends. Printer changes reach the agent from the outbox (AgentProfilesPublisher, AgentProfilePushes).
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var background = Task.WhenAll(
             _notifications.RunAsync(listening, stopping.Token),
             _outbox.RunAsync(stopping.Token),
             _contentRetries.RunAsync(stopping.Token),
+            _profilePushes.RunAsync(stopping.Token),
             _profileRetries.RunAsync(stopping.Token),
             _pictureCaptures.RunAsync(stopping.Token),
             _pictureRetries.RunAsync(stopping.Token),

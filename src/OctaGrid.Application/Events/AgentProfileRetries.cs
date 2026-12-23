@@ -25,7 +25,7 @@ public sealed class AgentProfileRetries : BackgroundRetries<Guid>
     {
         try
         {
-            await services.GetRequiredService<AgentProfilesService>().Push(agentId, cancellationToken);
+            await services.GetRequiredService<AgentProfilesService>().PushIfChanged(agentId, cancellationToken);
         }
         catch (AgentUnavailableException)
         {

@@ -41,11 +41,20 @@ public class PrinterOrchestrator : IAsyncDisposable
         public bool Retiring { get; set; }
 
         private readonly Lock _handoff = new();
+        private volatile bool _abandoned;
         private volatile int _state = (int)UniversalPrinterState.Connecting;
+
+        /// <summary>
+        /// Whether the session did not stop in time. What it still reports is dropped: its printer has a newer session,
+        /// or none.
+        /// </summary>
+        public bool Abandoned => _abandoned;
 
         public UniversalPrinterState Current => (UniversalPrinterState)_state;
 
         public bool IsOnline => IsOnlineState(Current);
+
+        public void Abandon() => _abandoned = true;
 
         public void Set(UniversalPrinterState state)
         {
@@ -85,12 +94,38 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         public void Send(PrinterTelemetry telemetry)
         {
+            if (_state.Abandoned)
+            {
+                return;
+            }
+
             var wasOnline = _state.IsOnline;
             _state.Set(telemetry.State);
             _inner.Send(telemetry);
             if (!wasOnline && _state.IsOnline)
             {
                 _cameOnline();
+            }
+        }
+    }
+
+    /// <summary>Passes on what a session writes to its console, until the session is abandoned.</summary>
+    private sealed class SessionConsoleSink : IConsoleSink
+    {
+        private readonly IConsoleSink _inner;
+        private readonly LastState _state;
+
+        public SessionConsoleSink(IConsoleSink inner, LastState state)
+        {
+            _inner = inner;
+            _state = state;
+        }
+
+        public void WriteLine(string text)
+        {
+            if (!_state.Abandoned)
+            {
+                _inner.WriteLine(text);
             }
         }
     }
@@ -171,6 +206,7 @@ public class PrinterOrchestrator : IAsyncDisposable
             {
                 _logger.LogInformation("Removing session for deleted or disabled printer {PrinterId}", id);
                 await StopSessionAsync(id);
+                _reportGates.TryRemove(id, out _);
 
                 // Nothing reports for this printer any more, so tell clients it is offline instead of
                 // leaving its last state on screen. (A restart or shutdown does not send this.)
@@ -972,14 +1008,15 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         var session = connector.CreateSession(profile, context);
 
+        var state = new LastState();
+
         // Before the session runs, so its first lines are not lost.
         if (_console is not null && session is IConsoleOutput consoleOutput)
         {
-            consoleOutput.SetConsoleSink(_console.CreateSink(profile.PrinterId));
+            consoleOutput.SetConsoleSink(new SessionConsoleSink(_console.CreateSink(profile.PrinterId), state));
         }
 
         var cts = new CancellationTokenSource();
-        var state = new LastState();
         var actions = session as IPrinterActions;
         var sink = new StateKeepingSink(_telemetry, state, () => ReportActions(profile.PrinterId, actions, state, cameOnline: true, cts.Token));
         void onActionsChanged(object? _1, EventArgs _2)
@@ -1124,6 +1161,8 @@ public class PrinterOrchestrator : IAsyncDisposable
             {
                 _logger.LogWarning("Session for printer {PrinterId} ({ConnectorId}) did not stop within {TimeoutSeconds}s; abandoning it",
                     printerId, session.Profile.ConnectorId, _stopTimeout.TotalSeconds);
+                session.State.Abandon();
+                _ = DisposeWhenEndedAsync(printerId, session);
                 return;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1138,6 +1177,22 @@ public class PrinterOrchestrator : IAsyncDisposable
             await session.Session.DisposeAsync();
             session.Cts.Dispose();
             _logger.LogInformation("Stopped session for printer {PrinterId}", printerId);
+        }
+    }
+
+    // Nobody waits for an abandoned session, so this reports its own failure.
+    private async Task DisposeWhenEndedAsync(Guid printerId, RunningPrinter session)
+    {
+        try
+        {
+            await session.ExecutionTask;
+            await session.Session.DisposeAsync();
+            session.Cts.Dispose();
+            _logger.LogInformation("The abandoned session for printer {PrinterId} ended", printerId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not clean up the abandoned session for printer {PrinterId}", printerId);
         }
     }
 }
