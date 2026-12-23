@@ -126,6 +126,23 @@ public sealed class PrinterStateTrackerTests
         Assert.Equal(expected, changed?.Print?.FailureMessage);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_identity_that_waits_for_the_user_is_not_why_a_print_failed(bool hasReason)
+    {
+        var waiting = new PrinterCondition("certificate.changed.files", PrinterSeverity.Error, "Unknown certificate") { IdentityToTrust = "AB12" };
+        var reason = new PrinterCondition("print.error", PrinterSeverity.Warning, "Print error 0300-8003");
+
+        var changed = _tracker.Observe(new PrinterTelemetry(PrinterId)
+        {
+            State = UniversalPrinterState.Failed,
+            Conditions = hasReason ? [waiting, reason] : [waiting],
+        });
+
+        Assert.Equal(hasReason ? reason.Message : null, changed?.Print?.FailureMessage);
+    }
+
     [Fact]
     public void A_long_failure_reason_is_cut_to_the_limit()
     {

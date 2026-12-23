@@ -15,6 +15,7 @@ namespace OctaGrid.Agent.Core.Events;
 /// <param name="MaxTemperatures">Most temperature sensors a snapshot may carry; the first are kept.</param>
 /// <param name="MaxIdLength">Longest tool or sensor id. Longer ones are dropped, not cut, so two ids never become one.</param>
 /// <param name="MaxNameLength">Longest tool or sensor name; longer ones are cut and end with an ellipsis.</param>
+/// <param name="MaxIdentityLength">Longest identity to trust. A longer one is dropped, not cut: a part of it cannot be trusted.</param>
 public sealed record PrinterTelemetryLimits(
     int MaxConditions = 10,
     int MaxCodeLength = 64,
@@ -22,4 +23,5 @@ public sealed record PrinterTelemetryLimits(
     int MaxTools = 16,
     int MaxTemperatures = 64,
     int MaxIdLength = 64,
-    int MaxNameLength = 64);
+    int MaxNameLength = 64,
+    int MaxIdentityLength = 128);

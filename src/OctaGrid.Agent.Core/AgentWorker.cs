@@ -296,6 +296,9 @@ public class AgentWorker : IAsyncDisposable
         }
     }
 
+    public Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken) =>
+            _orchestrator.TrustPrinterIdentityAsync(printerId, identity, cancellationToken);
+
     public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
             _orchestrator.ResumePrintJobAsync(printerId, cancellationToken);
 

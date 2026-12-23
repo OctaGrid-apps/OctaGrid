@@ -104,6 +104,8 @@ public class PrinterConsoleViewModelTests
 
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();

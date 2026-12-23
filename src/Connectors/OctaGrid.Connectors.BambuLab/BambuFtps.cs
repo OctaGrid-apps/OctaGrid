@@ -27,17 +27,22 @@ internal static class BambuFtps
             // Fail a transfer that would not resume, rather than sending it and getting 522.
             RequireSessionResumption = true,
             // Printer firmware may not offer Extended Master Secret; without this the session is never
-            // offered for resumption. The certificate is not validated either, so this weakens nothing.
+            // offered for resumption. A session exists only with a host whose certificate was accepted.
             AllowLegacyResumption = true,
             Diagnostic = diagnostic,
         },
-        // LAN-mode printers present a self-signed certificate.
-        ValidateAnyCertificate = true,
+        // LAN-mode printers present a certificate no public authority vouches for, so each client decides by the
+        // printer's remembered key, and there is no revocation list to ask.
+        ValidateAnyCertificate = false,
+        ValidateCertificateRevocation = false,
         DataConnectionEncryption = true,
         SocketKeepAlive = true,
     };
 
-    /// <summary>Creates a client for the printer at <paramref name="host"/>; the caller connects and disposes it.</summary>
-    public static AsyncFtpClient CreateClient(string host, string accessCode, ILogger logger) =>
-        new(host, Username, accessCode, Port, CreateConfig(message => logger.LogDebug("Bambu FTPS TLS: {TlsDiagnostic}", message)));
+    /// <summary>
+    /// Creates a client for the printer at <paramref name="host"/>; the caller connects and disposes it. It signs in only
+    /// when <paramref name="certificates"/> accept the host's certificate.
+    /// </summary>
+    public static AsyncFtpClient CreateClient(string host, string accessCode, BambuCertificates certificates, ILogger logger) =>
+        new BambuFtpClient(host, accessCode, certificates, CreateConfig(message => logger.LogDebug("Bambu FTPS TLS: {TlsDiagnostic}", message)));
 }

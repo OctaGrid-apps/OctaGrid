@@ -118,3 +118,5 @@ OctaGrid.Extensions.Models.PrinterActionRun.ConfirmedRevision.init -> void
 override OctaGrid.Extensions.Models.Exceptions.ActionChangedException.Title.get -> string!
 override OctaGrid.Extensions.Models.Exceptions.ActionChangedException.TypeUri.get -> string!
 static OctaGrid.Extensions.Models.PrinterActionRules.IsConfirmationRevision(string? revision) -> bool
+OctaGrid.Extensions.Models.PrinterCondition.IdentityToTrust.get -> string?
+OctaGrid.Extensions.Models.PrinterCondition.IdentityToTrust.init -> void

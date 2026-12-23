@@ -152,6 +152,8 @@ public sealed class ConnectorCatalogTests
 
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) => throw new NotSupportedException();

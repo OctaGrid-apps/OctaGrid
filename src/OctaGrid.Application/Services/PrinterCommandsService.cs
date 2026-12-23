@@ -19,6 +19,7 @@ public sealed class PrinterCommandsService
 {
     private static readonly FileDetailsRequestValidator FileDetailsValidator = new();
     private static readonly PrinterFileNameValidator FileNameValidator = new();
+    private static readonly PrinterIdentityValidator IdentityValidator = new();
     private static readonly PrinterActionRunValidator ActionRunValidator = new();
     private static readonly PrintStartChoicesValidator StartChoicesValidator = new();
 
@@ -95,6 +96,20 @@ public sealed class PrinterCommandsService
 
     public async Task ResumePrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new ResumePrintRequest(printerId), cancellationToken);
+
+    /// <summary>
+    /// Trusts what the printer identifies itself with now, such as a new certificate, so the agent signs in to it again.
+    /// Whoever may do this decides which device gets the printer's saved access code.
+    /// </summary>
+    /// <param name="identity">The <see cref="PrinterCondition.IdentityToTrust"/> the user was shown.</param>
+    /// <exception cref="ValidationException">The printer does not wait for this identity.</exception>
+    /// <exception cref="NotFoundException">The printer is disabled or its agent does not run it.</exception>
+    public async Task TrustIdentity(Guid userId, Guid printerId, string identity, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.ManagePrinters, cancellationToken);
+        IdentityValidator.ValidateOrThrow(identity);
+        await _link.SendAsync(agentId, new TrustPrinterIdentityRequest(printerId, identity), cancellationToken);
+    }
 
     /// <summary>The actions the printer offers now, with the state of its toggles.</summary>
     /// <exception cref="NotFoundException">The printer is not connected.</exception>

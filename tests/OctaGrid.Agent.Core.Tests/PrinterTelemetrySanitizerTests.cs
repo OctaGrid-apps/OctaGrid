@@ -52,6 +52,21 @@ public class PrinterTelemetrySanitizerTests
         Assert.Equal("Low (again)", cleaned[0].Message);
     }
 
+    [Theory]
+    [InlineData(128, false, true)]
+    [InlineData(129, false, false)]
+    [InlineData(10, true, false)]
+    public void An_identity_to_trust_is_kept_whole_or_dropped(int length, bool hasControl, bool kept)
+    {
+        var identity = new string('A', length - 1) + "B";
+        identity = hasControl ? identity.Insert(1, "\n") : identity;
+        var condition = Condition("certificate.changed", "Changed") with { IdentityToTrust = identity };
+
+        var cleaned = Assert.Single(new PrinterTelemetrySanitizer().Sanitize(new PrinterTelemetry(Printer) { Conditions = [condition] }).Conditions);
+
+        Assert.Equal(kept ? identity : null, cleaned.IdentityToTrust);
+    }
+
     [Fact]
     public void The_lists_are_copied_so_a_connector_that_changes_its_list_after_sending_cannot_change_what_was_sent()
     {

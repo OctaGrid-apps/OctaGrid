@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Client.Contracts;
@@ -18,6 +19,8 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     private readonly IReadOnlyList<PrinterListItem> _existing;
     private readonly Guid _workspaceId;
     private readonly IReadOnlyList<object?> _initial;
+    private readonly IDisposable? _watch;
+    private readonly Guid? _savedPrinterId;
 
     // Above this many found printers, a filter box is offered.
     internal const int FilterThreshold = 8;
@@ -40,7 +43,8 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         ILogger<EditPrinterViewModel>? logger = null,
         IReadOnlyList<PrinterListItem>? existingPrinters = null,
         WorkspacePermissions? permissions = null,
-        Guid? agentId = null)
+        Guid? agentId = null,
+        PrinterWatcher? watcher = null)
     {
         Item = printer;
         Item.MustReenterSecrets = !(permissions ?? WorkspacePermissions.Unrestricted).CanExportPrinterSecrets;
@@ -60,6 +64,89 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         Item.ErrorsChanged += OnItemErrorsChanged;
         Item.FieldsChanged += OnItemFieldsChanged;
         _initial = Entered();
+
+        _savedPrinterId = Item.SavedPrinterId;
+        if (_savedPrinterId is { } printerId && (permissions ?? WorkspacePermissions.Unrestricted).CanManagePrinters)
+        {
+            WeakReferenceMessenger.Default.Register<PrinterTelemetryData, Guid>(this, printerId, OnTelemetry);
+
+            // Registered first, so the state that watching returns reaches this dialog.
+            _watch = watcher?.Watch(printerId);
+        }
+    }
+
+    /// <summary>
+    /// What the saved printer waits for the user to trust before it is connected again, or null. Only set for users who
+    /// may trust it.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIdentityToTrust))]
+    [NotifyCanExecuteChangedFor(nameof(TrustIdentityCommand))]
+    public partial PrinterCondition? IdentityCondition { get; private set; }
+
+    public bool HasIdentityToTrust => IdentityCondition is not null;
+
+    /// <summary>How trusting the certificate went, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTrustMessage))]
+    public partial string? TrustMessage { get; private set; }
+
+    public bool HasTrustMessage => TrustMessage is not null;
+
+    private void OnTelemetry(object recipient, PrinterTelemetryData message)
+    {
+        var waiting = message.Value.Conditions.FirstOrDefault(c => c.IdentityToTrust is not null);
+        if (waiting?.IdentityToTrust != IdentityCondition?.IdentityToTrust || waiting?.Message != IdentityCondition?.Message)
+        {
+            IdentityCondition = waiting;
+            if (waiting is not null)
+            {
+                TrustMessage = null;
+            }
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasIdentityToTrust))]
+    private async Task TrustIdentity(CancellationToken cancellationToken)
+    {
+        if (_savedPrinterId is not { } printerId || IdentityCondition?.IdentityToTrust is not { } identity)
+        {
+            return;
+        }
+
+        TrustMessage = null;
+        var confirm = new ConfirmViewModel(
+            $"The printer now shows this certificate:\n{identity}",
+            "Trust new certificate",
+            "OctaGrid will sign in to whatever shows this certificate with the printer's saved credentials. Continue only if you know why it changed, for example after a firmware update or a replaced printer.");
+        if (await this.ShowOverlayDialogAsync("Trust new certificate?", confirm) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await _printerCommands.TrustPrinterIdentityAsync(printerId, identity, cancellationToken);
+
+            // Another certificate can have appeared meanwhile, and this must not read as if that one were trusted.
+            if (IdentityCondition is null || IdentityCondition.IdentityToTrust == identity)
+            {
+                TrustMessage = "The certificate is trusted.";
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Dialog closed: nothing to show.
+        }
+        catch (AppException ex)
+        {
+            TrustMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Trusting the new certificate of printer {PrinterId} failed", printerId);
+            TrustMessage = "Trusting the certificate failed. See the log for details.";
+        }
     }
 
     private void OnItemFieldsChanged(object? sender, EventArgs e) => TestConnectionCommand.NotifyCanExecuteChanged();
@@ -329,6 +416,9 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     {
         TestConnectionCommand.Cancel();
         DiscoverPrintersCommand.Cancel();
+        TrustIdentityCommand.Cancel();
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _watch?.Dispose();
         if (Item is not null)
         {
             Item.ErrorsChanged -= OnItemErrorsChanged;

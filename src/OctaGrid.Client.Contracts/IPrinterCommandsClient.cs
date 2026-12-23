@@ -52,6 +52,12 @@ public interface IPrinterCommandsClient
     Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Trusts what the printer identifies itself with now, so it is connected again. Pass the
+    /// <see cref="PrinterCondition.IdentityToTrust"/> the user was shown; any other is refused.
+    /// </summary>
+    Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Sends a command the user typed (one line, see <see cref="ConsoleCommandRules"/>) to a printer whose connector
     /// declares <see cref="ConnectorCapabilities.ConsoleCommands"/>. It can change or stop what the printer is doing, so
     /// clients call it only after the user turned on Expert mode. What the printer answers appears in its console.

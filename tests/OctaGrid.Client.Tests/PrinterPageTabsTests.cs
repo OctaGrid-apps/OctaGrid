@@ -284,6 +284,17 @@ public class PrinterPageTabsTests
 
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        /// <summary>The identities the user trusted, and what doing so answers.</summary>
+        public List<(Guid PrinterId, string Identity)> Trusted { get; } = [];
+
+        public Func<Task> OnTrust { get; set; } = () => Task.CompletedTask;
+
+        public Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken)
+        {
+            Trusted.Add((printerId, identity));
+            return OnTrust();
+        }
+
         public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task StopPrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();

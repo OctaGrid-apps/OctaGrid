@@ -54,6 +54,9 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
+    public Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
     public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 

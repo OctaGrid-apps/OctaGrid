@@ -19,4 +19,12 @@ public record PrinterCondition(string Code, PrinterSeverity Severity, string Mes
     /// sets it on the snapshots it passes on; what a connector puts here is ignored.
     /// </summary>
     public DateTimeOffset? Since { get; init; }
+
+    /// <summary>
+    /// What the printer identifies itself with now, such as the fingerprint of its certificate, when the connector waits
+    /// for the user to trust it; otherwise null. The app shows it in the printer's settings with a button that trusts
+    /// exactly this value. At most 128 characters; the host drops a longer one. Set it only when the session implements
+    /// <c>IPrinterIdentityTrust</c>.
+    /// </summary>
+    public string? IdentityToTrust { get; init; }
 }
