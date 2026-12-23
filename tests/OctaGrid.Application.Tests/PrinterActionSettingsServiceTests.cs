@@ -354,19 +354,27 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task An_order_forgets_the_change_and_hiding_of_actions_the_printer_no_longer_offers()
+    public async Task An_order_keeps_the_change_and_hiding_of_actions_it_leaves_out()
     {
         var printer = await _fixture.CreatePrinter();
-        await using var context = _fixture.NewContext();
-        var service = Service(context);
-        await service.SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride("macro:OLD") { Name = "Old" }, None);
-        await service.SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride("light") { Color = "D64545" }, None);
-        await service.SetHidden(_fixture.UserId, printer.Id, "macro:OLD", true, None);
-        await service.SetHidden(_fixture.UserId, printer.Id, "light", true, None);
+        var light = new PrinterActionOverride("chamber-light")
+        {
+            Name = "Lamp",
+            Danger = PrinterActionDanger.High,
+            AvailableStates = [UniversalPrinterState.Idle],
+        };
+        await using (var context = _fixture.NewContext())
+        {
+            await Service(context).SaveOverride(_fixture.UserId, printer.Id, light, None);
+            await Service(context).SetHidden(_fixture.UserId, printer.Id, light.ActionId, true, None);
 
-        await service.SetOrder(_fixture.UserId, printer.Id, ["macro:NEW", "light"], None);
+            await Service(context).SetOrder(_fixture.UserId, printer.Id, ["user:b", "user:a"], None);
+        }
 
-        Assert.Equal(["light"], (await service.Overrides(_fixture.UserId, printer.Id, None)).Select(o => o.ActionId));
-        Assert.Equal(["light"], await service.Hidden(_fixture.UserId, printer.Id, None));
+        await using var after = _fixture.NewContext();
+        var kept = Assert.Single(await Service(after).Overrides(_fixture.UserId, printer.Id, None));
+        Assert.Equal((light.ActionId, light.Name, light.Danger), (kept.ActionId, kept.Name, kept.Danger));
+        Assert.Equal(light.AvailableStates, kept.AvailableStates);
+        Assert.Equal([light.ActionId], await Service(after).Hidden(_fixture.UserId, printer.Id, None));
     }
 }

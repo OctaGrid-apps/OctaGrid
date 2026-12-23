@@ -27,6 +27,44 @@ public sealed class PrinterAggregateTests
         Assert.Null(printer.Status!.State);
     }
 
+    [Theory]
+    [InlineData("light a b", "b a", "light b a")]
+    // A swap of two neighbours does not tell which one was dragged; the one that was first counts as moved.
+    [InlineData("a x y b", "b a", "x y b a")]
+    [InlineData("a m1 b m2", "b a", "m1 b m2 a")]
+    [InlineData("a b x c", "c a b", "c a b x")]
+    [InlineData("a x b c", "b c a", "x b c a")]
+    [InlineData("m1 a b m2 x c", "m1 c a b m2", "m1 c a b m2 x")]
+    [InlineData("a light b", "new a b", "new a light b")]
+    [InlineData("a light", "a new", "a light new")]
+    [InlineData("light", "b a", "light b a")]
+    public void An_order_moves_only_the_actions_that_changed_place_and_keeps_the_ones_it_does_not_list(string saved, string listed, string expected)
+    {
+        var printer = NewPrinter();
+        printer.OrderActions(saved.Split(' '));
+
+        printer.OrderActions(listed.Split(' '));
+        Assert.Equal(expected.Split(' '), printer.ActionOrder);
+
+        var stored = printer.ActionOrder;
+        printer.OrderActions(listed.Split(' '));
+        Assert.Same(stored, printer.ActionOrder);
+    }
+
+    [Fact]
+    public void An_order_that_would_grow_too_long_takes_the_place_of_the_last_unlisted_actions_only()
+    {
+        var printer = NewPrinter();
+        printer.OrderActions(["x", "a", "y"]);
+        printer.SetActionHidden("y", true);
+        string[] listed = ["a", .. Enumerable.Range(0, Printer.MaxActionOrder - 2).Select(i => $"macro:{i}")];
+
+        printer.OrderActions(listed);
+
+        Assert.Equal(["x", .. listed], printer.ActionOrder);
+        Assert.Equal(["y"], printer.HiddenActionIds);
+    }
+
     [Fact]
     public void Another_connector_drops_the_saved_secrets()
     {

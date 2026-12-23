@@ -71,6 +71,13 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         await Recorder.RecordQueuedAsync(CancellationToken.None);
     }
 
+    private async Task Order(Guid printerId, IReadOnlyList<string> actionIds)
+    {
+        await using var context = _fixture.NewContext();
+        (await context.Printers.SingleAsync(p => p.Id == printerId)).OrderActions(actionIds);
+        await context.SaveChangesAsync();
+    }
+
     private static PrinterActionsReply CompleteList(IReadOnlyList<string> ids) =>
         new(ids.Select(id => new PrinterActionDescriptor(id, id, PrinterActionKind.Button, PrinterActionDanger.Medium, [])).ToList())
         {
@@ -114,6 +121,31 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         Assert.Equal(["macro:KEPT"], after.PinnedActionIds);
         Assert.Empty(after.UnpinnedActionIds);
         Assert.False(after.Status!.HasMissingActions);
+    }
+
+    [Fact]
+    public async Task An_order_that_leaves_out_a_missing_action_neither_forgets_it_nor_restarts_its_count()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Order(printerId, ["macro:OLD", "macro:KEPT", "macro:NEW"]);
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT", "macro:NEW"]));
+        await CountDays(15);
+
+        await Order(printerId, ["macro:NEW", "macro:KEPT"]);
+        await CountDays(Data.Models.Printer.DaysBeforeMissingActionIsForgotten - 16);
+
+        var waiting = await Load(printerId);
+        Assert.Contains("macro:OLD", waiting.ActionOrder);
+        Assert.Contains(waiting.ActionCustomizations, c => c.ActionId == "macro:OLD");
+        Assert.Equal(["macro:GONE"], waiting.HiddenActionIds);
+
+        await CountDays(1);
+
+        var after = await Load(printerId);
+        Assert.Equal(["macro:NEW", "macro:KEPT"], after.ActionOrder);
+        Assert.Equal(["macro:KEPT"], after.ActionCustomizations.Select(c => c.ActionId));
+        Assert.Empty(after.HiddenActionIds);
     }
 
     [Fact]

@@ -799,8 +799,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         Groups.FirstOrDefault(g => g.Items.Contains(item))?.Items.ToList() ?? [];
 
     // Puts the action at a place of its group as shown. A pinned one moves among the pins. Any other saves the whole order
-    // of every action the printer listed: an action the order does not list would follow the listed ones and jump, and
-    // its changes are forgotten.
+    // of every action the printer listed: one that never had a place would follow the ordered ones and jump.
     private async Task MoveAsync(PrinterActionItemViewModel item, int position)
     {
         var shown = GroupOf(item);

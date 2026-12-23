@@ -358,13 +358,13 @@ public sealed class Printer : Entity
     }
 
     /// <summary>
-    /// Puts the printer's actions in this order. The order lists every action the printer offers, so what users changed
-    /// about an action it leaves out, and whether they hid it, belongs to an action that is gone (a renamed or removed
-    /// macro) and is forgotten; nothing else could reach it, as an action no longer listed cannot be opened. Pins stay:
-    /// a printer that is off can offer fewer actions than it has.
+    /// Puts the actions the printer lists now in this order. A printer that is off or still reading its macros lists fewer
+    /// actions than it has, so an action left out keeps its place among those that did not move, what users changed about
+    /// it and whether they hid it. One that is really gone is forgotten later (<see cref="CountMissingActionsDay"/>). When
+    /// the order would exceed <see cref="MaxActionOrder"/>, the last of the actions left out lose their place, and only that.
     /// The caller has checked the ids.
     /// </summary>
-    /// <param name="actionIds">Every action id the printer offers, first to last.</param>
+    /// <param name="actionIds">The ids of the actions the printer lists, first to last.</param>
     /// <exception cref="ValidationException">The order lists more than <see cref="MaxActionOrder"/> actions.</exception>
     public void OrderActions(IReadOnlyList<string> actionIds)
     {
@@ -374,21 +374,84 @@ public sealed class Printer : Entity
             throw new ValidationException("actionIds", $"An order can list at most {MaxActionOrder} actions.");
         }
 
-        var listed = actionIds.ToHashSet(StringComparer.Ordinal);
-        var customizations = _actionCustomizations.Where(c => listed.Contains(c.ActionId)).ToList();
-        var hidden = _hiddenActionIds.Where(listed.Contains).ToList();
-        if (_actionOrder.SequenceEqual(actionIds, StringComparer.Ordinal)
-            && customizations.Count == _actionCustomizations.Count
-            && hidden.Count == _hiddenActionIds.Count)
+        var order = MergeOrder(actionIds);
+        if (_actionOrder.SequenceEqual(order, StringComparer.Ordinal))
         {
             return;
         }
 
-        // New lists, so that EF sees the columns change.
-        _actionOrder = [.. actionIds];
-        _actionCustomizations = customizations;
-        _hiddenActionIds = hidden;
+        _actionOrder = order;
         RaiseChanged();
+    }
+
+    // Only the actions that count as moved change place. The others, and the ones left out, stay in the order they had. A
+    // moved or new action goes just before the listed one that follows it, or last.
+    private List<string> MergeOrder(IReadOnlyList<string> actionIds)
+    {
+        var listed = actionIds.ToHashSet(StringComparer.Ordinal);
+        var kept = _actionOrder.Where(id => !listed.Contains(id)).Take(MaxActionOrder - actionIds.Count).ToHashSet(StringComparer.Ordinal);
+        var unmoved = UnmovedIn(actionIds);
+        var next = new Queue<string>(actionIds);
+        var order = new List<string>();
+        foreach (var id in _actionOrder)
+        {
+            if (kept.Contains(id))
+            {
+                order.Add(id);
+            }
+            else if (unmoved.Contains(id))
+            {
+                string placed;
+                do
+                {
+                    placed = next.Dequeue();
+                    order.Add(placed);
+                }
+                while (!string.Equals(placed, id, StringComparison.Ordinal));
+            }
+        }
+
+        order.AddRange(next);
+        return order;
+    }
+
+    // The most actions that follow each other in the new order as they did in the saved one (the longest increasing
+    // subsequence of their saved places), so that an action dragged past several others is the only one that counts as moved.
+    // When two neighbours swap, the order does not tell which one was dragged; the one that was first counts as moved, so
+    // the actions left out between them end up before both.
+    private HashSet<string> UnmovedIn(IReadOnlyList<string> actionIds)
+    {
+        var places = _actionOrder.Select((id, place) => (id, place)).ToDictionary(p => p.id, p => p.place, StringComparer.Ordinal);
+        var saved = actionIds.Where(places.ContainsKey).ToList();
+        var lengths = new int[saved.Count];
+        var previous = new int[saved.Count];
+        var last = -1;
+        for (var i = 0; i < saved.Count; i++)
+        {
+            lengths[i] = 1;
+            previous[i] = -1;
+            for (var j = 0; j < i; j++)
+            {
+                if (places[saved[j]] < places[saved[i]] && lengths[j] >= lengths[i])
+                {
+                    lengths[i] = lengths[j] + 1;
+                    previous[i] = j;
+                }
+            }
+
+            if (last < 0 || lengths[i] > lengths[last])
+            {
+                last = i;
+            }
+        }
+
+        var unmoved = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = last; i >= 0; i = previous[i])
+        {
+            unmoved.Add(saved[i]);
+        }
+
+        return unmoved;
     }
 
     /// <summary>
