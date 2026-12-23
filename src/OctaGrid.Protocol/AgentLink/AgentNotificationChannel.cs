@@ -2,7 +2,7 @@ namespace OctaGrid.Protocol.AgentLink;
 
 /// <summary>
 /// Which of an agent's two streams a notification travels on. They are kept apart because they differ in volume
-/// and in what may be lost: Remote mode sends events over SignalR and telemetry over WebRTC. New values go at the end.
+/// and in what may be lost. Remote mode sends both over SignalR. New values go at the end.
 /// </summary>
 public enum AgentNotificationChannel
 {
