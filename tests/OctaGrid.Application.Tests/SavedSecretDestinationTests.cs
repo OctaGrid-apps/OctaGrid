@@ -236,16 +236,17 @@ public sealed class SavedSecretDestinationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("url")]
-    [InlineData("proxy")]
-    public async Task An_admin_cannot_change_the_destination_through_a_secret_that_was_not_saved_before(string key)
+    [InlineData("url", NewUrl)]
+    [InlineData("proxy", NewUrl)]
+    [InlineData("url", " ")]
+    public async Task An_admin_cannot_change_the_destination_through_a_secret_that_was_not_saved_before(string key, string value)
     {
         // The agent gets settings and secrets together, and a secret wins over a setting with the same key.
         var printerId = await CreatePrinter(OneSecret());
         var before = Stored(printerId);
 
         AssertAsksAgain(await Assert.ThrowsAsync<ValidationException>(
-            () => Update(_adminId, printerId, Values(("url", SavedUrl)), Values((key, NewUrl)))));
+            () => Update(_adminId, printerId, Values(("url", SavedUrl)), Values((key, value)))));
 
         Assert.Equal(before, Stored(printerId));
     }
@@ -311,21 +312,54 @@ public sealed class SavedSecretDestinationTests : IDisposable
     }
 
     [Fact]
-    public async Task Secrets_that_cannot_be_read_do_not_stay_for_another_destination()
+    public async Task An_admin_renames_a_printer_with_a_setting_that_is_also_saved_as_a_secret()
+    {
+        var printerId = await CreatePrinter(Values(("apiKey", SavedKey), ("url", SavedUrl)));
+        var secrets = Stored(printerId).Secrets;
+
+        await Update(_adminId, printerId, Values(("url", SavedUrl)), secrets: null);
+
+        Assert.Equal("Renamed", Stored(printerId).Name);
+        Assert.Equal(secrets, Stored(printerId).Secrets);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Secrets_that_cannot_be_read_are_not_erased_by_a_changed_destination(string? key)
     {
         // The key they were encrypted with may come back, and with it the secrets.
         var printerId = await CreatePrinter(OneSecret());
-        await using (var context = _fixture.NewContext())
-        {
-            context.Printers.Single(p => p.Id == printerId).StoreSecrets("unreadable");
-            await context.SaveChangesAsync(None);
-        }
+        await MakeUnreadable(printerId);
 
         await Update(_adminId, printerId, Values(("url", SavedUrl)), secrets: null);
-        Assert.Equal("unreadable", Stored(printerId).Secrets);
+        var before = Stored(printerId);
+        Assert.Equal("unreadable", before.Secrets);
 
-        await Update(_adminId, printerId, Values(("url", NewUrl)), secrets: null);
-        Assert.Null(Stored(printerId).Secrets);
+        AssertAsksAgain(await Assert.ThrowsAsync<ValidationException>(
+            () => Update(_adminId, printerId, Values(("url", NewUrl)), key is null ? null : Values(("apiKey", key)))));
+        Assert.Equal(before, Stored(printerId));
+
+        await Update(_fixture.UserId, printerId, Values(("url", NewUrl)), secrets: null);
+        Assert.Equal("unreadable", Stored(printerId).Secrets);
+    }
+
+    [Fact]
+    public async Task An_admin_replaces_secrets_that_cannot_be_read_for_another_destination()
+    {
+        var printerId = await CreatePrinter(OneSecret());
+        await MakeUnreadable(printerId);
+
+        await Update(_adminId, printerId, Values(("url", NewUrl)), Values(("apiKey", "typed")));
+
+        Assert.Equal(Values(("url", NewUrl), ("apiKey", "typed")), await Pushed());
+    }
+
+    private async Task MakeUnreadable(Guid printerId)
+    {
+        await using var context = _fixture.NewContext();
+        context.Printers.Single(p => p.Id == printerId).StoreSecrets("unreadable");
+        await context.SaveChangesAsync(None);
     }
 
     [Fact]

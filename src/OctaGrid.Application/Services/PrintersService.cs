@@ -169,15 +169,23 @@ public sealed class PrintersService
         if (string.Equals(printer.ConnectorId, request.ConnectorId, StringComparison.OrdinalIgnoreCase))
         {
             var current = new SavedPrinterSecrets(printer.WorkspaceId, printer.Settings, _secrets.Read(printer.Id, printer.ProtectedSecrets));
-            keepSaved = current.AreFor(request.Settings!, request.Secrets)
+            keepSaved = current.AreForUpdate(request.Settings!, request.Secrets)
                 || await current.RequireMayRedirect(_access, userId, request.Secrets, cancellationToken);
+            if (!keepSaved && current.Values.Count == 0 && printer.ProtectedSecrets is not null && PrinterSecrets.None.With(request.Secrets).IsEmpty)
+            {
+                // Keeping them would send them to the new destination once they can be read again, and erasing them
+                // needs a user who enters new ones.
+                throw new ValidationException(
+                    nameof(UpdatePrinterRequest.Secrets),
+                    "The saved credentials of this printer cannot be read now, so they are not kept for a new destination. Enter them again, or undo the change.");
+            }
         }
 
         // Drops the saved secrets when the connector changes: they belong to the connector they were entered for.
         printer.Reconfigure(request.Name!, request.ConnectorId!, request.Settings!, request.Enabled);
         if (!keepSaved)
         {
-            // Also drops secrets that cannot be decrypted now: they would go to the new destination once they can be.
+            // Also replaces secrets that cannot be decrypted now: they would go to the new destination once they can be.
             _secrets.Write(printer, PrinterSecrets.None.With(request.Secrets));
         }
         else if (request.Secrets is { Count: > 0 })

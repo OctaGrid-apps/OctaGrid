@@ -31,25 +31,21 @@ public sealed class SavedPrinterSecrets
     public PrinterSecrets With(IReadOnlyDictionary<string, string>? changes) => _secrets.With(changes);
 
     /// <summary>
-    /// Whether the secrets the user leaves alone still go where they were saved for. Any other setting counts as another
-    /// destination, and so does any change to a secret: a secret wins over a setting with the same key, and one that is
-    /// itself an address decides where the others go. Spaces around a value are ignored and an empty setting counts as
-    /// none, because a form leaves both out.
+    /// Whether a connection test with these settings still sends the saved secrets where they were saved for. Any other
+    /// setting counts as another destination, and so does any change to a secret: a secret wins over a setting with the
+    /// same key, and one that is itself an address decides where the others go. Spaces around a value are ignored and an
+    /// empty setting counts as none, because a form leaves both out.
     /// </summary>
-    /// <param name="settings">The settings to use. A connection test has the entered secrets among them.</param>
-    /// <param name="changes">What the user entered for the secrets, when it is not among the settings.</param>
-    public bool AreFor(IReadOnlyDictionary<string, string> settings, IReadOnlyDictionary<string, string>? changes = null)
-    {
-        if (settings.Keys.Concat(changes?.Keys ?? []).Any(_secrets.Values.ContainsKey) || (changes is not null && Entered(changes).Count > 0))
-        {
-            return false;
-        }
+    /// <param name="settings">The settings to test, with the entered secrets among them.</param>
+    public bool AreForTest(IReadOnlyDictionary<string, string> settings) =>
+        !settings.Keys.Any(_secrets.Values.ContainsKey) && SameSettings(settings);
 
-        var saved = Entered(_settings);
-        var requested = Entered(settings);
-        return saved.Count == requested.Count
-            && saved.All(s => requested.TryGetValue(s.Key, out var value) && string.Equals(s.Value, value, StringComparison.Ordinal));
-    }
+    /// <summary>The same as <see cref="AreForTest"/> for saving, where the entered secrets are apart from the settings.</summary>
+    /// <param name="settings">The settings to save.</param>
+    /// <param name="changes">What the user entered for the secrets, as <see cref="With"/> applies it.</param>
+    public bool AreForUpdate(IReadOnlyDictionary<string, string> settings, IReadOnlyDictionary<string, string>? changes) =>
+        !(changes ?? new Dictionary<string, string>()).Any(c => _secrets.Values.ContainsKey(c.Key) || !string.IsNullOrEmpty(c.Value))
+        && SameSettings(settings);
 
     /// <summary>
     /// Refuses to let saved secrets go to another destination unless the user replaces or removes every one of them, or
@@ -79,6 +75,14 @@ public sealed class SavedPrinterSecrets
         throw new ValidationException(
             nameof(UpdatePrinterRequest.Secrets),
             "The saved credentials of this printer are not sent to a new destination. Enter all of them again, or undo the change.");
+    }
+
+    private bool SameSettings(IReadOnlyDictionary<string, string> settings)
+    {
+        var saved = Entered(_settings);
+        var requested = Entered(settings);
+        return saved.Count == requested.Count
+            && saved.All(s => requested.TryGetValue(s.Key, out var value) && string.Equals(s.Value, value, StringComparison.Ordinal));
     }
 
     private static Dictionary<string, string> Entered(IReadOnlyDictionary<string, string> settings) =>

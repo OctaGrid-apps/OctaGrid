@@ -37,6 +37,15 @@ public partial class PrinterViewModel : ViewModelValidatorBase
     /// <summary>The inputs of the selected connector. Empty when the connector is not available.</summary>
     public ObservableCollection<SettingFieldViewModel> Fields { get; } = [];
 
+    /// <summary>
+    /// Names the saved secrets that saving removes although the form has no input for them, or null when there are none.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRemovalNotice))]
+    public partial string? RemovalNotice { get; private set; }
+
+    public bool HasRemovalNotice => RemovalNotice is not null;
+
     /// <summary>The selected connector's description, or null when it is not available.</summary>
     public ConnectorDescriptor? Connector =>
         _connectors.FirstOrDefault(c => string.Equals(c.Id, ConnectorId, StringComparison.OrdinalIgnoreCase));
@@ -163,6 +172,14 @@ public partial class PrinterViewModel : ViewModelValidatorBase
         return kept.Count > 0;
     }
 
+    private void AnnounceRemovedSecrets()
+    {
+        var removed = ConnectionChanged() ? SecretsWithoutInput().ToList() : [];
+        RemovalNotice = removed.Count > 0
+            ? $"Saved credentials that this connector has no input for will be removed when you save: {string.Join(", ", removed)}. Undo the change to keep them."
+            : null;
+    }
+
     private void ClearResolvedSecretRequests()
     {
         var changed = ConnectionChanged();
@@ -273,6 +290,7 @@ public partial class PrinterViewModel : ViewModelValidatorBase
         }
 
         WarnAboutUnencryptedSecrets();
+        AnnounceRemovedSecrets();
         FieldsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -282,6 +300,7 @@ public partial class PrinterViewModel : ViewModelValidatorBase
         {
             WarnAboutUnencryptedSecrets();
             ClearResolvedSecretRequests();
+            AnnounceRemovedSecrets();
         }
 
         if (e.PropertyName == nameof(SettingFieldViewModel.Value))

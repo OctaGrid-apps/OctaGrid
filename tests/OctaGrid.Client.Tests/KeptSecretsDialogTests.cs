@@ -163,8 +163,11 @@ public class KeptSecretsDialogTests
     {
         var dialog = Dialog(Admin, "old");
         Assert.Empty(dialog.Item.ToPrinter().Secrets);
+        Assert.False(dialog.Item.HasRemovalNotice);
 
         Field(dialog, "url").Value = "10.0.0.9";
+        Assert.Contains("old", dialog.Item.RemovalNotice);
+        Assert.DoesNotContain("token", dialog.Item.RemovalNotice);
         EnterKeyAndRemoveToken(dialog);
 
         Assert.False(dialog.Item.AskForKeptSecretsAgain());
@@ -173,7 +176,20 @@ public class KeptSecretsDialogTests
 
         var owner = Dialog(Owner, "old");
         Field(owner, "url").Value = "10.0.0.9";
+        Assert.False(owner.Item.HasRemovalNotice);
         Assert.Empty(owner.Item.ToPrinter().Secrets);
+    }
+
+    [Fact]
+    public void The_notice_about_removed_secrets_goes_away_when_the_change_is_undone()
+    {
+        var dialog = Dialog(Admin, "old");
+        Field(dialog, "url").Value = "10.0.0.9";
+        Assert.True(dialog.Item.HasRemovalNotice);
+
+        Field(dialog, "url").Value = "10.0.0.2";
+        Assert.False(dialog.Item.HasRemovalNotice);
+        Assert.Empty(dialog.Item.ToPrinter().Secrets);
     }
 
     [Fact]

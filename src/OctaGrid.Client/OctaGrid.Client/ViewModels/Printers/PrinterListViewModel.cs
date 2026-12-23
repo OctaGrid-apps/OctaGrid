@@ -284,7 +284,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             Enabled = printer.Enabled,
             SavedSecretKeys = printer.SecretKeys,
         }), _appState.GetWorkspaceId(), _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>(),
-            Printers.OfType<PrinterListItem>().ToList(), Permissions);
+            Printers.OfType<PrinterListItem>().ToList(), Permissions, printer.Saved?.AgentId);
 
         var result = await this.ShowOverlayDialogAsync("Edit printer", printerViewModel);
         if (result is null)

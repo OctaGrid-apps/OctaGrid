@@ -213,7 +213,7 @@ public sealed class PrinterCommandsService
             // Authorizes the user before the saved secrets are read.
             target = await _routing.AssignedAgentOf(userId, id, Permission.ManagePrinters, cancellationToken);
             saved = await _secrets.ReadSavedAsync(id, connectorId, cancellationToken);
-            sameDestination = saved.AreFor(settings);
+            sameDestination = saved.AreForTest(settings);
         }
 
         if (target is null)

@@ -146,6 +146,14 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
+                <TextBlock
+                    AutomationProperties.LiveSetting="Polite"
+                    Classes="caption"
+                    Foreground="{DynamicResource Severity.Warning.Foreground}"
+                    IsVisible="{Binding Item.HasRemovalNotice}"
+                    Text="{Binding Item.RemovalNotice}"
+                    TextWrapping="Wrap" />
+
                 <ToggleSwitch
                     IsChecked="{Binding Item.IsEnabled}"
                     OffContent="Disabled"

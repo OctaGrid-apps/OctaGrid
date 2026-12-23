@@ -77,6 +77,31 @@ public class UnencryptedSecretWarningTests
     }
 
     [Fact]
+    public void The_printers_own_agent_decides_whether_its_connector_warns()
+    {
+        // Agents may have different versions of a connector; the picker lists the one of the agent with the lowest id.
+        var older = new Guid("00000000-0000-0000-0000-000000000001");
+        var newer = new Guid("00000000-0000-0000-0000-000000000002");
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.ConnectorList.Clear();
+        var catalog = commands.Catalog();
+        catalog.Set(older, [Connector("acme.one", null), Connector("acme.other", null)]);
+        catalog.Set(newer, [Connector("acme.one", ["https"])]);
+
+        bool Warns(Guid? agentId)
+        {
+            var form = Form(null, "printer.local", savedSecret: true);
+            var dialog = new EditPrinterViewModel(form, Guid.NewGuid(), commands, catalog, agentId: agentId);
+            Assert.Equal(["acme.one", "acme.other"], dialog.Connectors.Select(c => c.Id));
+            return Field(form, "token").HasWarning;
+        }
+
+        Assert.True(Warns(newer));
+        Assert.False(Warns(older));
+        Assert.False(Warns(null));
+    }
+
+    [Fact]
     public void Choosing_another_connector_applies_what_that_one_declares()
     {
         var form = Form(["https"], "printer.local");
