@@ -69,6 +69,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         AskForValues = ShowRunDialogAsync;
         AskToEdit = ShowEditorAsync;
         AskToCustomize = ShowCustomizeAsync;
+        AskToClearRemoved = ShowRemovedAsync;
     }
 
     /// <summary>Opens the dialog that changes one of the connector's actions; the saved change, or null. Replaced in tests.</summary>
@@ -126,9 +127,14 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     /// group, and clicking one does not run it.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRemovedActions))]
     public partial bool IsEditing { get; set; }
 
-    partial void OnIsEditingChanged(bool value) => Regroup();
+    partial void OnIsEditingChanged(bool value)
+    {
+        Regroup();
+        _ = RefreshRemovedAsync();
+    }
 
     /// <summary>
     /// The listed actions: the pinned ones, then the others grouped by where they come from. A group with nothing to list
@@ -406,6 +412,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
 
             LoadError = null;
             IsLoaded = true;
+            _ = RefreshRemovedAsync();
         }
         catch (Exception ex) when (ex is not OperationCanceledException && cancellationToken.IsCancellationRequested)
         {
@@ -452,7 +459,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         _ = LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    /// <summary>Reads again which of the listed actions are pinned and hidden, without asking the printer's agent.</summary>
+    /// <summary>Reads again which of the listed actions are pinned and hidden, and in edit mode how many removed ones have something saved, without asking the printer's agent.</summary>
     internal async Task RefreshPinsAsync()
     {
         if (LoadCommand.IsRunning)
@@ -461,6 +468,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
+        _ = RefreshRemovedAsync();
         var request = ++_pinsRequest;
         var savedChanges = _savedChanges;
         try

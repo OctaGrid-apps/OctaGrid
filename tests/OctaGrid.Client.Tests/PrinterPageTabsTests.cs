@@ -155,6 +155,32 @@ public class PrinterPageTabsTests
             }
         }
 
+        public List<MissingPrinterAction> Missing { get; } = [];
+
+        public List<IReadOnlyList<string>> Cleared { get; } = [];
+
+        public Exception? ClearFailure { get; set; }
+
+        public int MissingRequests { get; private set; }
+
+        public Task<IReadOnlyList<MissingPrinterAction>> GetMissingPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
+        {
+            MissingRequests++;
+            return Task.FromResult<IReadOnlyList<MissingPrinterAction>>(Missing.ToList());
+        }
+
+        public Task ClearMissingPrinterActionsAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken)
+        {
+            Cleared.Add(actionIds);
+            if (ClearFailure is { } failure)
+            {
+                return Task.FromException(failure);
+            }
+
+            Missing.RemoveAll(a => actionIds.Contains(a.ActionId));
+            return Task.CompletedTask;
+        }
+
         public List<PrintMetadata> Files { get; } = [];
 
         public int FileRequests { get; private set; }

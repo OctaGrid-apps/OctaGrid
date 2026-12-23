@@ -1,19 +1,24 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Agents;
+using OctaGrid.Application.Authorization;
 using OctaGrid.Application.Events;
 using OctaGrid.Application.Services;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Replies;
+using OctaGrid.Protocol.Permissions;
+using OctaGrid.Protocol.Printers;
 using OctaGrid.Testing;
 
 namespace OctaGrid.Application.Tests;
 
 /// <summary>
 /// What users changed about an action the printer no longer offers (a renamed or removed macro) is forgotten once the
-/// printer has been online on 30 days without it, as its agent reports the actions it offers.
+/// printer has been online on 30 days without it, as its agent reports the actions it offers, or when a user
+/// clears it before that.
 /// </summary>
 public sealed class MissingPrinterActionsTests : IAsyncDisposable
 {
@@ -235,5 +240,234 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
 
         Assert.Equal(before, (await Load(printerId)).Status!.MissingActions.Select(a => a.Days));
         release.SetResult();
+    }
+
+    private sealed class FixedPolicy(params Permission[] granted) : IPermissionPolicy
+    {
+        public IReadOnlySet<Permission> For(Role role) => granted.ToHashSet();
+    }
+
+    private async Task<IReadOnlyList<MissingPrinterAction>> Missing(Guid printerId, params Permission[] granted)
+    {
+        await using var context = _fixture.NewContext();
+        return await Settings(context, granted).Missing(_fixture.UserId, printerId, CancellationToken.None);
+    }
+
+    private async Task Clear(Guid printerId, IReadOnlyList<string> actionIds, params Permission[] granted)
+    {
+        await using var context = _fixture.NewContext();
+        await Settings(context, granted).ClearMissing(_fixture.UserId, printerId, actionIds, CancellationToken.None);
+    }
+
+    private PrinterActionSettingsService Settings(Data.OctaGridContext context, Permission[] granted) =>
+        new(context, granted.Length == 0 ? TestAccess.For(context) : new WorkspaceAccess(context, new FixedPolicy(granted)), _fixture.Link, _time);
+
+    private async Task AssertNothingCleared(Guid printerId)
+    {
+        var printer = await Load(printerId);
+        Assert.Equal(["macro:OLD", "macro:KEPT"], printer.ActionCustomizations.Select(c => c.ActionId));
+        Assert.Equal(["macro:GONE"], printer.HiddenActionIds);
+        Assert.Equal(["macro:KEPT", "macro:GONE"], printer.PinnedActionIds);
+        Assert.Equal(["macro:OLD"], printer.UnpinnedActionIds);
+    }
+
+    [Fact]
+    public async Task Missing_actions_are_listed_with_what_is_saved_and_cleared_without_waiting()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Order(printerId, ["macro:OLD", "macro:KEPT"]);
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+
+        var missing = await Missing(printerId);
+
+        Assert.Equal(
+            [
+                new MissingPrinterAction("macro:OLD") { Name = "Old", IsCustomized = true, IsUnpinned = true, IsOrdered = true },
+                new MissingPrinterAction("macro:GONE") { IsHidden = true, IsPinned = true },
+            ],
+            missing);
+
+        var before = await Load(printerId);
+        await Clear(printerId, ["macro:OLD", "macro:GONE"]);
+
+        var after = await Load(printerId);
+        Assert.Equal(["macro:KEPT"], after.ActionCustomizations.Select(c => c.ActionId));
+        Assert.Empty(after.HiddenActionIds);
+        Assert.Equal(["macro:KEPT"], after.PinnedActionIds);
+        Assert.Empty(after.UnpinnedActionIds);
+        Assert.Equal(["macro:KEPT"], after.ActionOrder);
+        Assert.False(after.Status!.HasMissingActions);
+        Assert.NotEqual(before.Version, after.Version);
+        Assert.Empty(await Missing(printerId));
+    }
+
+    [Fact]
+    public async Task Only_the_actions_the_user_agreed_to_are_cleared()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+
+        await Clear(printerId, ["macro:GONE"]);
+
+        Assert.Equal(["macro:OLD"], (await Missing(printerId)).Select(a => a.ActionId));
+        Assert.Contains((await Load(printerId)).ActionCustomizations, c => c.ActionId == "macro:OLD");
+    }
+
+    [Fact]
+    public async Task Clearing_frees_the_slots_of_both_limits()
+    {
+        using var listening = Recorder.Start();
+        var printerId = (await _fixture.CreatePrinter()).Id;
+        await using (var context = _fixture.NewContext())
+        {
+            var printer = await context.Printers.SingleAsync(p => p.Id == printerId, TestContext.Current.CancellationToken);
+            foreach (var i in Enumerable.Range(0, Data.Models.Printer.MaxHiddenActions))
+            {
+                printer.SetActionHidden($"macro:H{i}", true);
+            }
+
+            foreach (var i in Enumerable.Range(0, Data.Models.Printer.MaxActionCustomizations))
+            {
+                printer.CustomizeAction(new PrinterActionCustomization($"macro:C{i}", "C", null, null, null, null, null));
+            }
+
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await Report(new PrinterActionsOffered(printerId, ["macro:NEW"]));
+        var missing = await Missing(printerId);
+        Assert.Equal(Data.Models.Printer.MaxHiddenActions + Data.Models.Printer.MaxActionCustomizations, missing.Count);
+
+        await Clear(printerId, missing.Select(a => a.ActionId).ToList());
+
+        await using var after = _fixture.NewContext();
+        var freed = await after.Printers.SingleAsync(p => p.Id == printerId, TestContext.Current.CancellationToken);
+        freed.SetActionHidden("macro:NEW", true);
+        freed.CustomizeAction(new PrinterActionCustomization("macro:NEW", "New", null, null, null, null, null));
+        await after.SaveChangesAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(["macro:NEW"], (await Load(printerId)).HiddenActionIds);
+    }
+
+    [Fact]
+    public async Task Actions_no_complete_list_left_out_are_not_missing()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterStateChanged(printerId, UniversalPrinterState.Idle, UniversalPrinterState.Offline, null, _time.GetUtcNow()));
+
+        Assert.Empty(await Missing(printerId));
+    }
+
+    [Fact]
+    public async Task Nothing_is_cleared_while_the_printer_cannot_list_all_its_actions()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        _fixture.Link.ActionLists[printerId] = new PrinterActionsReply([]);
+
+        await Assert.ThrowsAsync<ValidationException>(() => Clear(printerId, ["macro:OLD", "macro:GONE"]));
+
+        await AssertNothingCleared(printerId);
+    }
+
+    [Fact]
+    public async Task Nothing_is_cleared_when_one_of_the_actions_is_back()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        _fixture.Link.ActionLists[printerId] = CompleteList(["macro:KEPT", "macro:OLD"]);
+
+        await Assert.ThrowsAsync<ConflictException>(() => Clear(printerId, ["macro:OLD", "macro:GONE"]));
+
+        await AssertNothingCleared(printerId);
+    }
+
+    [Fact]
+    public async Task An_action_users_wrote_cannot_be_cleared_as_missing()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        string own;
+        await using (var context = _fixture.NewContext())
+        {
+            var saved = await Settings(context, []).Save(
+                _fixture.UserId, printerId, new UserPrinterAction(Guid.Empty, "Home", "G28", PrinterActionDanger.Medium, [UniversalPrinterState.Idle]), CancellationToken.None);
+            own = UserPrinterActionRules.ActionIdOf(saved.Id);
+        }
+
+        await Assert.ThrowsAsync<ConflictException>(() => Clear(printerId, [own]));
+    }
+
+    [Fact]
+    public async Task An_agent_that_never_answers_ends_the_clearing_without_a_change()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        var release = new TaskCompletionSource();
+        _fixture.Link.ActionListsHang = release.Task;
+
+        var timeoutArmed = _time.NextTimerCreated();
+        var clearing = Clear(printerId, ["macro:OLD", "macro:GONE"]);
+        await timeoutArmed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        _time.Advance(TimeSpan.FromMinutes(1));
+
+        await Assert.ThrowsAsync<AgentUnavailableException>(() => clearing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        release.SetResult();
+        await AssertNothingCleared(printerId);
+    }
+
+    [Theory]
+    [InlineData(Permission.ManagePrinters)]
+    [InlineData(Permission.SendCommands)]
+    public async Task One_of_the_two_permissions_neither_lists_nor_clears(Permission only)
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        _fixture.Link.Sent.Clear();
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => Missing(printerId, Permission.View, only));
+        await Assert.ThrowsAsync<ForbiddenException>(() => Clear(printerId, ["macro:OLD"], Permission.View, only));
+
+        Assert.Empty(_fixture.Link.Sent);
+        await AssertNothingCleared(printerId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Nothing_is_cleared_when_an_action_is_back_or_changed_after_the_agent_listed_them(bool back)
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        var release = new TaskCompletionSource();
+        _fixture.Link.ActionListsHang = release.Task;
+
+        // The held answer was read before the change below.
+        var clearing = Clear(printerId, ["macro:OLD", "macro:GONE"]);
+        if (back)
+        {
+            await Report(new PrinterActionsOffered(printerId, ["macro:KEPT", "macro:OLD"]));
+        }
+        else
+        {
+            await using var context = _fixture.NewContext();
+            await Settings(context, []).SaveOverride(
+                _fixture.UserId, printerId, new PrinterActionOverride("macro:OLD") { Name = "Renamed" }, CancellationToken.None);
+        }
+
+        release.SetResult();
+
+        await Assert.ThrowsAsync<ConflictException>(() => clearing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        var printer = await Load(printerId);
+        Assert.Contains(printer.ActionCustomizations, c => c.ActionId == "macro:OLD");
+        Assert.Equal(["macro:GONE"], printer.HiddenActionIds);
     }
 }

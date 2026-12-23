@@ -339,3 +339,27 @@ override OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.ToStri
 override sealed OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? left, OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? left, OctaGrid.Protocol.AgentLink.Requests.TrustPrinterIdentityRequest? right) -> bool
+OctaGrid.Protocol.Printers.MissingPrinterAction
+OctaGrid.Protocol.Printers.MissingPrinterAction.<Clone>$() -> OctaGrid.Protocol.Printers.MissingPrinterAction!
+OctaGrid.Protocol.Printers.MissingPrinterAction.ActionId.get -> string!
+OctaGrid.Protocol.Printers.MissingPrinterAction.ActionId.init -> void
+OctaGrid.Protocol.Printers.MissingPrinterAction.Deconstruct(out string! ActionId) -> void
+OctaGrid.Protocol.Printers.MissingPrinterAction.Equals(OctaGrid.Protocol.Printers.MissingPrinterAction? other) -> bool
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsCustomized.get -> bool
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsCustomized.init -> void
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsHidden.get -> bool
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsHidden.init -> void
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsOrdered.get -> bool
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsOrdered.init -> void
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsPinned.get -> bool
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsPinned.init -> void
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsUnpinned.get -> bool
+OctaGrid.Protocol.Printers.MissingPrinterAction.IsUnpinned.init -> void
+OctaGrid.Protocol.Printers.MissingPrinterAction.MissingPrinterAction(string! ActionId) -> void
+OctaGrid.Protocol.Printers.MissingPrinterAction.Name.get -> string?
+OctaGrid.Protocol.Printers.MissingPrinterAction.Name.init -> void
+override OctaGrid.Protocol.Printers.MissingPrinterAction.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.MissingPrinterAction.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.MissingPrinterAction.ToString() -> string!
+static OctaGrid.Protocol.Printers.MissingPrinterAction.operator !=(OctaGrid.Protocol.Printers.MissingPrinterAction? left, OctaGrid.Protocol.Printers.MissingPrinterAction? right) -> bool
+static OctaGrid.Protocol.Printers.MissingPrinterAction.operator ==(OctaGrid.Protocol.Printers.MissingPrinterAction? left, OctaGrid.Protocol.Printers.MissingPrinterAction? right) -> bool

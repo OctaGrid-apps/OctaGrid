@@ -6,9 +6,6 @@ using OctaGrid.Application.Agents;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
-using OctaGrid.Protocol.AgentLink.Replies;
-using OctaGrid.Protocol.AgentLink.Requests;
-using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Application.Events;
 
@@ -22,8 +19,6 @@ public sealed class MissingPrinterActionsExpiry
 {
     /// <summary>How long the loop waits between two passes; a day counts once however many passes see it.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
-
-    private static readonly TimeSpan InventoryReadTimeout = TimeSpan.FromSeconds(30);
 
     private readonly IAgentLink _link;
     private readonly ILogger<MissingPrinterActionsExpiry> _logger;
@@ -91,25 +86,18 @@ public sealed class MissingPrinterActionsExpiry
                     continue;
                 }
 
-                PrinterActionsReply reply;
-                using (var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                HashSet<string>? listed;
+                try
                 {
-                    try
-                    {
-                        // WaitAsync ends the wait even when an extension ignores the token.
-                        reply = await _link.SendAsync(agentId, new GetPrinterActionsRequest(printerId), readTimeout.Token)
-                            .WaitAsync(InventoryReadTimeout, _time, cancellationToken);
-                    }
-                    catch (TimeoutException)
-                    {
-                        readTimeout.Cancel();
-                        _logger.LogWarning("The agent did not return the actions of printer {PrinterId} in time; trying again later", printerId);
-                        continue;
-                    }
+                    listed = await CompleteActionInventory.ReadAsync(_link, _time, agentId, printerId, cancellationToken);
+                }
+                catch (TimeoutException)
+                {
+                    _logger.LogWarning("The agent did not return the actions of printer {PrinterId} in time; trying again later", printerId);
+                    continue;
                 }
 
-                if (!reply.IsComplete || reply.Actions.Count > PrinterActionOverrideRules.MaxOrder
-                    || !reply.Actions.All(a => PrinterActionOverrideRules.IsActionId(a.Id)))
+                if (listed is null)
                 {
                     continue;
                 }
@@ -122,9 +110,7 @@ public sealed class MissingPrinterActionsExpiry
                     continue;
                 }
 
-                var offered = reply.Actions.Select(a => a.Id)
-                    .Concat(printer.UserActions.Select(a => UserPrinterActionRules.ActionIdOf(a.Id))).ToHashSet(StringComparer.Ordinal);
-                if (printer.CountMissingActionsDay(today, offered))
+                if (printer.CountMissingActionsDay(today, CompleteActionInventory.WithUserActions(listed, printer)))
                 {
                     await context.SaveChangesAsync(cancellationToken);
                 }

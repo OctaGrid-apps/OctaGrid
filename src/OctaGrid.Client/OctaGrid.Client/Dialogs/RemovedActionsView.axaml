@@ -1,0 +1,61 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Dialogs.RemovedActionsView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    Width="420"
+    d:DesignWidth="420"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:RemovedActionsViewModel"
+    mc:Ignorable="d">
+
+    <StackPanel Spacing="{DynamicResource Gap.Form}">
+        <TextBlock
+            Classes="body"
+            Text="The printer no longer offers these actions, but what was set for them is still saved. Clearing it removes it for everyone and cannot be undone."
+            TextWrapping="Wrap" />
+        <ScrollViewer MaxHeight="320" Padding="{DynamicResource Padding.ScrollGutter}">
+            <ItemsControl ItemsSource="{Binding Actions}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="{DynamicResource Gap.CardContent}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RemovedActionItem">
+                        <StackPanel>
+                            <TextBlock
+                                Classes="body"
+                                Text="{Binding Name}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Classes="caption mono secondary"
+                                IsVisible="{Binding HasOwnName}"
+                                Text="{Binding Id}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Classes="caption secondary"
+                                Text="{Binding Saved}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <TextBlock
+            Classes="body secondary"
+            Text="An action that comes back later starts with the printer's own settings."
+            TextWrapping="Wrap" />
+
+        <StackPanel HorizontalAlignment="Right" Classes="inline">
+            <Button Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button
+                Classes="primary danger"
+                Command="{Binding ClearCommand}"
+                Content="Clear" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

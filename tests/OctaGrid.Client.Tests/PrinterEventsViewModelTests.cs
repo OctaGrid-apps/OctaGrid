@@ -40,6 +40,10 @@ public class PrinterEventsViewModelTests
 
         public Task SetPrinterActionOrderAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<IReadOnlyList<MissingPrinterAction>> GetMissingPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task ClearMissingPrinterActionsAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public List<PrinterEvent> Stored { get; } = [];
 
         public List<long?> Requests { get; } = [];
