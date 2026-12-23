@@ -134,7 +134,7 @@ public class MoonrakerListener
                 _ => (double?)null,
             };
 
-            remaining = seconds is { } s ? TimeSpan.FromSeconds(Math.Round(s)) : null;
+            remaining = seconds is { } s && MoonrakerJson.FitsTimeSpan(s) ? TimeSpan.FromSeconds(Math.Round(s)) : null;
         }
 
         if (p.RemainingTime == remaining)

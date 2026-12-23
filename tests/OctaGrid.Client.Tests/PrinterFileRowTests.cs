@@ -216,12 +216,15 @@ public class PrinterFileRowTests
         });
     }
 
-    [Fact]
-    public async Task A_file_without_an_estimate_or_a_date_shows_dashes()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(1e300)]
+    public async Task A_file_without_a_usable_estimate_or_a_date_shows_dashes(double? seconds)
     {
         await HeadlessUi.Run(() =>
         {
-            var item = new PrintMetadataListItem(new PrintMetadata("a.3mf", 1, null, null, null), []);
+            var item = new PrintMetadataListItem(new PrintMetadata("a.3mf", 1, null, null, seconds), []);
             var control = new PrinterFileRow
             {
                 DataContext = new PrinterFileRowViewModel(item, (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, () => true),
