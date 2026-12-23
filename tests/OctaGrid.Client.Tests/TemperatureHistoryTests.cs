@@ -293,4 +293,58 @@ public class TemperatureHistoryTests
             window.Close();
         });
     }
+
+    [Fact]
+    public async Task The_chart_redraws_when_its_clock_ticks_and_waits_for_the_next_whole_second()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var time = new ManualTime();
+            var chart = new RenderCountingChart { Source = new TemperatureHistory(time) };
+            var window = new Window { Content = chart, Width = 500, Height = 300 };
+            window.Show();
+            chart._clock.Stop();
+            RenderUntil(() => chart.Renders > 0);
+            RenderFrame();
+            var rendersBeforeTick = chart.Renders;
+
+            time.Advance(TimeSpan.FromSeconds(0.4));
+            // Without an interval the timer is due as soon as it starts. One tick is enough: if the chart left the interval
+            // at zero, the timer would keep firing and the test would hang instead of failing.
+            chart._clock.Tick += (_, _) => chart._clock.Stop();
+            chart._clock.Interval = TimeSpan.Zero;
+            chart._clock.Start();
+            RenderUntil(() => chart.Renders > rendersBeforeTick);
+
+            Assert.Equal(620, chart._clock.Interval.TotalMilliseconds, precision: 3);
+            window.Close();
+        });
+    }
+
+    private static void RenderFrame()
+    {
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    // A control is drawn again only after the compositor has taken the previous frame, so one frame may not be enough.
+    private static void RenderUntil(Func<bool> condition) =>
+        Assert.True(SpinWait.SpinUntil(
+            () =>
+            {
+                RenderFrame();
+                return condition();
+            },
+            TimeSpan.FromSeconds(10)));
+
+    private sealed class RenderCountingChart : TemperatureChart
+    {
+        public int Renders { get; private set; }
+
+        public override void Render(DrawingContext context)
+        {
+            Renders++;
+            base.Render(context);
+        }
+    }
 }

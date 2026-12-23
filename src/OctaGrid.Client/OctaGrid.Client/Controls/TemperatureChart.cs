@@ -35,7 +35,8 @@ public partial class TemperatureChart : Control, ICustomHitTest
     private static readonly TimeSpan ClockLag = TimeSpan.FromMilliseconds(20);
 
     // Moves the "now" edge of the time axis while no new readings arrive; runs only while the chart is on screen.
-    private readonly DispatcherTimer _clock;
+    // Internal, because dispatcher timers follow real time: a test makes it due at once instead of waiting for a second.
+    internal readonly DispatcherTimer _clock;
     private bool _isAttached;
     private Point? _pointer;
     private int _redrawQueued;
