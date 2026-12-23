@@ -51,6 +51,22 @@ public class FileListTests
         Assert.Equal(expected, Names(picker));
     }
 
+    [Theory]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(1e300)]
+    public async Task A_file_with_an_impossible_print_time_is_listed_without_the_time(double seconds)
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.Files.AddRange([File("odd.gcode") with { EstimatedTimeSeconds = seconds }, File("untimed.gcode") with { EstimatedTimeSeconds = null }]);
+        var picker = Picker(commands);
+
+        await picker.LoadDataCommand.ExecuteAsync(null);
+
+        var odd = picker.Files.Single(f => f.Metadata.FileName == "odd.gcode");
+        var untimed = picker.Files.Single(f => f.Metadata.FileName == "untimed.gcode");
+        Assert.Equal(untimed.SummaryText, odd.SummaryText);
+    }
+
     [Fact]
     public async Task A_list_opens_in_the_order_chosen_last()
     {
