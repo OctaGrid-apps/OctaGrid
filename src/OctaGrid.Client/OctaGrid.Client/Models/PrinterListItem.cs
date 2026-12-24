@@ -23,7 +23,7 @@ public record PrinterListItem(
     IReadOnlyList<string> SecretKeys,
     bool Enabled,
     long Version,
-    bool IsConnectorAvailable = true) : IPrinterListItem, INotifyPropertyChanged
+    bool IsConnectorAvailable = true) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 

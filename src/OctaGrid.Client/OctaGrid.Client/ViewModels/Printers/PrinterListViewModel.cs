@@ -86,7 +86,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     private bool IsExpertMode => _appSettings?.ClientSettings.IsExpertMode ?? false;
 
     [ObservableProperty]
-    public partial ObservableCollection<IPrinterListItem> Printers { get; set; } = [];
+    public partial ObservableCollection<PrinterListItem> Printers { get; set; } = [];
 
     /// <summary>How many printers the workspace has, or null until a load has succeeded.</summary>
     [ObservableProperty]
@@ -100,7 +100,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
     public string PrinterCountText => PrinterCount == 1 ? "1 printer" : $"{PrinterCount ?? 0} printers";
 
-    private void UpdatePrinterCount() => PrinterCount = Printers.OfType<PrinterListItem>().Count();
+    private void UpdatePrinterCount() => PrinterCount = Printers.Count;
 
     private PrinterListItem ToListItem(PrinterResponse printer)
     {
@@ -132,7 +132,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     // Called after the rows changed: a printer that was disabled or removed, or lost its connector, has no row with a state.
     private void ReleaseUnusedWatches()
     {
-        var used = Printers.OfType<PrinterListItem>().Where(row => row.LiveState is not null).Select(row => row.Id).ToHashSet();
+        var used = Printers.Where(row => row.LiveState is not null).Select(row => row.Id).ToHashSet();
         foreach (var (printerId, watched) in _watched.Where(pair => !used.Contains(pair.Key)).ToList())
         {
             watched.State.Dispose();
@@ -144,7 +144,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     {
         for (var i = 0; i < Printers.Count; i++)
         {
-            if (Printers[i] is not PrinterListItem { Saved: { } saved } row)
+            if (Printers[i] is not { Saved: { } saved } row)
             {
                 continue;
             }
@@ -191,7 +191,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             _changingEnabled.Remove(printerId);
         }
 
-        foreach (var row in Printers.OfType<PrinterListItem>().Where(p => p.Id == printerId))
+        foreach (var row in Printers.Where(p => p.Id == printerId))
         {
             row.IsChangingEnabled = changing;
         }
@@ -226,7 +226,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     {
         var printerViewModel = new EditPrinterViewModel(
             new PrinterViewModel(new Printer()), _appState.GetWorkspaceId(), _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>(),
-            Printers.OfType<PrinterListItem>().ToList());
+            Printers.ToList());
 
         var result = await this.ShowOverlayDialogAsync("Create new printer", printerViewModel);
         if (result is null)
@@ -284,7 +284,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             Enabled = printer.Enabled,
             SavedSecretKeys = printer.SecretKeys,
         }), _appState.GetWorkspaceId(), _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>(),
-            Printers.OfType<PrinterListItem>().ToList(), Permissions, printer.Saved?.AgentId, _watcher);
+            Printers.ToList(), Permissions, printer.Saved?.AgentId, _watcher);
 
         var result = await this.ShowOverlayDialogAsync("Edit printer", printerViewModel);
         if (result is null)
@@ -313,7 +313,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private async Task ExportPrinters(Func<string, Task<FileSaveTarget?>> pickTarget, CancellationToken cancellationToken)
     {
-        var printers = Printers.OfType<PrinterListItem>().ToList();
+        var printers = Printers.ToList();
         if (printers.Count == 0)
         {
             return;
@@ -410,7 +410,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             var agents = _agents is null
                 ? []
                 : (await _agents.GetAgentListAsync(workspaceId, cancellationToken)).Select(a => new ImportAgentChoice(a.Id, a.Name)).ToList();
-            var existing = Printers.OfType<PrinterListItem>().Select(p => p.Name);
+            var existing = Printers.Select(p => p.Name);
             var choice = new ImportPrintersViewModel(
                 file,
                 existing,
@@ -453,7 +453,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     private void HandlePrinterEntityDelete(object recipient, PrinterEntityDelete message)
     {
         _deleted.Add(message.Value.EntityId);
-        var printer = Printers.OfType<PrinterListItem>().FirstOrDefault(p => p.Id == message.Value.EntityId);
+        var printer = Printers.FirstOrDefault(p => p.Id == message.Value.EntityId);
         if (printer is not null)
         {
             Printers.Remove(printer);
@@ -481,7 +481,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
-        var printer = Printers.OfType<PrinterListItem>().FirstOrDefault(p => p.Id == change.EntityId);
+        var printer = Printers.FirstOrDefault(p => p.Id == change.EntityId);
         if (printer is not null && printer.Version >= change.Version)
         {
             return;
@@ -497,7 +497,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             }
 
             // The rows can have changed while the printer was read.
-            var current = Printers.OfType<PrinterListItem>().FirstOrDefault(p => p.Id == response.Id);
+            var current = Printers.FirstOrDefault(p => p.Id == response.Id);
             if (current is not null)
             {
                 if (current.Version > response.Version)
@@ -509,8 +509,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             }
             else if (printer is null)
             {
-                var insertIndex = Printers.IndexOf(AddPrinterListItem.Instance);
-                Printers.Insert(insertIndex, ToListItem(response));
+                Printers.Add(ToListItem(response));
                 UpdatePrinterCount();
             }
 
@@ -549,11 +548,11 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             }
 
             // A row changed while the list was read can be newer than the list.
-            var rows = Printers.OfType<PrinterListItem>().ToDictionary(row => row.Id);
-            IEnumerable<IPrinterListItem> items = response
+            var rows = Printers.ToDictionary(row => row.Id);
+            var items = response
                 .Where(p => !_deleted.Contains(p.Id))
                 .Select(p => rows.TryGetValue(p.Id, out var row) && row.Version > p.Version ? row : ToListItem(p));
-            Printers = [with(items.Append(AddPrinterListItem.Instance))];
+            Printers = [with(items)];
             UpdatePrinterCount();
             ReleaseUnusedWatches();
             _logger.LogDebug("Loaded {PrinterCount} printer(s) for workspace {WorkspaceId}", response.Count, workspaceId);

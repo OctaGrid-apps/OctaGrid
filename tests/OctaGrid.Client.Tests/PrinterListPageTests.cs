@@ -92,6 +92,21 @@ public class PrinterListPageTests
             Assert.Equal("No printers yet", emptyState.Title);
             var buttons = emptyState.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.GetVisualDescendants().OfType<TextBlock>().Single().Text);
             Assert.Equal(mayManagePrinters ? ["Create new printer", "Import printers"] : [], buttons);
+
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task The_list_offers_no_card_for_adding_a_printer_after_the_last_one()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _client.Add("Voron");
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            var window = Show(vm);
+
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "Connect a printer");
 
             window.Close();
@@ -145,7 +160,7 @@ public class PrinterListPageTests
             var printer = _client.Add("Voron");
             var vm = Page();
             await vm.LoadDataCommand.ExecuteAsync(null);
-            var switched = vm.Printers.OfType<PrinterListItem>().Single();
+            var switched = vm.Printers.Single();
             var switching = vm.ChangePrinterEnabledCommand.ExecuteAsync(switched);
 
             if (reload)
@@ -157,7 +172,7 @@ public class PrinterListPageTests
                 Upserted(printer, version: 2);
             }
 
-            var replacement = vm.Printers.OfType<PrinterListItem>().Single();
+            var replacement = vm.Printers.Single();
             Assert.NotSame(switched, replacement);
             Assert.True(replacement.IsChangingEnabled);
 
@@ -173,7 +188,7 @@ public class PrinterListPageTests
         _client.Add("Voron");
         var vm = Page();
         await vm.LoadDataCommand.ExecuteAsync(null);
-        var item = vm.Printers.OfType<PrinterListItem>().Single();
+        var item = vm.Printers.Single();
 
         var switching = vm.ChangePrinterEnabledCommand.ExecuteAsync(item);
         Assert.True(item.IsChangingEnabled);
@@ -371,7 +386,7 @@ public class PrinterListPageTests
             var other = _client.Add("Prusa", enabled: true, Agent);
             _appState.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Garage" };
 
-            Assert.Equal([other], vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
+            Assert.Equal([other], vm.Printers.Select(p => p.Id));
             Assert.Equal([other], await WatchedAsync());
 
             _appState.SelectedWorkspace = null;
@@ -396,7 +411,7 @@ public class PrinterListPageTests
             slow.SetResult();
             await loading;
 
-            Assert.Equal([other], vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
+            Assert.Equal([other], vm.Printers.Select(p => p.Id));
             Assert.Equal([other], await WatchedAsync());
         });
     }
@@ -460,7 +475,7 @@ public class PrinterListPageTests
             Assert.Empty(vm.Printers);
             _appState.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Attic" };
 
-            Assert.Equal([printer], vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
+            Assert.Equal([printer], vm.Printers.Select(p => p.Id));
         });
     }
 
@@ -608,8 +623,7 @@ public class PrinterListPageTests
 
     private static void AssertListed(PrinterListViewModel vm, params Guid[] printerIds)
     {
-        Assert.Equal(printerIds, vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
-        Assert.Same(AddPrinterListItem.Instance, vm.Printers[^1]);
+        Assert.Equal(printerIds, vm.Printers.Select(p => p.Id));
         Assert.Equal(printerIds.Length, vm.PrinterCount);
     }
 
@@ -653,7 +667,7 @@ public class PrinterListPageTests
             slow.SetResult();
             await older;
 
-            Assert.Equal([printer], vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
+            Assert.Equal([printer], vm.Printers.Select(p => p.Id));
         });
     }
 
@@ -681,7 +695,7 @@ public class PrinterListPageTests
             await loading;
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Equal([printer, added], vm.Printers.OfType<PrinterListItem>().Select(p => p.Id));
+            Assert.Equal([printer, added], vm.Printers.Select(p => p.Id));
             Assert.Equal(2, Row(vm, printer).Version);
             Assert.Equal([added], await WatchedAsync());
         });
@@ -711,7 +725,7 @@ public class PrinterListPageTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static PrinterListItem Row(PrinterListViewModel vm, Guid printerId) => vm.Printers.OfType<PrinterListItem>().Single(p => p.Id == printerId);
+    private static PrinterListItem Row(PrinterListViewModel vm, Guid printerId) => vm.Printers.Single(p => p.Id == printerId);
 
     private static WorkspacePermissions As(params Permission[] granted) =>
         new(new ApplicationState(new InMemorySettingsStore())
