@@ -5,6 +5,7 @@ using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Messaging;
+using OctaGrid.Testing;
 using static OctaGrid.Client.Tests.TemperatureHistoryTests;
 
 namespace OctaGrid.Client.Tests;
@@ -15,11 +16,12 @@ public class PrinterWatcherTests
     private readonly FakeTelemetryClient _client = new();
     private readonly FakeMessages _messages = new();
     private readonly TemperatureHistoryStore _store = new();
+    private readonly ManualTimeProvider _time = new();
     private readonly PrinterWatcher _watcher;
 
     public PrinterWatcherTests()
     {
-        _watcher = new PrinterWatcher(_client, _messages, _store, arrivals: _arrivals);
+        _watcher = new PrinterWatcher(_client, _messages, _store, arrivals: _arrivals, time: _time, random: new ShortestDelay());
     }
 
     [Fact]
@@ -107,6 +109,97 @@ public class PrinterWatcherTests
     }
 
     [Fact]
+    public async Task A_failed_call_is_made_again_without_a_change()
+    {
+        var printer = Guid.NewGuid();
+        _client.Fail = true;
+        _watcher.Watch(printer);
+        await _watcher.Synced;
+        _client.Fail = false;
+
+        _time.Advance(PrinterWatcher.MinRetryDelay);
+        await _watcher.Synced;
+
+        Assert.Equal(2, _client.Calls.Count);
+        Assert.Contains(printer, _client.Calls[^1].Resume.Keys);
+        Assert.Contains(_messages.States, s => s.PrinterId == printer);
+
+        _time.Advance(PrinterWatcher.MaxRetryDelay);
+        await _watcher.Synced;
+        Assert.Equal(2, _client.Calls.Count);
+    }
+
+    [Fact]
+    public async Task Retries_become_rarer_while_calls_keep_failing_and_start_over_after_a_success()
+    {
+        _client.Fail = true;
+        _watcher.Watch(Guid.NewGuid());
+        await _watcher.Synced;
+
+        // Half of 1, 2, 4, 8, 16 and then at most 30 seconds.
+        foreach (var seconds in new[] { 0.5, 1, 2, 4, 8, 15, 15 })
+        {
+            await AssertNextRetryAfter(TimeSpan.FromSeconds(seconds));
+        }
+
+        _client.Fail = false;
+        await AssertNextRetryAfter(TimeSpan.FromSeconds(15));
+        _client.Fail = true;
+        _watcher.Watch(Guid.NewGuid());
+        await _watcher.Synced;
+
+        await AssertNextRetryAfter(TimeSpan.FromSeconds(0.5));
+    }
+
+    private async Task AssertNextRetryAfter(TimeSpan delay)
+    {
+        var calls = _client.Calls.Count;
+        _time.Advance(delay - TimeSpan.FromMilliseconds(1));
+        await _watcher.Synced;
+        Assert.Equal(calls, _client.Calls.Count);
+
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        await _watcher.Synced;
+        Assert.Equal(calls + 1, _client.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_change_does_not_wait_for_the_retry_and_replaces_it()
+    {
+        _client.Fail = true;
+        _watcher.Watch(Guid.NewGuid());
+        await _watcher.Synced;
+        _client.Fail = false;
+
+        _watcher.Watch(Guid.NewGuid());
+        await _watcher.Synced;
+        Assert.Equal(2, _client.Calls.Count);
+
+        _time.Advance(PrinterWatcher.MaxRetryDelay);
+        await _watcher.Synced;
+        Assert.Equal(2, _client.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_call_without_an_answer_is_given_up_and_made_again()
+    {
+        var printer = Guid.NewGuid();
+        _client.Hang = true;
+        var calling = _client.FirstCall();
+        _watcher.Watch(printer);
+        await calling;
+        _client.Hang = false;
+
+        _time.Advance(PrinterWatcher.CallTimeout);
+        await _watcher.Synced.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        _time.Advance(PrinterWatcher.MinRetryDelay);
+        await _watcher.Synced;
+
+        Assert.Equal(2, _client.Calls.Count);
+        Assert.Contains(_messages.States, s => s.PrinterId == printer);
+    }
+
+    [Fact]
     public async Task A_card_watches_its_printer_until_it_is_detached()
     {
         var printer = Guid.NewGuid();
@@ -122,6 +215,12 @@ public class PrinterWatcherTests
         await _watcher.Synced;
 
         Assert.Empty(_client.Calls[^1].PrinterIds);
+    }
+
+    /// <summary>Makes every retry come as early as it can: after half of its longest delay.</summary>
+    private sealed class ShortestDelay : Random
+    {
+        public override double NextDouble() => 0;
     }
 
     private sealed class FakeTelemetryClient : IPrinterTelemetryClient
@@ -142,12 +241,20 @@ public class PrinterWatcherTests
 
         public bool Fail { get; set; }
 
+        /// <summary>Calls made while this is set are never answered; they end only when they are cancelled.</summary>
+        public bool Hang { get; set; }
+
         /// <summary>Runs while a call is in progress, as live telemetry arriving before the answer.</summary>
         public Action? DuringCall { get; set; }
 
         public IReadOnlyList<TelemetrySample> History { get; set; } = [];
 
-        public Task<IReadOnlyList<PrinterBackfill>> WatchAsync(
+        private readonly TaskCompletionSource _called = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Completes once a call has begun.</summary>
+        public Task FirstCall() => _called.Task;
+
+        public async Task<IReadOnlyList<PrinterBackfill>> WatchAsync(
             IReadOnlyCollection<Guid> printerIds,
             IReadOnlyDictionary<Guid, DateTimeOffset>? resume,
             CancellationToken cancellationToken)
@@ -155,6 +262,13 @@ public class PrinterWatcherTests
             lock (_gate)
             {
                 _calls.Add((printerIds.ToList(), resume ?? new Dictionary<Guid, DateTimeOffset>()));
+            }
+
+            var hang = Hang;
+            _called.TrySetResult();
+            if (hang)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             }
 
             DuringCall?.Invoke();
@@ -167,7 +281,7 @@ public class PrinterWatcherTests
             IReadOnlyList<PrinterBackfill> backfills = (resume?.Keys ?? [])
                 .Select(id => new PrinterBackfill(id, new PrinterTelemetry(id) { State = UniversalPrinterState.Idle }, History))
                 .ToList();
-            return Task.FromResult(backfills);
+            return backfills;
         }
     }
 
