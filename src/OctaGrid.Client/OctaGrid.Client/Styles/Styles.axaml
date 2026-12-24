@@ -50,14 +50,6 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
     </Design.PreviewWith>
 
     <!--  ═══════════════ SEMANTIC STACKS (prefer these) ═══════════════  -->
-    <Style Selector="Rectangle.card-dashed">
-        <Setter Property="StrokeDashArray" Value="6,3" />
-        <Setter Property="StrokeThickness" Value="1.5" />
-        <Setter Property="Stroke" Value="{DynamicResource SubtleBorderBrush}" />
-        <Setter Property="RadiusX" Value="16" />
-        <Setter Property="RadiusY" Value="16" />
-    </Style>
-
     <Style Selector="StackPanel.page-sections">
         <Setter Property="Spacing" Value="{DynamicResource Gap.PageSection}" />
     </Style>

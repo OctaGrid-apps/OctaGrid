@@ -116,31 +116,6 @@
                     </ItemsControl.ItemsPanel>
 
                     <ItemsControl.DataTemplates>
-                        <DataTemplate DataType="models:AddPrinterListItem">
-                            <Border IsVisible="{Binding #RootControl.((vm:PrinterListViewModel)DataContext).Permissions.CanManagePrinters}">
-                                <Grid
-                                    MinWidth="300"
-                                    MinHeight="200"
-                                    HorizontalAlignment="Stretch"
-                                    VerticalAlignment="Stretch">
-                                    <Rectangle Classes="card-dashed" Fill="Transparent" />
-                                    <StackPanel VerticalAlignment="Center" Classes="card-content">
-                                        <Button
-                                            Height="{Binding $self.Bounds.Width}"
-                                            HorizontalAlignment="Center"
-                                            Classes="primary"
-                                            Command="{Binding #RootControl.((vm:PrinterListViewModel)DataContext).CreatePrinterCommand}">
-                                            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Add20Regular}" />
-                                        </Button>
-                                        <TextBlock
-                                            HorizontalAlignment="Center"
-                                            Classes="body secondary"
-                                            Text="Connect a printer" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-
                         <DataTemplate DataType="models:PrinterListItem">
                             <Border
                                 Background="{DynamicResource CardBackground}"
