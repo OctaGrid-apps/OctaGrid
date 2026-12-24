@@ -103,7 +103,7 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
-        Task.FromResult(new PrinterActionPins { Pinned = ["light"] });
+        Task.FromResult(new PrinterActionPins { PrinterVersion = 1, Pinned = ["light"] });
 
     public Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken) => Task.CompletedTask;
 

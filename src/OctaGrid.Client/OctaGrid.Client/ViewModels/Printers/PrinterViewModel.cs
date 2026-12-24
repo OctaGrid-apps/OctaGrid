@@ -153,7 +153,7 @@ public partial class PrinterViewModel : ViewModelValidatorBase
 
     /// <summary>
     /// When the connection or a secret changed, asks for every other saved secret that would be kept. The backend refuses
-    /// such a change, but only after the form is closed.
+    /// such a change too, but cannot mark the inputs to fill in.
     /// </summary>
     /// <returns>True when a secret has to be entered again.</returns>
     public bool AskForKeptSecretsAgain()

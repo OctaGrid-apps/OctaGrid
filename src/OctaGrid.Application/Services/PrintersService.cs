@@ -169,6 +169,7 @@ public sealed class PrintersService
     /// </summary>
     /// <exception cref="ValidationException">The request is not valid, a saved secret has to be entered again, or a secret
     /// is not declared or cannot be checked.</exception>
+    /// <exception cref="ConflictException">The printer changed since the version the request was made from.</exception>
     /// <exception cref="AgentUnavailableException">The agent cannot be reached to check the secrets.</exception>
     public async Task<PrinterResponse> Update(Guid userId, Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken)
     {
@@ -177,6 +178,10 @@ public sealed class PrintersService
 
         await _access.Require(userId, printer.WorkspaceId, Permission.ManagePrinters, cancellationToken);
         UpdateValidator.ValidateOrThrow(request);
+        if (printer.Version != request.Version)
+        {
+            throw new ConflictException();
+        }
 
         var keepSaved = true;
         if (string.Equals(printer.ConnectorId, request.ConnectorId, StringComparison.OrdinalIgnoreCase))

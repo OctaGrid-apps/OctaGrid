@@ -17,7 +17,7 @@
         Width="400"
         RowDefinitions="*,Auto"
         RowSpacing="{DynamicResource Gap.Form}">
-        <ScrollViewer Padding="{DynamicResource Padding.ScrollGutter}">
+        <ScrollViewer Padding="{DynamicResource Padding.ScrollGutter}" IsEnabled="{Binding !ConfirmCommand.IsRunning}">
             <StackPanel Classes="form">
                 <StackPanel Classes="field" IsVisible="{Binding HasIdentityToTrust}">
                     <TextBlock
@@ -197,16 +197,22 @@
             </StackPanel>
         </ScrollViewer>
 
-        <StackPanel
-            Grid.Row="1"
-            HorizontalAlignment="Right"
-            Classes="inline">
-            <Button Command="{Binding CancelCommand}" Content="Cancel" />
-            <Button
-                Classes="primary"
-                Command="{Binding ConfirmCommand}"
-                Content="OK"
-                IsEnabled="{Binding !Item.HasErrors}" />
+        <StackPanel Grid.Row="1" Classes="form">
+            <TextBlock
+                AutomationProperties.LiveSetting="Polite"
+                Classes="small"
+                Foreground="{DynamicResource Severity.Warning.Foreground}"
+                IsVisible="{Binding HasSaveError}"
+                Text="{Binding SaveError}"
+                TextWrapping="Wrap" />
+            <StackPanel HorizontalAlignment="Right" Classes="inline">
+                <Button Command="{Binding CancelCommand}" Content="Cancel" />
+                <Button
+                    Classes="primary"
+                    Command="{Binding ConfirmCommand}"
+                    Content="OK"
+                    IsEnabled="{Binding !Item.HasErrors}" />
+            </StackPanel>
         </StackPanel>
     </Grid>
 </UserControl>

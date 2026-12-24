@@ -174,8 +174,8 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         {
             var service = Service(context);
             saved = (await service.Save(_fixture.UserId, printer.Id, Preheat, None)).Id;
-            await service.SetPinned(_fixture.UserId, printer.Id, Pins("macro:PURGE", UserPrinterActionRules.ActionIdOf(saved), "light"), None);
-            await service.SetPinned(_fixture.UserId, printer.Id, Pins("light", UserPrinterActionRules.ActionIdOf(saved), "macro:PURGE"), None);
+            await service.SetPinned(_fixture.UserId, printer.Id, Pins((await service.Pinned(_fixture.UserId, printer.Id, None)).PrinterVersion, "macro:PURGE", UserPrinterActionRules.ActionIdOf(saved), "light"), None);
+            await service.SetPinned(_fixture.UserId, printer.Id, Pins((await service.Pinned(_fixture.UserId, printer.Id, None)).PrinterVersion, "light", UserPrinterActionRules.ActionIdOf(saved), "macro:PURGE"), None);
         }
 
         await using (var context = _fixture.NewContext())
@@ -194,7 +194,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
     {
         var printer = await _fixture.CreatePrinter();
         await using var context = _fixture.NewContext();
-        await Service(context).SetPinned(_fixture.UserId, printer.Id, Pins("macro:PURGE"), None);
+        await Service(context).SetPinned(_fixture.UserId, printer.Id, Pins(printer.Version, "macro:PURGE"), None);
 
         await Service(context).SetOrder(_fixture.UserId, printer.Id, ["light"], None);
 
@@ -209,8 +209,8 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         string[] tooMany = [.. Enumerable.Range(0, Data.Models.Printer.MaxPinnedActions + 1).Select(i => $"macro:{i}")];
         PrinterActionPins[] refused =
         [
-            Pins(" "), Pins("light", "light"), Pins(tooMany),
-            new() { Unpinned = [" "] }, new() { Unpinned = tooMany }, new() { Pinned = ["light"], Unpinned = ["light"] },
+            Pins(0, " "), Pins(0, "light", "light"), Pins(0, tooMany),
+            new() { PrinterVersion = 0, Unpinned = [" "] }, new() { PrinterVersion = 0, Unpinned = tooMany }, new() { PrinterVersion = 0, Pinned = ["light"], Unpinned = ["light"] },
         ];
 
         foreach (var pins in refused)
@@ -229,7 +229,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         var printer = await _fixture.CreatePrinter();
         await using (var context = _fixture.NewContext())
         {
-            await Service(context).SetPinned(_fixture.UserId, printer.Id, new PrinterActionPins { Pinned = ["home"], Unpinned = ["light"] }, None);
+            await Service(context).SetPinned(_fixture.UserId, printer.Id, new PrinterActionPins { PrinterVersion = printer.Version, Pinned = ["home"], Unpinned = ["light"] }, None);
         }
 
         await using var check = _fixture.NewContext();
@@ -238,7 +238,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         Assert.Equal(["light"], saved.Unpinned);
     }
 
-    private static PrinterActionPins Pins(params string[] pinned) => new() { Pinned = pinned };
+    private static PrinterActionPins Pins(long version, params string[] pinned) => new() { PrinterVersion = version, Pinned = pinned };
 
     [Theory]
     [InlineData("")]

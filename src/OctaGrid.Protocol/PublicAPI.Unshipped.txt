@@ -415,3 +415,9 @@ const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxShownFilaments = 256 
 static OctaGrid.Protocol.Printers.PrinterFileNameRules.IsValid(string? fileName) -> bool
 static OctaGrid.Protocol.Printers.PrinterFileNameRules.IsValidForUpload(string? fileName) -> bool
 static OctaGrid.Protocol.Printers.PrintStartChoicesRules.Validate(OctaGrid.Extensions.Models.PrintStartChoices! choices) -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+OctaGrid.Protocol.Printers.UpdatePrinterRequest.Deconstruct(out string? Name, out string? ConnectorId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Settings, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets, out long Version, out bool Enabled) -> void
+OctaGrid.Protocol.Printers.UpdatePrinterRequest.UpdatePrinterRequest(string? Name, string? ConnectorId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Settings, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets, long Version, bool Enabled = true) -> void
+OctaGrid.Protocol.Printers.UpdatePrinterRequest.Version.get -> long
+OctaGrid.Protocol.Printers.UpdatePrinterRequest.Version.init -> void
+OctaGrid.Protocol.Printers.PrinterActionPins.PrinterVersion.get -> long
+OctaGrid.Protocol.Printers.PrinterActionPins.PrinterVersion.init -> void

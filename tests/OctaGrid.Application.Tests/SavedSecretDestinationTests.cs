@@ -64,7 +64,7 @@ public sealed class SavedSecretDestinationTests : IDisposable
         Guid userId, Guid printerId, Dictionary<string, string> settings, Dictionary<string, string>? secrets, string connector = Connector)
     {
         await using var context = _fixture.NewContext();
-        await _fixture.Printers(context).Update(userId, printerId, new UpdatePrinterRequest("Renamed", connector, settings, secrets), None);
+        await _fixture.Printers(context).Update(userId, printerId, new UpdatePrinterRequest("Renamed", connector, settings, secrets, Stored(printerId).Version), None);
     }
 
     private async Task Test(Guid userId, Guid printerId, Dictionary<string, string> settings, Guid? agentId = null)

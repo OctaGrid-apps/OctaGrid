@@ -273,7 +273,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     }
 
     [RelayCommand]
-    private async Task EditPrinter(PrinterListItem printer, CancellationToken cancellationToken)
+    private async Task EditPrinter(PrinterListItem printer)
     {
         var printerViewModel = new EditPrinterViewModel(new PrinterViewModel(new Printer()
         {
@@ -284,24 +284,24 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             Enabled = printer.Enabled,
             SavedSecretKeys = printer.SecretKeys,
         }), _appState.GetWorkspaceId(), _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>(),
-            Printers.ToList(), Permissions, printer.Saved?.AgentId, _watcher);
+            Printers.ToList(), Permissions, printer.Saved?.AgentId, _watcher, SaveAsync);
 
-        var result = await this.ShowOverlayDialogAsync("Edit printer", printerViewModel);
-        if (result is null)
-        {
-            return;
-        }
+        await this.ShowOverlayDialogAsync("Edit printer", printerViewModel);
 
-        try
+        async Task SaveAsync(Printer result, CancellationToken cancellationToken)
         {
             _logger.LogInformation("Updating printer {PrinterId} ('{PrinterName}', {ConnectorId})",
                 printer.Id, result.Name, result.ConnectorId);
-            _ = await _printersClient.UpdatePrinterAsync(printer.Id, new UpdatePrinterRequest(result.Name, result.ConnectorId, result.Settings, result.Secrets, result.Enabled), cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogError(ex, "Failed to update printer {PrinterId}", printer.Id);
-            throw;
+            try
+            {
+                _ = await _printersClient.UpdatePrinterAsync(printer.Id, new UpdatePrinterRequest(result.Name, result.ConnectorId, result.Settings, result.Secrets, printer.Version, result.Enabled), cancellationToken);
+            }
+            catch (ConflictException)
+            {
+                // The next edit starts from this row, whose change notification may be late or lost.
+                await ReloadRowAsync(printer.Id);
+                throw;
+            }
         }
     }
 
@@ -445,7 +445,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     }
 
     // A validation failure with several problems has a message that only says there are some; each problem names its printer.
-    private static string Describe(AppException ex) =>
+    internal static string Describe(AppException ex) =>
         ex is ValidationException validation
             ? string.Join(Environment.NewLine, validation.Failures.Values.SelectMany(m => m))
             : ex.Message;
@@ -472,26 +472,24 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         await UpdateRowAsync(message.Value);
     }
 
+    private Task UpdateRowAsync(EntityChanged change) =>
+        Printers.Any(p => p.Id == change.EntityId && p.Version >= change.Version) ? Task.CompletedTask : ReloadRowAsync(change.EntityId);
+
     // Reports its own failures and never throws.
-    private async Task UpdateRowAsync(EntityChanged change)
+    private async Task ReloadRowAsync(Guid printerId)
     {
         // Until a load has succeeded there are no rows to update.
-        if (_appState.SelectedWorkspace is null || PrinterCount is null || _deleted.Contains(change.EntityId))
+        if (_appState.SelectedWorkspace is null || PrinterCount is null || _deleted.Contains(printerId))
         {
             return;
         }
 
-        var printer = Printers.FirstOrDefault(p => p.Id == change.EntityId);
-        if (printer is not null && printer.Version >= change.Version)
-        {
-            return;
-        }
-
+        var wasListed = Printers.Any(p => p.Id == printerId);
         try
         {
             var workspaceId = _appState.GetWorkspaceId();
-            var response = await _printersClient.GetPrinterAsync(workspaceId, change.EntityId, CancellationToken.None);
-            if (_workspaceId != workspaceId || PrinterCount is null || _deleted.Contains(change.EntityId))
+            var response = await _printersClient.GetPrinterAsync(workspaceId, printerId, CancellationToken.None);
+            if (_workspaceId != workspaceId || PrinterCount is null || _deleted.Contains(printerId))
             {
                 return;
             }
@@ -507,7 +505,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
                 Printers[Printers.IndexOf(current)] = ToListItem(response);
             }
-            else if (printer is null)
+            else if (!wasListed)
             {
                 Printers.Add(ToListItem(response));
                 UpdatePrinterCount();
@@ -518,11 +516,11 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         catch (NotFoundException)
         {
             // Deleted since, which its own notification handles, or a printer of another workspace.
-            _logger.LogDebug("Ignored a change of printer {PrinterId}, which is not in the selected workspace", change.EntityId);
+            _logger.LogDebug("Ignored a change of printer {PrinterId}, which is not in the selected workspace", printerId);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to handle printer upsert notification for printer {PrinterId}", change.EntityId);
+            _logger.LogError(ex, "Failed to read the changed printer {PrinterId}", printerId);
         }
     }
 

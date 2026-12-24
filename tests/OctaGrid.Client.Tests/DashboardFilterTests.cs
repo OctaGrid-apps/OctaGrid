@@ -46,7 +46,14 @@ public class DashboardFilterTests
 
         public Task<PrinterResponse> UpdateIdentityAsync(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<PrinterResponse> UpdatePrinterAsync(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>Saves an edit; without it no edit is expected.</summary>
+        public Func<UpdatePrinterRequest, CancellationToken, Task>? OnUpdate { get; set; }
+
+        public async Task<PrinterResponse> UpdatePrinterAsync(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken)
+        {
+            await (OnUpdate ?? throw new NotSupportedException())(request, cancellationToken);
+            return _printers.Single(p => p.Id == printerId);
+        }
     }
 
     private static async Task<DashboardsViewModel> Page(InMemorySettingsStore settings, bool reportOffline = true)

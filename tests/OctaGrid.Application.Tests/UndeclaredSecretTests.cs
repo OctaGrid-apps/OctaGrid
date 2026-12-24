@@ -54,7 +54,8 @@ public sealed class UndeclaredSecretTests : IDisposable
     private async Task Update(Guid userId, Guid printerId, Dictionary<string, string>? secrets, string connector = Connector)
     {
         await using var context = _fixture.NewContext();
-        await _fixture.Printers(context).Update(userId, printerId, new UpdatePrinterRequest("Renamed", connector, Url(), secrets), None);
+        var version = (await context.Printers.AsNoTracking().SingleAsync(p => p.Id == printerId, None)).Version;
+        await _fixture.Printers(context).Update(userId, printerId, new UpdatePrinterRequest("Renamed", connector, Url(), secrets, version), None);
     }
 
     private async Task<IReadOnlyList<PrinterResponse>> Import(Guid userId, Dictionary<string, string>? secrets)

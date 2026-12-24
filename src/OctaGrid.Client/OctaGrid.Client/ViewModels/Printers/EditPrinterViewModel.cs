@@ -21,6 +21,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     private readonly IReadOnlyList<object?> _initial;
     private readonly IDisposable? _watch;
     private readonly Guid? _savedPrinterId;
+    private readonly Func<Printer, CancellationToken, Task>? _save;
 
     // Above this many found printers, a filter box is offered.
     internal const int FilterThreshold = 8;
@@ -35,6 +36,10 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
     // The name last filled in from a found printer, so choosing another one replaces it but not a name the user typed.
     private string? _suggestedName;
 
+    /// <param name="save">
+    /// Saves the printer before the dialog closes, so a refusal keeps what the user entered. Without it the caller saves
+    /// the dialog's result.
+    /// </param>
     public EditPrinterViewModel(
         PrinterViewModel printer,
         Guid workspaceId,
@@ -44,8 +49,10 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         IReadOnlyList<PrinterListItem>? existingPrinters = null,
         WorkspacePermissions? permissions = null,
         Guid? agentId = null,
-        PrinterWatcher? watcher = null)
+        PrinterWatcher? watcher = null,
+        Func<Printer, CancellationToken, Task>? save = null)
     {
+        _save = save;
         Item = printer;
         Item.MustReenterSecrets = !(permissions ?? WorkspacePermissions.Unrestricted).CanExportPrinterSecrets;
         _existing = existingPrinters ?? [];
@@ -388,21 +395,75 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         this.ReturnResultFromOverlayDialog(null);
     }
 
+    bool IDismissibleDialog.CanDismiss => !ConfirmCommand.IsRunning;
+
     bool IDismissibleDialog.HasUnsavedChanges => !Entered().SequenceEqual(_initial);
 
     void IDismissibleDialog.Dismiss() => Cancel();
 
+    /// <summary>Why the printer was not saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSaveError))]
+    public partial string? SaveError { get; private set; }
+
+    public bool HasSaveError => SaveError is not null;
+
     [RelayCommand]
-    private void Confirm()
+    private async Task Confirm(CancellationToken cancellationToken)
     {
-        var valid = Item.ValidateAll() && !Item.AskForKeptSecretsAgain();
-        if (valid)
+        SaveError = null;
+        if (!Item.ValidateAll() || Item.AskForKeptSecretsAgain())
         {
-            _logger.LogDebug("EditPrinter dialog confirmed for printer '{PrinterName}' ({ConnectorId})",
-                Item.Name, Item.ConnectorId);
-            Cleanup();
-            this.ReturnResultFromOverlayDialog(Item.ToPrinter());
+            return;
         }
+
+        _logger.LogDebug("EditPrinter dialog confirmed for printer '{PrinterName}' ({ConnectorId})",
+            Item.Name, Item.ConnectorId);
+        var printer = Item.ToPrinter();
+        if (_save is not null && !await TrySaveAsync(_save, printer, cancellationToken))
+        {
+            return;
+        }
+
+        Cleanup();
+        this.ReturnResultFromOverlayDialog(printer);
+    }
+
+    // False when the dialog stays open with SaveError, or was closed meanwhile.
+    private async Task<bool> TrySaveAsync(Func<Printer, CancellationToken, Task> save, Printer printer, CancellationToken cancellationToken)
+    {
+        string error;
+        try
+        {
+            await save(printer, cancellationToken);
+            return !cancellationToken.IsCancellationRequested;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (ConflictException)
+        {
+            // Saving over the newer printer is not offered: the form knows neither its settings nor its saved secrets.
+            error = "This printer was changed by someone else while you were editing it, so nothing was saved. What you entered is still here. To apply it to the changed printer, close this form and edit the printer again.";
+        }
+        catch (AppException ex)
+        {
+            _logger.LogWarning(ex, "Printer {PrinterId} was not saved", _savedPrinterId);
+            error = PrinterListViewModel.Describe(ex);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Saving printer {PrinterId} failed", _savedPrinterId);
+            error = "Saving the printer failed. See the log for details.";
+        }
+
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            SaveError = error;
+        }
+
+        return false;
     }
 
     // The form as typed, so a value that cannot be read yet also counts as a change.
@@ -417,6 +478,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         TestConnectionCommand.Cancel();
         DiscoverPrintersCommand.Cancel();
         TrustIdentityCommand.Cancel();
+        ConfirmCommand.Cancel();
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _watch?.Dispose();
         if (Item is not null)

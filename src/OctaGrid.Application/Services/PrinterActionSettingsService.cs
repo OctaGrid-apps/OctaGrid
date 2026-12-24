@@ -116,11 +116,12 @@ public sealed class PrinterActionSettingsService
     public async Task<PrinterActionPins> Pinned(Guid userId, Guid printerId, CancellationToken cancellationToken)
     {
         var printer = await Load(userId, printerId, track: false, cancellationToken, Permission.View);
-        return new PrinterActionPins { Pinned = printer.PinnedActionIds.ToList(), Unpinned = printer.UnpinnedActionIds.ToList() };
+        return new PrinterActionPins { PrinterVersion = printer.Version, Pinned = printer.PinnedActionIds.ToList(), Unpinned = printer.UnpinnedActionIds.ToList() };
     }
 
     /// <summary>Saves what is pinned and unpinned for everyone, in place of what was saved before.</summary>
     /// <exception cref="ValidationException">The pins have an id that is not an action id, one twice, or too many.</exception>
+    /// <exception cref="ConflictException">The printer changed since the pins were read.</exception>
     /// <exception cref="NotFoundException">There is no such printer.</exception>
     /// <exception cref="ForbiddenException">The user may not manage the printer.</exception>
     public async Task SetPinned(Guid userId, Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken)
@@ -132,6 +133,11 @@ public sealed class PrinterActionSettingsService
         if (failures.Count > 0)
         {
             throw new ValidationException("pins", failures[0]);
+        }
+
+        if (printer.Version != pins.PrinterVersion)
+        {
+            throw new ConflictException();
         }
 
         printer.PinActions(pins.Pinned, pins.Unpinned);

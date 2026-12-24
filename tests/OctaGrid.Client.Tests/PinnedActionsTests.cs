@@ -162,6 +162,41 @@ public class PinnedActionsTests
     }
 
     [Fact]
+    public async Task A_pin_saved_by_someone_else_at_the_same_moment_is_kept()
+    {
+        _commands.ActionList.AddRange([Action("a"), Action("b")]);
+        var notifications = new PrinterPageTabsTests.RecordingNotifications();
+        var page = await OpenPage(notifications);
+        _commands.BeforePinsSaved = () =>
+        {
+            _commands.BeforePinsSaved = null;
+            _commands.Pinned.Add("b");
+            _commands.PrinterVersion++;
+        };
+
+        await page.PinActionCommand.ExecuteAsync(page.Actions[0]);
+
+        Assert.Equal(["b", "a"], _commands.Pinned);
+        Assert.Equal(["Pinned: b a"], GroupsOf(page));
+        Assert.Empty(notifications.Errors);
+    }
+
+    [Fact]
+    public async Task Pinning_gives_up_when_the_printer_keeps_changing()
+    {
+        _commands.ActionList.Add(Action("a"));
+        var notifications = new PrinterPageTabsTests.RecordingNotifications();
+        var page = await OpenPage(notifications);
+        _commands.BeforePinsSaved = () => _commands.PrinterVersion++;
+
+        await page.PinActionCommand.ExecuteAsync(page.Actions[0]);
+
+        Assert.Single(notifications.Errors);
+        Assert.Equal(["Printer: a"], GroupsOf(page));
+        Assert.False(page.IsMoving);
+    }
+
+    [Fact]
     public async Task A_pin_that_is_not_saved_is_reported_and_changes_nothing()
     {
         _commands.ActionList.Add(Action("a"));

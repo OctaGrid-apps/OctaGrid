@@ -185,7 +185,7 @@ public sealed class PrintersServiceTests : IDisposable
         var updated = await NewService(context).Update(
             _userId,
             created.Id,
-            new UpdatePrinterRequest("Renamed", "octagrid.bambu-mqtt", Settings("10.0.0.9"), Secrets: null),
+            new UpdatePrinterRequest("Renamed", "octagrid.bambu-mqtt", Settings("10.0.0.9"), Secrets: null, created.Version),
             CancellationToken.None);
 
         Assert.Equal(["apiKey"], updated.SecretKeys);
@@ -202,7 +202,7 @@ public sealed class PrintersServiceTests : IDisposable
             _userId,
             created.Id,
             new UpdatePrinterRequest(
-                "Printer", "octagrid.bambu-mqtt", Settings(), new Dictionary<string, string> { ["apiKey"] = "new", ["token"] = "" }),
+                "Printer", "octagrid.bambu-mqtt", Settings(), new Dictionary<string, string> { ["apiKey"] = "new", ["token"] = "" }, created.Version),
             CancellationToken.None);
 
         Assert.Equal(["apiKey"], updated.SecretKeys);
@@ -222,7 +222,7 @@ public sealed class PrintersServiceTests : IDisposable
         var before = Stored();
         await using var context = NewContext();
         await NewService(context).Update(
-            _userId, created.Id, new UpdatePrinterRequest("Renamed", "octagrid.bambu-mqtt", Settings(), Secrets: null), CancellationToken.None);
+            _userId, created.Id, new UpdatePrinterRequest("Renamed", "octagrid.bambu-mqtt", Settings(), Secrets: null, created.Version), CancellationToken.None);
 
         Assert.NotNull(before);
         Assert.Equal(before, Stored());
@@ -246,7 +246,7 @@ public sealed class PrintersServiceTests : IDisposable
         var updated = await service.Update(
             _userId,
             created.Id,
-            new UpdatePrinterRequest("Printer", "octagrid.bambu-mqtt", Settings(), new Dictionary<string, string> { ["apiKey"] = "again" }),
+            new UpdatePrinterRequest("Printer", "octagrid.bambu-mqtt", Settings(), new Dictionary<string, string> { ["apiKey"] = "again" }, created.Version),
             CancellationToken.None);
 
         Assert.Equal(["apiKey"], updated.SecretKeys);
@@ -311,7 +311,7 @@ public sealed class PrintersServiceTests : IDisposable
             await NewService(context).Update(
                 _userId,
                 created.Id,
-                new UpdatePrinterRequest("Renamed", "octagrid.moonraker", Settings("10.0.0.9"), new Dictionary<string, string>()),
+                new UpdatePrinterRequest("Renamed", "octagrid.moonraker", Settings("10.0.0.9"), new Dictionary<string, string>(), created.Version),
                 CancellationToken.None);
         }
 
@@ -391,7 +391,7 @@ public sealed class PrintersServiceTests : IDisposable
         await Assert.ThrowsAsync<ValidationException>(() => NewService(context).Update(
             _userId,
             created.Id,
-            new UpdatePrinterRequest("Printer", "octagrid.moonraker", Settings: null, Secrets: null),
+            new UpdatePrinterRequest("Printer", "octagrid.moonraker", Settings: null, Secrets: null, created.Version),
             CancellationToken.None));
     }
 
