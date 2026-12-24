@@ -456,6 +456,35 @@ public class AgentWorkerTests
     }
 
     [Fact]
+    public async Task Stopping_the_agent_stops_the_other_printers_while_one_still_holds_up_a_change()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var slow = new SlowToStopSession();
+        var other = new SlowToStopSession();
+        other.Release();
+        var otherConnector = new FakeConnector("acme.other", _ => other);
+        var registry = new ConnectorRegistry()
+            .Add(new FakeConnector("acme.slow", _ => slow))
+            .Add(otherConnector);
+        var otherPrinter = Printer("acme.other");
+        var worker = new AgentWorker(new ExtensionManager(registry, new InMemoryStateStore()));
+        await worker.ApplyProfilesAsync([Printer("acme.slow"), otherPrinter], token);
+        await slow.Started.WaitAsync(TimeSpan.FromSeconds(30), token);
+        var change = worker.ApplyProfilesAsync([otherPrinter], token);
+        await slow.ToldToStop.WaitAsync(TimeSpan.FromSeconds(30), token);
+
+        var stopped = worker.DisposeAsync().AsTask();
+        await other.Closed.WaitAsync(TimeSpan.FromSeconds(30), token);
+        var changeWasRunning = !change.IsCompleted;
+        slow.Release();
+        await stopped.WaitAsync(TimeSpan.FromSeconds(30), token);
+
+        Assert.True(changeWasRunning);
+        // The change goes on after the slow session ended, and must not connect the stopped printer again.
+        Assert.Single(otherConnector.Created);
+    }
+
+    [Fact]
     public async Task An_extension_change_nobody_waits_for_any_more_still_reaches_its_printers()
     {
         var token = TestContext.Current.CancellationToken;
@@ -511,11 +540,14 @@ public class AgentWorkerTests
 
     private sealed class SlowToStopSession : IPrinterSession
     {
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _toldToStop = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public bool Disposed { get; private set; }
+        public bool Disposed => _closed.Task.IsCompleted;
+
+        public Task Closed => _closed.Task;
 
         public Task Started => _started.Task;
 
@@ -527,6 +559,7 @@ public class AgentWorkerTests
         {
             await using var stopping = cancellationToken.Register(() => _toldToStop.TrySetResult());
             _started.TrySetResult();
+            await _toldToStop.Task;
             await _released.Task;
         }
 
@@ -535,7 +568,7 @@ public class AgentWorkerTests
 
         public ValueTask DisposeAsync()
         {
-            Disposed = true;
+            _closed.TrySetResult();
             return ValueTask.CompletedTask;
         }
     }

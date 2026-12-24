@@ -24,7 +24,10 @@ public interface IAgentLink
     /// <typeparam name="TReply">The reply the request is answered with.</typeparam>
     /// <param name="agentId">The agent that has to handle the request.</param>
     /// <param name="request">What is asked.</param>
-    /// <param name="cancellationToken">Ends the wait and tells the agent to stop. What it already did is not undone.</param>
+    /// <param name="cancellationToken">
+    /// Ends the wait and tells the agent to stop. What it already did is not undone. In Local mode it cannot end the wait
+    /// for a console command or an action while the connector blocks its thread, because those start on the caller's thread.
+    /// </param>
     /// <exception cref="AppException">
     /// The agent refused the request; the exception is the error the agent reported.
     /// </exception>

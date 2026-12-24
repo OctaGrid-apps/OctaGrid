@@ -3,11 +3,13 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Agent.Hosting;
 using OctaGrid.Application.Agents;
+using OctaGrid.Application.Events;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Local;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.AgentLink.Requests;
@@ -148,6 +150,27 @@ public sealed class LocalModeThreadingTests : IDisposable
     }
 
     [Fact]
+    public async Task An_agent_that_does_not_take_its_printers_in_time_at_startup_gets_them_later()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var ui = new SingleThreadContext();
+        var link = new ProbingLink(ui) { TimesOut = true };
+        await using var provider = NewLocalMode(new ProbingCurrentUser(ui), link);
+        await provider.GetRequiredService<IClientStartup>().PrepareAsync(token);
+        var runtime = provider.GetServices<IClientRuntime>().OfType<LocalClientRuntime>().Single();
+        var retries = provider.GetRequiredService<AgentProfileRetries>();
+        using var stop = new CancellationTokenSource();
+
+        var running = runtime.StartAsync(stop.Token);
+        SpinWait.SpinUntil(() => running.IsCompleted || retries.PendingCount > 0, Patient);
+
+        Assert.False(running.IsCompleted);
+        Assert.Equal(1, retries.PendingCount);
+        await stop.CancelAsync();
+        await Record.ExceptionAsync(() => running.WaitAsync(Patient, token));
+    }
+
+    [Fact]
     public async Task Waiting_for_saves_includes_one_started_during_the_wait()
     {
         var token = TestContext.Current.CancellationToken;
@@ -285,6 +308,9 @@ public sealed class LocalModeThreadingTests : IDisposable
 
         public ProbingLink(SingleThreadContext ui) => _ui = ui;
 
+        /// <summary>The agent gets what it is sent, but does not answer before the deadline.</summary>
+        public bool TimesOut { get; init; }
+
         /// <summary>Completes once the agent has been sent anything.</summary>
         public Task Asked => _asked.Task;
 
@@ -312,6 +338,11 @@ public sealed class LocalModeThreadingTests : IDisposable
 
             _asked.TrySetResult();
             await _replies;
+            if (TimesOut)
+            {
+                throw new AgentTimeoutException(agentId, "The agent did not answer in time.");
+            }
+
             return (TReply)(AgentReply)new AgentAck();
         }
 

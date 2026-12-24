@@ -77,7 +77,9 @@ public static class AgentRequestDeadline
         {
             var answer = send(stop.Token);
 
-            // How the wait ended is read from the answer itself, so a TimeoutException of the transport is not taken for the deadline.
+            // How the wait ended is read from the answer itself, so a TimeoutException of the transport is not taken for the
+            // deadline. An answer that arrives together with the deadline is used on purpose: what really happened to a
+            // print command is worth more than "unconfirmed".
             await ((Task)answer.WaitAsync(For(envelope.Request), time, cancellationToken)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (answer.IsCompleted)
             {

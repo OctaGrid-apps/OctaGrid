@@ -5,6 +5,7 @@ using OctaGrid.Application.Library;
 using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Client.Contracts;
+using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Client.Local;
 
@@ -102,7 +103,16 @@ internal sealed class LocalClientRuntime : IClientRuntime
         {
             // What a server does when an agent connects: the in-process agent is connected from the start.
             var agentId = _localAgent.Id;
-            await _calls.RunAsBackend<AgentProfilesService>(profiles => profiles.Push(agentId, cancellationToken));
+            try
+            {
+                await _calls.RunAsBackend<AgentProfilesService>(profiles => profiles.Push(agentId, cancellationToken));
+            }
+            catch (AgentTimeoutException)
+            {
+                // The agent still runs, so the backend goes on and sends the printers again.
+                _profileRetries.Schedule(agentId);
+            }
+
             await background;
         }
         finally

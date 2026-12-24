@@ -283,7 +283,8 @@ public sealed class AgentRequestDispatcher : IDisposable
                 return Ack;
 
             case CancelRequest r:
-                await StopAsync(r.CorrelationId);
+                // Not awaited: a connector may hang while it is cancelled, and the sender only needs to know it was told.
+                _ = StopAsync(r.CorrelationId);
                 return Ack;
 
             default:
@@ -308,7 +309,7 @@ public sealed class AgentRequestDispatcher : IDisposable
         {
             // It was answered in the meantime.
         }
-        catch (AggregateException ex)
+        catch (Exception ex)
         {
             _logger.LogWarning(ex, "A connector failed while request {CorrelationId} was cancelled", correlationId);
         }

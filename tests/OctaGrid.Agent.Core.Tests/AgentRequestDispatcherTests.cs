@@ -306,6 +306,28 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_connector_that_hangs_while_its_request_is_cancelled_does_not_hold_up_the_cancellation()
+    {
+        using var released = new ManualResetEventSlim();
+        var session = await StartPrinterAsync();
+        session.PauseWaits = new TaskCompletionSource().Task;
+        session.PauseCancelled = () => released.Wait(CancellationToken.None);
+        var cancelled = Guid.NewGuid();
+        var pause = Send(new PausePrintRequest(_printer.PrinterId), cancelled);
+
+        try
+        {
+            await Ask(new CancelRequest(cancelled)).WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        }
+        finally
+        {
+            released.Set();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pause.WaitAsync(TimeSpan.FromSeconds(30), Ct));
+    }
+
+    [Fact]
     public async Task Cancelling_a_request_that_was_already_answered_or_is_not_known_does_nothing()
     {
         await StartPrinterAsync();

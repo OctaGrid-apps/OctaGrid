@@ -184,7 +184,10 @@ public class AgentWorker : IAsyncDisposable
         _stopping = true;
         _developerWatcher?.Dispose();
 
-        // Whoever asked for a change may have stopped waiting for it. It would start sessions that nothing stops.
+        // Not behind the gate: a change may be waiting for one slow session, and the other printers must be told to stop.
+        await _orchestrator.DisposeAsync();
+
+        // Whoever asked for a change may have stopped waiting for it. It may have been starting a session just now.
         await _applyGate.WaitAsync();
         try
         {

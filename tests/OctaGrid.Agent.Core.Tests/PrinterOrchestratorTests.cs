@@ -75,6 +75,47 @@ public class PrinterOrchestratorTests
         }
     }
 
+    /// <summary>A session that ends when it is told to, but blocks while it is cancelled or disposed.</summary>
+    private sealed class HangingCloseSession : IPrinterSession
+    {
+        private readonly ManualResetEventSlim _released;
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly bool _whenCancelled;
+
+        public HangingCloseSession(ManualResetEventSlim released, bool whenCancelled)
+        {
+            _released = released;
+            _whenCancelled = whenCancelled;
+        }
+
+        public Task Started => _started.Task;
+
+        public async Task RunAsync(ITelemetrySink telemetry, CancellationToken cancellationToken)
+        {
+            var ended = Task.Delay(Timeout.Infinite, cancellationToken);
+            if (_whenCancelled)
+            {
+                cancellationToken.Register(() => _released.Wait(CancellationToken.None));
+            }
+
+            _started.TrySetResult();
+            await ended;
+        }
+
+        public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(ConnectionTestResult.Ok());
+
+        public ValueTask DisposeAsync()
+        {
+            if (!_whenCancelled)
+            {
+                _released.Wait(CancellationToken.None);
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>A session that never ends, whatever it is told: a connector stuck in a blocking call.</summary>
     private sealed class StuckSession : IPrinterSession
     {
@@ -384,6 +425,33 @@ public class PrinterOrchestratorTests
 
         // Without the limit this never completes; the wait only fails the test instead of hanging it.
         await orchestrator.ApplyProfilesAsync([]).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, orchestrator.ActiveSessionCount(Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_session_that_hangs_while_it_is_closed_does_not_hold_up_the_change_of_printers(bool whenCancelled)
+    {
+        using var released = new ManualResetEventSlim();
+        var hanging = new HangingCloseSession(released, whenCancelled);
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(new FakeConnector(Id, _ => hanging)), new FakeTelemetry(),
+            dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"), stopTimeout: TimeSpan.FromMilliseconds(50));
+        await orchestrator.ApplyProfilesAsync([Profile()]);
+        await hanging.Started;
+
+        try
+        {
+            // On its own thread, so a change that blocks fails the test instead of hanging it.
+            await Task.Run(() => orchestrator.ApplyProfilesAsync([]), TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            released.Set();
+        }
 
         Assert.Equal(0, orchestrator.ActiveSessionCount(Id));
     }
