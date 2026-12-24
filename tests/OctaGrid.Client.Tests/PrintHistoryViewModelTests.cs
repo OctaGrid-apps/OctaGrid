@@ -204,6 +204,112 @@ public class PrintHistoryViewModelTests
     }
 
     [Fact]
+    public async Task Many_changes_during_a_read_are_followed_by_one_more_read()
+    {
+        var page = await Loaded();
+        var reads = _history.HistoryQueries.Count;
+        var answer = _history.HoldAnswers();
+
+        for (var i = 0; i < 20; i++)
+        {
+            WeakReferenceMessenger.Default.Send(new PrintJobEntityChanged(Changed(WorkspaceId)));
+        }
+
+        _history.Add(1);
+        answer.SetResult();
+        while (_history.HistoryQueries.Count < reads + 2)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        await Settled(page);
+
+        Assert.Equal(reads + 2, _history.HistoryQueries.Count);
+        Assert.Single(page.Jobs);
+    }
+
+    [Fact]
+    public async Task A_print_deleted_during_a_read_does_not_come_back()
+    {
+        _history.Add(260);
+        var page = await Loaded();
+        while (page.Jobs.Count < 250)
+        {
+            await page.LoadMoreCommand.ExecuteAsync(null);
+        }
+
+        // The read under way still holds the print, as the last one of its page.
+        var answer = _history.HoldAnswers();
+        WeakReferenceMessenger.Default.Send(new PrintJobEntityChanged(Changed(WorkspaceId)));
+        var deleted = page.Jobs[GetPrintHistoryQuery.MaxLimit - 1].Job.Id;
+        _history.DeleteElsewhere(deleted);
+        _history.AddNewest();
+        WeakReferenceMessenger.Default.Send(new PrintJobEntityChanged(
+            new EntityChanged(EntityTypes.PrintJob, deleted, 1, ChangeKind.Deleted, WorkspaceId)));
+        answer.SetResult();
+        while (page.Jobs[0].FileName != "newest.gcode")
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        await Settled(page);
+
+        Assert.DoesNotContain(page.Jobs, row => row.Job.Id == deleted);
+        Assert.Equal(page.Jobs.Count, page.Jobs.Select(row => row.Job.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task A_filter_chosen_during_the_first_read_is_applied()
+    {
+        _history.Add(1);
+        _history.AddRunning();
+        var page = Page();
+        var answer = _history.HoldAnswers();
+        var loading = page.LoadDataCommand.ExecuteAsync(null);
+
+        page.SelectedOutcome = page.Outcomes.Single(o => o.Outcome == PrintOutcome.Failed);
+        answer.SetResult();
+        await loading;
+        await Settled(page);
+
+        Assert.Contains(_history.HistoryQueries, q => q.Outcomes is [PrintOutcome.Failed]);
+        Assert.Empty(page.Jobs);
+        Assert.True(page.IsEmpty);
+    }
+
+    [Fact]
+    public async Task A_change_while_a_filter_is_being_read_does_not_say_there_are_no_prints()
+    {
+        _history.Add(3);
+        var page = await Loaded();
+        var answer = _history.HoldAnswers();
+
+        page.SelectedRange = page.Ranges.Single(r => r.Span is null);
+        WeakReferenceMessenger.Default.Send(new PrintJobEntityChanged(Changed(WorkspaceId)));
+
+        Assert.True(page.IsLoading);
+        Assert.False(page.IsEmpty);
+        answer.SetResult();
+        await Settled(page);
+        Assert.Equal(3, page.Jobs.Count);
+    }
+
+    [Fact]
+    public async Task A_print_job_change_during_the_first_read_is_shown()
+    {
+        var page = Page();
+        var answer = _history.HoldAnswers();
+        var loading = page.LoadDataCommand.ExecuteAsync(null);
+
+        WeakReferenceMessenger.Default.Send(new PrintJobEntityChanged(Changed(WorkspaceId)));
+        answer.SetResult();
+        await loading;
+        await Settled(page);
+
+        Assert.Equal(2, _history.HistoryQueries.Count);
+    }
+
+    [Fact]
     public async Task Pictures_load_after_the_rows_and_a_removed_one_keeps_the_placeholder()
     {
         var shown = Guid.NewGuid();
@@ -386,7 +492,16 @@ public class PrintHistoryViewModelTests
     internal sealed class FakeHistory : IPrintHistoryClient
     {
         private readonly List<PrintJobResponse> _jobs = [];
+        private Task _answers = Task.CompletedTask;
         private int _running;
+
+        /// <summary>Makes reads of the history answer only once the returned source completes.</summary>
+        public TaskCompletionSource HoldAnswers()
+        {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _answers = release.Task;
+            return release;
+        }
 
         public List<GetPrintHistoryQuery> HistoryQueries { get; } = [];
 
@@ -430,18 +545,20 @@ public class PrintHistoryViewModelTests
             _running++;
             try
             {
+                var matching = _jobs.Where(j => query.Outcomes is null || j.Outcome is { } outcome && query.Outcomes.Contains(outcome)).ToList();
+                // Like the service's cursor, it names the last print returned rather than a position.
+                var skip = query.Cursor is { } cursor ? matching.FindIndex(j => j.Id.ToString() == cursor) + 1 : 0;
+                var page = matching.Skip(skip).Take(query.Limit).ToList();
+                var next = skip + page.Count < matching.Count ? page[^1].Id.ToString() : null;
+                // Read before the wait, so that a held answer is as old as the read.
                 await Task.Yield();
+                await _answers;
                 HistoryQueries.Add(query);
                 if (HistoryFails is { } failure)
                 {
                     throw failure;
                 }
 
-                var matching = _jobs.Where(j => query.Outcomes is null || query.Outcomes.Contains(j.Outcome!.Value)).ToList();
-                // Like the service's cursor, it names the last print returned rather than a position.
-                var skip = query.Cursor is { } cursor ? matching.FindIndex(j => j.Id.ToString() == cursor) + 1 : 0;
-                var page = matching.Skip(skip).Take(query.Limit).ToList();
-                var next = skip + page.Count < matching.Count ? page[^1].Id.ToString() : null;
                 return new PrintHistoryPage(page, next);
             }
             finally

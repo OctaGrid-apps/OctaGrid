@@ -35,7 +35,8 @@ internal sealed class LocalPrintHistoryClient : IPrintHistoryClient
         _calls.Run<PrintHistoryService, PrintJobsDeleted>(
             (history, userId) => history.DeleteJobs(userId, workspaceId, request, cancellationToken), cancellationToken);
 
+    // Clearing a long history takes seconds; other calls must not wait for it.
     public Task<PrintJobsDeleted> ClearHistoryAsync(Guid workspaceId, CancellationToken cancellationToken) =>
-        _calls.Run<PrintHistoryService, PrintJobsDeleted>(
+        _calls.SaveOffCallerThread<PrintHistoryService, PrintJobsDeleted>(
             (history, userId) => history.ClearHistory(userId, workspaceId, cancellationToken), cancellationToken);
 }

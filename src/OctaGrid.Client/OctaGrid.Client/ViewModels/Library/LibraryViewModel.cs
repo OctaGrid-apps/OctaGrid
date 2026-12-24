@@ -21,6 +21,7 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     private const string Unexpected = "Something went wrong. The details are in the log.";
 
     private readonly ApplicationState _appState;
+    private readonly ChangeReload _changeReload;
     private readonly IByteArrayImageCache _images;
     private readonly ILibraryClient _client;
     private readonly ConnectorCatalog? _connectors;
@@ -53,6 +54,7 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         _images = images;
         _notifications = notifications;
         _logger = logger ?? NullLogger<LibraryViewModel>.Instance;
+        _changeReload = new ChangeReload(() => ReloadAsync(CancellationToken.None));
         WeakReferenceMessenger.Default.Register<LibraryEntityChanged>(this, HandleLibraryChanged);
     }
 
@@ -386,8 +388,9 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     }
 
     /// <summary>Moves a file or folder, as the "Move to" dialog and dragging onto a folder both do.</summary>
+    // No token parameter: with one, dropping a second item cancels the move of the first.
     [RelayCommand]
-    private Task Move(LibraryMoveRequest request, CancellationToken cancellationToken) => MoveAsync(request, cancellationToken);
+    private Task Move(LibraryMoveRequest request) => MoveAsync(request, CancellationToken.None);
 
     // Several downloads run side by side. No token parameter: with one, ExecuteAsync cancels the previous call's.
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -704,9 +707,9 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     // While files are being added the page reads the library once, at the end.
     private async void HandleLibraryChanged(object recipient, LibraryEntityChanged message)
     {
-        if (_library is not null && !IsAdding && message.Value.WorkspaceId == _workspaceId)
+        if (!IsAdding && message.Value.WorkspaceId == _workspaceId)
         {
-            await ReloadAsync(CancellationToken.None);
+            await _changeReload.RequestAsync();
         }
     }
 }
