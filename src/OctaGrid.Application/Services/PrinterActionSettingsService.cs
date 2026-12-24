@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
@@ -16,19 +17,27 @@ namespace OctaGrid.Application.Services;
 /// changing its own actions needs <see cref="Permission.SendCommands"/>, because they are G-code; who may run one is
 /// decided by its danger, like any other action. Changing a connector's action needs it too, because a change can let
 /// more users run it or let it run in more printer states. Ordering, hiding and pinning actions changes only what everyone
-/// sees, so it needs <see cref="Permission.ManagePrinters"/>. A saved change reaches the agent through the outbox, with the
+/// sees, so it needs <see cref="Permission.ManagePrinters"/>. Clearing what is saved about actions the printer no longer
+/// offers does both, so it needs both. A saved change reaches the agent through the outbox, with the
 /// printer's profile.
 /// </summary>
 public sealed class PrinterActionSettingsService
 {
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
+    private readonly IAgentLink _link;
     private readonly ILogger<PrinterActionSettingsService> _logger;
+    private readonly AgentProfilesService _profiles;
+    private readonly TimeProvider _time;
 
-    public PrinterActionSettingsService(OctaGridContext context, WorkspaceAccess access, ILogger<PrinterActionSettingsService>? logger = null)
+    public PrinterActionSettingsService(OctaGridContext context, WorkspaceAccess access, IAgentLink link, AgentProfilesService profiles, TimeProvider? time = null,
+        ILogger<PrinterActionSettingsService>? logger = null)
     {
         _context = context;
         _access = access;
+        _link = link;
+        _profiles = profiles;
+        _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<PrinterActionSettingsService>.Instance;
     }
 
@@ -208,6 +217,104 @@ public sealed class PrinterActionSettingsService
         printer.OrderActions(actionIds);
         await _context.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Ordered the actions of printer {PrinterId} by user {UserId}", printerId, userId);
+    }
+
+    /// <summary>
+    /// The actions the printer no longer offers for which something is still saved. The printer left them out of a complete
+    /// list while it was online; one that is off or still reading its macros adds none.
+    /// </summary>
+    /// <exception cref="NotFoundException">There is no such printer.</exception>
+    /// <exception cref="ForbiddenException">The user may not both manage the printer and send commands to it.</exception>
+    public async Task<MissingPrinterActions> Missing(Guid userId, Guid printerId, CancellationToken cancellationToken)
+    {
+        var printer = await LoadToClear(userId, printerId, track: false, cancellationToken);
+        return new MissingPrinterActions(printer.Version, printer.MissingActionIds().Select(id => ToMissing(printer, id)).ToList());
+    }
+
+    /// <summary>
+    /// Forgets everything saved about these actions, after the printer's agent confirmed that it no longer offers any of
+    /// them. Clears all of them or none.
+    /// </summary>
+    /// <param name="userId">Who clears them.</param>
+    /// <param name="printerId">The printer.</param>
+    /// <param name="actionIds">The actions the user agreed to clear.</param>
+    /// <param name="printerVersion">The <see cref="MissingPrinterActions.PrinterVersion"/> the user reviewed.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <exception cref="ValidationException">The printer has no agent, or cannot list all its actions now.</exception>
+    /// <exception cref="ConflictException">One of the actions is not missing any more, or the printer was changed since the user reviewed them.</exception>
+    /// <exception cref="AgentUnavailableException">The agent cannot be reached or did not answer in time.</exception>
+    /// <exception cref="NotFoundException">There is no such printer, or it is not connected.</exception>
+    /// <exception cref="ForbiddenException">The user may not both manage the printer and send commands to it.</exception>
+    public async Task ClearMissing(Guid userId, Guid printerId, IReadOnlyList<string> actionIds, long printerVersion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        var candidate = await LoadToClear(userId, printerId, track: false, cancellationToken);
+        var agentId = candidate.AgentId
+            ?? throw new ValidationException(nameof(Printer.AgentId), "The printer has no agent to connect to it.");
+
+        if (candidate.Version != printerVersion)
+        {
+            throw new ConflictException();
+        }
+
+        var listed = await ReadInventory(agentId, printerId, cancellationToken);
+        if (listed is null)
+        {
+            throw new ValidationException("actionIds", "The printer cannot list all its actions now. Try again when it is connected and ready.");
+        }
+
+        var printer = await LoadToClear(userId, printerId, track: true, cancellationToken);
+        var confirmed = actionIds.ToHashSet(StringComparer.Ordinal);
+
+        // The list is older than this read: an action that came back since changes only the status, not the version.
+        if (printer.AgentId != agentId || printer.Version != candidate.Version
+            || !(printer.Status?.MissingActions ?? []).SequenceEqual(candidate.Status?.MissingActions ?? [])
+            || confirmed.Overlaps(CompleteActionInventory.WithUserActions(listed, printer))
+            || !confirmed.IsSubsetOf(printer.MissingActionIds()))
+        {
+            throw new ConflictException();
+        }
+
+        printer.ForgetMissingActions(confirmed);
+        await _context.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Cleared what was saved about {Count} missing actions of printer {PrinterId} by user {UserId}", confirmed.Count, printerId, userId);
+    }
+
+    // The agent may still run the printer as it was before the last saved change, with another connector's actions.
+    private async Task<HashSet<string>?> ReadInventory(Guid agentId, Guid printerId, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            await _profiles.PushIfChanged(agentId, timeout.Token).WaitAsync(CompleteActionInventory.ReadTimeout, _time, cancellationToken);
+            return await CompleteActionInventory.ReadAsync(_link, _time, agentId, printerId, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            timeout.Cancel();
+            throw new AgentUnavailableException(agentId, "The agent did not list the printer's actions in time. Try again.");
+        }
+    }
+
+    private async Task<Printer> LoadToClear(Guid userId, Guid printerId, bool track, CancellationToken cancellationToken)
+    {
+        var printer = await Load(userId, printerId, track, cancellationToken, Permission.ManagePrinters);
+        await _access.Require(userId, printer.WorkspaceId, Permission.SendCommands, cancellationToken);
+        return printer;
+    }
+
+    private static MissingPrinterAction ToMissing(Printer printer, string id)
+    {
+        var customization = printer.ActionCustomizations.FirstOrDefault(c => string.Equals(c.ActionId, id, StringComparison.Ordinal));
+        return new MissingPrinterAction(id)
+        {
+            Name = customization?.Name,
+            IsCustomized = customization is not null,
+            IsHidden = printer.HiddenActionIds.Contains(id, StringComparer.Ordinal),
+            IsPinned = printer.PinnedActionIds.Contains(id, StringComparer.Ordinal),
+            IsUnpinned = printer.UnpinnedActionIds.Contains(id, StringComparer.Ordinal),
+            IsOrdered = printer.ActionOrder.Contains(id, StringComparer.Ordinal),
+        };
     }
 
     private async Task<Printer> Load(Guid userId, Guid printerId, bool track, CancellationToken cancellationToken, Permission permission = Permission.SendCommands)

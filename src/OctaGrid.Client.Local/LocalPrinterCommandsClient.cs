@@ -95,6 +95,12 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
     public Task SetPrinterActionOrderAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken) =>
         _calls.Run<PrinterActionSettingsService>((actions, userId) => actions.SetOrder(userId, printerId, actionIds, cancellationToken), cancellationToken);
 
+    public Task<MissingPrinterActions> GetMissingPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterActionSettingsService, MissingPrinterActions>((actions, userId) => actions.Missing(userId, printerId, cancellationToken), cancellationToken);
+
+    public Task ClearMissingPrinterActionsAsync(Guid printerId, IReadOnlyList<string> actionIds, long printerVersion, CancellationToken cancellationToken) =>
+        _calls.SaveOffCallerThread<PrinterActionSettingsService>((actions, userId) => actions.ClearMissing(userId, printerId, actionIds, printerVersion, cancellationToken), cancellationToken);
+
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, PrintStartPlan?>((printers, userId) => printers.GetPrintStartPlan(userId, printerId, fileName, cancellationToken), cancellationToken);
 

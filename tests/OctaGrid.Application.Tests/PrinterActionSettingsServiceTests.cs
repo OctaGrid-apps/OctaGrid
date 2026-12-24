@@ -27,7 +27,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
 
     public void Dispose() => _fixture.Dispose();
 
-    private static PrinterActionSettingsService Service(Data.OctaGridContext context) => new(context, TestAccess.For(context));
+    private PrinterActionSettingsService Service(Data.OctaGridContext context) => _fixture.ActionSettings(context);
 
     [Fact]
     public async Task A_saved_action_is_listed_with_its_G_code_and_reaches_the_agent_with_the_printer()

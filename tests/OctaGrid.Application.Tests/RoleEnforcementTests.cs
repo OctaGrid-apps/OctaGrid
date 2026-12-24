@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Application.PrintHistory;
@@ -9,6 +10,7 @@ using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol;
+using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Library;
@@ -80,6 +82,8 @@ public sealed class RoleEnforcementTests : IDisposable
             s.UserActions.SaveOverride(u, s.PrinterId, new PrinterActionOverride("light") { Danger = PrinterActionDanger.Low }, None)),
         ["action-overrides.reset"] = (Permission.SendCommands, (s, u) => s.UserActions.ResetOverride(u, s.PrinterId, "light", None)),
         ["action-order.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetOrder(u, s.PrinterId, ["light"], None)),
+        ["missing-actions.list"] = (Permission.ManagePrinters, (s, u) => s.UserActions.Missing(u, s.PrinterId, None)),
+        ["missing-actions.clear"] = (Permission.ManagePrinters, (s, u) => s.UserActions.ClearMissing(u, s.PrinterId, ["macro:OLD"], s.PrinterVersion, None)),
         ["console.send"] = (Permission.SendCommands, (s, u) => s.Commands.SendConsoleCommand(u, s.PrinterId, "M105", None)),
         ["telemetry.watch"] = (Permission.View, (s, u) => s.Watch.Watch(u, Guid.NewGuid(), [s.PrinterId], null, None)),
         ["connection.test-saved"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, s.PrinterId, null, None)),
@@ -184,6 +188,17 @@ public sealed class RoleEnforcementTests : IDisposable
         _fixture.Link.Connectors.Add(new ConnectorDescriptor(Connector, "Printer", "1.0.0", "Acme", ConnectorCapabilities.Files, []) { UploadExtensions = [".gcode"] });
         _fixture.Link.Downloadable["a.gcode"] = [1, 2, 3];
 
+        await using (var setup = _fixture.NewContext())
+        {
+            var saved = await setup.Printers.SingleAsync(p => p.Id == printer.Id, None);
+            saved.SetActionHidden("macro:OLD", true);
+            saved.ObserveOfferedActions([]);
+            await setup.SaveChangesAsync(None);
+        }
+
+        // Clearing what is saved about missing actions needs a complete list.
+        _fixture.Link.ActionLists[printer.Id] = new PrinterActionsReply([]) { IsComplete = true };
+
         await using var context = _fixture.NewContext();
         var access = TestAccess.For(context);
         var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
@@ -257,12 +272,13 @@ public sealed class RoleEnforcementTests : IDisposable
             WorkspaceId = fixture.WorkspaceId;
             AgentId = fixture.AgentId;
             PrinterId = printerId;
+            PrinterVersion = context.Printers.Where(p => p.Id == printerId).Select(p => p.Version).Single();
             DashboardId = dashboardId;
             Printers = fixture.Printers(context);
             ProfileFiles = fixture.ProfileFiles(context);
             var routing = new PrinterRouting(context, access);
             Commands = new PrinterCommandsService(access, routing, fixture.Secrets(context), fixture.Link, new PrintStartRecords(context));
-            UserActions = new PrinterActionSettingsService(context, access);
+            UserActions = fixture.ActionSettings(context, access);
             Watch = new PrinterWatchService(routing, fixture.Link, new PrinterWatchRegistry());
             Extensions = new ExtensionsService(access, fixture.Link);
             Dashboards = new DashboardsService(context, access);
@@ -280,6 +296,8 @@ public sealed class RoleEnforcementTests : IDisposable
         public Guid JobId { get; }
 
         public Guid AgentId { get; }
+
+        public long PrinterVersion { get; }
 
         public LibraryService Library { get; }
 

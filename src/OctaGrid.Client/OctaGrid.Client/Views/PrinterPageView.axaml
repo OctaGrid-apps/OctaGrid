@@ -556,6 +556,24 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <!--  Edit mode: settings saved for actions the printer no longer offers, which are not listed above  -->
+                                        <Grid
+                                            ColumnDefinitions="*,Auto"
+                                            ColumnSpacing="{DynamicResource Gap.Inline}"
+                                            IsVisible="{Binding PrinterActions.HasRemovedActions}">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Classes="small secondary"
+                                                Text="{Binding PrinterActions.RemovedActionsNotice}"
+                                                TextWrapping="Wrap" />
+                                            <Button
+                                                x:Name="ReviewRemovedActions"
+                                                Grid.Column="1"
+                                                AutomationProperties.Name="Review removed actions"
+                                                Classes="small"
+                                                Command="{Binding PrinterActions.ReviewRemovedActionsCommand}"
+                                                Content="Review" />
+                                        </Grid>
                                     </StackPanel>
                                 </Border>
 

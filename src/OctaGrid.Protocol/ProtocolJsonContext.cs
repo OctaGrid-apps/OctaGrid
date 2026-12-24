@@ -59,6 +59,8 @@ namespace OctaGrid.Protocol;
 [JsonSerializable(typeof(IReadOnlyList<PrinterActionOverride>))]
 [JsonSerializable(typeof(PrinterActionSettings))]
 [JsonSerializable(typeof(PrinterActionPins))]
+[JsonSerializable(typeof(MissingPrinterAction))]
+[JsonSerializable(typeof(MissingPrinterActions))]
 [JsonSerializable(typeof(IReadOnlyList<PrinterResponse>))]
 [JsonSerializable(typeof(PrinterProfilesFile))]
 [JsonSerializable(typeof(ExportPrinterProfilesRequest))]

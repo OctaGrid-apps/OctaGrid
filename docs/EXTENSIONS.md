@@ -348,6 +348,7 @@ they set up:
   differ from the last ones it sent (and again on the first push of the printers' settings after the agent starts). What users changed about an action the printer leaves out (customized,
   hidden, pinned or ordered) is forgotten after 30 days on which a complete online inventory confirmed its absence.
   Failed discovery pauses the count even for actions previously reported missing.
+  A user can clear these settings sooner, in edit mode.
 
 Discovered actions need a nonempty code revision and `IVerifiedPrinterActions`. Guard the original descriptor
 through the final handoff. Moonraker drops macro metadata on a new connection, Klipper disconnect, shutdown or
@@ -383,6 +384,13 @@ users pin more, until they move it, and a default a user unpins stays unpinned o
 saved with the printer by the action's id, so keep ids stable; hiding only changes what the app lists, and the agent
 still runs a hidden action. `Medium` and `High` actions are confirmed first; show what the action does in `Description`, because the
 confirmation repeats it. An action with a `Color` has its icon, name and border drawn in it.
+
+While something is saved about actions the printer no longer offers, edit mode says how many there are, and **Review**
+lists them with what is saved about each and clears all of it once the user confirms. Only actions missing from a complete
+online list count, so one is never offered because the printer is off. The agent is asked again before clearing; when the
+list is incomplete, one of the actions is back or the printer was changed since the review, nothing is cleared. It needs
+both `ManagePrinters` and `SendCommands`, because it removes hiding, pins and places as well as customizations, but not
+Expert mode.
 
 With Expert mode on, a user who may send commands also customizes one of your actions for a printer from its
 right-click menu: its name, description, icon, colour, danger and states (`PrinterActionOverride`). Any danger may be

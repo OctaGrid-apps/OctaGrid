@@ -522,6 +522,41 @@ public sealed class Printer : Entity
             return statusChanged;
         }
 
+        ForgetActions(forgotten);
+        return true;
+    }
+
+    /// <summary>
+    /// The actions the printer left out of its last complete list (<see cref="PrinterStatus.MissingActions"/>) for which
+    /// something is still saved.
+    /// </summary>
+    public IReadOnlyList<string> MissingActionIds() =>
+        Status is { HasMissingActions: true } status
+            ? ChangedActionIds().Intersect(status.MissingActions.Select(a => a.ActionId), StringComparer.Ordinal).ToList()
+            : [];
+
+    /// <summary>
+    /// Forgets now what users changed about these actions, instead of after <see cref="DaysBeforeMissingActionIsForgotten"/>
+    /// days. The caller has checked that the printer no longer offers them. Nothing to forget changes nothing.
+    /// </summary>
+    /// <param name="actionIds">The ids under which the printer offered the actions.</param>
+    public void ForgetMissingActions(IReadOnlySet<string> actionIds)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        if (!ChangedActionIds().Any(actionIds.Contains))
+        {
+            return;
+        }
+
+        ForgetActions(actionIds);
+        if (Status is { HasMissingActions: true } status)
+        {
+            status.SetMissingActions(status.MissingActions.Where(a => !actionIds.Contains(a.ActionId)).ToList());
+        }
+    }
+
+    private void ForgetActions(IReadOnlySet<string> forgotten)
+    {
         // New lists, so that EF sees the columns change.
         _actionCustomizations = _actionCustomizations.Where(c => !forgotten.Contains(c.ActionId)).ToList();
         _hiddenActionIds = _hiddenActionIds.Where(h => !forgotten.Contains(h)).ToList();
@@ -529,7 +564,6 @@ public sealed class Printer : Entity
         _unpinnedActionIds = _unpinnedActionIds.Where(p => !forgotten.Contains(p)).ToList();
         _actionOrder = _actionOrder.Where(o => !forgotten.Contains(o)).ToList();
         RaiseChanged();
-        return true;
     }
 
     private IEnumerable<string> ChangedActionIds() =>

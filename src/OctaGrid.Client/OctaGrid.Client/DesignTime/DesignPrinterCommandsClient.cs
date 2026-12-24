@@ -116,6 +116,11 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
 
     public Task SetPrinterActionOrderAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken) => Task.CompletedTask;
 
+    public Task<MissingPrinterActions> GetMissingPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        Task.FromResult(new MissingPrinterActions(0, []));
+
+    public Task ClearMissingPrinterActionsAsync(Guid printerId, IReadOnlyList<string> actionIds, long printerVersion, CancellationToken cancellationToken) => Task.CompletedTask;
+
     public Task<PrintStartPlan?> GetPrintStartPlanAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         Task.FromResult<PrintStartPlan?>(DesignPlan(fileName));
 
