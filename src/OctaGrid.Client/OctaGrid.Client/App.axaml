@@ -26,6 +26,7 @@
         <StyleInclude Source="avares://OctaGrid.Client/Styles/Themes/OctaGridTheme.axaml" />
         <StyleInclude Source="avares://OctaGrid.Client/Styles/Styles.axaml" />
         <StyleInclude Source="avares://OctaGrid.Client/Styles/TypographyStyles.axaml" />
+        <StyleInclude Source="avares://OctaGrid.Client/Styles/ToggleSwitchStyles.axaml" />
         <StyleInclude Source="avares://OctaGrid.Client/Controls/NavigationView/NavigationRail.axaml" />
     </Application.Styles>
 </Application>

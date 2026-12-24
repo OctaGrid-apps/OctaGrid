@@ -1,0 +1,157 @@
+﻿<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls">
+
+    <Styles.Resources>
+        <!--
+            The Fluent2 template with the On/Off label moved before the switch, so the switch stays at the card edge
+            whatever the label length. Fluent2's MinWidth is left out on purpose: it leaves a gap after the switch.
+            The part names are Fluent2's: the control and the base theme look them up.
+        -->
+        <ControlTheme
+            x:Key="LabelLeftToggleSwitch"
+            BasedOn="{StaticResource {x:Type ToggleSwitch}}"
+            TargetType="ToggleSwitch">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                        <Grid RowDefinitions="Auto,*">
+                            <ContentPresenter
+                                x:Name="PART_ContentPresenter"
+                                Grid.Row="0"
+                                Margin="{DynamicResource ToggleSwitchTopHeaderMargin}"
+                                VerticalAlignment="Top"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                IsHitTestVisible="False" />
+
+                            <Grid
+                                Grid.Row="1"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="{DynamicResource ToggleSwitchPreContentMargin}" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="{DynamicResource ToggleSwitchPostContentMargin}" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="12" MaxWidth="12" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border
+                                    x:Name="SwitchAreaBorder"
+                                    Grid.RowSpan="3"
+                                    Grid.ColumnSpan="3"
+                                    Margin="0,5"
+                                    Background="{DynamicResource ToggleSwitchContainerBackground}"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    TemplatedControl.IsTemplateFocusTarget="True" />
+
+                                <ContentPresenter
+                                    x:Name="PART_OffContentPresenter"
+                                    Grid.RowSpan="3"
+                                    Grid.Column="0"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    Content="{TemplateBinding OffContent}"
+                                    ContentTemplate="{TemplateBinding OffContentTemplate}" />
+                                <ContentPresenter
+                                    x:Name="PART_OnContentPresenter"
+                                    Grid.RowSpan="3"
+                                    Grid.Column="0"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    Content="{TemplateBinding OnContent}"
+                                    ContentTemplate="{TemplateBinding OnContentTemplate}" />
+
+                                <Border
+                                    x:Name="OuterBorder"
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    Width="40"
+                                    Height="20"
+                                    Background="{DynamicResource ToggleSwitchFillOff}"
+                                    BorderBrush="{DynamicResource ToggleSwitchStrokeOff}"
+                                    BorderThickness="{DynamicResource ToggleSwitchOuterBorderStrokeThickness}"
+                                    CornerRadius="10" />
+                                <Border
+                                    x:Name="SwitchKnobBounds"
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    Width="40"
+                                    Height="20"
+                                    Background="{DynamicResource ToggleSwitchFillOn}"
+                                    BorderBrush="{DynamicResource ToggleSwitchStrokeOn}"
+                                    BorderThickness="{DynamicResource ToggleSwitchOnStrokeThickness}"
+                                    CornerRadius="10" />
+
+                                <Canvas
+                                    x:Name="PART_SwitchKnob"
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    Width="20"
+                                    Height="20"
+                                    HorizontalAlignment="Left">
+                                    <Grid
+                                        x:Name="PART_MovingKnobs"
+                                        Width="20"
+                                        Height="20">
+                                        <Ellipse
+                                            x:Name="SwitchKnobOn"
+                                            Width="{DynamicResource ToggleSwitchKnobSize}"
+                                            Height="{DynamicResource ToggleSwitchKnobSize}"
+                                            Fill="{DynamicResource ToggleSwitchKnobFillOn}">
+                                            <Ellipse.Transitions>
+                                                <Transitions>
+                                                    <DoubleTransition
+                                                        Easing="{StaticResource ToggleSwitchKnobEasing}"
+                                                        Property="Width"
+                                                        Duration="{StaticResource ControlFastAnimationDuration}" />
+                                                    <DoubleTransition
+                                                        Easing="{StaticResource ToggleSwitchKnobEasing}"
+                                                        Property="Height"
+                                                        Duration="{StaticResource ControlFastAnimationDuration}" />
+                                                </Transitions>
+                                            </Ellipse.Transitions>
+                                        </Ellipse>
+                                        <Ellipse
+                                            x:Name="SwitchKnobOff"
+                                            Width="{DynamicResource ToggleSwitchKnobSize}"
+                                            Height="{DynamicResource ToggleSwitchKnobSize}"
+                                            Fill="{DynamicResource ToggleSwitchKnobFillOff}">
+                                            <Ellipse.Transitions>
+                                                <Transitions>
+                                                    <DoubleTransition
+                                                        Easing="{StaticResource ToggleSwitchKnobEasing}"
+                                                        Property="Width"
+                                                        Duration="{StaticResource ControlFastAnimationDuration}" />
+                                                    <DoubleTransition
+                                                        Easing="{StaticResource ToggleSwitchKnobEasing}"
+                                                        Property="Height"
+                                                        Duration="{StaticResource ControlFastAnimationDuration}" />
+                                                </Transitions>
+                                            </Ellipse.Transitions>
+                                        </Ellipse>
+                                    </Grid>
+                                </Canvas>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <Style Selector="controls|SettingsCard ToggleSwitch">
+        <Setter Property="Theme" Value="{StaticResource LabelLeftToggleSwitch}" />
+    </Style>
+</Styles>
