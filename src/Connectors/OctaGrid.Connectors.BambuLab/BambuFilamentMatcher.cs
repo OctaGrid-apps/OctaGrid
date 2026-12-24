@@ -148,10 +148,15 @@ internal static class BambuFilamentMatcher
                 var spool = mapping is null ? Pick(f, loaded, externals) : SpoolOf(f, loaded, mapping);
                 // Without an AMS the printer feeds the external spool, even one it reports nothing about.
                 var source = mapping is { UseAms: false, PerNozzle: false } ? ExternalSpoolLabel : spool is null ? null : Label(spool, loaded);
-                return new PlateFilament(f.Type, f.Color.Length > 0 ? f.Color : null, source) { Warning = ColourWarning(f, spool, source) };
+                return new PlateFilament(ShownType(f.Type), f.Color.Length > 0 ? f.Color : null, source) { Warning = ColourWarning(f, spool, source) };
             })
             .ToList();
     }
+
+    // Half a surrogate pair would come back from the client as another character, and the start would be refused as changed.
+    private static string ShownType(string type) =>
+        type.Length <= PlateFilament.MaxTextLength ? type
+        : type[..(char.IsHighSurrogate(type[PlateFilament.MaxTextLength - 1]) ? PlateFilament.MaxTextLength - 1 : PlateFilament.MaxTextLength)];
 
     /// <summary>A tray as Bambu's own apps name it: the AMS unit's letter and the slot, such as "AMS A2".</summary>
     public static string TrayLabel(int trayId) => $"AMS {(char)('A' + trayId / 4)}{trayId % 4 + 1}";

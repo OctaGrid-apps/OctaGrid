@@ -407,7 +407,6 @@ OctaGrid.Protocol.Printers.PrinterFileNameRules
 OctaGrid.Protocol.Printers.PrintStartChoicesRules
 const OctaGrid.Protocol.Printers.PrinterFileNameRules.MaxFiles = 50 -> int
 const OctaGrid.Protocol.Printers.PrinterFileNameRules.MaxLength = 1024 -> int
-const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxFilamentTextLength = 1024 -> int
 const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxOptionKeyLength = 64 -> int
 const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxOptions = 32 -> int
 const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxOptionValueLength = 256 -> int

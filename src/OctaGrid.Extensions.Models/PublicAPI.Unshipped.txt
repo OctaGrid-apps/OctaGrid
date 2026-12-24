@@ -68,6 +68,7 @@ OctaGrid.Extensions.Models.SettingField.Maximum.init -> void
 OctaGrid.Extensions.Models.SettingField.Minimum.get -> double?
 OctaGrid.Extensions.Models.SettingField.Minimum.init -> void
 const OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException.Uri = "/errors/action-unavailable" -> string!
+const OctaGrid.Extensions.Models.PlateFilament.MaxTextLength = 1024 -> int
 const OctaGrid.Extensions.Models.PrinterActionIcons.Alert = "alert" -> string!
 const OctaGrid.Extensions.Models.PrinterActionIcons.Calibrate = "gauge" -> string!
 const OctaGrid.Extensions.Models.PrinterActionIcons.Camera = "camera" -> string!

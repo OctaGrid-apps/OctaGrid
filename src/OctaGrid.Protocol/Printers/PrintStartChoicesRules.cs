@@ -23,9 +23,6 @@ public static class PrintStartChoicesRules
     /// <summary>The most shown filaments one start may carry.</summary>
     public const int MaxShownFilaments = 256;
 
-    /// <summary>The longest text of a shown filament.</summary>
-    public const int MaxFilamentTextLength = 1024;
-
     /// <summary>The problems with the choices, by field; empty when they may be sent.</summary>
     /// <param name="choices">The choices to check.</param>
     /// <returns>The error messages by field name.</returns>
@@ -56,7 +53,7 @@ public static class PrintStartChoicesRules
             {
                 errors[nameof(choices.ShownFilaments)] = [$"Send at most {MaxShownFilaments} filaments."];
             }
-            else if (filaments.Any(f => f?.Type is null || new[] { f.Type, f.Color, f.Source, f.Warning }.Any(t => t?.Length > MaxFilamentTextLength)))
+            else if (filaments.Any(f => f?.Type is null || new[] { f.Type, f.Color, f.Source, f.Warning }.Any(t => t?.Length > PlateFilament.MaxTextLength)))
             {
                 errors[nameof(choices.ShownFilaments)] = ["A filament is missing or too long."];
             }
