@@ -341,6 +341,123 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
             });
     }
 
+    [Fact]
+    public async Task A_print_whose_end_was_lost_with_the_connection_ends_as_reported_when_the_agent_connects_again()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(new PrinterStateChanged(printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At));
+
+        // The agent sends its last changes on each connection.
+        for (var connection = 0; connection < 2; connection++)
+        {
+            await Report(printer.Id, UniversalPrinterState.Completed, "a.gcode", minutes: 95);
+            await Report(printer.Id, UniversalPrinterState.Preparing, "a.gcode", minutes: 100);
+        }
+
+        await Report(new PrinterStateChanged(
+            printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At.AddMinutes(105)));
+
+        Assert.Collection(Jobs().OrderBy(j => j.StartedAt),
+            j =>
+            {
+                Assert.Equal(PrintJobOutcome.Completed, j.Outcome);
+                Assert.Equal(At.AddMinutes(95), j.EndedAt);
+                Assert.False(j.EndObserved);
+            },
+            j =>
+            {
+                Assert.Equal(At.AddMinutes(105), j.StartedAt);
+                Assert.True(j.IsRunning);
+            });
+        Assert.Equal(["print-job.started", "print-job.finished", "print-job.started"], Outboxed().Select(m => m.Type));
+    }
+
+    // Another agent ran the printer meanwhile but could not reach it, so it knows nothing about the print.
+    [Theory]
+    [InlineData(UniversalPrinterState.Offline)]
+    [InlineData(UniversalPrinterState.Connecting)]
+    [InlineData(UniversalPrinterState.Preparing)]
+    public async Task An_end_sent_again_after_a_newer_state_that_says_nothing_about_the_print_ends_its_job(UniversalPrinterState newer)
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(new PrinterStateChanged(printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At));
+        await Report(printer.Id, newer, minutes: 70);
+
+        await Report(printer.Id, UniversalPrinterState.Completed, "a.gcode", minutes: 60);
+
+        var job = Assert.Single(Jobs());
+        Assert.Equal(PrintJobOutcome.Completed, job.Outcome);
+        Assert.Equal(At.AddMinutes(60), job.EndedAt);
+    }
+
+    [Fact]
+    public async Task A_pause_sent_again_after_the_print_was_seen_to_go_on_does_not_pause_it_again()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(new PrinterStateChanged(printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At));
+        await Report(new PrinterStateChanged(
+            printer.Id, UniversalPrinterState.Printing, UniversalPrinterState.Paused, "a.gcode", At.AddMinutes(10)));
+        await Report(printer.Id, UniversalPrinterState.Printing, "a.gcode", minutes: 25);
+        await Report(printer.Id, UniversalPrinterState.Offline, minutes: 40);
+
+        await Report(printer.Id, UniversalPrinterState.Paused, "a.gcode", minutes: 10);
+
+        var job = Assert.Single(Jobs());
+        Assert.Null(job.PausedSince);
+        Assert.Equal(TimeSpan.FromMinutes(15), job.PausedFor);
+    }
+
+    [Fact]
+    public async Task A_start_sent_again_after_a_newer_offline_state_starts_the_job_that_is_missing()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(printer.Id, UniversalPrinterState.Offline, minutes: 70);
+
+        await Report(printer.Id, UniversalPrinterState.Printing, "a.gcode", minutes: 60);
+
+        var job = Assert.Single(Jobs());
+        Assert.True(job.IsRunning);
+        Assert.Equal(At.AddMinutes(60), job.StartedAt);
+    }
+
+    // The printer moved to another agent and back while its first agent was not connected, so that agent still has what it
+    // saw before the move.
+    [Theory]
+    [InlineData(UniversalPrinterState.Completed, true, false)]
+    [InlineData(UniversalPrinterState.Completed, true, true)]
+    [InlineData(UniversalPrinterState.Printing, true, false)]
+    [InlineData(UniversalPrinterState.Printing, true, true)]
+    [InlineData(UniversalPrinterState.Printing, false, false)]
+    [InlineData(UniversalPrinterState.Printing, false, true)]
+    public async Task A_change_sent_again_from_before_the_last_known_print_changes_no_job(
+        UniversalPrinterState old, bool isRunning, bool isOffline)
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(new PrinterStateChanged(
+            printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At.AddMinutes(60)));
+        if (!isRunning)
+        {
+            await Report(new PrinterStateChanged(
+                printer.Id, UniversalPrinterState.Printing, UniversalPrinterState.Completed, "a.gcode", At.AddMinutes(90)));
+        }
+
+        if (isOffline)
+        {
+            await Report(printer.Id, UniversalPrinterState.Offline, "a.gcode", minutes: 95);
+        }
+
+        await Report(printer.Id, old, "a.gcode", minutes: 10);
+
+        var job = Assert.Single(Jobs());
+        Assert.Equal(isRunning, job.IsRunning);
+        Assert.Equal(At.AddMinutes(60), job.StartedAt);
+    }
+
     [Theory]
     [InlineData("b.gcode", null)]
     [InlineData("a.gcode", 20)]

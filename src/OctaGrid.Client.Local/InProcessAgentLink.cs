@@ -10,7 +10,7 @@ namespace OctaGrid.Client.Local;
 /// <summary>
 /// The link to the agent that runs in this process. It passes the same messages a network link would, without
 /// serializing them: a request goes straight to the agent's <see cref="AgentRequestDispatcher"/> and what the
-/// agent reports comes back from its <see cref="AgentNotificationHub"/>. Like a network link, it lets requests
+/// agent reports comes back through <see cref="AgentRequestDispatcher.Connect"/>. Like a network link, it lets requests
 /// through only after the agent's handshake was accepted; the in-process agent is there from the start, so the
 /// handshake happens on first use.
 /// </summary>
@@ -25,16 +25,12 @@ internal sealed class InProcessAgentLink : IAgentLink
 
     public InProcessAgentLink(
         AgentRequestDispatcher dispatcher,
-        AgentNotificationHub hub,
         LocalAgent localAgent,
         ILogger<InProcessAgentLink>? logger = null)
     {
         _dispatcher = dispatcher;
         _localAgent = localAgent;
         _logger = logger ?? NullLogger<InProcessAgentLink>.Instance;
-
-        // Both live for the whole process, so the link never unsubscribes.
-        hub.Published += Forward;
     }
 
     public AgentConnectionState GetConnectionState(Guid agentId) =>
@@ -84,6 +80,10 @@ internal sealed class InProcessAgentLink : IAgentLink
             {
                 _logger.LogInformation("Local agent {AgentId} {AgentVersion} connected with protocol {ProtocolVersion}",
                     agentId, hello.AgentVersion, hello.ProtocolVersion);
+
+                // Never disposed: both sides live for the whole process. The fan-out only queues, so the agent never
+                // waits for a listener.
+                _dispatcher.Connect(notification => _fanOut.Publish(new AgentNotificationEnvelope(agentId, notification)));
             }
             else
             {
@@ -96,9 +96,4 @@ internal sealed class InProcessAgentLink : IAgentLink
             return state;
         }
     }
-
-    // Called on the agent's threads; the fan-out only queues, so the agent never waits for a listener.
-    private void Forward(AgentNotification notification) =>
-        // Startup provisions the id before the agent gets any printers; Guid.Empty only marks a report from before that.
-        _fanOut.Publish(new AgentNotificationEnvelope(_localAgent.KnownId ?? Guid.Empty, notification));
 }

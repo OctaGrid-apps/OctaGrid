@@ -11,9 +11,16 @@ namespace OctaGrid.Data.Models;
 public sealed record PrinterObservation(UniversalPrinterState State, DateTimeOffset At)
 {
     /// <summary>
-    /// The state the agent saw before, or null when it saw none: it just started, or just got the printer.
+    /// The state the agent saw before, or null when changes before this one may be missing: the agent just started, just
+    /// got the printer, or connected again.
     /// </summary>
     public UniversalPrinterState? Previous { get; init; }
+
+    /// <summary>
+    /// Whether a newer state of the printer is known, as when an agent that connects again sends what it saw earlier. It
+    /// can still tell of a print's start or end that was missed, but not how a running print stands now.
+    /// </summary>
+    public bool IsOutdated { get; init; }
 
     /// <summary>The file the printer reported as its current or last print.</summary>
     public string? FileName { get; init; }
@@ -40,8 +47,8 @@ public sealed record PrinterObservation(UniversalPrinterState State, DateTimeOff
     public string? FailureMessage { get; init; }
 
     /// <summary>
-    /// True when nothing watched the printer just before this: the agent saw no state, or saw it offline or still
-    /// connecting. A print may have started or ended in that time without the agent seeing it.
+    /// True when changes just before this may be missing: there is no <see cref="Previous"/> state, or it was offline or
+    /// still connecting. A print may have started or ended in that time without the backend knowing.
     /// </summary>
     public bool FollowsGap => Previous is null or UniversalPrinterState.Offline or UniversalPrinterState.Connecting;
 }

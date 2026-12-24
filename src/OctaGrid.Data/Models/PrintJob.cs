@@ -297,7 +297,11 @@ public sealed class PrintJob : Entity
             }
             else
             {
-                running.Observe(observation);
+                if (!observation.IsOutdated)
+                {
+                    running.Observe(observation);
+                }
+
                 return null;
             }
         }

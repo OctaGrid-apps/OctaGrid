@@ -5,12 +5,12 @@ using OctaGrid.Protocol.AgentLink.Notifications;
 namespace OctaGrid.Agent.Core.Link;
 
 /// <summary>
-/// Remembers the last <see cref="UniversalPrinterState"/> of each printer and tells when a snapshot changes it.
-/// Safe to call from the connector threads that report telemetry.
+/// Remembers the last state change of each printer, tells when a snapshot makes a new one and lists the last ones for a
+/// backend that may have missed them. Safe to call from the connector threads that report telemetry.
 /// </summary>
 public sealed class PrinterStateTracker
 {
-    private readonly ConcurrentDictionary<Guid, UniversalPrinterState> _states = new();
+    private readonly ConcurrentDictionary<Guid, LastChanges> _printers = new();
     private readonly TimeProvider _time;
 
     public PrinterStateTracker(TimeProvider? time = null)
@@ -23,30 +23,60 @@ public sealed class PrinterStateTracker
     {
         ArgumentNullException.ThrowIfNull(telemetry);
 
-        UniversalPrinterState? previous = null;
-        var current = telemetry.State;
-        var changed = false;
-        _states.AddOrUpdate(
+        PrinterStateChanged? change = null;
+        _printers.AddOrUpdate(
             telemetry.PrinterId,
-            _ =>
-            {
-                previous = null;
-                changed = true;
-                return current;
-            },
+            _ => Next(change = Change(telemetry, previous: null), print: null),
             (_, last) =>
             {
-                previous = last;
-                changed = last != current;
-                return current;
+                if (last.Change.Current == telemetry.State)
+                {
+                    change = null;
+                    return last;
+                }
+
+                change = Change(telemetry, last.Change.Current);
+                return Next(change, last.Print);
             });
 
-        return changed
-            ? new PrinterStateChanged(telemetry.PrinterId, previous, current, telemetry.PrintStatus?.FileName, _time.GetUtcNow())
-            {
-                Print = Summarize(telemetry),
-            }
-            : null;
+        return change;
+    }
+
+    /// <summary>
+    /// The last changes of each printer, for a backend that may have missed them or changes before them: the one that
+    /// tells how its last print stands, then the one to the state it is in now, when that is another one. They keep the
+    /// time they happened but have no previous state, which is how a change after a gap is reported.
+    /// </summary>
+    public IReadOnlyList<PrinterStateChanged> LastReported() =>
+        _printers.Values
+            .SelectMany(last => last.Print is null || last.Print == last.Change ? new[] { last.Change } : [last.Print, last.Change])
+            .Select(change => change with { Previous = null })
+            .ToList();
+
+    private PrinterStateChanged Change(PrinterTelemetry telemetry, UniversalPrinterState? previous) =>
+        new(telemetry.PrinterId, previous, telemetry.State, telemetry.PrintStatus?.FileName, _time.GetUtcNow())
+        {
+            Print = Summarize(telemetry),
+        };
+
+    private static LastChanges Next(PrinterStateChanged change, PrinterStateChanged? print) =>
+        new(change, TellsAboutPrint(change, print?.Current) ? change : print);
+
+    // Follows what the backend makes of the states: the first end state after printing is the print's outcome, idle ends
+    // a print only when no end state did, and the other states say nothing about it. An end state after idle belongs to
+    // a print only when that print ran unseen; a fault then can be the printer's own.
+    private static bool TellsAboutPrint(PrinterStateChanged change, UniversalPrinterState? print)
+    {
+        var isOpen = print is null or UniversalPrinterState.Printing or UniversalPrinterState.Paused;
+        var followsGap = change.Previous is null or UniversalPrinterState.Offline or UniversalPrinterState.Connecting;
+        return change.Current switch
+        {
+            UniversalPrinterState.Printing or UniversalPrinterState.Paused => true,
+            UniversalPrinterState.Completed or UniversalPrinterState.Cancelled or UniversalPrinterState.Failed =>
+                isOpen || (print == UniversalPrinterState.Idle && followsGap),
+            UniversalPrinterState.Error or UniversalPrinterState.Idle => isOpen,
+            _ => false,
+        };
     }
 
     private static PrintSummary? Summarize(PrinterTelemetry telemetry)
@@ -91,9 +121,13 @@ public sealed class PrinterStateTracker
     /// <summary>Forgets the printers the agent no longer runs, so one it gets back starts without a previous state.</summary>
     public void Retain(IReadOnlyCollection<Guid> printerIds)
     {
-        foreach (var printerId in _states.Keys.Except(printerIds))
+        foreach (var printerId in _printers.Keys.Except(printerIds))
         {
-            _states.TryRemove(printerId, out _);
+            _printers.TryRemove(printerId, out _);
         }
     }
+
+    /// <param name="Change">The printer's last change.</param>
+    /// <param name="Print">The change that tells how its last print stands, if any; can be <paramref name="Change"/>.</param>
+    private sealed record LastChanges(PrinterStateChanged Change, PrinterStateChanged? Print);
 }

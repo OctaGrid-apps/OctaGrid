@@ -6,8 +6,8 @@ namespace OctaGrid.Agent.Core.Link;
 
 /// <summary>
 /// The one place everything an agent reports on its own passes through: what the <see cref="AgentRequestDispatcher"/>
-/// forwards from the worker (telemetry, events, console lines, connector changes). Whoever connects the agent to a
-/// backend subscribes here.
+/// forwards from the worker (telemetry, events, console lines, connector changes). A transport gets it
+/// through <see cref="AgentRequestDispatcher.Connect"/>, which also sends again what an earlier connection may have lost.
 /// </summary>
 public sealed class AgentNotificationHub
 {

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.Printers;
 
@@ -78,12 +79,23 @@ public sealed class PrinterStateService
         }
 
         // Updates only the status row, so the printer's Version does not change.
-        printer.ObserveState(change.Current, change.OccurredAt);
+        var isLatest = printer.ObserveState(change.Current, change.OccurredAt);
+
+        // An agent that connects again sends its last changes, without a previous state. When the printer was moved to
+        // another agent and back meanwhile, they can be from before a print that agent reported. A change with a previous
+        // state is recorded also when it is older, as after the agent's clock was set back.
+        var isOutdated = !isLatest && change.Previous is null;
+        if (isOutdated && await IsNewerPrintKnownAsync(printer, change.OccurredAt, cancellationToken))
+        {
+            _logger.LogDebug("Ignored a change of printer {PrinterId} sent again by agent {AgentId}, which is older than what is known of its prints",
+                change.PrinterId, agentId);
+            return;
+        }
 
         // A unique index keeps it to one.
         var current = await _context.PrintJobs
             .FirstOrDefaultAsync(j => j.PrinterId == change.PrinterId && j.Outcome == null, cancellationToken);
-        var started = PrintJob.Follow(current, printer.WorkspaceId, change.PrinterId, printer.Name, ToObservation(change));
+        var started = PrintJob.Follow(current, printer.WorkspaceId, change.PrinterId, printer.Name, ToObservation(change, isOutdated));
 
         // Found before the first save, so that a retry after either save keeps to the same start.
         var start = started is null ? null : await FindStartAsync(started, startMatch, cancellationToken);
@@ -134,6 +146,12 @@ public sealed class PrinterStateService
         }
     }
 
+    // Whether something is known of the printer's prints from after the time. The kept state alone does not tell when it is
+    // one that says nothing about a print, such as offline.
+    private async Task<bool> IsNewerPrintKnownAsync(Printer printer, DateTimeOffset at, CancellationToken cancellationToken) =>
+        printer.Status?.State is not (UniversalPrinterState.Offline or UniversalPrinterState.Connecting or UniversalPrinterState.Preparing)
+        || await _context.PrintJobs.AnyAsync(j => j.PrinterId == printer.Id && (j.StartedAt > at || j.EndedAt > at), cancellationToken);
+
     // The start command that began the job, or null when none did or when a newer one replaced the one an earlier try found.
     private async Task<PrintStart?> FindStartAsync(PrintJob job, PrintStartMatch startMatch, CancellationToken cancellationToken)
     {
@@ -146,10 +164,11 @@ public sealed class PrinterStateService
         return startMatch.Allows(start) ? start : null;
     }
 
-    private static PrinterObservation ToObservation(PrinterStateChanged change) =>
+    private static PrinterObservation ToObservation(PrinterStateChanged change, bool isOutdated) =>
         new(change.Current, change.OccurredAt)
         {
             Previous = change.Previous,
+            IsOutdated = isOutdated,
             FileName = change.FileName,
             PrintDuration = change.Print?.PrintDuration,
             TotalDuration = change.Print?.TotalDuration,

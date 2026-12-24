@@ -111,6 +111,9 @@ public class AgentWorker : IAsyncDisposable
         remove => _orchestrator.ActionsOffered -= value;
     }
 
+    /// <inheritdoc cref="PrinterOrchestrator.ReportActionsAgain"/>
+    public void ReportActionsAgain() => _orchestrator.ReportActionsAgain();
+
     /// <summary>Raised when a printer's actions or the state of its toggles change. See <see cref="PrinterOrchestrator.ActionsChanged"/>.</summary>
     public event Action<PrinterActionsChanged>? ActionsChanged
     {

@@ -148,6 +148,70 @@ public sealed class PrinterActionsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Reporting_actions_again_sends_a_list_that_became_empty_too()
+    {
+        var offered = new List<PrinterActionsOffered>();
+        var orchestrator = await Start(_session, offered: offered);
+        _session.ChangeActions([]);
+        offered.Clear();
+
+        orchestrator.ReportActionsAgain();
+
+        Assert.Empty(Assert.Single(offered).ActionIds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_list_that_could_not_be_read_when_actions_were_reported_again_is_sent_the_next_time(bool isEmpty)
+    {
+        var offered = new List<PrinterActionsOffered>();
+        var orchestrator = await Start(_session, offered: offered);
+        _session.ChangeActions(isEmpty ? [] : [Light]);
+        offered.Clear();
+        _session.AfterLookup = () => throw new IOException("The printer did not answer.");
+        orchestrator.ReportActionsAgain();
+        Assert.Empty(offered);
+        _session.AfterLookup = () => Task.CompletedTask;
+
+        orchestrator.ReportActionsAgain();
+
+        Assert.Equal<string>(isEmpty ? [] : [Light.Id], Assert.Single(offered).ActionIds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Actions_reported_again_while_the_printer_is_offline_are_sent_once_it_is_back(bool isEmpty)
+    {
+        var offered = new List<PrinterActionsOffered>();
+        var orchestrator = await Start(_session, offered: offered);
+        _session.ChangeActions(isEmpty ? [] : [Light]);
+        offered.Clear();
+        _session.Report(_printerId, UniversalPrinterState.Offline);
+        orchestrator.ReportActionsAgain();
+        Assert.Empty(offered);
+
+        _session.Report(_printerId, UniversalPrinterState.Idle);
+        _session.Report(_printerId, UniversalPrinterState.Offline);
+        _session.Report(_printerId, UniversalPrinterState.Idle);
+
+        Assert.Equal<string>(isEmpty ? [] : [Light.Id], Assert.Single(offered).ActionIds);
+    }
+
+    [Fact]
+    public async Task Reporting_actions_again_leaves_out_an_empty_list_of_a_printer_that_may_not_have_loaded_it()
+    {
+        var session = new ActionSession([]);
+        var offered = new List<PrinterActionsOffered>();
+        var orchestrator = await Start(session, offered: offered);
+
+        orchestrator.ReportActionsAgain();
+
+        Assert.Empty(offered);
+    }
+
+    [Fact]
     public async Task A_changed_setting_of_a_printer_is_announced_once_the_agent_lists_it()
     {
         var orchestrator = await Start(_session);

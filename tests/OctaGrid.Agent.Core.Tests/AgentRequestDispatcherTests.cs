@@ -147,7 +147,9 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<PrinterActionDescriptor>> GetActionsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>([]);
+            Task.FromResult(Actions);
+
+        public IReadOnlyList<PrinterActionDescriptor> Actions { get; set; } = [];
 
         public Task RunActionAsync(PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -867,6 +869,152 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
         Assert.Empty(Assert.Single(Notified<ConnectorsChanged>()).Connectors);
         Assert.Empty((await Ask(new GetConnectorsRequest())).Connectors);
+    }
+
+    private void Report(StoringSession session, UniversalPrinterState state) =>
+        session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId)
+        {
+            State = state,
+            PrintStatus = new PrintStatus { FileName = "a.gcode", TotalDuration = TimeSpan.FromMinutes(5) },
+        });
+
+    [Fact]
+    public async Task A_new_connection_gets_the_last_change_of_each_printer_as_seen_after_a_gap()
+    {
+        var session = await StartPrinterAsync();
+        Report(session, UniversalPrinterState.Printing);
+        Report(session, UniversalPrinterState.Completed);
+        var missed = Notified<PrinterStateChanged>()[^1];
+        var received = new List<AgentNotification>();
+
+        using var connection = _dispatcher.Connect(received.Add);
+
+        Assert.Equal(UniversalPrinterState.Printing, missed.Previous);
+        Assert.Equal(missed with { Previous = null }, Assert.Single(received.OfType<PrinterStateChanged>()));
+    }
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Offline)]
+    [InlineData(UniversalPrinterState.Connecting)]
+    [InlineData(UniversalPrinterState.Preparing)]
+    [InlineData(UniversalPrinterState.Idle)]
+    public async Task A_new_connection_also_gets_how_the_print_ended_when_the_state_now_does_not_tell(UniversalPrinterState now)
+    {
+        var session = await StartPrinterAsync();
+        Report(session, UniversalPrinterState.Printing);
+        Report(session, UniversalPrinterState.Completed);
+        Report(session, UniversalPrinterState.Offline);
+        Report(session, UniversalPrinterState.Connecting);
+        Report(session, now);
+        var received = new List<AgentNotification>();
+
+        using var connection = _dispatcher.Connect(received.Add);
+
+        var states = received.OfType<PrinterStateChanged>().ToList();
+        Assert.Equal([UniversalPrinterState.Completed, now], states.Select(s => s.Current));
+        Assert.All(states, s => Assert.Null(s.Previous));
+    }
+
+    [Fact]
+    public async Task A_connection_gets_changes_after_the_ones_sent_again_until_it_is_disposed()
+    {
+        var session = await StartPrinterAsync();
+        Report(session, UniversalPrinterState.Printing);
+        var received = new List<AgentNotification>();
+        var connection = _dispatcher.Connect(received.Add);
+
+        Report(session, UniversalPrinterState.Paused);
+        connection.Dispose();
+        Report(session, UniversalPrinterState.Completed);
+
+        Assert.Equal(
+            [(null, UniversalPrinterState.Printing), (UniversalPrinterState.Printing, UniversalPrinterState.Paused)],
+            received.OfType<PrinterStateChanged>().Select(s => (s.Previous, s.Current)));
+    }
+
+    [Fact]
+    public async Task A_change_reported_while_states_are_sent_again_comes_after_them()
+    {
+        var session = await StartPrinterAsync();
+        Report(session, UniversalPrinterState.Printing);
+        Report(session, UniversalPrinterState.Offline);
+        var received = new List<AgentNotification>();
+        Task? meanwhile = null;
+
+        using var connection = _dispatcher.Connect(n =>
+        {
+            meanwhile ??= Task.Run(() => Report(session, UniversalPrinterState.Completed), Ct);
+            received.Add(n);
+        });
+        await meanwhile!;
+
+        Assert.Equal(
+            [UniversalPrinterState.Printing, UniversalPrinterState.Offline, UniversalPrinterState.Completed],
+            received.OfType<PrinterStateChanged>().Select(s => s.Current));
+    }
+
+    [Fact]
+    public async Task A_connection_that_fails_while_states_are_sent_again_gets_nothing_more()
+    {
+        var session = await StartPrinterAsync();
+        Report(session, UniversalPrinterState.Printing);
+        var calls = 0;
+
+        Assert.Throws<IOException>(() => _dispatcher.Connect(_ =>
+        {
+            calls++;
+            throw new IOException("The connection closed.");
+        }));
+        Report(session, UniversalPrinterState.Completed);
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Disposing_an_old_connection_again_leaves_the_new_one_connected()
+    {
+        var session = await StartPrinterAsync();
+        var received = new List<AgentNotification>();
+        Action<AgentNotification> send = received.Add;
+        var old = _dispatcher.Connect(send);
+        old.Dispose();
+        using var connection = _dispatcher.Connect(send);
+
+        old.Dispose();
+        Report(session, UniversalPrinterState.Printing);
+
+        Assert.Equal(UniversalPrinterState.Printing, received.OfType<PrinterStateChanged>().Last().Current);
+    }
+
+    [Fact]
+    public async Task A_printer_the_agent_no_longer_runs_is_not_sent_to_a_new_connection()
+    {
+        var session = await StartPrinterAsync();
+        Report(session, UniversalPrinterState.Printing);
+        await Ask(new ApplyPrinterProfilesRequest([]));
+        var received = new List<AgentNotification>();
+
+        using var connection = _dispatcher.Connect(received.Add);
+
+        Assert.Empty(received.OfType<PrinterStateChanged>());
+    }
+
+    [Fact]
+    public async Task A_new_connection_gets_the_action_lists_that_have_not_changed_again()
+    {
+        var session = await StartPrinterAsync();
+        session.Actions = [new PrinterActionDescriptor("light", "Light", PrinterActionKind.Button, PrinterActionDanger.Low, [])];
+        Report(session, UniversalPrinterState.Idle);
+        session.RaiseActionsChanged();
+        using (_dispatcher.Connect(_ => { }))
+        {
+        }
+
+        var received = new List<AgentNotification>();
+
+        using var connection = _dispatcher.Connect(received.Add);
+
+        Assert.Equal(["light"], Assert.Single(received.OfType<PrinterActionsOffered>()).ActionIds);
     }
 
     [Fact]
