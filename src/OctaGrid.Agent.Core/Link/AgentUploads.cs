@@ -281,9 +281,9 @@ public sealed class AgentUploads : IDisposable
         foreach (var (id, upload) in _uploads)
         {
             // A busy gate means a piece is being written: the upload is not idle after all.
-            if (upload.LastActivity < cutoff && upload.Gate.Wait(0))
+            if (upload.Gate.Wait(0))
             {
-                if (_uploads.TryRemove(id, out _))
+                if (upload.LastActivity < cutoff && _uploads.TryRemove(id, out _))
                 {
                     _logger.LogInformation("Discarding upload {UploadId}: nothing arrived for {IdleMinutes} minutes", id, _idleTimeout.TotalMinutes);
                     Discard(upload);

@@ -222,11 +222,11 @@ public sealed class AgentDownloads : IDisposable
         foreach (var (id, download) in _downloads)
         {
             // A busy gate means a piece is being read: the download is not idle after all.
-            if (download.LastActivity < cutoff && download.Gate.Wait(0))
+            if (download.Gate.Wait(0))
             {
                 try
                 {
-                    if (_downloads.TryRemove(id, out _))
+                    if (download.LastActivity < cutoff && _downloads.TryRemove(id, out _))
                     {
                         _logger.LogInformation("Discarding download {DownloadId}: nothing was asked for {IdleMinutes} minutes", id, _idleTimeout.TotalMinutes);
                         Close(download);
