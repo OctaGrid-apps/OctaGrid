@@ -86,8 +86,8 @@ public sealed class PrintJobFileDetails
             }
             catch (ConflictException)
             {
-                // The failed save leaves the job and its staged outbox row tracked; a retry would save that row again,
-                // and the retries share this context across jobs.
+                // The failed save leaves the job and its staged outbox row tracked; another save on this
+                // context, for this job or the next one, would save that row again.
                 _context.ChangeTracker.Clear();
                 if (attempt >= SaveAttempts)
                 {

@@ -212,6 +212,47 @@ public sealed class PrintPicturesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_picture_attached_on_a_second_try_is_announced_once()
+    {
+        _fixture.Link.Thumbnails[File] = new PrintThumbnail("image/png", TempPictureFolder.Png(512, 512));
+        var job = await StartJob();
+        var conflict = new BeforeFirstSave(IsAttaching, () => SaveElsewhere(job.Id));
+        await using var context = _fixture.NewContext(interceptor: conflict);
+
+        await new PrintPictures(context, _fixture.Link, _pictures.Store).CaptureAsync(job.Id, Token);
+
+        Assert.True(conflict.Ran);
+        await using var check = _fixture.NewContext();
+        var events = (await check.OutboxMessages.AsNoTracking().ToListAsync(Token)).Select(m => m.ToEvent());
+        Assert.Single(events.OfType<PrintJobPictureChanged>());
+    }
+
+    [Fact]
+    public async Task A_picture_that_cannot_be_saved_does_not_stop_the_retry_of_another_job()
+    {
+        _fixture.Link.Thumbnails[File] = new PrintThumbnail("image/png", TempPictureFolder.Png(512, 512, red: 10));
+        _fixture.Link.Thumbnails["other.gcode"] = new PrintThumbnail("image/png", TempPictureFolder.Png(512, 512, red: 250));
+        var refused = await StartJob();
+        var other = await StartJob("other.gcode");
+        await using (var context = _fixture.NewContext())
+        {
+            // As a full or busy database refuses the update; raw SQL only to stage that failure.
+            await context.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER RefuseJob BEFORE UPDATE ON PrintJobs WHEN OLD.FileName = 'part.gcode' BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;", Token);
+        }
+
+        var retries = Retries();
+        retries.Schedule(refused.Id);
+        retries.Schedule(other.Id);
+
+        Assert.Equal(1, await retries.RetryPendingAsync(Token));
+
+        var jobs = (await History()).Jobs;
+        Assert.Null(jobs.Single(j => j.Id == refused.Id).PictureId);
+        Assert.NotNull(jobs.Single(j => j.Id == other.Id).PictureId);
+    }
+
+    [Fact]
     public async Task Two_captures_of_the_same_bytes_at_once_store_one_image_both_jobs_show()
     {
         _fixture.Link.Thumbnails[File] = new PrintThumbnail("image/png", TempPictureFolder.Png(512, 512));
@@ -272,6 +313,18 @@ public sealed class PrintPicturesTests : IDisposable
     public async Task GetPicture_of_an_unknown_picture_is_not_found()
     {
         await Assert.ThrowsAsync<NotFoundException>(() => Picture(Guid.NewGuid()));
+    }
+
+    private static bool IsAttaching(DbContext context) =>
+        context.ChangeTracker.Entries<PrintJob>().Any(e => e.State == EntityState.Modified);
+
+    // Another writer that saves the job, so a save that read it before conflicts.
+    private async Task SaveElsewhere(Guid jobId)
+    {
+        await using var other = _fixture.NewContext();
+        var job = await other.PrintJobs.SingleAsync(j => j.Id == jobId, Token);
+        other.Entry(job).State = EntityState.Modified;
+        await other.SaveChangesAsync(Token);
     }
 
     private async Task<PrintJob> StartJob(string fileName = File)

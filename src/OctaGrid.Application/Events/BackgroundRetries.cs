@@ -5,9 +5,9 @@ namespace OctaGrid.Application.Events;
 /// <summary>
 /// Work that an event handler could not finish, kept in memory and tried again while the backend runs. A handler hands
 /// its failure here instead of failing the event, because a failing delivery would hold up every event saved after it.
-/// A restart forgets what is waiting. Every host that runs <see cref="OutboxDispatcher"/> also runs each of these.
+/// A restart forgets what is waiting.
 /// </summary>
-public abstract class BackgroundRetries<TKey>
+public abstract class BackgroundRetries<TKey> : IBackendLoop
     where TKey : notnull
 {
     /// <summary>How long the first retry waits; it doubles while retries keep failing.</summary>
@@ -91,11 +91,12 @@ public abstract class BackgroundRetries<TKey>
             keys = [.. _pending];
         }
 
-        await using var scope = _scopes.CreateAsyncScope();
         foreach (var key in keys)
         {
             try
             {
+                // Each in its own scope: what a failed save leaves in a context must not be saved with the next item.
+                await using var scope = _scopes.CreateAsyncScope();
                 await RetryAsync(scope.ServiceProvider, key, cancellationToken);
                 lock (_pending)
                 {
@@ -111,7 +112,7 @@ public abstract class BackgroundRetries<TKey>
         return PendingCount;
     }
 
-    /// <summary>Tries one item. Returning means it is done and no longer waits; throwing keeps it waiting.</summary>
+    /// <summary>Tries one item, in a scope of its own. Returning means it is done and no longer waits; throwing keeps it waiting.</summary>
     protected abstract Task RetryAsync(IServiceProvider services, TKey key, CancellationToken cancellationToken);
 
     /// <summary>Reports a try that failed; the item keeps waiting.</summary>
