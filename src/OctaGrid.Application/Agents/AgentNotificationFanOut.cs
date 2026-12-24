@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Protocol.AgentLink;
 
 namespace OctaGrid.Application.Agents;
@@ -9,7 +11,13 @@ namespace OctaGrid.Application.Agents;
 public sealed class AgentNotificationFanOut
 {
     private readonly Lock _lock = new();
+    private readonly ILogger<AgentNotificationFanOut> _logger;
     private AgentNotificationSubscription[] _subscriptions = [];
+
+    public AgentNotificationFanOut(ILogger<AgentNotificationFanOut>? logger = null)
+    {
+        _logger = logger ?? NullLogger<AgentNotificationFanOut>.Instance;
+    }
 
     /// <summary>Adds a listener on <paramref name="channel"/>.</summary>
     public AgentNotificationSubscription Subscribe(AgentNotificationChannel channel)
@@ -23,10 +31,20 @@ public sealed class AgentNotificationFanOut
         return subscription;
     }
 
-    /// <summary>Queues a notification for every listener on its channel.</summary>
+    /// <summary>
+    /// Queues a notification for every listener on its channel. One that this version does not know, from a newer agent,
+    /// is skipped.
+    /// </summary>
     public void Publish(AgentNotificationEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
+
+        if (envelope.Notification is UnknownAgentNotification unknown)
+        {
+            // Debug, because a newer agent may send it as often as telemetry.
+            _logger.LogDebug("Skipped the unknown notification {WireName} of agent {AgentId}", unknown.WireName, envelope.AgentId);
+            return;
+        }
 
         var channel = envelope.Notification.Channel;
         // Read without the lock: the array is replaced as a whole and never changed.

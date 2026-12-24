@@ -1,12 +1,14 @@
 using System.Text.Json.Serialization;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Protocol.PrintHistory;
 
 /// <summary>Where the file of a print being repeated comes from (<see cref="PrintRepeatPlan"/>).</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<PrintRepeatSource>))]
+[JsonConverter(typeof(WireEnumConverter<PrintRepeatSource>))]
 public enum PrintRepeatSource
 {
     /// <summary>The print cannot be repeated now; <see cref="PrintRepeatPlan.Unavailable"/> says why.</summary>
+    [WireFallback]
     None,
 
     /// <summary>The printer still has the file, with the size and time it had when it was printed.</summary>

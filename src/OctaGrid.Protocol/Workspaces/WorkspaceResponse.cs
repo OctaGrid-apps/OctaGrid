@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Permissions;
 
 namespace OctaGrid.Protocol.Workspaces;
@@ -10,4 +12,9 @@ namespace OctaGrid.Protocol.Workspaces;
 /// What the asking user may do in this workspace. Null when the backend did not say; the backend refuses what
 /// is not allowed either way, so a client only uses this to decide what to show.
 /// </param>
-public record WorkspaceResponse(Guid Id, string Name, long Version, IReadOnlyList<Permission>? Permissions = null);
+public record WorkspaceResponse(
+    Guid Id,
+    string Name,
+    long Version,
+    [property: JsonConverter(typeof(WireEnumListConverter<Permission>))]
+    IReadOnlyList<Permission>? Permissions = null);

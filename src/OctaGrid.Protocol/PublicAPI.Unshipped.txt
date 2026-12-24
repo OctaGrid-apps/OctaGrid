@@ -377,3 +377,29 @@ override OctaGrid.Protocol.Printers.MissingPrinterActions.GetHashCode() -> int
 override OctaGrid.Protocol.Printers.MissingPrinterActions.ToString() -> string!
 static OctaGrid.Protocol.Printers.MissingPrinterActions.operator !=(OctaGrid.Protocol.Printers.MissingPrinterActions? left, OctaGrid.Protocol.Printers.MissingPrinterActions? right) -> bool
 static OctaGrid.Protocol.Printers.MissingPrinterActions.operator ==(OctaGrid.Protocol.Printers.MissingPrinterActions? left, OctaGrid.Protocol.Printers.MissingPrinterActions? right) -> bool
+OctaGrid.Protocol.AgentLink.UnknownAgentNotification
+OctaGrid.Protocol.AgentLink.UnknownAgentNotification.Deconstruct(out string! WireName) -> void
+OctaGrid.Protocol.AgentLink.UnknownAgentNotification.Equals(OctaGrid.Protocol.AgentLink.UnknownAgentNotification? other) -> bool
+OctaGrid.Protocol.AgentLink.UnknownAgentNotification.UnknownAgentNotification(string! WireName) -> void
+OctaGrid.Protocol.AgentLink.UnknownAgentNotification.WireName.get -> string!
+OctaGrid.Protocol.AgentLink.UnknownAgentNotification.WireName.init -> void
+OctaGrid.Protocol.AgentLink.UnknownAgentRequest
+OctaGrid.Protocol.AgentLink.UnknownAgentRequest.Deconstruct(out string! WireName) -> void
+OctaGrid.Protocol.AgentLink.UnknownAgentRequest.Equals(OctaGrid.Protocol.AgentLink.UnknownAgentRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.UnknownAgentRequest.UnknownAgentRequest(string! WireName) -> void
+OctaGrid.Protocol.AgentLink.UnknownAgentRequest.WireName.get -> string!
+OctaGrid.Protocol.AgentLink.UnknownAgentRequest.WireName.init -> void
+override OctaGrid.Protocol.AgentLink.UnknownAgentNotification.<Clone>$() -> OctaGrid.Protocol.AgentLink.UnknownAgentNotification!
+override OctaGrid.Protocol.AgentLink.UnknownAgentNotification.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.UnknownAgentNotification.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.UnknownAgentNotification.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.UnknownAgentRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.UnknownAgentRequest!
+override OctaGrid.Protocol.AgentLink.UnknownAgentRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.UnknownAgentRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.UnknownAgentRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.UnknownAgentNotification.Equals(OctaGrid.Protocol.AgentLink.AgentNotification? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.UnknownAgentRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest? other) -> bool
+static OctaGrid.Protocol.AgentLink.UnknownAgentNotification.operator !=(OctaGrid.Protocol.AgentLink.UnknownAgentNotification? left, OctaGrid.Protocol.AgentLink.UnknownAgentNotification? right) -> bool
+static OctaGrid.Protocol.AgentLink.UnknownAgentNotification.operator ==(OctaGrid.Protocol.AgentLink.UnknownAgentNotification? left, OctaGrid.Protocol.AgentLink.UnknownAgentNotification? right) -> bool
+static OctaGrid.Protocol.AgentLink.UnknownAgentRequest.operator !=(OctaGrid.Protocol.AgentLink.UnknownAgentRequest? left, OctaGrid.Protocol.AgentLink.UnknownAgentRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.UnknownAgentRequest.operator ==(OctaGrid.Protocol.AgentLink.UnknownAgentRequest? left, OctaGrid.Protocol.AgentLink.UnknownAgentRequest? right) -> bool

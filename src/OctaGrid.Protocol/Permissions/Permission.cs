@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Protocol.Permissions;
 
@@ -6,7 +7,7 @@ namespace OctaGrid.Protocol.Permissions;
 /// Something a user may do in a workspace. Code asks for a permission and never for a role: which roles have
 /// which permissions is decided in one place on the backend. Sent as its name. New values go at the end.
 /// </summary>
-[JsonConverter(typeof(JsonStringEnumConverter<Permission>))]
+[JsonConverter(typeof(WireEnumConverter<Permission>))]
 public enum Permission
 {
     /// <summary>Read the workspace: printers, telemetry, file lists, thumbnails, events and console output.</summary>

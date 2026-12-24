@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Permissions;
 
 namespace OctaGrid.Protocol.Workspaces;
@@ -20,4 +22,5 @@ public record WorkspaceSummaryResponse(
     int UsersCount,
     int AgentsCount,
     int PrintersCount,
+    [property: JsonConverter(typeof(WireEnumListConverter<Permission>))]
     IReadOnlyList<Permission>? Permissions = null);

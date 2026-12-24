@@ -1,15 +1,17 @@
 using System.Text.Json.Serialization;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Protocol.PrintHistory;
 
 /// <summary>Why a print cannot be repeated now (<see cref="PrintRepeatPlan.Unavailable"/>).</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<PrintRepeatUnavailable>))]
+[JsonConverter(typeof(WireEnumConverter<PrintRepeatUnavailable>))]
 public enum PrintRepeatUnavailable
 {
     /// <summary>The printer that printed it has been deleted.</summary>
     PrinterDeleted,
 
     /// <summary>The printer, or its agent, cannot be reached.</summary>
+    [WireFallback]
     PrinterOffline,
 
     /// <summary>The printer is preparing, printing or paused.</summary>

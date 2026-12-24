@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OctaGrid.Extensions.Models;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace OctaGrid.Extensions.Models;
 /// matches the interfaces the connector actually implements.
 /// </summary>
 [Flags]
+[JsonConverter(typeof(WireEnumConverter<ConnectorCapabilities>))]
 public enum ConnectorCapabilities
 {
     /// <summary>Only telemetry: the connector reports the printer's state and nothing more.</summary>

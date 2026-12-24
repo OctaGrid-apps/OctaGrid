@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace OctaGrid.Extensions.Models;
 
 /// <summary>The kind of input a <see cref="SettingField"/> asks for, which decides the control the client shows.</summary>
+[JsonConverter(typeof(WireEnumConverter<SettingFieldType>))]
 public enum SettingFieldType
 {
     /// <summary>Free text on one line.</summary>
@@ -17,6 +20,13 @@ public enum SettingFieldType
 
     /// <summary>One value out of <see cref="SettingField.Choices"/>.</summary>
     Choice,
+
+    /// <summary>
+    /// A kind of input this version does not know, received from a newer agent or client. The client shows a text box for
+    /// it, and an action written by a user cannot have it. A connector never declares it.
+    /// </summary>
+    [WireFallback]
+    Unknown,
 }
 
 /// <summary>

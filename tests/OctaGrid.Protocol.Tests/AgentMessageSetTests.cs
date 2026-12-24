@@ -20,7 +20,9 @@ public sealed class AgentMessageSetTests
 
     private static List<Type> ConcreteTypes(Type baseType) =>
         baseType.Assembly.GetTypes()
-            .Where(t => t is { IsAbstract: false, IsClass: true } && baseType.IsAssignableFrom(t))
+            .Where(t => t is { IsAbstract: false, IsClass: true } && baseType.IsAssignableFrom(t)
+                // Stand-ins for a message this version cannot read; they are never sent.
+                && t != typeof(UnknownAgentRequest) && t != typeof(UnknownAgentNotification))
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
 
@@ -197,11 +199,65 @@ public sealed class AgentMessageSetTests
     }
 
     [Fact]
-    public void A_message_with_an_unknown_wire_name_is_rejected_not_guessed()
+    public void An_unknown_request_keeps_its_envelope_so_it_can_be_answered()
     {
-        var json = "{\"agentId\":\"" + AgentId + "\",\"correlationId\":\"" + CorrelationId + "\",\"request\":{\"$type\":\"print.teleport\"}}";
+        var json = $$"""{"agentId":"{{AgentId}}","correlationId":"{{CorrelationId}}","request":{"$type":"print.teleport","to":{"x":[1,2]} } }""";
+
+        var envelope = JsonSerializer.Deserialize<AgentRequestEnvelope>(json, Json)!;
+
+        Assert.Equal(new AgentRequestEnvelope(AgentId, CorrelationId, new UnknownAgentRequest("print.teleport")), envelope);
+    }
+
+    [Fact]
+    public void An_unknown_notification_keeps_its_envelope_so_it_can_be_skipped()
+    {
+        var json = $$"""{"notification":{"$type":"printer-smell","strength":3},"agentId":"{{AgentId}}"}""";
+
+        var envelope = JsonSerializer.Deserialize<AgentNotificationEnvelope>(json, Json)!;
+
+        Assert.Equal(new AgentNotificationEnvelope(AgentId, new UnknownAgentNotification("printer-smell")), envelope);
+    }
+
+    [Fact]
+    public async Task An_unknown_request_is_read_from_a_stream_that_arrives_in_pieces()
+    {
+        var filler = new string('x', 100_000);
+        var json = $$"""{"agentId":"{{AgentId}}","correlationId":"{{CorrelationId}}","request":{"$type":"print.teleport","filler":"{{filler}}"} }""";
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+
+        var envelope = await JsonSerializer.DeserializeAsync<AgentRequestEnvelope>(stream, Json, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new UnknownAgentRequest("print.teleport"), envelope!.Request);
+    }
+
+    [Fact]
+    public void Only_the_start_of_an_unknown_wire_name_is_kept()
+    {
+        var json = $$"""{"agentId":"{{AgentId}}","correlationId":"{{CorrelationId}}","request":{"$type":"{{new string('a', 5000)}}"} }""";
+
+        var envelope = JsonSerializer.Deserialize<AgentRequestEnvelope>(json, Json)!;
+
+        Assert.Equal(new UnknownAgentRequest(new string('a', 100)), envelope.Request);
+    }
+
+    [Theory]
+    [InlineData("""{"$type":"print.start","printerId":"not-an-id"}""")]
+    [InlineData("""{"$type":7}""")]
+    [InlineData("\"print.start\"")]
+    public void A_malformed_request_is_still_rejected(string request)
+    {
+        var json = $$"""{"agentId":"{{AgentId}}","correlationId":"{{CorrelationId}}","request":{{request}} }""";
 
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AgentRequestEnvelope>(json, Json));
+    }
+
+    [Fact]
+    public void An_unknown_message_is_never_written()
+    {
+        Assert.Throws<NotSupportedException>(() =>
+            JsonSerializer.Serialize(new AgentRequestEnvelope(AgentId, CorrelationId, new UnknownAgentRequest("print.teleport")), Json));
+        Assert.Throws<NotSupportedException>(() =>
+            JsonSerializer.Serialize(new AgentNotificationEnvelope(AgentId, new UnknownAgentNotification("printer-smell")), Json));
     }
 
     [Fact]

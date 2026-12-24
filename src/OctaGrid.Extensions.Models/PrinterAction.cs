@@ -3,10 +3,11 @@ using System.Text.Json.Serialization;
 namespace OctaGrid.Extensions.Models;
 
 /// <summary>How an action is shown and run.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<PrinterActionKind>))]
+[JsonConverter(typeof(WireEnumConverter<PrinterActionKind>))]
 public enum PrinterActionKind
 {
     /// <summary>Runs once each time the user presses it, for example "Home axes" or a Klipper macro.</summary>
+    [WireFallback]
     Button,
 
     /// <summary>
@@ -17,7 +18,7 @@ public enum PrinterActionKind
 }
 
 /// <summary>How careful the user must be before running an action. Decides who may run it and how it is confirmed.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<PrinterActionDanger>))]
+[JsonConverter(typeof(WireEnumConverter<PrinterActionDanger>))]
 public enum PrinterActionDanger
 {
     /// <summary>Harmless, for example a light.</summary>
@@ -27,11 +28,12 @@ public enum PrinterActionDanger
     Medium,
 
     /// <summary>Can damage the printer or a print, or hurt someone, for example raw G-code or power off. Always confirmed.</summary>
+    [WireFallback]
     High,
 }
 
 /// <summary>Where an action comes from.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<PrinterActionSource>))]
+[JsonConverter(typeof(WireEnumConverter<PrinterActionSource>))]
 public enum PrinterActionSource
 {
     /// <summary>Declared by the connector, which knows what it does (a light, power).</summary>
@@ -41,6 +43,7 @@ public enum PrinterActionSource
     /// Found on the printer, for example a Klipper macro. The connector does not know what it does, so it usually
     /// declares no <see cref="PrinterActionDescriptor.AvailableStates"/>: the action runs only once a user chose them.
     /// </summary>
+    [WireFallback]
     Discovered,
 
     /// <summary>Written by the user (Expert mode).</summary>
@@ -65,6 +68,7 @@ public sealed record PrinterActionDescriptor(
     string Name,
     PrinterActionKind Kind,
     PrinterActionDanger Danger,
+    [property: JsonConverter(typeof(WireEnumListConverter<UniversalPrinterState>))]
     IReadOnlyList<UniversalPrinterState> AvailableStates)
 {
     /// <summary>What the action does, in a sentence for the user.</summary>

@@ -120,3 +120,14 @@ override OctaGrid.Extensions.Models.Exceptions.ActionChangedException.TypeUri.ge
 static OctaGrid.Extensions.Models.PrinterActionRules.IsConfirmationRevision(string? revision) -> bool
 OctaGrid.Extensions.Models.PrinterCondition.IdentityToTrust.get -> string?
 OctaGrid.Extensions.Models.PrinterCondition.IdentityToTrust.init -> void
+OctaGrid.Extensions.Models.SettingFieldType.Unknown = 5 -> OctaGrid.Extensions.Models.SettingFieldType
+OctaGrid.Extensions.Models.WireEnumConverter<TEnum>
+OctaGrid.Extensions.Models.WireEnumConverter<TEnum>.WireEnumConverter() -> void
+OctaGrid.Extensions.Models.WireEnumListConverter<TEnum>
+OctaGrid.Extensions.Models.WireEnumListConverter<TEnum>.WireEnumListConverter() -> void
+OctaGrid.Extensions.Models.WireFallbackAttribute
+OctaGrid.Extensions.Models.WireFallbackAttribute.WireFallbackAttribute() -> void
+override OctaGrid.Extensions.Models.WireEnumConverter<TEnum>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TEnum
+override OctaGrid.Extensions.Models.WireEnumConverter<TEnum>.Write(System.Text.Json.Utf8JsonWriter! writer, TEnum value, System.Text.Json.JsonSerializerOptions! options) -> void
+override OctaGrid.Extensions.Models.WireEnumListConverter<TEnum>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> System.Collections.Generic.IReadOnlyList<TEnum>!
+override OctaGrid.Extensions.Models.WireEnumListConverter<TEnum>.Write(System.Text.Json.Utf8JsonWriter! writer, System.Collections.Generic.IReadOnlyList<TEnum>! value, System.Text.Json.JsonSerializerOptions! options) -> void

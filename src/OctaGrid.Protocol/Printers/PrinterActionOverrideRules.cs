@@ -5,7 +5,8 @@ namespace OctaGrid.Protocol.Printers;
 /// <summary>
 /// What users may change about a printer's actions, and how the changes apply. The backend checks a change before it
 /// saves it and the agent checks it again before it applies it, so an action never shows or runs with a change that
-/// breaks these rules.
+/// breaks these rules. One exception: the agent applies a change with an empty list of states, and the action then runs
+/// in none (<see cref="PrinterActionOverride.AvailableStates"/>).
 /// </summary>
 public static class PrinterActionOverrideRules
 {
@@ -115,7 +116,7 @@ public static class PrinterActionOverrideRules
 
     /// <summary>The action as changed: every value the change sets replaces the connector's.</summary>
     /// <param name="action">The action as the printer offers it.</param>
-    /// <param name="change">The change, which <see cref="Validate"/> accepted; null or another action's leaves it as it is.</param>
+    /// <param name="change">The change, which <see cref="Validate"/> accepted or refused only for an empty list of states; null or another action's leaves it as it is.</param>
     /// <returns>The changed action.</returns>
     public static PrinterActionDescriptor Apply(PrinterActionDescriptor action, PrinterActionOverride? change)
     {
@@ -144,7 +145,7 @@ public static class PrinterActionOverrideRules
     /// <paramref name="order"/>; the actions it does not list follow in their own order.
     /// </summary>
     /// <param name="actions">The actions as the printer offers them.</param>
-    /// <param name="overrides">The changes, which <see cref="Validate"/> accepted.</param>
+    /// <param name="overrides">The changes, which <see cref="Validate"/> accepted or refused only for an empty list of states.</param>
     /// <param name="order">The action ids in the order users put them.</param>
     /// <returns>The actions to list.</returns>
     public static IReadOnlyList<PrinterActionDescriptor> Arrange(

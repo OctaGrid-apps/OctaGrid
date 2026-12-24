@@ -1,8 +1,10 @@
+using System.Text.Json;
 using OctaGrid.Agent.Core.Connectors;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 
+using OctaGrid.Protocol;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.Printers;
 
@@ -381,7 +383,7 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         var orchestrator = await Start(_session);
         orchestrator.SetActionSettings(new Dictionary<Guid, PrinterActionSettings>
         {
-            [_printerId] = new() { Overrides = [new PrinterActionOverride("power-off") { Danger = PrinterActionDanger.Low, AvailableStates = [] }] },
+            [_printerId] = new() { Overrides = [new PrinterActionOverride("power-off") { Danger = PrinterActionDanger.Low, Color = "red" }] },
         });
 
         var listed = await orchestrator.GetActionsAsync(_printerId, CancellationToken.None);
@@ -389,6 +391,24 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         Assert.Equal(PowerOff, listed.Single(a => a.Id == "power-off") with { ConfirmationRevision = null });
         await Assert.ThrowsAsync<ForbiddenException>(() => orchestrator.RunActionAsync(
             _printerId, new PrinterActionRun("power-off", NoValues), PrinterActionDanger.Low, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_change_with_only_states_this_agent_does_not_know_never_lets_the_action_run()
+    {
+        var change = JsonSerializer.Deserialize<PrinterActionOverride>(
+            """{"actionId":"light","name":"Lamp","danger":"High","availableStates":["Levitating"]}""", ProtocolJson.Options)!;
+        var orchestrator = await Start(_session);
+        orchestrator.SetActionSettings(new Dictionary<Guid, PrinterActionSettings> { [_printerId] = new() { Overrides = [change] } });
+
+        var light = (await orchestrator.GetActionsAsync(_printerId, CancellationToken.None)).Single(a => a.Id == "light");
+        var run = await ConfirmAsync(new PrinterActionRun("light", NoValues, On: true));
+
+        Assert.Equal(("Lamp", PrinterActionDanger.High), (light.Name, light.Danger));
+        Assert.Empty(light.AvailableStates);
+        await Assert.ThrowsAsync<ActionUnavailableException>(
+            () => orchestrator.RunActionAsync(_printerId, run, PrinterActionDanger.High, CancellationToken.None));
+        Assert.Empty(_session.Runs);
     }
 
     [Fact]
