@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Agent.Core.Connectors;
 using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Agent.Core.Files;
+using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Messaging;
@@ -421,6 +422,155 @@ public class AgentWorkerTests
         Assert.False(sessions[1].Disposed);
         Assert.Single(worker.ConnectorDescriptors);
         await worker.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Stopping_the_agent_waits_for_a_running_change_and_leaves_no_session_behind()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var sessions = new List<SlowToStopSession>();
+        var connector = new FakeConnector("acme.fake", _ =>
+        {
+            var session = new SlowToStopSession();
+            sessions.Add(session);
+            return session;
+        });
+        var printer = Printer();
+        var changed = printer with { Settings = new Dictionary<string, string> { ["url"] = "10.0.0.2" } };
+        var worker = new AgentWorker(new ExtensionManager(new ConnectorRegistry().Add(connector), new InMemoryStateStore()));
+        await worker.ApplyProfilesAsync([printer], token);
+        var first = Assert.Single(sessions);
+        await first.Started.WaitAsync(TimeSpan.FromSeconds(5), token);
+        var change = worker.ApplyProfilesAsync([changed], token);
+        await first.ToldToStop.WaitAsync(TimeSpan.FromSeconds(5), token);
+
+        var stopped = worker.DisposeAsync().AsTask();
+        var stoppedEarly = stopped.IsCompleted;
+        first.Release();
+        await change.WaitAsync(TimeSpan.FromSeconds(30), token);
+        sessions[^1].Release();
+        await stopped.WaitAsync(TimeSpan.FromSeconds(30), token);
+
+        Assert.False(stoppedEarly);
+        Assert.All(sessions, s => Assert.True(s.Disposed));
+    }
+
+    [Fact]
+    public async Task Stopping_the_agent_stops_the_other_printers_while_one_still_holds_up_a_change()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var slow = new SlowToStopSession();
+        var other = new SlowToStopSession();
+        other.Release();
+        var otherConnector = new FakeConnector("acme.other", _ => other);
+        var registry = new ConnectorRegistry()
+            .Add(new FakeConnector("acme.slow", _ => slow))
+            .Add(otherConnector);
+        var otherPrinter = Printer("acme.other");
+        var worker = new AgentWorker(new ExtensionManager(registry, new InMemoryStateStore()));
+        await worker.ApplyProfilesAsync([Printer("acme.slow"), otherPrinter], token);
+        await slow.Started.WaitAsync(TimeSpan.FromSeconds(30), token);
+        var change = worker.ApplyProfilesAsync([otherPrinter], token);
+        await slow.ToldToStop.WaitAsync(TimeSpan.FromSeconds(30), token);
+
+        var stopped = worker.DisposeAsync().AsTask();
+        await other.Closed.WaitAsync(TimeSpan.FromSeconds(30), token);
+        var changeWasRunning = !change.IsCompleted;
+        slow.Release();
+        await stopped.WaitAsync(TimeSpan.FromSeconds(30), token);
+
+        Assert.True(changeWasRunning);
+        // The change goes on after the slow session ended, and must not connect the stopped printer again.
+        Assert.Single(otherConnector.Created);
+    }
+
+    [Fact]
+    public async Task An_extension_change_nobody_waits_for_any_more_still_reaches_its_printers()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var slow = new SlowToStopSession();
+        var other = new FakeSession();
+        var registry = new ConnectorRegistry()
+            .Add(new FakeConnector("acme.slow", _ => slow))
+            .Add(new FakeConnector("acme.other", _ => other));
+        var worker = new AgentWorker(new ExtensionManager(registry, new InMemoryStateStore()));
+        var connectorChanges = 0;
+        worker.ConnectorsChanged += () => Interlocked.Increment(ref connectorChanges);
+        await worker.ApplyProfilesAsync([Printer("acme.slow"), Printer("acme.other")], token);
+        await slow.Started.WaitAsync(TimeSpan.FromSeconds(30), token);
+        var first = worker.SetExtensionEnabledAsync("acme.slow", false, token);
+        await slow.ToldToStop.WaitAsync(TimeSpan.FromSeconds(30), token);
+        using var waiting = new CancellationTokenSource();
+        var second = worker.SetExtensionEnabledAsync("acme.other", false, waiting.Token);
+
+        await waiting.CancelAsync();
+        slow.Release();
+        await first.WaitAsync(TimeSpan.FromSeconds(30), token);
+        await second.WaitAsync(TimeSpan.FromSeconds(30), token);
+
+        Assert.True(other.Disposed);
+        Assert.Equal(2, connectorChanges);
+        await worker.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task An_extension_change_cancelled_before_it_starts_changes_nothing()
+    {
+        var (worker, _, sessions, _) = Create(Printer());
+        await worker.PushProfilesAsync(CancellationToken.None);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => worker.SetExtensionEnabledAsync("acme.fake", false, new CancellationToken(canceled: true)));
+
+        Assert.False(Assert.Single(sessions).Disposed);
+        Assert.Single(worker.ConnectorDescriptors);
+        await worker.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_stopped_agent_starts_no_printers()
+    {
+        var (worker, connector, _, _) = Create(Printer());
+        await worker.DisposeAsync();
+
+        await worker.PushProfilesAsync(CancellationToken.None);
+
+        Assert.Empty(connector.Created);
+    }
+
+    private sealed class SlowToStopSession : IPrinterSession
+    {
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _toldToStop = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool Disposed => _closed.Task.IsCompleted;
+
+        public Task Closed => _closed.Task;
+
+        public Task Started => _started.Task;
+
+        public Task ToldToStop => _toldToStop.Task;
+
+        public void Release() => _released.TrySetResult();
+
+        public async Task RunAsync(ITelemetrySink telemetry, CancellationToken cancellationToken)
+        {
+            await using var stopping = cancellationToken.Register(() => _toldToStop.TrySetResult());
+            _started.TrySetResult();
+            await _toldToStop.Task;
+            await _released.Task;
+        }
+
+        public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(ConnectionTestResult.Ok());
+
+        public ValueTask DisposeAsync()
+        {
+            _closed.TrySetResult();
+            return ValueTask.CompletedTask;
+        }
     }
 
     [Fact]

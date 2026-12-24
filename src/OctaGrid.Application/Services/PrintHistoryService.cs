@@ -172,9 +172,9 @@ public sealed class PrintHistoryService
         {
             files = await _printers.GetFiles(userId, printerId, cancellationToken);
         }
-        catch (Exception ex) when (ex is AgentUnavailableException or NotFoundException)
+        catch (Exception ex) when (ex is AgentUnavailableException or AgentTimeoutException or NotFoundException)
         {
-            // An agent that cannot be reached, or a printer whose session is not running.
+            // An agent that cannot be reached or does not answer, or a printer whose session is not running.
             return plan with { Unavailable = PrintRepeatUnavailable.PrinterOffline };
         }
         catch (ValidationException)

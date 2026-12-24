@@ -157,6 +157,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     private Dictionary<Guid, PrinterActionSettings> _actionSettings = [];
     private readonly TimeSpan _stopTimeout;
     private readonly ITelemetrySink _telemetry;
+    private volatile bool _stopping;
 
     /// <param name="stopTimeout">How long to wait for a session to end after it is told to stop. Defaults to ten seconds.</param>
     /// <param name="console">Where the console output of sessions that report it is kept. Without it, that output is dropped.</param>
@@ -264,10 +265,11 @@ public class PrinterOrchestrator : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var id in _sessions.Keys)
-        {
-            await StopSessionAsync(id);
-        }
+        // First, so a change that is still running does not connect the printers stopped here again.
+        _stopping = true;
+
+        // All at once: the app waits only a short time when it closes, and one slow session must not use it up.
+        await Task.WhenAll(_sessions.Keys.Select(StopSessionAsync));
         GC.SuppressFinalize(this);
     }
 
@@ -1010,6 +1012,11 @@ public class PrinterOrchestrator : IAsyncDisposable
 
     private void StartSession(PrinterProfile profile)
     {
+        if (_stopping)
+        {
+            return;
+        }
+
         // A printer whose connector is missing must not stop the other printers from starting.
         if (!_registry.TryGet(profile.ConnectorId, out var connector))
         {
@@ -1171,48 +1178,54 @@ public class PrinterOrchestrator : IAsyncDisposable
             session.StopWatchingActions();
             _offeredActions.TryRemove(printerId, out _);
             _logger.LogDebug("Stopping session for printer {PrinterId}", printerId);
-            session.Cts.Cancel();
-            try
-            {
-                // A connector that ignores cancellation must not hold up every later change of printers.
-                await session.ExecutionTask.WaitAsync(_stopTimeout);
-            }
-            catch (TimeoutException)
+
+            // A connector that ignores cancellation, or hangs while it is cancelled or disposed, must not hold up every
+            // later change of printers. On its own thread, because a connector may block it.
+            var ending = Task.Run(() => EndSessionAsync(printerId, session));
+            await ending.WaitAsync(_stopTimeout).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (!ending.IsCompleted)
             {
                 _logger.LogWarning("Session for printer {PrinterId} ({ConnectorId}) did not stop within {TimeoutSeconds}s; abandoning it",
                     printerId, session.Profile.ConnectorId, _stopTimeout.TotalSeconds);
                 session.State.Abandon();
-                _ = DisposeWhenEndedAsync(printerId, session);
-                return;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogDebug(ex, "Printer session {PrinterId} faulted while stopping", printerId);
-            }
-            catch (OperationCanceledException)
-            {
-                // Ignored on cancel
-            }
-
-            await session.Session.DisposeAsync();
-            session.Cts.Dispose();
-            _logger.LogInformation("Stopped session for printer {PrinterId}", printerId);
         }
     }
 
-    // Nobody waits for an abandoned session, so this reports its own failure.
-    private async Task DisposeWhenEndedAsync(Guid printerId, RunningPrinter session)
+    // Goes on after the session was abandoned, when nobody waits for it, so it reports every failure itself.
+    private async Task EndSessionAsync(Guid printerId, RunningPrinter session)
     {
         try
         {
+            session.Cts.Cancel();
+        }
+        catch (AggregateException ex)
+        {
+            _logger.LogWarning(ex, "The connector of printer {PrinterId} failed while its session was cancelled", printerId);
+        }
+
+        try
+        {
             await session.ExecutionTask;
-            await session.Session.DisposeAsync();
-            session.Cts.Dispose();
-            _logger.LogInformation("The abandoned session for printer {PrinterId} ended", printerId);
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not clean up the abandoned session for printer {PrinterId}", printerId);
+            _logger.LogDebug(ex, "Printer session {PrinterId} faulted while stopping", printerId);
         }
+
+        try
+        {
+            await session.Session.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not clean up the session for printer {PrinterId}", printerId);
+        }
+
+        session.Cts.Dispose();
+        _logger.LogInformation("Stopped session for printer {PrinterId}", printerId);
     }
 }

@@ -38,6 +38,18 @@ public sealed class ExtensionsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_package_the_agent_did_not_install_in_time_is_not_left_behind_on_it()
+    {
+        _fixture.Link.TimedOut = typeof(InstallExtensionRequest);
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<AgentTimeoutException>(() => new ExtensionsService(TestAccess.For(context), _fixture.Link)
+            .Install(_fixture.UserId, _fixture.AgentId, new MemoryStream([1, 2, 3]), CancellationToken.None));
+
+        Assert.Equal(new AbortUploadRequest(_fixture.Link.UploadId), _fixture.Link.Sent[^1].Request);
+    }
+
+    [Fact]
     public async Task A_user_outside_the_agents_workspace_cannot_see_or_change_its_extensions()
     {
         var foreignAgent = _fixture.AddForeignAgent();

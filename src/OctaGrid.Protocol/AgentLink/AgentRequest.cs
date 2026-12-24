@@ -47,4 +47,5 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonDerivedType(typeof(RunPrinterActionRequest), "actions.run")]
 [JsonDerivedType(typeof(DiscoverPrintersRequest), "printers.discover")]
 [JsonDerivedType(typeof(TrustPrinterIdentityRequest), "printers.trust-identity")]
+[JsonDerivedType(typeof(CancelRequest), "request.cancel")]
 public abstract record AgentRequest;

@@ -126,7 +126,7 @@ public sealed class PrinterWatchService
     {
         try
         {
-            // The send keeps the agent's turn, so without a limit an agent that never answers would keep it for good.
+            // The request's own deadline starts only once it is sent. This also limits the wait for the agent's turn.
             using var timeout = new CancellationTokenSource(BackgroundSendTimeout, _time);
             await SendWatched(agentId, timeout.Token);
         }

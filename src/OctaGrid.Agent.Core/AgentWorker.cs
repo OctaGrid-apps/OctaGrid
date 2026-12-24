@@ -44,6 +44,7 @@ public class AgentWorker : IAsyncDisposable
     private readonly TimeProvider _time;
     private DeveloperExtensionWatcher? _developerWatcher;
     private IReadOnlyList<Guid> _disabledPrinterIds = [];
+    private volatile bool _stopping;
     private IReadOnlyList<PrinterProfile> _profiles = [];
 
     /// <param name="extensions">The installed extensions and which of them are enabled.</param>
@@ -158,11 +159,12 @@ public class AgentWorker : IAsyncDisposable
     /// <summary>Trusts an installed extension and loads it. Printers that were waiting for its connector start.</summary>
     public async Task<ExtensionInstallResult> ApproveExtensionAsync(string extensionId, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var result = _extensions.Approve(extensionId);
         _logger.LogInformation("Approval of extension '{ExtensionId}': {Success} {Message}", extensionId, result.Success, result.Message);
         if (result.Success)
         {
-            await ReapplyProfilesAsync(cancellationToken);
+            await ReapplyProfilesAsync();
             ConnectorsChanged?.Invoke();
         }
 
@@ -175,12 +177,26 @@ public class AgentWorker : IAsyncDisposable
     public Task DownloadFileAsync(Guid printerId, string fileName, Stream destination, CancellationToken cancellationToken) =>
         _orchestrator.DownloadFileAsync(printerId, fileName, destination, cancellationToken);
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _logger.LogInformation("Disposing AgentWorker and stopping all printer sessions");
         GC.SuppressFinalize(this);
+        _stopping = true;
         _developerWatcher?.Dispose();
-        return _orchestrator.DisposeAsync();
+
+        // Not behind the gate: a change may be waiting for one slow session, and the other printers must be told to stop.
+        await _orchestrator.DisposeAsync();
+
+        // Whoever asked for a change may have stopped waiting for it. It may have been starting a session just now.
+        await _applyGate.WaitAsync();
+        try
+        {
+            await _orchestrator.DisposeAsync();
+        }
+        finally
+        {
+            _applyGate.Release();
+        }
     }
 
     /// <summary>All installed extensions with their current state.</summary>
@@ -287,9 +303,9 @@ public class AgentWorker : IAsyncDisposable
         try
         {
             _extensions.BeginDeveloperReload();
-            await ReapplyProfilesAsync(cancellationToken);    // stops the sessions that use the old version
+            await ReapplyProfilesAsync();    // stops the sessions that use the old version
             _extensions.CompleteDeveloperReload();
-            await ReapplyProfilesAsync(cancellationToken);    // starts them again with the new one
+            await ReapplyProfilesAsync();    // starts them again with the new one
             ConnectorsChanged?.Invoke();
             return ExtensionInstallResult.Ok(null, "Developer extensions reloaded.");
         }
@@ -334,6 +350,7 @@ public class AgentWorker : IAsyncDisposable
             _extensions.CleanUpShadowCopies(_time);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         _developerWatcher?.Dispose();
         _developerWatcher = null;
         _extensions.SetDeveloperFolder(folder);
@@ -343,7 +360,7 @@ public class AgentWorker : IAsyncDisposable
             _developerWatcher = new DeveloperExtensionWatcher(watched, () => _ = ReloadOnChangeAsync(), timeProvider: _time);
         }
 
-        await ReloadDeveloperExtensionsAsync(cancellationToken);
+        await ReloadDeveloperExtensionsAsync(CancellationToken.None);
         _logger.LogInformation("Developer folder is now {Folder}", _extensions.DeveloperFolder ?? "(off)");
         return ExtensionInstallResult.Ok(null, _extensions.DeveloperFolder is null ? "The developer folder is cleared." : "The developer folder is set.");
     }
@@ -354,6 +371,7 @@ public class AgentWorker : IAsyncDisposable
     /// </summary>
     public async Task SetExtensionEnabledAsync(string extensionId, bool enabled, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!_extensions.SetEnabled(extensionId, enabled))
         {
             _logger.LogWarning("Cannot {Action} extension '{ExtensionId}': it is not installed",
@@ -362,7 +380,7 @@ public class AgentWorker : IAsyncDisposable
         }
 
         _logger.LogInformation("Extension '{ExtensionId}' {State}", extensionId, enabled ? "enabled" : "disabled");
-        await ReapplyProfilesAsync(cancellationToken);
+        await ReapplyProfilesAsync();
         ConnectorsChanged?.Invoke();
     }
 
@@ -509,11 +527,12 @@ public class AgentWorker : IAsyncDisposable
     /// <summary>Removes an installed extension. Printers that use it stop their session.</summary>
     public async Task<ExtensionInstallResult> UninstallExtensionAsync(string extensionId, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var result = _extensions.Uninstall(extensionId);
         _logger.LogInformation("Removal of extension '{ExtensionId}': {Success} {Message}", extensionId, result.Success, result.Message);
         if (result.Success)
         {
-            await ReapplyProfilesAsync(cancellationToken);
+            await ReapplyProfilesAsync();
             ConnectorsChanged?.Invoke();
         }
 
@@ -533,6 +552,12 @@ public class AgentWorker : IAsyncDisposable
         await _applyGate.WaitAsync(cancellationToken);
         try
         {
+            if (_stopping)
+            {
+                _logger.LogDebug("The agent is stopping; it starts no printers");
+                return;
+            }
+
             if (replacement is { } next)
             {
                 _profiles = next.Profiles;
@@ -562,8 +587,9 @@ public class AgentWorker : IAsyncDisposable
         }
     }
 
-    // Applies the printers the agent already has again, after the set of usable connectors changed.
-    private Task ReapplyProfilesAsync(CancellationToken cancellationToken) => ApplyAsync(null, cancellationToken);
+    // Applies the printers the agent already has again, after the set of usable connectors changed. That change is made
+    // already, so this cannot be cancelled: the printers would keep running with the old set.
+    private Task ReapplyProfilesAsync() => ApplyAsync(null, CancellationToken.None);
 
     private async Task ReloadOnChangeAsync()
     {

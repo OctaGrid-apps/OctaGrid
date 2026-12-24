@@ -157,6 +157,25 @@ public sealed class PrintStartTests : IDisposable
     }
 
     [Fact]
+    public async Task A_library_copy_that_an_unanswered_upload_may_have_replaced_is_not_the_library_file()
+    {
+        var printer = await Printer();
+        await SendFromLibrary(printer, "part.gcode");
+        _fixture.Link.TimedOut = typeof(StorePrinterFileRequest);
+        await using (var context = _fixture.NewContext())
+        {
+            await Assert.ThrowsAsync<AgentTimeoutException>(() => Commands(context).UploadFile(
+                _fixture.UserId, printer, new MemoryStream("G29\n"u8.ToArray()), "part.gcode", Token));
+        }
+
+        await Start(printer, "part.gcode", choices: null);
+        var job = await Report(printer, "part.gcode", 1);
+
+        Assert.True(job.StartedByOctaGrid);
+        Assert.Null(job.LibraryFileId);
+    }
+
+    [Fact]
     public async Task A_file_the_printer_rewrote_on_receipt_is_still_the_library_file()
     {
         const long StoredSize = 1_000;

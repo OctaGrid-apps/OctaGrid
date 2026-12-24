@@ -132,3 +132,9 @@ override OctaGrid.Extensions.Models.WireEnumConverter<TEnum>.Read(ref System.Tex
 override OctaGrid.Extensions.Models.WireEnumConverter<TEnum>.Write(System.Text.Json.Utf8JsonWriter! writer, TEnum value, System.Text.Json.JsonSerializerOptions! options) -> void
 override OctaGrid.Extensions.Models.WireEnumListConverter<TEnum>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> System.Collections.Generic.IReadOnlyList<TEnum>!
 override OctaGrid.Extensions.Models.WireEnumListConverter<TEnum>.Write(System.Text.Json.Utf8JsonWriter! writer, System.Collections.Generic.IReadOnlyList<TEnum>! value, System.Text.Json.JsonSerializerOptions! options) -> void
+OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException
+OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.AgentId.get -> System.Guid
+OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.AgentTimeoutException(System.Guid agentId, string! detail) -> void
+const OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.Uri = "/errors/agent-timeout" -> string!
+override OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.TypeUri.get -> string!

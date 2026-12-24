@@ -110,6 +110,7 @@ internal static class AgentMessageSamples
         new BeginUploadRequest(1024),
         new UploadChunkRequest(UploadId, 0, [1, 2, 3]),
         new AbortUploadRequest(UploadId),
+        new CancelRequest(UploadId),
         new DownloadPrinterFileRequest(PrinterId, "benchy.gcode.3mf"),
         new DownloadChunkRequest(DownloadId, 3),
         new AbortDownloadRequest(DownloadId),

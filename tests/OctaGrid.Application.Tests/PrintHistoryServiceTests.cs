@@ -371,6 +371,17 @@ public sealed class PrintHistoryServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_repeat_whose_agent_does_not_answer_in_time_says_the_printer_is_offline()
+    {
+        var job = await RecordRepeatable(await ReadyPrinter());
+        _fixture.Link.TimedOut = typeof(ListPrinterFilesRequest);
+
+        var plan = await RepeatPlan(job);
+
+        Assert.Equal(PrintRepeatUnavailable.PrinterOffline, plan.Unavailable);
+    }
+
+    [Fact]
     public async Task A_repeat_on_a_printer_whose_session_is_not_running_says_it_is_offline()
     {
         var job = await RecordRepeatable(await ReadyPrinter());

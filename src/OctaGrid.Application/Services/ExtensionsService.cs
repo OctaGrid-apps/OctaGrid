@@ -1,5 +1,6 @@
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Permissions;
@@ -49,9 +50,9 @@ public sealed class ExtensionsService
         {
             return (await _link.SendAsync(agentId, new InstallExtensionRequest(uploadId), cancellationToken)).Result;
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or AgentTimeoutException)
         {
-            // Cancelled before the agent took the upload: do not leave it behind.
+            // The agent may not have taken the upload: do not leave it behind.
             await AgentLinkUploads.AbortQuietlyAsync(_link, agentId, uploadId);
             throw;
         }
