@@ -16,6 +16,12 @@ public sealed record PrinterObservation(UniversalPrinterState State, DateTimeOff
     /// </summary>
     public UniversalPrinterState? Previous { get; init; }
 
+    /// <summary>
+    /// Whether a newer state of the printer is known, as when an agent that connects again sends what it saw earlier. It
+    /// can still tell of a print's start or end that was missed, but not how a running print stands now.
+    /// </summary>
+    public bool IsOutdated { get; init; }
+
     /// <summary>The file the printer reported as its current or last print.</summary>
     public string? FileName { get; init; }
 

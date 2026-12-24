@@ -107,17 +107,26 @@ public sealed class AgentRequestDispatcher : IDisposable
     {
         ArgumentNullException.ThrowIfNull(send);
 
-        lock (_stateOrder)
+        var connection = new Connection(_hub, send);
+        try
         {
-            _hub.Published += send;
-            foreach (var change in _states.LastReported())
+            lock (_stateOrder)
             {
-                send(change);
+                connection.Open();
+                foreach (var change in _states.LastReported())
+                {
+                    send(change);
+                }
             }
-        }
 
-        _worker.ReportActionsAgain();
-        return new Connection(_hub, send);
+            _worker.ReportActionsAgain();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     public void Dispose()
@@ -295,6 +304,11 @@ public sealed class AgentRequestDispatcher : IDisposable
             _send = send;
         }
 
-        public void Dispose() => _hub.Published -= _send;
+        public void Open() => _hub.Published += Send;
+
+        // Removes only this connection's own handler, also when another one uses the same delegate.
+        public void Dispose() => _hub.Published -= Send;
+
+        private void Send(AgentNotification notification) => _send(notification);
     }
 }

@@ -954,6 +954,39 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_connection_that_fails_while_states_are_sent_again_gets_nothing_more()
+    {
+        var session = await StartPrinterAsync();
+        Report(session, UniversalPrinterState.Printing);
+        var calls = 0;
+
+        Assert.Throws<IOException>(() => _dispatcher.Connect(_ =>
+        {
+            calls++;
+            throw new IOException("The connection closed.");
+        }));
+        Report(session, UniversalPrinterState.Completed);
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Disposing_an_old_connection_again_leaves_the_new_one_connected()
+    {
+        var session = await StartPrinterAsync();
+        var received = new List<AgentNotification>();
+        Action<AgentNotification> send = received.Add;
+        var old = _dispatcher.Connect(send);
+        old.Dispose();
+        using var connection = _dispatcher.Connect(send);
+
+        old.Dispose();
+        Report(session, UniversalPrinterState.Printing);
+
+        Assert.Equal(UniversalPrinterState.Printing, received.OfType<PrinterStateChanged>().Last().Current);
+    }
+
+    [Fact]
     public async Task A_printer_the_agent_no_longer_runs_is_not_sent_to_a_new_connection()
     {
         var session = await StartPrinterAsync();
