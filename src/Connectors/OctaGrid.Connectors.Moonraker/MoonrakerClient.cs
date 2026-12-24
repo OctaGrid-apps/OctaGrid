@@ -23,12 +23,20 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     };
 
     private const string DefaultGCodeRoot = "gcodes";
+    private const string LostBeforeAnswer =
+        "The connection to the printer was lost before it answered, so the command may or may not run. Check the printer before you try again.";
+    private const string ConnectionLost = "The connection to the printer was lost.";
 
     // Metadata requests sent at once: Moonraker answers them from its own database, but runs on a small host.
     private const int DetailsConcurrency = 4;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan FileCommandTimeout = TimeSpan.FromSeconds(30);
+
+    // Moonraker answers once Klipper has run the command. Pause, resume and cancel are often the user's own macros, which
+    // may heat or wait, and Klipper first finishes the command it is running.
+    private static readonly TimeSpan PrintCommandTimeout = TimeSpan.FromMinutes(10);
 
     // The default websocket handler follows redirects to whatever server the printer names, and takes the API key along.
     private static readonly HttpMessageInvoker WebSockets = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
@@ -82,7 +90,8 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         var rpc = RequireRpc();
 
         _logger.LogInformation("Deleting file '{FileName}' on Moonraker printer {PrinterId}", fileName, PrinterId);
-        await rpc.InvokeWithParameterObjectAsync<JsonElement>("server.files.delete_file", new { path = $"{DefaultGCodeRoot}/{fileName}" }, cancellationToken: cancellationToken);
+        await RunFileCommandAsync(
+            rpc, "server.files.delete_file", new { path = $"{DefaultGCodeRoot}/{fileName}" }, $"delete \"{fileName}\"", cancellationToken).ConfigureAwait(false);
     }
 
     public ValueTask DisposeAsync()
@@ -125,7 +134,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         var rpc = RequireRpc();
 
         _logger.LogDebug("Listing files on Moonraker printer {PrinterId}", PrinterId);
-        var files = await rpc.InvokeWithParameterObjectAsync<JsonElement>("server.files.list", cancellationToken: cancellationToken);
+        var files = await RunFileCommandAsync(rpc, "server.files.list", parameters: null, "list its files", cancellationToken).ConfigureAwait(false);
         var listed = ParseListing(files);
         _listed = listed.ToDictionary(f => f.FileName, StringComparer.Ordinal);
 
@@ -202,7 +211,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         var rpc = RequireRpc();
 
         _logger.LogInformation("Pausing print job on Moonraker printer {PrinterId}", PrinterId);
-        await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.pause", cancellationToken: cancellationToken);
+        await RunPrintCommandAsync(rpc, "printer.print.pause", parameters: null, "pause the print", cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ResumePrintAsync(CancellationToken cancellationToken)
@@ -210,7 +219,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         var rpc = RequireRpc();
 
         _logger.LogInformation("Resuming print job on Moonraker printer {PrinterId}", PrinterId);
-        await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.resume", cancellationToken: cancellationToken);
+        await RunPrintCommandAsync(rpc, "printer.print.resume", parameters: null, "resume the print", cancellationToken).ConfigureAwait(false);
     }
 
     public async Task RunAsync(ITelemetrySink telemetry, CancellationToken cancellationToken)
@@ -220,24 +229,26 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         {
             // The address is not logged: as typed it may hold a user name and password.
             _logger.LogError("Moonraker printer {PrinterId} has an address that names no server", PrinterId);
-            ReportUnusable(telemetry, MoonrakerAddress.Unusable);
+            ReportOffline(telemetry, MoonrakerAddress.Unusable);
             return;
         }
 
         if (_apiKey is { IsUsable: false })
         {
             _logger.LogError("Moonraker printer {PrinterId} has an API key that cannot be sent", PrinterId);
-            ReportUnusable(telemetry, MoonrakerApiKey.Unusable);
+            ReportOffline(telemetry, MoonrakerApiKey.Unusable);
             return;
         }
 
         var uri = _address.WebSocket;
         var delay = _reconnectDelay;
+        string? lastOffline = null;
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            var connected = false;
+            var established = false;
             var redirected = false;
+            string failure;
             try
             {
                 using var ws = new ClientWebSocket();
@@ -264,9 +275,13 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                     }
                 }
 
-                connected = true;
                 _logger.LogInformation("Connected to Moonraker printer {PrinterId} at {Uri}", PrinterId, uri);
+
+                // From here on the printer can report a state, even before it is subscribed to, so any end is a new outage.
+                lastOffline = null;
                 await RunSessionAsync(PrinterId, ws, telemetry, cancellationToken).ConfigureAwait(false);
+                established = true;
+                failure = ConnectionLost;
                 _logger.LogInformation("Moonraker connection to {Uri} closed for printer {PrinterId}", uri, PrinterId);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -275,27 +290,28 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             }
             catch (Exception ex)
             {
+                failure = redirected ? MoonrakerAddress.Redirected : Describe(ex, uri);
                 _logger.LogWarning(ex, "Moonraker connection to {Uri} failed for printer {PrinterId}", uri, PrinterId);
             }
 
-            if (redirected)
+            // A printer that stays unreachable is reported once, not with every attempt.
+            if (failure != lastOffline)
             {
-                ReportUnusable(telemetry, MoonrakerAddress.Redirected);
-            }
-            else if (!connected)
-            {
-                telemetry.Send(new PrinterTelemetry(PrinterId) { State = UniversalPrinterState.Offline });
+                ReportOffline(telemetry, failure);
             }
 
-            // Reset backoff after a successful connection, otherwise grow it.
-            delay = connected
+            lastOffline = failure;
+
+            // Reset the backoff after a session that worked, otherwise grow it: a server that accepts the socket but
+            // refuses the subscribe has not worked.
+            delay = established
                 ? _reconnectDelay
                 : TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxReconnectDelay.Ticks));
 
             _logger.LogDebug("Reconnecting to Moonraker printer {PrinterId} in {DelaySeconds}s", PrinterId, delay.TotalSeconds);
             try
             {
-                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -304,7 +320,15 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
     }
 
-    private void ReportUnusable(ITelemetrySink telemetry, string reason) =>
+    private static string Describe(Exception ex, Uri uri) => ex switch
+    {
+        RemoteInvocationException refused => $"The printer's Moonraker refused the connection: {refused.Message}",
+        ConnectionLostException or ObjectDisposedException => ConnectionLost,
+        TimeoutException or OperationCanceledException => $"The printer did not answer in time at {uri.Authority}.",
+        _ => $"Could not connect to the printer at {uri.Authority}. Check that it is on and that its address is right.",
+    };
+
+    private void ReportOffline(ITelemetrySink telemetry, string reason) =>
         telemetry.Send(new PrinterTelemetry(PrinterId)
         {
             State = UniversalPrinterState.Offline,
@@ -319,13 +343,19 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         {
             // The answer is not awaited here: Klipper reports it as console output (notify_gcode_response), and the call
             // returns once the command has run.
-            await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.gcode.script", new { script = command }, cancellationToken: cancellationToken);
+            // There is no time limit, because a command such as a calibration can run for as long as it needs.
+            await CallAsync(rpc, "printer.gcode.script", new { script = command }, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
         }
-        catch (RemoteInvocationException ex)
+        catch (Exception ex) when (IsRefusal(ex))
         {
             // Klipper refused the command (an unknown command, a value out of range, a printer in shutdown): the reason is
             // for the user, so it is passed on as a rejected command and not as a fault of the connection.
             throw new ValidationException("command", ex.Message);
+        }
+        catch (Exception ex) when (!IsCancelled(ex, cancellationToken))
+        {
+            _logger.LogWarning(ex, "Moonraker printer {PrinterId} did not confirm a console command", PrinterId);
+            throw new UnconfirmedCommandException(LostBeforeAnswer);
         }
     }
 
@@ -336,7 +366,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         var rpc = RequireRpc();
 
         _logger.LogInformation("Starting print job '{FileName}' on Moonraker printer {PrinterId}", fileName, PrinterId);
-        await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.start", new { filename = fileName }, cancellationToken: cancellationToken);
+        await RunPrintCommandAsync(rpc, "printer.print.start", new { filename = fileName }, "start the print", cancellationToken).ConfigureAwait(false);
     }
 
     public async Task StopPrintAsync(CancellationToken cancellationToken)
@@ -344,7 +374,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         var rpc = RequireRpc();
 
         _logger.LogInformation("Stopping print job on Moonraker printer {PrinterId}", PrinterId);
-        await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.print.cancel", cancellationToken: cancellationToken);
+        await RunPrintCommandAsync(rpc, "printer.print.cancel", parameters: null, "stop the print", cancellationToken).ConfigureAwait(false);
     }
 
     public bool IsActionListComplete => _macros.IsComplete;
@@ -507,6 +537,77 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     private JsonRpc RequireRpc() =>
         _jsonRpc ?? throw new NotFoundException("The printer is not connected.");
 
+    // A physical action: without an answer nobody knows whether the printer took it, so it is never sent again here.
+    private async Task RunPrintCommandAsync(
+        JsonRpc rpc, string method, object? parameters, string action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await CallAsync(rpc, method, parameters, PrintCommandTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!IsCancelled(ex, cancellationToken))
+        {
+            _logger.LogWarning(ex, "Moonraker printer {PrinterId} did not {PrintAction}", PrinterId, action);
+            throw ex switch
+            {
+                // Klipper went away with the command, unlike "Klippy Host not connected", which has the same code and means
+                // that it was not sent.
+                RemoteInvocationException { ErrorCode: 503, Message: "Klippy Disconnected" } => new UnconfirmedCommandException(LostBeforeAnswer),
+                // Not called a refusal: a macro that fails halfway has run in part.
+                _ when IsRefusal(ex) => new ValidationException("printer", $"The printer reported an error when asked to {action}: {ex.Message}"),
+                TimeoutException => new UnconfirmedCommandException(
+                    $"The printer did not answer within {PrintCommandTimeout.TotalMinutes:0} minutes, so it may or may not {action}. Check the printer before you try again."),
+                _ => new UnconfirmedCommandException(LostBeforeAnswer),
+            };
+        }
+    }
+
+    private async Task<JsonElement> RunFileCommandAsync(
+        JsonRpc rpc, string method, object? parameters, string action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await CallAsync(rpc, method, parameters, FileCommandTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!IsCancelled(ex, cancellationToken))
+        {
+            _logger.LogWarning(ex, "Moonraker printer {PrinterId} failed the file request {Method}", PrinterId, method);
+            throw new StorageUnavailableException(ex switch
+            {
+                _ when IsRefusal(ex) => $"The printer refused to {action}: {ex.Message}",
+                TimeoutException => $"The printer did not answer within {FileCommandTimeout.TotalSeconds:0} seconds. Try again.",
+                _ => $"{ConnectionLost} Try again when it is connected.",
+            });
+        }
+    }
+
+    private static bool IsRefusal(Exception ex) => ex is RemoteInvocationException or RemoteMethodNotFoundException;
+
+    // JSON-RPC reports a request the printer cancelled as a cancellation too; only the caller's own is one.
+    private static bool IsCancelled(Exception ex, CancellationToken cancellationToken) =>
+        ex is OperationCanceledException && cancellationToken.IsCancellationRequested;
+
+    // The token only ends the wait: given to JSON-RPC, a cancelled call would still wait for Moonraker's answer. So a call
+    // that was cancelled before is stopped here, and one that is given up has its late failure observed.
+    private async Task<JsonElement> CallAsync(
+        JsonRpc rpc, string method, object? parameters, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var call = rpc.InvokeWithParameterObjectAsync<JsonElement>(method, parameters, CancellationToken.None);
+        try
+        {
+            return await call.WaitAsync(timeout, _time, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!call.IsCompleted)
+            {
+                _ = call.ContinueWith(
+                    static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            }
+        }
+    }
+
     // Layers and the estimated time come from the file's metadata. Asked for here, whenever the printer reports another
     // file, rather than only when the UI happens to fetch a thumbnail (which it skips when it has one cached).
     private async Task LoadFileMetadataAsync(JsonRpc? rpc, MoonrakerListener? listener, string fileName, CancellationToken ct)
@@ -646,12 +747,13 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 }
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or ConnectionLostException or ObjectDisposedException)
+        catch (Exception ex) when (ct.IsCancellationRequested || ex is OperationCanceledException or ConnectionLostException or ObjectDisposedException)
         {
             // The session ended; the next one subscribes again.
         }
     }
 
+    // Returns when a session that had subscribed ends. Throws when it never got that far.
     private async Task RunSessionAsync(Guid printerId, ClientWebSocket ws, ITelemetrySink telemetry, CancellationToken ct)
     {
         using var session = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -704,8 +806,15 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             await SubscribeAsync(rpc, sessionListener, catalog, generation, unanswered, ct).ConfigureAwait(false);
             subscribingAgain = SubscribeWhenReadyAsync(rpc, sessionListener, catalog, ready.Reader, unanswered, sessionEnded);
 
-            // Completes when the connection drops. No polling needed.
-            await rpc.Completion.WaitAsync(ct).ConfigureAwait(false);
+            // Completes when the connection drops, and fails when it was not closed properly. No polling needed.
+            try
+            {
+                await rpc.Completion.WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Moonraker connection to printer {PrinterId} broke off", printerId);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -720,6 +829,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             _macros = new MacroCatalog();
             _jsonRpc = null;
             _listener = null;
+            sessionListener.Close();
             await session.CancelAsync().ConfigureAwait(false);
             rpc.Dispose();
             await subscribingAgain.ConfigureAwait(false);

@@ -1,0 +1,322 @@
+using System.Text.Json;
+using System.Threading.Channels;
+using OctaGrid.Connectors.Moonraker;
+using OctaGrid.Extensions.Abstractions;
+using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
+
+namespace OctaGrid.Connectors.Tests;
+
+/// <summary>
+/// A Moonraker printer that cannot be reached says so at once, and a command it refuses or does not answer fails with a
+/// message for the user.
+/// </summary>
+public class MoonrakerConnectionLossTests
+{
+    private static readonly TimeSpan Guard = TimeSpan.FromSeconds(10);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public static TheoryData<string> PrintCommands => ["start", "pause", "resume", "stop"];
+
+    public static TheoryData<string> FileCommands => ["list", "delete"];
+
+    private sealed class Session : ITelemetrySink, IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        private readonly Channel<PrinterTelemetry> _sent = Channel.CreateUnbounded<PrinterTelemetry>();
+        private readonly Task _running;
+
+        public Session(FakeMoonrakerServer server, RecordingLoggers? loggers = null, TimeProvider? time = null)
+            : this(server.Address, loggers, time)
+        {
+        }
+
+        public Session(string address, RecordingLoggers? loggers, TimeProvider? time, HttpMessageInvoker? webSockets = null)
+        {
+            Client = new MoonrakerClient(
+                new PrinterProfile(Guid.NewGuid(), MoonrakerConnector.Id, new Dictionary<string, string> { ["url"] = address }),
+                loggers,
+                webSockets,
+                time);
+            _running = Client.RunAsync(this, _stop.Token);
+        }
+
+        public MoonrakerClient Client { get; }
+
+        public void Send(PrinterTelemetry telemetry) => _sent.Writer.TryWrite(telemetry);
+
+        public async Task<PrinterTelemetry> NextAsync() => await _sent.Reader.ReadAsync(Ct).AsTask().WaitAsync(Guard, Ct);
+
+        public bool HasMore => _sent.Reader.TryPeek(out _);
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync();
+            await _running;
+            await Client.DisposeAsync();
+            _stop.Dispose();
+        }
+    }
+
+    private sealed class UnreachableHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("No route to host.");
+    }
+
+    private sealed class CountingSink : ITelemetrySink
+    {
+        public int Count { get; private set; }
+
+        public void Send(PrinterTelemetry telemetry) => Count++;
+    }
+
+    private static object PrintingStatus => new { webhooks = new { state = "ready" }, print_stats = new { state = "printing" } };
+
+    private static Task RunAsync(MoonrakerClient client, string command, CancellationToken cancellationToken) => command switch
+    {
+        "start" => client.StartPrintAsync("part.gcode", cancellationToken),
+        "pause" => client.PausePrintAsync(cancellationToken),
+        "resume" => client.ResumePrintAsync(cancellationToken),
+        "stop" => client.StopPrintAsync(cancellationToken),
+        "list" => client.ListFilesAsync(cancellationToken),
+        "delete" => client.DeleteFileAsync("part.gcode", cancellationToken),
+        _ => client.SendCommandAsync("G28", cancellationToken),
+    };
+
+    private static void AssertUnreachable(PrinterTelemetry telemetry)
+    {
+        Assert.Equal(UniversalPrinterState.Offline, telemetry.State);
+        var condition = Assert.Single(telemetry.Conditions);
+        Assert.Equal("connection.failed", condition.Code);
+        Assert.Equal(PrinterSeverity.Error, condition.Severity);
+        Assert.NotEmpty(condition.Message);
+    }
+
+    [Fact]
+    public async Task A_printer_whose_connection_drops_while_printing_is_offline_before_the_next_attempt()
+    {
+        await using var server = new FakeMoonrakerServer { Status = PrintingStatus };
+        await using var session = new Session(server, time: new TimeoutClock());
+        Assert.Equal(UniversalPrinterState.Printing, (await session.NextAsync()).State);
+
+        server.DropConnections();
+
+        AssertUnreachable(await session.NextAsync());
+    }
+
+    [Fact]
+    public async Task A_reconnect_that_reports_a_state_and_drops_before_it_is_subscribed_is_offline_again()
+    {
+        var clock = new TimeoutClock(only: TimeSpan.FromSeconds(5));
+        await using var server = new FakeMoonrakerServer(holdSubscribes: true);
+        await using var session = new Session(server, time: clock);
+        await server.SubscribeArrivedAsync(Ct);
+        server.AnswerSubscribe();
+        await session.NextAsync();
+        server.DropConnections();
+        AssertUnreachable(await session.NextAsync());
+
+        await clock.TimeOutUntilAsync(server.SubscribeArrivedAsync(Ct)).WaitAsync(Guard, Ct);
+        await server.NotifyStatusAsync(PrintingStatus, Ct);
+        Assert.Equal(UniversalPrinterState.Printing, (await session.NextAsync()).State);
+        server.DropConnections();
+
+        AssertUnreachable(await session.NextAsync());
+    }
+
+    [Fact]
+    public async Task A_printer_that_refuses_every_subscribe_is_offline_with_the_reason_and_asked_less_and_less_often()
+    {
+        var loggers = new RecordingLoggers();
+        var clock = new TimeoutClock();
+        await using var server = new FakeMoonrakerServer { SubscribeRefusal = "Klippy Host not connected" };
+        await using var session = new Session(server, loggers, clock);
+
+        var offline = await session.NextAsync();
+        AssertUnreachable(offline);
+        Assert.Contains("Klippy Host not connected", offline.Conditions[0].Message);
+
+        await loggers.WaitForAsync("in 10s", Ct).WaitAsync(Guard, Ct);
+        await clock.TimeOutUntilAsync(loggers.WaitForAsync("in 20s", Ct)).WaitAsync(Guard, Ct);
+    }
+
+    [Fact]
+    public void An_answer_that_arrives_after_the_connection_ended_does_not_put_the_old_state_back()
+    {
+        var sink = new CountingSink();
+        var listener = new MoonrakerListener(Guid.NewGuid(), sink);
+        listener.OnStatusQueried(JsonSerializer.SerializeToElement(new { print_stats = new { state = "printing", filename = "part.gcode" } }));
+        Assert.Equal(1, sink.Count);
+
+        listener.Close();
+        listener.OnFileMetadata("part.gcode", 60, new LayerMetadata(LayerCount: 10));
+        listener.OnStatusUpdate(JsonSerializer.SerializeToElement(new { print_stats = new { state = "paused" } }), 0);
+        listener.OnStatusQueried(JsonSerializer.SerializeToElement(new { print_stats = new { state = "paused" } }));
+
+        Assert.Equal(1, sink.Count);
+    }
+
+    [Fact]
+    public async Task A_printer_that_stays_off_is_reported_once_however_often_it_is_tried()
+    {
+        var loggers = new RecordingLoggers();
+        var clock = new TimeoutClock();
+        using var unreachable = new HttpMessageInvoker(new UnreachableHandler());
+        await using var session = new Session("192.0.2.1", loggers, clock, unreachable);
+
+        AssertUnreachable(await session.NextAsync());
+
+        await clock.TimeOutUntilAsync(loggers.WaitForAsync("in 60s", Ct)).WaitAsync(Guard, Ct);
+        Assert.False(session.HasMore);
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintCommands))]
+    public async Task A_refused_print_command_passes_on_the_reason(string command)
+    {
+        await using var server = new FakeMoonrakerServer { CommandRefusal = "Must home axis first" };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => RunAsync(session.Client, command, Ct));
+
+        Assert.Contains("Must home axis first", error.Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintCommands))]
+    public async Task A_print_command_that_Klipper_dropped_is_unconfirmed(string command)
+    {
+        await using var server = new FakeMoonrakerServer { CommandRefusal = "Klippy Disconnected", CommandRefusalCode = 503 };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => RunAsync(session.Client, command, Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(FileCommands))]
+    public async Task A_refused_file_command_passes_on_the_reason(string command)
+    {
+        await using var server = new FakeMoonrakerServer { CommandRefusal = "File is in use" };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var error = await Assert.ThrowsAsync<StorageUnavailableException>(() => RunAsync(session.Client, command, Ct));
+
+        Assert.Contains("File is in use", error.Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintCommands))]
+    public async Task A_print_command_without_an_answer_is_unconfirmed_and_sent_once(string command)
+    {
+        var clock = new TimeoutClock();
+        await using var server = new FakeMoonrakerServer { HoldCommands = true };
+        await using var session = new Session(server, time: clock);
+        await session.NextAsync();
+
+        var running = RunAsync(session.Client, command, Ct);
+        await server.CommandArrivedAsync(Ct);
+
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => clock.TimeOutUntilAsync(running).WaitAsync(Guard, Ct));
+        Assert.Single(server.Commands);
+    }
+
+    [Theory]
+    [MemberData(nameof(FileCommands))]
+    public async Task A_file_command_without_an_answer_fails_in_time(string command)
+    {
+        var clock = new TimeoutClock();
+        await using var server = new FakeMoonrakerServer { HoldCommands = true };
+        await using var session = new Session(server, time: clock);
+        await session.NextAsync();
+
+        var running = RunAsync(session.Client, command, Ct);
+        await server.CommandArrivedAsync(Ct);
+
+        await Assert.ThrowsAsync<StorageUnavailableException>(() => clock.TimeOutUntilAsync(running).WaitAsync(Guard, Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintCommands))]
+    [InlineData("command")]
+    public async Task A_command_cut_off_by_a_dropped_connection_is_unconfirmed(string command)
+    {
+        await using var server = new FakeMoonrakerServer { HoldCommands = true };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var running = RunAsync(session.Client, command, Ct);
+        await server.CommandArrivedAsync(Ct);
+        server.DropConnections();
+
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => running.WaitAsync(Guard, Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(FileCommands))]
+    public async Task A_file_command_cut_off_by_a_dropped_connection_says_so(string command)
+    {
+        await using var server = new FakeMoonrakerServer { HoldCommands = true };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var running = RunAsync(session.Client, command, Ct);
+        await server.CommandArrivedAsync(Ct);
+        server.DropConnections();
+
+        await Assert.ThrowsAsync<StorageUnavailableException>(() => running.WaitAsync(Guard, Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintCommands))]
+    [MemberData(nameof(FileCommands))]
+    [InlineData("command")]
+    public async Task A_cancelled_command_stops_waiting_for_the_printer(string command)
+    {
+        await using var server = new FakeMoonrakerServer { HoldCommands = true };
+        await using var session = new Session(server);
+        await session.NextAsync();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var running = RunAsync(session.Client, command, cancel.Token);
+        await server.CommandArrivedAsync(Ct);
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(Guard, Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintCommands))]
+    [MemberData(nameof(FileCommands))]
+    [InlineData("command")]
+    public async Task A_command_cancelled_before_it_is_sent_never_reaches_the_printer(string command)
+    {
+        await using var server = new FakeMoonrakerServer();
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(session.Client, command, new CancellationToken(canceled: true)));
+
+        await server.SettleAsync(Ct);
+        Assert.Empty(server.Commands);
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintCommands))]
+    [MemberData(nameof(FileCommands))]
+    [InlineData("command")]
+    public async Task A_command_the_printer_takes_succeeds(string command)
+    {
+        await using var server = new FakeMoonrakerServer();
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await RunAsync(session.Client, command, Ct);
+
+        Assert.Single(server.Commands);
+    }
+}
