@@ -471,7 +471,8 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// Replaces what users set about the printers' actions, by printer. A printer that is not listed has nothing set.
     /// The actions users wrote are offered only by printers whose connector takes console commands or runs them itself
     /// (<see cref="IUserActions"/>), and only those <see cref="UserPrinterActionRules"/> accepts; a change
-    /// <see cref="PrinterActionOverrideRules"/> refuses is skipped. Raises <see cref="ActionsChanged"/> for each running
+    /// <see cref="PrinterActionOverrideRules"/> refuses is skipped, unless only its list of states is empty: that action
+    /// runs in no state. Raises <see cref="ActionsChanged"/> for each running
     /// printer whose settings differ from the ones it had.
     /// </summary>
     public void SetActionSettings(IReadOnlyDictionary<Guid, PrinterActionSettings> settings)
@@ -779,7 +780,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         }
     }
 
-    // The changes the backend pushed for the printer that pass the rules.
+    // The changes the backend pushed for the printer that pass the rules, also those left with no states.
     private List<PrinterActionOverride> OverridesOf(Guid printerId)
     {
         if (!_actionSettings.TryGetValue(printerId, out var settings))
@@ -789,7 +790,10 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         return settings.Overrides.Where(o =>
         {
-            if (PrinterActionOverrideRules.Validate(o).Count == 0)
+            // No states are left when this agent knows none of the chosen ones. The change still applies, so the action
+            // runs in no state; without it, the action would run in the connector's.
+            var checkedChange = o.AvailableStates is { Count: 0 } ? o with { AvailableStates = null } : o;
+            if (PrinterActionOverrideRules.Validate(checkedChange).Count == 0)
             {
                 return true;
             }

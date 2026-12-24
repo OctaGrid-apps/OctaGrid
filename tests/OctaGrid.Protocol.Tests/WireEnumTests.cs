@@ -1,8 +1,10 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Notifications;
+using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Extensions;
@@ -222,6 +224,31 @@ public sealed class WireEnumTests
         Assert.Equal(UniversalPrinterState.Offline, back.Current);
         Assert.Equal(sample.PrinterId, back.PrinterId);
         Assert.Equal(sample.OccurredAt, back.OccurredAt);
+    }
+
+    [Theory]
+    [InlineData("\"Critical\"")]
+    [InlineData("\"4096\"")]
+    [InlineData("4096")]
+    public void An_unknown_danger_never_becomes_what_a_user_may_run(string maxDanger)
+    {
+        var run = new PrinterActionRun("purge", new Dictionary<string, string>());
+        AgentRequest[] requests =
+        [
+            new RunPrinterActionRequest(Guid.NewGuid(), run, PrinterActionDanger.Medium),
+            new RunConfirmedPrinterActionRequest(Guid.NewGuid(), run, PrinterActionDanger.Medium),
+        ];
+
+        foreach (var request in requests)
+        {
+            var node = JsonSerializer.SerializeToNode(request, Json)!;
+            Assert.Equal("Medium", (string?)node["maxDanger"]);
+            Assert.Equal(request.GetType(), node.Deserialize<AgentRequest>(Json)!.GetType());
+
+            node["maxDanger"] = JsonNode.Parse(maxDanger);
+
+            Assert.Throws<JsonException>(() => node.Deserialize<AgentRequest>(Json));
+        }
     }
 
     [Fact]

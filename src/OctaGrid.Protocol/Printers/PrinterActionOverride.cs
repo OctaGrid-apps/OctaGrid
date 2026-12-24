@@ -29,7 +29,10 @@ public sealed record PrinterActionOverride(string ActionId)
     /// </summary>
     public PrinterActionDanger? Danger { get; init; }
 
-    /// <summary>The printer states in which the action may run; null keeps the connector's.</summary>
+    /// <summary>
+    /// The printer states in which the action may run; null keeps the connector's. An empty list cannot be saved, but it is
+    /// what an agent reads when it knows none of the chosen states: the action then runs in none.
+    /// </summary>
     [JsonConverter(typeof(WireEnumListConverter<UniversalPrinterState>))]
     public IReadOnlyList<UniversalPrinterState>? AvailableStates { get; init; }
 
