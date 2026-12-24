@@ -7,7 +7,7 @@ namespace OctaGrid.Agent.Core.Link;
 
 /// <summary>
 /// Holds files the agent hands out in pieces (a file copied from a printer) in temporary files until they are read to
-/// the end. Downloads are bounded in size and forgotten when nothing is asked for a while, so a reader that stops
+/// the end. Downloads are bounded in size and number, and forgotten when nothing is asked for a while, so a reader that stops
 /// halfway leaves nothing behind.
 /// </summary>
 /// <remarks>
@@ -19,18 +19,24 @@ public sealed class AgentDownloads : IDisposable
     /// <summary>The most bytes handed out in one piece.</summary>
     public const int MaxChunkSize = 64 * 1024;
 
+    /// <summary>The most pieces of one download that may be asked for at once.</summary>
+    public const int MaxChunksInFlight = 8;
+
     /// <summary>The most bytes one download may hold unless the host sets another limit.</summary>
     public const long DefaultMaxBytes = 1024L * 1024 * 1024;
 
     private const string FileExtension = ".download";
 
+    private static readonly TimeSpan CleanupInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromMinutes(10);
 
+    private readonly ITimer _cleanup;
     private readonly ConcurrentDictionary<Guid, Download> _downloads = new();
     private readonly string _folder;
     private readonly TimeSpan _idleTimeout;
     private readonly ILogger<AgentDownloads> _logger;
     private readonly long _maxBytes;
+    private readonly TransferRoom _room = new("download");
     private readonly TimeProvider _time;
     private volatile bool _disposed;
 
@@ -53,6 +59,7 @@ public sealed class AgentDownloads : IDisposable
         _idleTimeout = idleTimeout ?? DefaultIdleTimeout;
         _time = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<AgentDownloads>.Instance;
+        _cleanup = _time.CreateTimer(_ => DiscardIdleDownloads(), null, CleanupInterval, CleanupInterval);
     }
 
     /// <summary>The downloads that are held now; for tests.</summary>
@@ -63,33 +70,46 @@ public sealed class AgentDownloads : IDisposable
     /// Nothing is kept when <paramref name="fill"/> fails or is cancelled.
     /// </summary>
     /// <returns>The id the pieces are asked for by, and the size of the content.</returns>
-    /// <exception cref="ValidationException">The content is larger than the limit, or the folder is a link or belongs to another account.</exception>
+    /// <exception cref="ValidationException">The content is larger than the limit, other downloads leave no room, or the folder is a link or belongs to another account.</exception>
     public async Task<(Guid DownloadId, long Length)> BeginAsync(Func<Stream, CancellationToken, Task> fill, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fill);
         ObjectDisposedException.ThrowIf(_disposed, this);
         DiscardIdleDownloads();
 
-        PrivateFolder.CreateForRequest(_folder, "download");
-        PrivateFolder.DeleteLeftovers(_folder, _time, FileExtension);
         var id = Guid.NewGuid();
-        var file = PrivateFolder.CreateFile(
-            Path.Combine(_folder, $"{id:N}{FileExtension}"),
-            FileAccess.ReadWrite,
-            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        var place = _room.Take(0);
+        FileStream? file = null;
         try
         {
-            await fill(new BoundedStream(file, _maxBytes), cancellationToken);
+            PrivateFolder.CreateForRequest(_folder, "download");
+            PrivateFolder.DeleteLeftovers(_folder, _time, FileExtension);
+            file = PrivateFolder.CreateFile(
+                Path.Combine(_folder, $"{id:N}{FileExtension}"),
+                FileAccess.ReadWrite,
+                FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+            await fill(new BoundedStream(file, _maxBytes, place), cancellationToken);
             await file.FlushAsync(cancellationToken);
-            file.Position = 0;
         }
         catch
         {
-            await file.DisposeAsync();
+            try
+            {
+                if (file is not null)
+                {
+                    await file.DisposeAsync();
+                }
+            }
+            finally
+            {
+                place.Dispose();
+            }
+
             throw;
         }
 
-        var download = new Download(file, _time.GetUtcNow());
+        var length = file.Length;
+        var download = new Download(file, length, place, _time.GetUtcNow());
         _downloads[id] = download;
 
         // Disposed while the file was filled: Dispose may have missed it, so whoever removes it first closes it.
@@ -99,14 +119,15 @@ public sealed class AgentDownloads : IDisposable
             throw new ObjectDisposedException(nameof(AgentDownloads));
         }
 
-        return (id, download.Stream!.Length);
+        return (id, length);
     }
 
     /// <summary>
-    /// The next piece of a download: at most <see cref="MaxChunkSize"/> bytes, and empty once all was read, after which
-    /// the download is gone.
+    /// A piece of a download: <see cref="MaxChunkSize"/> bytes, or what is left for the last one. Each is handed out once,
+    /// up to <see cref="MaxChunksInFlight"/> of them in any order. The piece after the last is empty, and after it the
+    /// download is gone, so it is refused while another is still to be read.
     /// </summary>
-    /// <exception cref="ValidationException">The download is unknown, or the piece is not the next one.</exception>
+    /// <exception cref="ValidationException">The download is unknown, or the piece was read before or is too far ahead.</exception>
     public async Task<byte[]> ReadAsync(Guid downloadId, int sequence, CancellationToken cancellationToken)
     {
         if (!_downloads.TryGetValue(downloadId, out var download))
@@ -122,14 +143,22 @@ public sealed class AgentDownloads : IDisposable
                 throw Unknown();
             }
 
-            if (sequence != download.NextSequence)
+            var offset = (long)sequence * MaxChunkSize;
+            var ahead = (long)sequence - download.NextSequence;
+            if (ahead is < 0 or >= MaxChunksInFlight || (ahead > 0 && offset >= download.Length) || download.ReadEarly.Contains(sequence))
             {
                 throw new ValidationException("download", $"Expected a request for piece {download.NextSequence} of the download but got {sequence}.");
             }
 
-            var buffer = new byte[(int)Math.Min(MaxChunkSize, download.Stream.Length - download.Stream.Position)];
+            var buffer = new byte[(int)Math.Clamp(download.Length - offset, 0, MaxChunkSize)];
+            download.Stream.Position = offset;
             await download.Stream.ReadExactlyAsync(buffer, cancellationToken);
-            download.NextSequence++;
+            download.ReadEarly.Add(sequence);
+            while (download.ReadEarly.Remove(download.NextSequence))
+            {
+                download.NextSequence++;
+            }
+
             download.LastActivity = _time.GetUtcNow();
 
             if (buffer.Length == 0 && _downloads.TryRemove(downloadId, out _))
@@ -165,9 +194,13 @@ public sealed class AgentDownloads : IDisposable
         }
     }
 
+    /// <summary>Discards every download, because its reader is gone.</summary>
+    public Task AbortAllAsync() => Task.WhenAll(_downloads.Keys.Select(AbortAsync));
+
     public void Dispose()
     {
         _disposed = true;
+        _cleanup.Dispose();
         foreach (var id in _downloads.Keys)
         {
             if (_downloads.TryRemove(id, out var download))
@@ -214,19 +247,22 @@ public sealed class AgentDownloads : IDisposable
         {
             download.Stream?.Dispose();
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "Could not delete the temporary file of a download");
         }
 
         download.Stream = null;
+        download.Place.Dispose();
     }
 
     private sealed class Download
     {
-        public Download(Stream stream, DateTimeOffset now)
+        public Download(Stream stream, long length, TransferRoom.Place place, DateTimeOffset now)
         {
             Stream = stream;
+            Length = length;
+            Place = place;
             LastActivity = now;
         }
 
@@ -234,7 +270,15 @@ public sealed class AgentDownloads : IDisposable
 
         public DateTimeOffset LastActivity { get; set; }
 
+        public long Length { get; }
+
+        /// <summary>The first piece that was not read yet.</summary>
         public int NextSequence { get; set; }
+
+        public TransferRoom.Place Place { get; }
+
+        /// <summary>Pieces after <see cref="NextSequence"/> that were read already.</summary>
+        public HashSet<int> ReadEarly { get; } = [];
 
         public Stream? Stream { get; set; }
     }
@@ -247,11 +291,13 @@ public sealed class AgentDownloads : IDisposable
     {
         private readonly Stream _inner;
         private readonly long _maxBytes;
+        private readonly TransferRoom.Place _place;
 
-        public BoundedStream(Stream inner, long maxBytes)
+        public BoundedStream(Stream inner, long maxBytes, TransferRoom.Place place)
         {
             _inner = inner;
             _maxBytes = maxBytes;
+            _place = place;
         }
 
         public override bool CanRead => false;
@@ -299,6 +345,8 @@ public sealed class AgentDownloads : IDisposable
             {
                 throw new ValidationException("fileName", $"The file is too large to download. The limit is {_maxBytes / (1024 * 1024)} MB.");
             }
+
+            _place.GrowTo(_inner.Position + count);
         }
     }
 }

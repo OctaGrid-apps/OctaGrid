@@ -47,9 +47,11 @@ public static class AgentHosting
         services.AddSingleton<AgentNotificationHub>();
         services.AddSingleton(sp => new AgentUploads(
             options().UploadsFolder ?? Path.Combine(AgentLocalData.Temporary, "uploads"),
+            timeProvider: sp.GetService<TimeProvider>(),
             logger: sp.GetService<ILogger<AgentUploads>>()));
         services.AddSingleton(sp => new AgentDownloads(
             options().DownloadsFolder ?? Path.Combine(AgentLocalData.Temporary, "downloads"),
+            timeProvider: sp.GetService<TimeProvider>(),
             logger: sp.GetService<ILogger<AgentDownloads>>()));
         services.AddSingleton(sp => new PrinterFileCache(
             options().FileCacheFolder ?? PrinterFileCache.DefaultRoot,

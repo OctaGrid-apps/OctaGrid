@@ -7,4 +7,7 @@ namespace OctaGrid.Protocol.AgentLink.Requests;
 /// request that uses it (<see cref="StorePrinterFileRequest"/> or <see cref="InstallExtensionRequest"/>) ends it.
 /// </summary>
 /// <param name="Length">The total size in bytes when it is known, so the agent can refuse what is too large before receiving it.</param>
-public sealed record BeginUploadRequest(long? Length) : AgentRequest<UploadStartedReply>;
+/// <param name="ChunksInFlight">
+/// How many pieces the sender would like to have under way at once. The agent answers with how many it takes.
+/// </param>
+public sealed record BeginUploadRequest(long? Length, int ChunksInFlight = 1) : AgentRequest<UploadStartedReply>;

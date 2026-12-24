@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using OctaGrid.Agent.Core.Link;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Agent.Core.Tests;
 
@@ -133,6 +134,61 @@ public sealed class AgentUploadsTests : IDisposable
         await Assert.ThrowsAsync<ValidationException>(() => uploads.AppendAsync(abandoned, 1, new byte[] { 2 }, Ct));
         Assert.Single(FilesOnDisk());
         await uploads.AbortAsync(fresh);
+    }
+
+    [Fact]
+    public async Task An_upload_that_received_nothing_for_a_while_is_discarded_without_another_one()
+    {
+        var time = new ManualTimeProvider();
+        using var uploads = new AgentUploads(_folder, idleTimeout: TimeSpan.FromMinutes(10), timeProvider: time);
+        var id = uploads.Begin(null);
+        time.Advance(TimeSpan.FromMinutes(9));
+        await uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct);
+
+        time.Advance(TimeSpan.FromMinutes(9));
+        Assert.Single(FilesOnDisk());
+        time.Advance(TimeSpan.FromMinutes(3));
+
+        Assert.Empty(FilesOnDisk());
+        await Assert.ThrowsAsync<ValidationException>(() => uploads.CompleteAsync(id, null, Ct));
+    }
+
+    [Fact]
+    public async Task Uploads_over_the_limit_are_refused_until_another_ends()
+    {
+        using var uploads = new AgentUploads(_folder);
+        var held = new List<Guid>();
+        for (var i = 0; i < 8; i++)
+        {
+            held.Add(uploads.Begin(null));
+        }
+
+        Assert.Throws<ValidationException>(() => uploads.Begin(null));
+        Assert.Equal(8, FilesOnDisk().Length);
+
+        // A finished upload still takes up room, until what uses it is done with the file.
+        var received = await uploads.CompleteAsync(held[0], null, Ct);
+        Assert.Throws<ValidationException>(() => uploads.Begin(null));
+        received.Dispose();
+        received.Dispose();
+        await uploads.AbortAsync(uploads.Begin(null));
+        await uploads.AbortAsync(held[1]);
+        uploads.Begin(null);
+        uploads.Begin(null);
+        Assert.Throws<ValidationException>(() => uploads.Begin(null));
+    }
+
+    [Fact]
+    public async Task Uploads_that_would_together_take_too_much_room_are_refused_before_anything_is_sent()
+    {
+        using var uploads = new AgentUploads(_folder);
+        var held = Enumerable.Range(0, 4).Select(_ => uploads.Begin(AgentUploads.DefaultMaxBytes)).ToList();
+
+        Assert.Throws<ValidationException>(() => uploads.Begin(1));
+        Assert.Equal(4, FilesOnDisk().Length);
+
+        await uploads.AbortAsync(held[0]);
+        uploads.Begin(1);
     }
 
     [Fact]
@@ -321,6 +377,78 @@ public sealed class AgentUploadsTests : IDisposable
         Assert.False(stream.DisposedDuringWrite);
         Assert.Empty(FilesOnDisk());
         await Assert.ThrowsAsync<ValidationException>(() => uploads.AppendAsync(id, 1, new byte[] { 2 }, Ct));
+    }
+
+    [Fact]
+    public async Task An_upload_whose_file_cannot_be_written_leaves_nothing_behind()
+    {
+        using var uploads = new AgentUploads(_folder) { OpenFile = path => new FullDiskStream(path, failingWrite: 0) };
+        var id = uploads.Begin(1);
+        await Assert.ThrowsAsync<IOException>(() => uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct));
+
+        await uploads.AbortAsync(id);
+
+        Assert.Empty(FilesOnDisk());
+    }
+
+    [Fact]
+    public async Task An_upload_with_a_failed_write_takes_no_more_pieces_and_is_never_used()
+    {
+        using var uploads = new AgentUploads(_folder) { OpenFile = path => new FullDiskStream(path, failingWrite: 1) };
+        var id = uploads.Begin(null, chunksInFlight: 8);
+        await uploads.AppendAsync(id, 0, new byte[] { 1 }, Ct);
+        await Assert.ThrowsAsync<IOException>(() => uploads.AppendAsync(id, 1, new byte[] { 2 }, Ct));
+
+        await Assert.ThrowsAsync<ValidationException>(() => uploads.AppendAsync(id, 2, new byte[] { 3 }, Ct));
+        await Assert.ThrowsAsync<ValidationException>(() => uploads.CompleteAsync(id, null, Ct));
+
+        Assert.Empty(FilesOnDisk());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task An_upload_of_another_size_than_announced_is_not_used(int received)
+    {
+        using var uploads = new AgentUploads(_folder);
+        var id = uploads.Begin(2);
+        await uploads.AppendAsync(id, 0, new byte[received], Ct);
+
+        await Assert.ThrowsAsync<ValidationException>(() => uploads.CompleteAsync(id, null, Ct));
+
+        Assert.Empty(FilesOnDisk());
+    }
+
+    /// <summary>A file stream with one write that fails halfway, and that fails again when it is closed.</summary>
+    private sealed class FullDiskStream : FileStream
+    {
+        private readonly int _failingWrite;
+        private int _writes;
+
+        public FullDiskStream(string path, int failingWrite)
+            : base(path, FileMode.CreateNew)
+        {
+            _failingWrite = failingWrite;
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await base.WriteAsync(buffer, cancellationToken);
+            if (_writes++ == _failingWrite)
+            {
+                throw new IOException("The disk is full.");
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            var open = CanWrite;
+            base.Dispose(disposing);
+            if (disposing && open)
+            {
+                throw new IOException("The disk is full.");
+            }
+        }
     }
 
     /// <summary>A file stream that calls back once, right after its file was closed.</summary>

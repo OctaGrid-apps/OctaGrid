@@ -107,7 +107,7 @@ internal static class AgentMessageSamples
         new GetDeveloperFolderRequest(),
         new SetDeveloperFolderRequest("/home/dev/ext"),
         new ReloadDeveloperExtensionsRequest(),
-        new BeginUploadRequest(1024),
+        new BeginUploadRequest(1024, ChunksInFlight: 8),
         new UploadChunkRequest(UploadId, 0, [1, 2, 3]),
         new AbortUploadRequest(UploadId),
         new CancelRequest(UploadId),
@@ -155,8 +155,8 @@ internal static class AgentMessageSamples
         ]),
         new ExtensionChangeReply(ExtensionInstallResult.Ok("acme.printer", "Installed")),
         new DeveloperFolderReply(null),
-        new UploadStartedReply(UploadId, 65536),
-        new DownloadStartedReply(DownloadId, 1_048_576),
+        new UploadStartedReply(UploadId, 65536, ChunksInFlight: 8),
+        new DownloadStartedReply(DownloadId, 1_048_576, ChunkSize: 65536, ChunksInFlight: 8),
         new DownloadChunkReply([1, 2, 3]),
         new PrinterActionsReply(
         [

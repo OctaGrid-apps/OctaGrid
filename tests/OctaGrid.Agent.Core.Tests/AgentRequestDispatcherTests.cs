@@ -9,6 +9,7 @@ using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Notifications;
+using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Printers;
@@ -747,6 +748,116 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Pieces_sent_together_are_stored_in_order_whatever_order_they_arrive_in()
+    {
+        var session = await StartPrinterAsync();
+        var started = await Ask(new BeginUploadRequest(6, ChunksInFlight: 100));
+        Assert.Equal(8, started.ChunksInFlight);
+
+        await Ask(new UploadChunkRequest(started.UploadId, 2, [5, 6]));
+        await Ask(new UploadChunkRequest(started.UploadId, 1, [3, 4]));
+        await Ask(new UploadChunkRequest(started.UploadId, 0, [1, 2]));
+        await Ask(new StorePrinterFileRequest(_printer.PrinterId, started.UploadId, "part.gcode"));
+
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6 }, session.Stored["part.gcode"]);
+    }
+
+    [Fact]
+    public async Task An_upload_with_a_missing_piece_is_not_stored()
+    {
+        var session = await StartPrinterAsync();
+        var started = await Ask(new BeginUploadRequest(null, ChunksInFlight: 8));
+        await Ask(new UploadChunkRequest(started.UploadId, 1, [3, 4]));
+
+        Assert.False((await Send(new UploadChunkRequest(started.UploadId, 1, [3, 4]))).Succeeded);
+        Assert.False((await Send(new UploadChunkRequest(started.UploadId, 8, [9]))).Succeeded);
+        Assert.False((await Send(new StorePrinterFileRequest(_printer.PrinterId, started.UploadId, "part.gcode"))).Succeeded);
+
+        Assert.Empty(session.Stored);
+        Assert.Empty(Directory.GetFiles(_uploadFolder));
+    }
+
+    [Fact]
+    public async Task Transfers_are_discarded_when_the_connection_is_lost()
+    {
+        var session = await StartPrinterAsync();
+        session.Stored["part.gcode"] = [1, 2, 3];
+        var connection = _dispatcher.Connect(_ => { });
+        await Ask(new BeginUploadRequest(3));
+        await Ask(new DownloadPrinterFileRequest(_printer.PrinterId, "part.gcode"));
+
+        connection.Dispose();
+
+        Assert.Empty(Directory.GetFiles(_uploadFolder));
+        Assert.Empty(Directory.GetFiles(_downloadFolder));
+    }
+
+    [Fact]
+    public async Task An_old_connection_that_ends_late_keeps_the_transfers_of_the_new_one()
+    {
+        var old = _dispatcher.Connect(_ => { });
+        using var connection = _dispatcher.Connect(_ => { });
+        var started = await Ask(new BeginUploadRequest(3));
+
+        old.Dispose();
+
+        await Ask(new UploadChunkRequest(started.UploadId, 0, [1, 2, 3]));
+    }
+
+    [Fact]
+    public async Task A_connection_opened_while_the_transfers_of_a_lost_one_are_discarded_keeps_its_own()
+    {
+        var session = await StartPrinterAsync();
+        session.Stored["part.gcode"] = [1, 2, 3];
+        AgentRequestDispatcher? dispatcher = null;
+        Task<AgentReplyEnvelope>? started = null;
+        Task<AgentReplyEnvelope> Dispatch(AgentRequest request) =>
+            dispatcher!.DispatchAsync(new AgentRequestEnvelope(Guid.NewGuid(), Guid.NewGuid(), request), TestContext.Current.CancellationToken);
+        using var uploads = new AgentUploads(_uploadFolder)
+        {
+            OpenFile = path => new ClosingStream(path, () =>
+            {
+                // Without protection the new connection opens, and starts its download, within this wait.
+                started = Task.Run(() =>
+                {
+                    dispatcher!.Connect(_ => { });
+                    return Dispatch(new DownloadPrinterFileRequest(_printer.PrinterId, "part.gcode"));
+                });
+                started.Wait(TimeSpan.FromMilliseconds(500));
+            }),
+        };
+        using var own = dispatcher = new AgentRequestDispatcher(_worker, uploads, _downloads, _hub);
+        var lost = dispatcher.Connect(_ => { });
+        await Dispatch(new BeginUploadRequest(3));
+
+        lost.Dispose();
+
+        var download = Assert.IsType<DownloadStartedReply>((await started!).Reply);
+        var piece = await Dispatch(new DownloadChunkRequest(download.DownloadId, 0));
+        Assert.Equal(new byte[] { 1, 2, 3 }, Assert.IsType<DownloadChunkReply>(piece.Reply).Data);
+    }
+
+    [Fact]
+    public async Task An_upload_cancelled_while_it_starts_is_not_kept()
+    {
+        using var stop = new CancellationTokenSource();
+        using var uploads = new AgentUploads(_uploadFolder)
+        {
+            OpenFile = path =>
+            {
+                stop.Cancel();
+                return new FileStream(path, FileMode.CreateNew);
+            },
+        };
+        using var dispatcher = new AgentRequestDispatcher(_worker, uploads, _downloads, _hub);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dispatcher.DispatchAsync(
+            new AgentRequestEnvelope(Guid.NewGuid(), Guid.NewGuid(), new BeginUploadRequest(3)), stop.Token));
+
+        Assert.Empty(Directory.GetFiles(_uploadFolder));
+    }
+
+    [Fact]
     public async Task An_error_the_app_understands_comes_back_as_an_error_not_an_exception()
     {
         await StartPrinterAsync();
@@ -1205,5 +1316,23 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         hub.Publish(new ConnectorsChanged([]));
 
         Assert.Equal(1, received);
+    }
+
+    /// <summary>A file stream that calls back once, right after its file was closed.</summary>
+    private sealed class ClosingStream : FileStream
+    {
+        private Action? _closed;
+
+        public ClosingStream(string path, Action closed)
+            : base(path, FileMode.CreateNew)
+        {
+            _closed = closed;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            Interlocked.Exchange(ref _closed, null)?.Invoke();
+        }
     }
 }
