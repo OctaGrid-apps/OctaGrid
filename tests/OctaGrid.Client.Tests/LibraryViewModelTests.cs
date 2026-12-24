@@ -1,4 +1,5 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Converters;
 using OctaGrid.Client.DesignTime;
@@ -8,6 +9,7 @@ using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Library;
+using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Permissions;
 
 namespace OctaGrid.Client.Tests;
@@ -242,6 +244,69 @@ public class LibraryViewModelTests
     }
 
     [Fact]
+    public async Task Many_changes_during_a_read_are_followed_by_one_more_read() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var page = await Loaded();
+            var reads = _library.Loads;
+            var answer = _library.HoldLoads();
+
+            for (var i = 0; i < 20; i++)
+            {
+                WeakReferenceMessenger.Default.Send(new LibraryEntityChanged(
+                    new EntityChanged(EntityTypes.LibraryFile, Guid.NewGuid(), 1, ChangeKind.Deleted, _state.SelectedWorkspace!.Id)));
+            }
+
+            Assert.Equal(reads + 1, _library.Loads);
+            _library.AddFile("added meanwhile.gcode");
+            answer.SetResult();
+            await Signals.Until(page, () => page.Files.Count == 1);
+
+            Assert.Equal(reads + 2, _library.Loads);
+        });
+
+    [Fact]
+    public async Task A_change_during_the_first_read_is_shown() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var page = new LibraryViewModel(_library, _state, new ByteArrayImageCache(), _notifications);
+            var answer = _library.HoldLoads();
+            var loading = page.LoadDataCommand.ExecuteAsync(null);
+
+            _library.AddFile("added meanwhile.gcode");
+            WeakReferenceMessenger.Default.Send(new LibraryEntityChanged(
+                new EntityChanged(EntityTypes.LibraryFile, Guid.NewGuid(), 1, ChangeKind.Upserted, _state.SelectedWorkspace!.Id)));
+            answer.SetResult();
+            await loading;
+            await Signals.Until(page, () => !page.IsLoading);
+
+            Assert.Equal("added meanwhile.gcode", Assert.Single(page.Files).Name);
+        });
+
+    [Fact]
+    public async Task A_second_move_does_not_cancel_the_first() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var parts = _library.AddFolder("Parts");
+            _library.AddFile("a.gcode");
+            _library.AddFile("b.gcode");
+            var page = await Loaded();
+            var release = new Queue<TaskCompletionSource>([new(), new()]);
+            var (releaseFirst, releaseSecond) = (release.First(), release.Last());
+            _library.BeforeMove = () => release.Dequeue().Task;
+
+            var first = page.MoveCommand.ExecuteAsync(new LibraryMoveRequest(page.Files[0], parts));
+            var second = page.MoveCommand.ExecuteAsync(new LibraryMoveRequest(page.Files[1], parts));
+            // One after the other: without the UI thread both would go on at the same time.
+            releaseFirst.SetResult();
+            await first;
+            releaseSecond.SetResult();
+            await second;
+
+            Assert.Equal(2, _library.Moves);
+        });
+
+    [Fact]
     public async Task Dropping_something_where_it_already_is_changes_nothing()
     {
         var parts = _library.AddFolder("Parts");
@@ -301,6 +366,7 @@ public class LibraryViewModelTests
 
     internal sealed class FakeLibrary : ILibraryClient
     {
+        private Task _loads = Task.CompletedTask;
         private long _version;
 
         public FakeLibrary()
@@ -324,7 +390,19 @@ public class LibraryViewModelTests
 
         public Action? AfterAdd { get; set; }
 
+        public Func<Task>? BeforeMove { get; set; }
+
         public int Moves { get; private set; }
+
+        public int Loads { get; private set; }
+
+        /// <summary>Makes reads of the library answer only once the returned source completes.</summary>
+        public TaskCompletionSource HoldLoads()
+        {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _loads = release.Task;
+            return release;
+        }
 
         public Guid AddFolder(string name, Guid? parent = null)
         {
@@ -342,10 +420,13 @@ public class LibraryViewModelTests
 
         public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
-        public Task<LibraryResponse> GetLibraryAsync(Guid workspaceId, CancellationToken cancellationToken) =>
-            LoadFailure is { } failure
-                ? Task.FromException<LibraryResponse>(failure)
-                : Task.FromResult(new LibraryResponse(RootId, [.. Folders], [.. Files], Files.Count));
+        public async Task<LibraryResponse> GetLibraryAsync(Guid workspaceId, CancellationToken cancellationToken)
+        {
+            Loads++;
+            var library = new LibraryResponse(RootId, [.. Folders], [.. Files], Files.Count);
+            await _loads;
+            return LoadFailure is { } failure ? throw failure : library;
+        }
 
         public async Task<LibraryFileResponse> AddFileAsync(Guid folderId, Stream content, string fileName, CancellationToken cancellationToken)
         {
@@ -368,10 +449,16 @@ public class LibraryViewModelTests
         public Task<LibraryFileResponse> RenameFileAsync(Guid fileId, string name, long version, CancellationToken cancellationToken) =>
             ChangeFailure is { } failure ? Task.FromException<LibraryFileResponse>(failure) : Task.FromResult(Files[0] with { Name = name });
 
-        public Task<LibraryFileResponse> MoveFileAsync(Guid fileId, Guid folderId, long version, CancellationToken cancellationToken)
+        public async Task<LibraryFileResponse> MoveFileAsync(Guid fileId, Guid folderId, long version, CancellationToken cancellationToken)
         {
+            if (BeforeMove is { } wait)
+            {
+                await wait();
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
             Moves++;
-            return Task.FromResult(Files[0] with { FolderId = folderId });
+            return Files[0] with { FolderId = folderId };
         }
 
         public Task SendToPrinterAsync(Guid fileId, Guid printerId, CancellationToken cancellationToken) => Task.CompletedTask;

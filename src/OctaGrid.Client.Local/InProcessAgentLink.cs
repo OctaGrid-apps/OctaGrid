@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Agent.Core.Link;
 using OctaGrid.Application.Agents;
 using OctaGrid.Protocol.AgentLink;
+using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Agents;
 
 namespace OctaGrid.Client.Local;
@@ -16,11 +17,18 @@ namespace OctaGrid.Client.Local;
 /// </summary>
 internal sealed class InProcessAgentLink : IAgentLink
 {
+    // How long a connector that blocks in one print command keeps the printer's next one, such as a stop, from beginning.
+    private static readonly TimeSpan BlockedLimit = TimeSpan.FromSeconds(1);
+
     private readonly AgentRequestDispatcher _dispatcher;
     private readonly AgentNotificationFanOut _fanOut = new();
     private readonly LocalAgent _localAgent;
     private readonly ILogger<InProcessAgentLink> _logger;
     private readonly Lock _lock = new();
+
+    // Per printer, for its last print command. Turn: it has its thread. Begun: the connector has it and gave the thread back.
+    private readonly Dictionary<Guid, (Task Turn, Task Begun)> _lastPrintCommand = [];
+    private readonly TaskScheduler _threads;
     private readonly TimeProvider _time;
     private AgentConnectionState? _state;
 
@@ -28,10 +36,12 @@ internal sealed class InProcessAgentLink : IAgentLink
         AgentRequestDispatcher dispatcher,
         LocalAgent localAgent,
         TimeProvider? time = null,
-        ILogger<InProcessAgentLink>? logger = null)
+        ILogger<InProcessAgentLink>? logger = null,
+        TaskScheduler? threads = null)
     {
         _dispatcher = dispatcher;
         _localAgent = localAgent;
+        _threads = threads ?? TaskScheduler.Default;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<InProcessAgentLink>.Instance;
     }
@@ -60,8 +70,8 @@ internal sealed class InProcessAgentLink : IAgentLink
         var answer = await AgentRequestDeadline.SendAsync(
             envelope,
             _time,
-            token => inOrder
-                ? _dispatcher.DispatchAsync(envelope, token)
+            token => inOrder ? _dispatcher.DispatchAsync(envelope, token)
+                : PrinterOfPrintCommand(request) is { } printerId ? DispatchPrintCommandAsync(printerId, envelope, token)
                 : Task.Run(() => _dispatcher.DispatchAsync(envelope, token), token),
             cancellationToken);
         if (answer.Error is { } error)
@@ -76,6 +86,60 @@ internal sealed class InProcessAgentLink : IAgentLink
     }
 
     public AgentNotificationSubscription Subscribe(AgentNotificationChannel channel) => _fanOut.Subscribe(channel);
+
+    private static Guid? PrinterOfPrintCommand(AgentRequest request) => request switch
+    {
+        StartPrintRequest r => r.PrinterId,
+        PausePrintRequest r => r.PrinterId,
+        ResumePrintRequest r => r.PrinterId,
+        StopPrintRequest r => r.PrinterId,
+        _ => null,
+    };
+
+    // On its own thread like any request with a deadline, but not before the printer's print command before it has begun:
+    // two threads could otherwise give the connector a stop ahead of the start it is meant to stop.
+    private async Task<AgentReplyEnvelope> DispatchPrintCommandAsync(Guid printerId, AgentRequestEnvelope envelope, CancellationToken cancellationToken)
+    {
+        var turn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var begun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        (Task Turn, Task Begun) before;
+        lock (_lock)
+        {
+            before = _lastPrintCommand.GetValueOrDefault(printerId, (Task.CompletedTask, Task.CompletedTask));
+            _lastPrintCommand[printerId] = (turn.Task, begun.Task);
+        }
+
+        try
+        {
+            // The limit counts from when the command before got its thread, however long that took. Counted from sending, it
+            // would end for all commands behind a blocked one at once, and they would begin in any order.
+            await before.Turn.ConfigureAwait(false);
+            await before.Begun.WaitAsync(BlockedLimit, _time, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            // Not back on the caller's queue: while that is busy, the deadline would miss an answer that came in time.
+            return await Task.Factory.StartNew(
+                () =>
+                {
+                    turn.TrySetResult();
+                    try
+                    {
+                        return _dispatcher.DispatchAsync(envelope, cancellationToken);
+                    }
+                    finally
+                    {
+                        begun.TrySetResult();
+                    }
+                },
+                cancellationToken,
+                TaskCreationOptions.DenyChildAttach,
+                _threads).Unwrap().ConfigureAwait(false);
+        }
+        finally
+        {
+            turn.TrySetResult();
+            begun.TrySetResult();
+        }
+    }
 
     // The same handshake a remote agent goes through, once. Agent and app are built together here, so it is always
     // accepted in practice; it still runs, so the verdict a remote agent gets is the one this agent gets.

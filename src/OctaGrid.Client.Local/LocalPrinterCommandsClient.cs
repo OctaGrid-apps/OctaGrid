@@ -45,22 +45,22 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
         _calls.Run<PrinterCommandsService, PrintThumbnail?>((printers, userId) => printers.GetThumbnail(userId, printerId, fileName, cancellationToken), cancellationToken);
 
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterCommandsService>((printers, userId) => printers.PausePrint(userId, printerId, cancellationToken), cancellationToken);
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.PausePrint(userId, printerId, token), cancellationToken);
 
     public Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService>((printers, userId) => printers.TrustIdentity(userId, printerId, identity, cancellationToken), cancellationToken);
 
     public Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterCommandsService>((printers, userId) => printers.ResumePrint(userId, printerId, cancellationToken), cancellationToken);
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.ResumePrint(userId, printerId, token), cancellationToken);
 
     public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterCommandsService>((printers, userId) => printers.SendConsoleCommand(userId, printerId, command, cancellationToken), cancellationToken);
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.SendConsoleCommand(userId, printerId, command, token), cancellationToken);
 
     public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, IReadOnlyList<PrinterActionDescriptor>>((printers, userId) => printers.GetActions(userId, printerId, cancellationToken), cancellationToken);
 
     public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterCommandsService>((printers, userId) => printers.RunAction(userId, printerId, run, cancellationToken), cancellationToken);
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.RunAction(userId, printerId, run, token), cancellationToken);
 
     public Task<IReadOnlyList<UserPrinterAction>> GetUserPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.Run<PrinterActionSettingsService, IReadOnlyList<UserPrinterAction>>((actions, userId) => actions.List(userId, printerId, cancellationToken), cancellationToken);
@@ -75,7 +75,7 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
         _calls.Run<PrinterActionSettingsService, IReadOnlyList<string>>((actions, userId) => actions.Hidden(userId, printerId, cancellationToken), cancellationToken);
 
     public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) =>
-        _calls.SaveOffCallerThread<PrinterActionSettingsService>((actions, userId) => actions.SetHidden(userId, printerId, actionId, hidden, cancellationToken), cancellationToken);
+        _calls.Run<PrinterActionSettingsService>((actions, userId) => actions.SetHidden(userId, printerId, actionId, hidden, cancellationToken), cancellationToken);
 
     public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.Run<PrinterActionSettingsService, PrinterActionPins>((actions, userId) => actions.Pinned(userId, printerId, cancellationToken), cancellationToken);
@@ -105,10 +105,10 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
         _calls.Run<PrinterCommandsService, PrintStartPlan?>((printers, userId) => printers.GetPrintStartPlan(userId, printerId, fileName, cancellationToken), cancellationToken);
 
     public Task StartPrintJobAsync(Guid printerId, string fileName, PrintStartChoices? choices, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterCommandsService>((printers, userId) => printers.StartPrint(userId, printerId, fileName, choices, cancellationToken), cancellationToken);
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.StartPrint(userId, printerId, fileName, choices, token), cancellationToken);
 
     public Task StopPrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterCommandsService>((printers, userId) => printers.StopPrint(userId, printerId, cancellationToken), cancellationToken);
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.StopPrint(userId, printerId, token), cancellationToken);
 
     public Task<ConnectionTestResult> TestConnectionAsync(
         Guid workspaceId,

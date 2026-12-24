@@ -20,12 +20,10 @@ internal sealed class LocalLibraryClient : ILibraryClient
     public Task<LibraryResponse> GetLibraryAsync(Guid workspaceId, CancellationToken cancellationToken) =>
         _calls.Run<LibraryService, LibraryResponse>((library, userId) => library.GetLibrary(userId, workspaceId, cancellationToken), cancellationToken);
 
-    // Off the caller's thread: copying, hashing and reading a large file would otherwise stall the UI.
+    // Copying, hashing and reading a large file takes long; other calls must not wait for it.
     public Task<LibraryFileResponse> AddFileAsync(Guid folderId, Stream content, string fileName, CancellationToken cancellationToken) =>
-        Task.Run(
-            () => _calls.Run<LibraryService, LibraryFileResponse>(
-                (library, userId) => library.AddFile(userId, folderId, content, fileName, cancellationToken), cancellationToken),
-            cancellationToken);
+        _calls.SaveOffCallerThread<LibraryService, LibraryFileResponse>(
+            (library, userId) => library.AddFile(userId, folderId, content, fileName, cancellationToken), cancellationToken);
 
     public Task<LibraryFileResponse> RenameFileAsync(Guid fileId, string name, long version, CancellationToken cancellationToken) =>
         _calls.Run<LibraryService, LibraryFileResponse>((library, userId) => library.RenameFile(userId, fileId, name, version, cancellationToken), cancellationToken);

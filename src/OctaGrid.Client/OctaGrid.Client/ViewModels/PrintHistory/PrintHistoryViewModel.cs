@@ -26,6 +26,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     private const int TopTotals = 5;
 
     private readonly ApplicationState _appState;
+    private readonly ChangeReload _changeReload;
     private readonly HashSet<string> _durationNotes = [];
     private readonly HashSet<string> _filamentNotes = [];
     private readonly IPrintHistoryClient _client;
@@ -71,6 +72,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             UpdateNotes(e);
         };
         Permissions.Changed += OnPermissionsChanged;
+        _changeReload = new ChangeReload(ReloadForChangesAsync);
         WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
     }
 
@@ -312,9 +314,21 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     {
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyMessage));
-        if (_loaded && !_quiet)
+        if (_loads > 0 && !_quiet)
         {
             _ = ReloadForFiltersAsync();
+        }
+    }
+
+    private async Task ReloadForChangesAsync()
+    {
+        try
+        {
+            await ReloadAsync(CancellationToken.None, keepShown: _loaded);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to read the print history again after a print job changed");
         }
     }
 
@@ -411,6 +425,8 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             Totals = null;
         }
 
+        // A read that emptied the list and has not finished left nothing to keep.
+        keepShown &= !IsLoading;
         var load = ++_loads;
         var shown = Jobs.Count;
         IsLoading = !keepShown;
@@ -739,10 +755,13 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     // What is shown stays while it is read again, so the list does not jump back to its top.
     private async void HandlePrintJobChanged(object recipient, PrintJobEntityChanged message)
     {
-        if (!_loaded || message.Value.WorkspaceId != _workspaceId)
+        if (message.Value.WorkspaceId != _workspaceId)
         {
             return;
         }
+
+        // A read under way may still hold the print as it was; the read asked for below replaces it.
+        _loads++;
 
         // A reload keeps the rows below its first page as they are, so a deleted print is taken out here.
         if (message.Value.Kind == ChangeKind.Deleted && Jobs.FirstOrDefault(row => row.Job.Id == message.Value.EntityId) is { } deleted)
@@ -750,13 +769,6 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             Jobs.Remove(deleted);
         }
 
-        try
-        {
-            await ReloadAsync(CancellationToken.None, keepShown: true);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to read the print history again after print job {PrintJobId} changed", message.Value.EntityId);
-        }
+        await _changeReload.RequestAsync();
     }
 }

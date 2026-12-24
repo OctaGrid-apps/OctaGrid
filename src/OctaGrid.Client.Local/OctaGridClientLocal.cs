@@ -54,8 +54,9 @@ internal sealed class OctaGridClientLocal : IUsersClient, IWorkspacesClient, IPr
     public Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken) =>
         Run<PrintersService, IReadOnlyList<PrinterResponse>>((printers, userId) => printers.GetPrintersList(userId, workspaceId, query, cancellationToken), cancellationToken);
 
+    // It saves only after the agent answered, and exiting must not cut that save off.
     public Task<IReadOnlyList<PrinterResponse>> ImportPrinterProfilesAsync(Guid workspaceId, ImportPrinterProfilesRequest request, CancellationToken cancellationToken) =>
-        Run<PrinterProfileFilesService, IReadOnlyList<PrinterResponse>>((files, userId) => files.Import(userId, workspaceId, request, cancellationToken), cancellationToken);
+        _calls.SaveOffCallerThread<PrinterProfileFilesService, IReadOnlyList<PrinterResponse>>((files, userId) => files.Import(userId, workspaceId, request, cancellationToken), cancellationToken);
 
     public Task<PrinterProfilesFile> ReadPrinterProfilesAsync(Guid workspaceId, Stream content, CancellationToken cancellationToken) =>
         Run<PrinterProfileFilesService, PrinterProfilesFile>((files, userId) => files.ReadFile(userId, workspaceId, content, cancellationToken), cancellationToken);
@@ -73,7 +74,7 @@ internal sealed class OctaGridClientLocal : IUsersClient, IWorkspacesClient, IPr
         Run<DashboardsService, DashboardResponse>((dashboards, userId) => dashboards.SetDefault(userId, dashboardId, cancellationToken), cancellationToken);
 
     public Task SetPrinterEnabledAsync(Guid printerId, bool state, CancellationToken cancellationToken) =>
-        _calls.SaveOffCallerThread<PrintersService>((printers, userId) => printers.SetEnabled(userId, printerId, state, cancellationToken), cancellationToken);
+        Run<PrintersService>((printers, userId) => printers.SetEnabled(userId, printerId, state, cancellationToken), cancellationToken);
 
     public Task<AgentResponse> UpdateAgentAsync(Guid agentId, string name, CancellationToken cancellationToken) =>
         Run<AgentsService, AgentResponse>((agents, userId) => agents.Update(userId, agentId, new UpdateAgentRequest(name), cancellationToken), cancellationToken);
