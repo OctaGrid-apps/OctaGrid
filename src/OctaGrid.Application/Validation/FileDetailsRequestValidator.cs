@@ -1,4 +1,5 @@
 using FluentValidation;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Application.Validation;
 
@@ -7,19 +8,16 @@ namespace OctaGrid.Application.Validation;
 /// </summary>
 public class FileDetailsRequestValidator : AbstractValidator<IReadOnlyList<string>>
 {
-    /// <summary>The most files one request may name; the client asks for the rows it shows, a few at a time.</summary>
-    public const int MaxFiles = 50;
-
     public FileDetailsRequestValidator()
     {
         RuleFor(x => x)
             .NotEmpty()
-            .Must(x => x.Count <= MaxFiles)
-            .WithMessage($"Ask for at most {MaxFiles} files at once.")
+            .Must(x => x.Count <= PrinterFileNameRules.MaxFiles)
+            .WithMessage($"Ask for at most {PrinterFileNameRules.MaxFiles} files at once.")
             .OverridePropertyName("fileNames");
         RuleForEach(x => x)
-            .NotEmpty()
-            .MaximumLength(1024)
+            .Must(PrinterFileNameRules.IsValid)
+            .WithMessage("This is not the name of a file on the printer.")
             .OverridePropertyName("fileNames");
     }
 }

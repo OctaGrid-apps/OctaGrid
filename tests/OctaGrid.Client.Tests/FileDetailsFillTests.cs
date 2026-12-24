@@ -111,6 +111,21 @@ public class FileDetailsFillTests
     }
 
     [Fact]
+    public async Task A_file_with_a_name_that_cannot_be_asked_for_does_not_cost_the_others_their_details()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.Files.AddRange([Listed("a.gcode"), Listed("b\tc.gcode", daysAgo: 1)]);
+        var picker = Picker(commands);
+
+        await picker.LoadDataCommand.ExecuteAsync(null);
+        await picker.ThumbnailsLoading;
+
+        Assert.Equal(["a.gcode"], Assert.Single(commands.DetailRequests));
+        Assert.All(picker.Files, f => Assert.False(f.Metadata.DetailsPending));
+        Assert.Equal("PLA", picker.Files.Single(f => f.Metadata.FileName == "a.gcode").Metadata.MaterialType);
+    }
+
+    [Fact]
     public async Task Details_are_asked_for_from_the_top_of_the_list_a_few_files_at_a_time()
     {
         var commands = new PrinterPageTabsTests.FakeCommands();

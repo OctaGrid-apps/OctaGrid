@@ -1,4 +1,5 @@
 using FluentValidation;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Application.Validation;
 
@@ -8,8 +9,8 @@ public class PrinterFileNameValidator : AbstractValidator<string>
     public PrinterFileNameValidator()
     {
         RuleFor(x => x)
-            .NotEmpty()
-            .MaximumLength(1024)
+            .Must(PrinterFileNameRules.IsValid)
+            .WithMessage("This is not the name of a file on the printer.")
             .OverridePropertyName("fileName");
     }
 }

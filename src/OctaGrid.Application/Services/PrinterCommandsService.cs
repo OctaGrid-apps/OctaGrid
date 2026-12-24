@@ -19,6 +19,9 @@ public sealed class PrinterCommandsService
 {
     private static readonly FileDetailsRequestValidator FileDetailsValidator = new();
     private static readonly PrinterFileNameValidator FileNameValidator = new();
+    private static readonly PrinterUploadNameValidator UploadNameValidator = new();
+    private static readonly PrinterLogPageValidator LogPageValidator = new();
+    private static readonly ConnectionTestValidator ConnectionTestValidator = new();
     private static readonly PrinterIdentityValidator IdentityValidator = new();
     private static readonly PrinterActionRunValidator ActionRunValidator = new();
     private static readonly PrintStartChoicesValidator StartChoicesValidator = new();
@@ -53,7 +56,9 @@ public sealed class PrinterCommandsService
 
     public async Task DeleteFile(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken)
     {
-        await _link.SendAsync(await AgentOf(userId, printerId, Permission.ManageFiles, cancellationToken), new DeletePrinterFileRequest(printerId, fileName), cancellationToken);
+        var agentId = await AgentOf(userId, printerId, Permission.ManageFiles, cancellationToken);
+        FileNameValidator.ValidateOrThrow(fileName);
+        await _link.SendAsync(agentId, new DeletePrinterFileRequest(printerId, fileName), cancellationToken);
         await _starts.ForgetCopyAsync(printerId, fileName);
     }
 
@@ -70,11 +75,19 @@ public sealed class PrinterCommandsService
         return await _link.DownloadAsync(agentId, new DownloadPrinterFileRequest(printerId, fileName), cancellationToken);
     }
 
-    public async Task<ConsolePage> GetConsole(Guid userId, Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) =>
-        (await _link.SendAsync(await AgentOf(userId, printerId, Permission.View, cancellationToken), new GetPrinterConsoleRequest(printerId, afterSequence, limit), cancellationToken)).Page;
+    public async Task<ConsolePage> GetConsole(Guid userId, Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.View, cancellationToken);
+        LogPageValidator.ValidateOrThrow(new PrinterLogPage(afterSequence, limit));
+        return (await _link.SendAsync(agentId, new GetPrinterConsoleRequest(printerId, afterSequence, limit), cancellationToken)).Page;
+    }
 
-    public async Task<PrinterEventPage> GetEvents(Guid userId, Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) =>
-        (await _link.SendAsync(await AgentOf(userId, printerId, Permission.View, cancellationToken), new GetPrinterEventsRequest(printerId, afterSequence, limit), cancellationToken)).Page;
+    public async Task<PrinterEventPage> GetEvents(Guid userId, Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.View, cancellationToken);
+        LogPageValidator.ValidateOrThrow(new PrinterLogPage(afterSequence, limit));
+        return (await _link.SendAsync(agentId, new GetPrinterEventsRequest(printerId, afterSequence, limit), cancellationToken)).Page;
+    }
 
     public async Task<IReadOnlyList<PrintMetadata>> GetFiles(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
         (await _link.SendAsync(await AgentOf(userId, printerId, Permission.View, cancellationToken), new ListPrinterFilesRequest(printerId), cancellationToken)).Files;
@@ -88,8 +101,12 @@ public sealed class PrinterCommandsService
         return (await _link.SendAsync(agentId, new GetPrinterFileDetailsRequest(printerId, fileNames), cancellationToken)).Files;
     }
 
-    public async Task<PrintThumbnail?> GetThumbnail(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken) =>
-        (await _link.SendAsync(await AgentOf(userId, printerId, Permission.View, cancellationToken), new GetPrintThumbnailRequest(printerId, fileName), cancellationToken)).Thumbnail;
+    public async Task<PrintThumbnail?> GetThumbnail(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.View, cancellationToken);
+        FileNameValidator.ValidateOrThrow(fileName);
+        return (await _link.SendAsync(agentId, new GetPrintThumbnailRequest(printerId, fileName), cancellationToken)).Thumbnail;
+    }
 
     public async Task PausePrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new PausePrintRequest(printerId), cancellationToken);
@@ -129,7 +146,7 @@ public sealed class PrinterCommandsService
     /// <exception cref="ActionChangedException">The reviewed action or target changed or cannot be verified.</exception>
     public async Task RunAction(Guid userId, Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
     {
-        if (run.Arguments is { Count: <= PrinterActionRunValidator.MaxArguments })
+        if (run is { Arguments.Count: <= PrinterActionRunValidator.MaxArguments })
         {
             run = run with { Arguments = new Dictionary<string, string>(run.Arguments, StringComparer.Ordinal) };
         }
@@ -161,15 +178,27 @@ public sealed class PrinterCommandsService
         return PrinterActionDanger.Low;
     }
 
-    public async Task SendConsoleCommand(Guid userId, Guid printerId, string command, CancellationToken cancellationToken) =>
-        await _link.SendAsync(await AgentOf(userId, printerId, Permission.SendCommands, cancellationToken), new SendConsoleCommandRequest(printerId, command), cancellationToken);
+    public async Task SendConsoleCommand(Guid userId, Guid printerId, string command, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.SendCommands, cancellationToken);
+        if (!ConsoleCommandRules.TryNormalize(command, out var normalized, out var error))
+        {
+            throw new ValidationException(nameof(command), error!);
+        }
+
+        await _link.SendAsync(agentId, new SendConsoleCommandRequest(printerId, normalized), cancellationToken);
+    }
 
     /// <summary>
     /// What starting a file involves: its plates and the start options, which the user chooses from before the print
     /// starts. Null when the printer's connector offers no choices.
     /// </summary>
-    public async Task<PrintStartPlan?> GetPrintStartPlan(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken) =>
-        (await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new GetPrintStartPlanRequest(printerId, fileName), cancellationToken)).Plan;
+    public async Task<PrintStartPlan?> GetPrintStartPlan(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken);
+        FileNameValidator.ValidateOrThrow(fileName);
+        return (await _link.SendAsync(agentId, new GetPrintStartPlanRequest(printerId, fileName), cancellationToken)).Plan;
+    }
 
     /// <summary>
     /// Starts printing a file, with what the user chose from its start plan, or null for the defaults. The start is
@@ -178,6 +207,7 @@ public sealed class PrinterCommandsService
     public async Task StartPrint(Guid userId, Guid printerId, string fileName, PrintStartChoices? choices, CancellationToken cancellationToken)
     {
         var agentId = await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken);
+        FileNameValidator.ValidateOrThrow(fileName);
         if (choices is not null)
         {
             StartChoicesValidator.ValidateOrThrow(choices);
@@ -209,7 +239,8 @@ public sealed class PrinterCommandsService
     /// </summary>
     /// <exception cref="ValidationException">
     /// <paramref name="printerId"/> is given with another connector than the printer's: its saved secrets are not
-    /// sent to a connector they were not entered for. Or a saved secret has to be entered again.
+    /// sent to a connector they were not entered for. Or a saved secret has to be entered again, or the connector id or
+    /// the settings are not acceptable.
     /// </exception>
     public async Task<ConnectionTestResult> TestConnection(
         Guid userId,
@@ -220,6 +251,7 @@ public sealed class PrinterCommandsService
         Guid? agentId,
         CancellationToken cancellationToken)
     {
+        var test = new ConnectionTest(connectorId, settings);
         Guid? target = null;
         SavedPrinterSecrets? saved = null;
         var sameDestination = true;
@@ -227,6 +259,7 @@ public sealed class PrinterCommandsService
         {
             // Authorizes the user before the saved secrets are read.
             target = await _routing.AssignedAgentOf(userId, id, Permission.ManagePrinters, cancellationToken);
+            ConnectionTestValidator.ValidateOrThrow(test);
             saved = await _secrets.ReadSavedAsync(id, connectorId, cancellationToken);
             sameDestination = saved.AreForTest(settings);
         }
@@ -241,6 +274,7 @@ public sealed class PrinterCommandsService
             var agent = await _routing.AgentForNewPrinter(workspaceId, agentId, cancellationToken)
                 ?? throw new ValidationException(nameof(agentId), "Choose the agent that tests the connection.");
             await _access.Require(userId, agent.WorkspaceId, Permission.ManagePrinters, cancellationToken);
+            ConnectionTestValidator.ValidateOrThrow(test);
             target = agent.Id;
             sameDestination &= saved is null || saved.WorkspaceId == agent.WorkspaceId;
         }
@@ -281,6 +315,7 @@ public sealed class PrinterCommandsService
     public async Task UploadFile(Guid userId, Guid printerId, Stream content, string fileName, CancellationToken cancellationToken)
     {
         var agentId = await AgentOf(userId, printerId, Permission.ManageFiles, cancellationToken);
+        UploadNameValidator.ValidateOrThrow(fileName);
         var uploadId = await _link.UploadAsync(agentId, content, cancellationToken);
         try
         {

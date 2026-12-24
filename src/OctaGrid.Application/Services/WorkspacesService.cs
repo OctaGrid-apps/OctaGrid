@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Application.Authorization;
+using OctaGrid.Application.Validation;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -12,6 +13,9 @@ namespace OctaGrid.Application.Services;
 
 public sealed class WorkspacesService
 {
+    private static readonly CreateWorkspaceRequestValidator CreateValidator = new();
+    private static readonly UpdateWorkspaceRequestValidator UpdateValidator = new();
+
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
     private readonly ILogger<WorkspacesService> _logger;
@@ -38,6 +42,8 @@ public sealed class WorkspacesService
         {
             throw new AuthenticationException("User is not found");
         }
+
+        CreateValidator.ValidateOrThrow(request);
 
         var workspace = Workspace.Create(request.Name, userId, _time.GetUtcNow());
 
@@ -107,6 +113,7 @@ public sealed class WorkspacesService
             ?? throw new NotFoundException(nameof(Workspace), workspaceId);
 
         await _access.Require(userId, workspaceId, Permission.ManageWorkspace, cancellationToken);
+        UpdateValidator.ValidateOrThrow(request);
 
         workspace.Rename(request.Name);
 

@@ -35,6 +35,14 @@ public static class PrinterProfileLimits
     /// <summary>The longest message about a problem; a message can quote the file.</summary>
     public const int MaxProblemLength = 300;
 
+    /// <summary>Whether settings or secrets are few and short enough to keep and send.</summary>
+    internal static bool AreBounded(IReadOnlyDictionary<string, string> values, int maxValues = MaxValues) =>
+        values.Count <= maxValues
+        && values.All(kv => !string.IsNullOrEmpty(kv.Key)
+            && kv.Key.Length <= MaxKeyLength
+            && kv.Value is not null
+            && kv.Value.Length <= MaxValueLength);
+
     internal static string Shorten(string text, int length) => text.Length <= length ? text : string.Concat(text.AsSpan(0, length), "…");
 }
 
@@ -51,9 +59,9 @@ public sealed class PrinterProfileEntryValidator : AbstractValidator<PrinterProf
             .Must(ExtensionId.IsValid).WithMessage(x => $"'{x.Name}': the connector id must look like 'publisher.name'.");
         RuleFor(x => x.Settings).Cascade(CascadeMode.Stop)
             .NotNull().WithMessage(x => $"'{x.Name}': the settings are missing.")
-            .Must(Bounded).WithMessage(x => $"'{x.Name}': the settings are too many or too long.");
+            .Must(s => PrinterProfileLimits.AreBounded(s)).WithMessage(x => $"'{x.Name}': the settings are too many or too long.");
         RuleFor(x => x.Secrets)
-            .Must(Bounded!).When(x => x.Secrets is not null).WithMessage(x => $"'{x.Name}': the secrets are too many or too long.");
+            .Must(s => s is null || PrinterProfileLimits.AreBounded(s)).WithMessage(x => $"'{x.Name}': the secrets are too many or too long.");
         RuleFor(x => x.Actions).Custom((actions, context) =>
         {
             var name = PrinterProfileLimits.Shorten(context.InstanceToValidate.Name ?? string.Empty, PrinterProfileLimits.MaxNameLength);
@@ -90,13 +98,6 @@ public sealed class PrinterProfileEntryValidator : AbstractValidator<PrinterProf
             }
         }
     }
-
-    private static bool Bounded(IReadOnlyDictionary<string, string> values) =>
-        values.Count <= PrinterProfileLimits.MaxValues
-        && values.All(kv => !string.IsNullOrEmpty(kv.Key)
-            && kv.Key.Length <= PrinterProfileLimits.MaxKeyLength
-            && kv.Value is not null
-            && kv.Value.Length <= PrinterProfileLimits.MaxValueLength);
 }
 
 public sealed class ImportPrinterProfilesRequestValidator : AbstractValidator<ImportPrinterProfilesRequest>

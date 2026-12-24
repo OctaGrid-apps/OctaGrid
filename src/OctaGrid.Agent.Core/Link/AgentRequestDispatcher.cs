@@ -2,12 +2,14 @@ using System.Collections.Frozen;
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Messaging;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Agent.Core.Link;
 
@@ -144,9 +146,12 @@ public sealed class AgentRequestDispatcher : IDisposable
         switch (request)
         {
             case StartPrintRequest r:
+                RequireFileName(r.FileName);
+                RequireBounded(r.Choices);
                 await _worker.StartPrintJobAsync(r.PrinterId, r.FileName, r.Choices, ct);
                 return Ack;
             case GetPrintStartPlanRequest r:
+                RequireFileName(r.FileName);
                 return new PrintStartPlanReply(await _worker.GetPrintStartPlanAsync(r.PrinterId, r.FileName, ct));
             case PausePrintRequest r:
                 await _worker.PausePrintJobAsync(r.PrinterId, ct);
@@ -165,24 +170,30 @@ public sealed class AgentRequestDispatcher : IDisposable
             case ListPrinterFilesRequest r:
                 return new PrinterFilesReply(await _worker.GetPrinterFilesAsync(r.PrinterId, ct));
             case GetPrinterFileDetailsRequest r:
+                RequireFileNames(r.FileNames);
                 return new PrinterFilesReply(await _worker.GetPrinterFileDetailsAsync(r.PrinterId, r.FileNames, ct));
             case GetPrintThumbnailRequest r:
+                RequireFileName(r.FileName);
                 return new PrintThumbnailReply(await _worker.GetThumbnailAsync(r.PrinterId, r.FileName, ct));
             case GetPrintJobDetailsRequest r:
                 return new PrintJobDetailsReply(await _worker.GetPrintJobDetailsAsync(r.PrinterId, r.FileName, r.Plate, ct));
             case GetPrintJobPictureRequest r:
                 return new PrintThumbnailReply(await _worker.GetPrintJobPictureAsync(r.PrinterId, r.FileName, r.StartedAt, ct));
             case DeletePrinterFileRequest r:
+                RequireFileName(r.FileName);
                 await _worker.DeleteFileAsync(r.PrinterId, r.FileName, ct);
                 return Ack;
             case StorePrinterFileRequest r:
                 using (var upload = await _uploads.CompleteAsync(r.UploadId, extension: null, ct))
                 {
+                    // Checked once the upload is taken, so a refused one leaves no file behind.
+                    Require(PrinterFileNameRules.IsValidForUpload(r.FileName), "fileName", "A file cannot be stored on the printer under this name.");
                     await _worker.UploadFileAsync(r.PrinterId, upload.Content, r.FileName, ct);
                 }
 
                 return Ack;
             case DownloadPrinterFileRequest r:
+                RequireFileName(r.FileName);
                 var (downloadId, length) = await _downloads.BeginAsync(
                     (destination, token) => _worker.DownloadFileAsync(r.PrinterId, r.FileName, destination, token), ct);
                 return new DownloadStartedReply(downloadId, length);
@@ -261,6 +272,32 @@ public sealed class AgentRequestDispatcher : IDisposable
                 // A request from a newer backend: say so instead of failing in an unexpected way.
                 var name = request is UnknownAgentRequest unknown ? unknown.WireName : request.GetType().Name;
                 throw new ValidationException("request", $"This agent does not understand '{name}'. Update the agent.");
+        }
+    }
+
+    // The backend checks the same rules. An agent in Remote mode does not rely on that.
+    private static void RequireFileName(string fileName) =>
+        Require(PrinterFileNameRules.IsValid(fileName), "fileName", "This is not the name of a file on the printer.");
+
+    private static void RequireFileNames(IReadOnlyList<string> fileNames)
+    {
+        Require(fileNames is { Count: <= PrinterFileNameRules.MaxFiles }, "fileNames", $"Ask for at most {PrinterFileNameRules.MaxFiles} files at once.");
+        Require(fileNames.All(PrinterFileNameRules.IsValid), "fileNames", "This is not the name of a file on the printer.");
+    }
+
+    private static void RequireBounded(PrintStartChoices? choices)
+    {
+        if (choices is not null && PrintStartChoicesRules.Validate(choices) is { Count: > 0 } errors)
+        {
+            throw new ValidationException(errors);
+        }
+    }
+
+    private static void Require(bool accepted, string field, string message)
+    {
+        if (!accepted)
+        {
+            throw new ValidationException(field, message);
         }
     }
 

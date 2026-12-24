@@ -7,6 +7,6 @@ public class UpdatePrinterIdentityRequestValidator : AbstractValidator<UpdatePri
 {
     public UpdatePrinterIdentityRequestValidator()
     {
-        RuleFor(x => x.Name).NotEmpty();
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(PrinterProfileLimits.MaxNameLength);
     }
 }

@@ -190,6 +190,7 @@ public sealed class LibraryServiceTests : IAsyncLifetime
     [InlineData("../cube.gcode")]
     [InlineData("a\\cube.gcode")]
     [InlineData("cube\n.gcode")]
+    [InlineData("cube\u2028.gcode")]
     public async Task AddFile_refuses_a_name_the_library_does_not_keep(string name)
     {
         await Assert.ThrowsAsync<ValidationException>(() => Add(name));

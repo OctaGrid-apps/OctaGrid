@@ -1,5 +1,6 @@
 using FluentValidation;
 using OctaGrid.Application.Library;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Application.Validation;
 
@@ -42,6 +43,6 @@ internal static class LibraryNameRules
         .WithMessage("Enter a name.")
         .Must(name => name.Length <= maxLength)
         .WithMessage($"The name may be at most {maxLength} characters long.")
-        .Must(name => name.IndexOfAny(['/', '\\']) < 0 && !name.Any(char.IsControl))
+        .Must(name => name.IndexOfAny(['/', '\\']) < 0 && !name.Any(ConsoleCommandRules.IsLineBreakOrControl))
         .WithMessage("The name cannot contain slashes or control characters.");
 }

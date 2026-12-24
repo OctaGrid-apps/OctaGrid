@@ -7,6 +7,7 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
 
@@ -417,11 +418,14 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
 
     private async Task FillDetailsAsync(IReadOnlyList<PrintMetadataListItem> items, CancellationToken cancellationToken)
     {
+        // One name that is not accepted would have the whole request refused.
+        var names = items.Select(i => i.Metadata.FileName).Where(PrinterFileNameRules.IsValid).ToList();
         IReadOnlyList<PrintMetadata> details;
         try
         {
-            details = await _printerCommands.GetPrinterFileDetailsAsync(
-                _printerId, items.Select(i => i.Metadata.FileName).ToList(), cancellationToken);
+            details = names.Count == 0
+                ? []
+                : await _printerCommands.GetPrinterFileDetailsAsync(_printerId, names, cancellationToken);
         }
         catch (OperationCanceledException)
         {
