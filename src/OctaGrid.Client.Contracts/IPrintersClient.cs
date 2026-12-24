@@ -36,5 +36,9 @@ public interface IPrintersClient
 
     Task<PrinterResponse> UpdateIdentityAsync(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken);
 
+    /// <summary>Replaces a printer's configuration.</summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ConflictException">
+    /// The printer changed since <see cref="UpdatePrinterRequest.Version"/>; nothing was saved.
+    /// </exception>
     Task<PrinterResponse> UpdatePrinterAsync(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken);
 }

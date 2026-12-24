@@ -10,10 +10,15 @@ namespace OctaGrid.Protocol.Printers;
 /// that is left out keeps what is saved. When <paramref name="ConnectorId"/> changes, saved secrets that are
 /// not listed here are removed, because they belong to the previous connector.
 /// </param>
+/// <param name="Version">
+/// The <see cref="PrinterResponse.Version"/> this change was made from. The request replaces everything, so it is refused
+/// when the printer has been changed since.
+/// </param>
 /// <param name="Enabled">Whether the agent should connect to the printer.</param>
 public record UpdatePrinterRequest(
     string? Name,
     string? ConnectorId,
     IReadOnlyDictionary<string, string>? Settings,
     IReadOnlyDictionary<string, string>? Secrets,
+    long Version,
     bool Enabled = true);

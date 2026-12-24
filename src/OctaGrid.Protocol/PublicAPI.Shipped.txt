@@ -1095,7 +1095,6 @@ OctaGrid.Protocol.Printers.UpdatePrinterIdentityRequest.UpdatePrinterIdentityReq
 OctaGrid.Protocol.Printers.UpdatePrinterRequest
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.ConnectorId.get -> string?
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.ConnectorId.init -> void
-OctaGrid.Protocol.Printers.UpdatePrinterRequest.Deconstruct(out string? Name, out string? ConnectorId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Settings, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets, out bool Enabled) -> void
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.Enabled.get -> bool
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.Enabled.init -> void
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.Name.get -> string?
@@ -1105,7 +1104,6 @@ OctaGrid.Protocol.Printers.UpdatePrinterRequest.Secrets.init -> void
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.Settings.init -> void
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.UpdatePrinterRequest(OctaGrid.Protocol.Printers.UpdatePrinterRequest! original) -> void
-OctaGrid.Protocol.Printers.UpdatePrinterRequest.UpdatePrinterRequest(string? Name, string? ConnectorId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Settings, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Secrets, bool Enabled = true) -> void
 OctaGrid.Protocol.ProtocolJson
 OctaGrid.Protocol.UserResponse
 OctaGrid.Protocol.UserResponse.Deconstruct(out System.Guid Id, out string! Name, out string! Email) -> void

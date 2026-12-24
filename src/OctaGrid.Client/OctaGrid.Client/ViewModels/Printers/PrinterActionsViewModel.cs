@@ -230,6 +230,8 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
+    private const int MaxPinAttempts = 3;
+
     private bool CanChangePins => !IsMoving;
 
     [RelayCommand(CanExecute = nameof(CanChangePins))]
@@ -244,7 +246,6 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             ? SavePinsAsync(item, pins => pins.Where(id => id != item.Action.Id).ToList(), "unpinned")
             : Task.CompletedTask;
 
-    // The whole list is saved, so it starts from the saved pins: others may have pinned something since it was read.
     private async Task SavePinsAsync(PrinterActionItemViewModel item, Func<IReadOnlyList<string>, IReadOnlyList<string>> change, string done)
     {
         if (IsMoving)
@@ -255,12 +256,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         IsMoving = true;
         try
         {
-            var saved = await _commands.GetPinnedPrinterActionsAsync(_printerId, CancellationToken.None);
-            var defaults = Actions.Select(a => a.Action).Where(a => a.IsPinnedByDefault).ToList();
-            var pins = change(saved.Resolve(defaults));
-            var unpinned = saved.Unpinned.Union(defaults.Select(a => a.Id), StringComparer.Ordinal).Except(pins, StringComparer.Ordinal).ToList();
-            await _commands.SetPinnedPrinterActionsAsync(
-                _printerId, new PrinterActionPins { Pinned = pins, Unpinned = unpinned }, CancellationToken.None);
+            var pins = await ChangeSavedPinsAsync(change);
             _savedChanges++;
             _pinnedIds = [.. pins];
             foreach (var action in Actions)
@@ -282,6 +278,29 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         finally
         {
             IsMoving = false;
+        }
+    }
+
+    // The whole list is saved, so it starts from the saved pins: others may have pinned something since it was read. A
+    // change that is saved in between is read again, so neither is lost.
+    private async Task<IReadOnlyList<string>> ChangeSavedPinsAsync(Func<IReadOnlyList<string>, IReadOnlyList<string>> change)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var saved = await _commands.GetPinnedPrinterActionsAsync(_printerId, CancellationToken.None);
+            var defaults = Actions.Select(a => a.Action).Where(a => a.IsPinnedByDefault).ToList();
+            var pins = change(saved.Resolve(defaults));
+            var unpinned = saved.Unpinned.Union(defaults.Select(a => a.Id), StringComparer.Ordinal).Except(pins, StringComparer.Ordinal).ToList();
+            try
+            {
+                await _commands.SetPinnedPrinterActionsAsync(
+                    _printerId, new PrinterActionPins { PrinterVersion = saved.PrinterVersion, Pinned = pins, Unpinned = unpinned }, CancellationToken.None);
+                return pins;
+            }
+            catch (ConflictException) when (attempt < MaxPinAttempts)
+            {
+                _logger.LogDebug("Printer {PrinterId} changed while its pins were saved; trying again", _printerId);
+            }
         }
     }
 

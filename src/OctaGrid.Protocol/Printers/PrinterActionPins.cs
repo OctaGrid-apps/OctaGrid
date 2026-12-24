@@ -8,6 +8,12 @@ namespace OctaGrid.Protocol.Printers;
 /// </summary>
 public sealed record PrinterActionPins
 {
+    /// <summary>
+    /// The version of the printer the pins were read from. Saving replaces all pins, so it is refused when the printer has
+    /// been changed since.
+    /// </summary>
+    public required long PrinterVersion { get; init; }
+
     /// <summary>The ids of the pinned actions, in the order users put them. They may name actions the printer does not offer now.</summary>
     public IReadOnlyList<string> Pinned { get; init; } = [];
 

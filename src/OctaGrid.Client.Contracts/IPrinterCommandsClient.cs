@@ -132,6 +132,7 @@ public interface IPrinterCommandsClient
     /// <param name="pins">The pinned actions, first to last, and the unpinned defaults.</param>
     /// <param name="cancellationToken">Stops the call.</param>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The pins have an action twice, or too many.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ConflictException">The printer changed since the pins were read.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not manage the printer.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
     Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken);

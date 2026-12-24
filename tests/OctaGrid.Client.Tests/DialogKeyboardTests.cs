@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Messaging;
+using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Controls;
 using OctaGrid.Client.Controls.Dialogs;
 using OctaGrid.Client.DesignTime;
@@ -11,6 +12,7 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Permissions;
@@ -485,6 +487,130 @@ public class DialogKeyboardTests
         static ConnectorDescriptor Connector(string label) =>
             new("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, [new SettingField("host", label, Required: false)]);
     });
+
+    [Fact]
+    public Task An_edit_that_someone_else_overtook_stays_open_with_what_was_typed() => HeadlessUi.RunAsync(async () =>
+    {
+        var client = new DashboardFilterTests.FakePrintersClient(("Voron", "acme.printer"));
+        var requests = new List<UpdatePrinterRequest>();
+        client.OnUpdate = (request, _) =>
+        {
+            requests.Add(request);
+            return request.Version == client.Printers[0].Version ? Task.CompletedTask : throw new ConflictException();
+        };
+        var list = await PrinterList(client);
+        using var page = new Page(list);
+        var editing = list.EditPrinterCommand.ExecuteAsync(list.Printers[0]);
+        var form = OpenForm(page);
+        client.Printers[0] = client.Printers[0] with { Name = "Trident", Version = 2 };
+
+        form.Item.Name = "Voron 2.4";
+        form.ConfirmCommand.Execute(null);
+        Page.Settle();
+
+        Assert.Same(form, OpenForm(page));
+        Assert.Equal("Voron 2.4", form.Item.Name);
+        Assert.Contains("changed", form.SaveError);
+        Assert.Contains(
+            page.Dialogs.Single().GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == form.SaveError);
+
+        // Opening the form again starts from the newer printer, also when no change was reported for it.
+        form.CancelCommand.Execute(null);
+        await editing;
+        Assert.Equal("Trident", list.Printers[0].Name);
+        editing = list.EditPrinterCommand.ExecuteAsync(list.Printers[0]);
+        form = OpenForm(page);
+        form.Item.Name = "Voron 2.4";
+        form.ConfirmCommand.Execute(null);
+        Page.Settle();
+        await editing;
+
+        Assert.Empty(page.Dialogs);
+        Assert.Equal([1, 2], requests.Select(r => r.Version));
+        Assert.Equal("Voron 2.4", requests[^1].Name);
+    });
+
+    [Fact]
+    public Task An_edit_that_could_not_be_saved_says_why_in_the_form_and_can_be_saved_again() => HeadlessUi.RunAsync(async () =>
+    {
+        var client = new DashboardFilterTests.FakePrintersClient(("Voron", "acme.printer"))
+        {
+            OnUpdate = (_, _) => throw new ValidationException("settings", "The address is not usable."),
+        };
+        var list = await PrinterList(client);
+        using var page = new Page(list);
+        var editing = list.EditPrinterCommand.ExecuteAsync(list.Printers[0]);
+        var form = OpenForm(page);
+
+        form.ConfirmCommand.Execute(null);
+        Page.Settle();
+        Assert.Equal("The address is not usable.", form.SaveError);
+
+        client.OnUpdate = (_, _) => throw new InvalidOperationException("internal detail");
+        form.ConfirmCommand.Execute(null);
+        Page.Settle();
+        Assert.True(form.HasSaveError);
+        Assert.DoesNotContain("internal detail", form.SaveError);
+
+        client.OnUpdate = (_, _) => Task.CompletedTask;
+        form.ConfirmCommand.Execute(null);
+        Page.Settle();
+        await editing;
+        Assert.Empty(page.Dialogs);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Cancelling_the_printer_form_while_it_saves_cancels_the_save(bool endsAnyway) => HeadlessUi.RunAsync(async () =>
+    {
+        var saving = new TaskCompletionSource();
+        var token = CancellationToken.None;
+        var client = new DashboardFilterTests.FakePrintersClient(("Voron", "acme.printer"))
+        {
+            OnUpdate = (_, cancellationToken) =>
+            {
+                token = cancellationToken;
+                return endsAnyway ? saving.Task : saving.Task.WaitAsync(cancellationToken);
+            },
+        };
+        var list = await PrinterList(client);
+        using var page = new Page(list);
+        var editing = list.EditPrinterCommand.ExecuteAsync(list.Printers[0]);
+        var form = OpenForm(page);
+
+        form.ConfirmCommand.Execute(null);
+        Page.Settle();
+        Assert.False(form.ConfirmCommand.CanExecute(null));
+        form.CancelCommand.Execute(null);
+        await editing;
+        Assert.True(token.IsCancellationRequested);
+
+        saving.SetResult();
+        Page.Settle();
+        await form.ConfirmCommand.ExecutionTask!;
+        Assert.Empty(page.Dialogs);
+        Assert.False(form.HasSaveError);
+    });
+
+    private static async Task<PrinterListViewModel> PrinterList(IPrintersClient client)
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands();
+        commands.ConnectorList.Clear();
+        commands.ConnectorList.Add(new ConnectorDescriptor("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, []));
+        var list = new PrinterListViewModel(
+            client, new PrinterPageTabsTests.RecordingNotifications(),
+            new ApplicationState(new InMemorySettingsStore()) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Lab" } },
+            commands, connectors: commands.Catalog());
+        await list.LoadDataCommand.ExecuteAsync(null);
+        return list;
+    }
+
+    private static EditPrinterViewModel OpenForm(Page page)
+    {
+        Page.Settle();
+        return page.Dialogs.Single().GetVisualDescendants().Select(v => v.DataContext).OfType<EditPrinterViewModel>().First();
+    }
 
     [Fact]
     public Task Esc_closes_an_untouched_printer_form_whose_connector_is_not_available() => HeadlessUi.RunAsync(() =>

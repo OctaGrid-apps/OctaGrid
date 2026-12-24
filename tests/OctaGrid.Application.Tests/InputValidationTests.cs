@@ -179,8 +179,8 @@ public sealed class InputValidationTests : IDisposable
 
         await Assert.ThrowsAsync<ValidationException>(() => service.Create(_fixture.UserId, _fixture.WorkspaceId, new CreatePrinterRequest("New", Connector, tooMuch, None), CancellationToken.None));
         await Assert.ThrowsAsync<ValidationException>(() => service.Create(_fixture.UserId, _fixture.WorkspaceId, new CreatePrinterRequest("New", Connector, Url, tooMuch), CancellationToken.None));
-        await Assert.ThrowsAsync<ValidationException>(() => service.Update(_fixture.UserId, printer.Id, new UpdatePrinterRequest("New", Connector, tooMuch, null), CancellationToken.None));
-        await Assert.ThrowsAsync<ValidationException>(() => service.Update(_fixture.UserId, printer.Id, new UpdatePrinterRequest("New", Connector, Url, tooMuch), CancellationToken.None));
+        await Assert.ThrowsAsync<ValidationException>(() => service.Update(_fixture.UserId, printer.Id, new UpdatePrinterRequest("New", Connector, tooMuch, null, printer.Version), CancellationToken.None));
+        await Assert.ThrowsAsync<ValidationException>(() => service.Update(_fixture.UserId, printer.Id, new UpdatePrinterRequest("New", Connector, Url, tooMuch, printer.Version), CancellationToken.None));
     }
 
     [Theory]
@@ -201,7 +201,7 @@ public sealed class InputValidationTests : IDisposable
         var workspace = _fixture.WorkspaceId;
 
         await Assert.ThrowsAsync<ValidationException>(() => printers.Create(user, workspace, new CreatePrinterRequest(name!, Connector, Url, None), CancellationToken.None));
-        await Assert.ThrowsAsync<ValidationException>(() => printers.Update(user, printer.Id, new UpdatePrinterRequest(name, Connector, Url, null), CancellationToken.None));
+        await Assert.ThrowsAsync<ValidationException>(() => printers.Update(user, printer.Id, new UpdatePrinterRequest(name, Connector, Url, null, printer.Version), CancellationToken.None));
         await Assert.ThrowsAsync<ValidationException>(() => printers.UpdateIdentity(user, printer.Id, new UpdatePrinterIdentityRequest(name), CancellationToken.None));
         await Assert.ThrowsAsync<ValidationException>(() => agents.Create(user, workspace, new CreateAgentRequest(name!), CancellationToken.None));
         await Assert.ThrowsAsync<ValidationException>(() => agents.Update(user, _fixture.AgentId, new UpdateAgentRequest(name!), CancellationToken.None));
@@ -244,7 +244,7 @@ public sealed class InputValidationTests : IDisposable
         await using var context = _fixture.NewContext();
 
         var updated = await _fixture.Printers(context).Update(
-            _fixture.UserId, printer.Id, new UpdatePrinterRequest("Printer", Connector, Url, new Dictionary<string, string> { ["apiKey"] = string.Empty }), CancellationToken.None);
+            _fixture.UserId, printer.Id, new UpdatePrinterRequest("Printer", Connector, Url, new Dictionary<string, string> { ["apiKey"] = string.Empty }, printer.Version), CancellationToken.None);
 
         Assert.Empty(updated.SecretKeys);
     }

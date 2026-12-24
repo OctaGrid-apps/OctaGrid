@@ -126,7 +126,7 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         var updated = await Call(sp => sp.GetRequiredService<PrintersService>().Update(
             _fixture.UserId,
             created.Id,
-            new UpdatePrinterRequest("Renamed", created.ConnectorId, created.Settings, new Dictionary<string, string> { ["apiKey"] = "new" }, false),
+            new UpdatePrinterRequest("Renamed", created.ConnectorId, created.Settings, new Dictionary<string, string> { ["apiKey"] = "new" }, created.Version, false),
             CancellationToken.None));
         await Deliver();
 
@@ -186,7 +186,7 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         await Call(sp => sp.GetRequiredService<PrintersService>().Update(
             _fixture.UserId,
             created.Id,
-            new UpdatePrinterRequest(created.Name, created.ConnectorId, new Dictionary<string, string> { ["url"] = "10.0.0.1" }, new Dictionary<string, string> { ["apiKey"] = "secret" }, created.Enabled),
+            new UpdatePrinterRequest(created.Name, created.ConnectorId, new Dictionary<string, string> { ["url"] = "10.0.0.1" }, new Dictionary<string, string> { ["apiKey"] = "secret" }, created.Version, created.Enabled),
             CancellationToken.None));
         await Call(sp => sp.GetRequiredService<PrintersService>().UpdateIdentity(
             _fixture.UserId, created.Id, new UpdatePrinterIdentityRequest(created.Name), CancellationToken.None));

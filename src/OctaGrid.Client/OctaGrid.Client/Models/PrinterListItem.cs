@@ -11,7 +11,7 @@ namespace OctaGrid.Client.Models;
 /// <param name="Settings">Non-secret settings, by key.</param>
 /// <param name="SecretKeys">The keys of the secret settings that have a saved value. The values are never sent to the client.</param>
 /// <param name="Enabled">Whether the agent connects to the printer.</param>
-/// <param name="Version">Version used to ignore out-of-date change notifications.</param>
+/// <param name="Version">Version used to ignore out-of-date change notifications and to refuse an edit made from an older one.</param>
 /// <param name="IsConnectorAvailable">False when the connector is switched off or removed: the printer cannot connect and cannot be edited.</param>
 public record PrinterListItem(
     Guid Id,

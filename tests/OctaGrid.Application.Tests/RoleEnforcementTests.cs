@@ -45,7 +45,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["printers.get"] = (Permission.View, (s, u) => s.Printers.GetPrinter(u, s.WorkspaceId, s.PrinterId, None)),
         ["printers.list"] = (Permission.View, (s, u) => s.Printers.GetPrintersList(u, s.WorkspaceId, new GetPrintersQuery(null), None)),
         ["printers.create"] = (Permission.ManagePrinters, (s, u) => s.Printers.Create(u, s.WorkspaceId, new CreatePrinterRequest("New", Connector, Url, NoSecrets), None)),
-        ["printers.update"] = (Permission.ManagePrinters, (s, u) => s.Printers.Update(u, s.PrinterId, new UpdatePrinterRequest("Renamed", Connector, Url, null), None)),
+        ["printers.update"] = (Permission.ManagePrinters, (s, u) => s.Printers.Update(u, s.PrinterId, new UpdatePrinterRequest("Renamed", Connector, Url, null, s.PrinterVersion), None)),
         ["printers.rename"] = (Permission.ManagePrinters, (s, u) => s.Printers.UpdateIdentity(u, s.PrinterId, new UpdatePrinterIdentityRequest("Renamed"), None)),
         ["printers.enable"] = (Permission.ManagePrinters, (s, u) => s.Printers.SetEnabled(u, s.PrinterId, false, None)),
         ["printers.delete"] = (Permission.ManagePrinters, (s, u) => s.Printers.Delete(u, s.PrinterId, None)),
@@ -77,7 +77,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["action-visibility.list"] = (Permission.View, (s, u) => s.UserActions.Hidden(u, s.PrinterId, None)),
         ["action-visibility.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetHidden(u, s.PrinterId, "light", true, None)),
         ["action-pins.list"] = (Permission.View, (s, u) => s.UserActions.Pinned(u, s.PrinterId, None)),
-        ["action-pins.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetPinned(u, s.PrinterId, new PrinterActionPins { Pinned = ["light"] }, None)),
+        ["action-pins.set"] = (Permission.ManagePrinters, (s, u) => s.UserActions.SetPinned(u, s.PrinterId, new PrinterActionPins { PrinterVersion = s.PrinterVersion, Pinned = ["light"] }, None)),
         ["action-overrides.list"] = (Permission.View, (s, u) => s.UserActions.Overrides(u, s.PrinterId, None)),
         ["action-overrides.save"] = (Permission.SendCommands, (s, u) =>
             s.UserActions.SaveOverride(u, s.PrinterId, new PrinterActionOverride("light") { Danger = PrinterActionDanger.Low }, None)),

@@ -68,7 +68,7 @@ internal static class ClientDtoSamples
         new CreatePrinterRequest(
             "X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.5" },
             new Dictionary<string, string> { ["accessCode"] = "12345678" }, Enabled: false, AgentId: Id),
-        new UpdatePrinterRequest("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.6" }, null, Enabled: false),
+        new UpdatePrinterRequest("X1C", "bambulab", new Dictionary<string, string> { ["host"] = "10.0.0.6" }, null, Version: 4, Enabled: false),
         new UpdatePrinterIdentityRequest("X1C Carbon"),
         new PrinterProfilesFile(
             PrinterProfilesFile.FormatName,
@@ -163,7 +163,7 @@ internal static class ClientDtoSamples
             ChoiceValues = [new UserPrinterActionChoice("material", "PLA", new Dictionary<string, double> { ["temp"] = 210.5 })],
         },
         new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["nozzle"] = 240, ["bed"] = 80 }),
-        new PrinterActionPins { Pinned = ["macro:PURGE"], Unpinned = ["light"] },
+        new PrinterActionPins { PrinterVersion = 7, Pinned = ["macro:PURGE"], Unpinned = ["light"] },
         new MissingPrinterAction("macro:OLD") { Name = "Old", IsCustomized = true, IsHidden = true, IsPinned = true, IsUnpinned = true, IsOrdered = true },
         new MissingPrinterActions(7, [new MissingPrinterAction("macro:OLD") { IsHidden = true }]),
         new PrinterActionOverride("macro:HOME_LAZY")

@@ -107,8 +107,11 @@ public class PrinterPageTabsTests
 
         public List<string> Unpinned { get; } = [];
 
+        /// <summary>What happens after the pins were read and before they are saved, such as a change by someone else.</summary>
+        public Action? BeforePinsSaved { get; set; }
+
         public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
-            Task.FromResult(new PrinterActionPins { Pinned = Pinned.ToList(), Unpinned = Unpinned.ToList() });
+            Task.FromResult(new PrinterActionPins { PrinterVersion = PrinterVersion, Pinned = Pinned.ToList(), Unpinned = Unpinned.ToList() });
 
         public Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken)
         {
@@ -117,6 +120,13 @@ public class PrinterPageTabsTests
                 return Task.FromException(failure);
             }
 
+            BeforePinsSaved?.Invoke();
+            if (pins.PrinterVersion != PrinterVersion)
+            {
+                return Task.FromException(new ConflictException());
+            }
+
+            PrinterVersion++;
             Pinned.Clear();
             Pinned.AddRange(pins.Pinned);
             Unpinned.Clear();
@@ -161,6 +171,7 @@ public class PrinterPageTabsTests
 
         public List<long> ClearedVersions { get; } = [];
 
+        /// <summary>The version of the printer; pins read from another one are refused, as the backend does.</summary>
         public long PrinterVersion { get; set; }
 
         public Exception? ClearFailure { get; set; }
