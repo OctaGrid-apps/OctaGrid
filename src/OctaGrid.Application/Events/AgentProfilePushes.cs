@@ -43,7 +43,10 @@ public sealed class AgentProfilePushes
         }
     }
 
-    /// <summary>Sends what is requested until cancelled, and returns once no send is left running.</summary>
+    /// <summary>
+    /// Sends what is requested until cancelled, and returns once no send is left waiting. An agent may still be working on
+    /// what it was sent.
+    /// </summary>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var sends = new List<Task>();
@@ -53,7 +56,7 @@ public sealed class AgentProfilePushes
             {
                 sends.RemoveAll(s => s.IsCompleted);
 
-                // On its own thread: SQLite's async methods run synchronously, and so may an in-process agent.
+                // On its own thread, because SQLite's async methods run synchronously.
                 sends.Add(Task.Run(() => SendRequestedAsync(agentId, cancellationToken), CancellationToken.None));
             }
         }

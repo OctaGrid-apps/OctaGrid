@@ -101,7 +101,21 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
         public Task StartPrintAsync(string fileName, CancellationToken cancellationToken) => Record($"start:{fileName}");
 
-        public Task PausePrintAsync(CancellationToken cancellationToken) => Record("pause");
+        /// <summary>When set, a pause waits for this and ends early when it is cancelled.</summary>
+        public Task? PauseWaits { get; set; }
+
+        /// <summary>When set, runs when a waiting pause is cancelled, as a connector's own callback would.</summary>
+        public Action? PauseCancelled { get; set; }
+
+        public async Task PausePrintAsync(CancellationToken cancellationToken)
+        {
+            await Record("pause");
+            var waiting = (PauseWaits ?? Task.CompletedTask).WaitAsync(cancellationToken);
+
+            // The last callback registered runs first, so this one runs before the wait ends and removes it.
+            await using var cancelled = cancellationToken.Register(() => PauseCancelled?.Invoke());
+            await waiting;
+        }
 
         public Task ResumePrintAsync(CancellationToken cancellationToken) => Record("resume");
 
@@ -257,6 +271,49 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         await session.Started;
         session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId) { State = state });
         return session;
+    }
+
+    [Fact]
+    public async Task A_cancelled_request_stops_on_the_agent_and_others_go_on()
+    {
+        var session = await StartPrinterAsync();
+        var printerAnswers = new TaskCompletionSource();
+        session.PauseWaits = printerAnswers.Task;
+        var cancelled = Guid.NewGuid();
+        var pause = Send(new PausePrintRequest(_printer.PrinterId), cancelled);
+        var other = Send(new PausePrintRequest(_printer.PrinterId));
+
+        await Ask(new CancelRequest(cancelled));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pause.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        Assert.False(other.IsCompleted);
+        printerAnswers.SetResult();
+        Assert.True((await other).Succeeded);
+    }
+
+    [Fact]
+    public async Task A_connector_that_fails_while_its_request_is_cancelled_does_not_fail_the_cancellation()
+    {
+        var session = await StartPrinterAsync();
+        session.PauseWaits = new TaskCompletionSource().Task;
+        session.PauseCancelled = () => throw new InvalidOperationException("The connector's own.");
+        var cancelled = Guid.NewGuid();
+        var pause = Send(new PausePrintRequest(_printer.PrinterId), cancelled);
+
+        await Ask(new CancelRequest(cancelled));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pause.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_request_that_was_already_answered_or_is_not_known_does_nothing()
+    {
+        await StartPrinterAsync();
+        var answered = Guid.NewGuid();
+        await Send(new PausePrintRequest(_printer.PrinterId), answered);
+
+        await Ask(new CancelRequest(answered));
+        await Ask(new CancelRequest(Guid.NewGuid()));
     }
 
     [Theory]

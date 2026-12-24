@@ -21,15 +21,18 @@ internal sealed class InProcessAgentLink : IAgentLink
     private readonly LocalAgent _localAgent;
     private readonly ILogger<InProcessAgentLink> _logger;
     private readonly Lock _lock = new();
+    private readonly TimeProvider _time;
     private AgentConnectionState? _state;
 
     public InProcessAgentLink(
         AgentRequestDispatcher dispatcher,
         LocalAgent localAgent,
+        TimeProvider? time = null,
         ILogger<InProcessAgentLink>? logger = null)
     {
         _dispatcher = dispatcher;
         _localAgent = localAgent;
+        _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<InProcessAgentLink>.Instance;
     }
 
@@ -49,7 +52,18 @@ internal sealed class InProcessAgentLink : IAgentLink
         }
 
         var envelope = new AgentRequestEnvelope(agentId, Guid.NewGuid(), request);
-        var answer = await _dispatcher.DispatchAsync(envelope, cancellationToken);
+
+        // On its own thread, because a connector may block before its first await and its deadline would never start. A
+        // request without a deadline starts here instead: console commands are sent without waiting for the one before,
+        // and must reach the printer in the order they were typed.
+        var inOrder = AgentRequestDeadline.For(request) == Timeout.InfiniteTimeSpan;
+        var answer = await AgentRequestDeadline.SendAsync(
+            envelope,
+            _time,
+            token => inOrder
+                ? _dispatcher.DispatchAsync(envelope, token)
+                : Task.Run(() => _dispatcher.DispatchAsync(envelope, token), token),
+            cancellationToken);
         if (answer.Error is { } error)
         {
             throw error.ToException();

@@ -421,3 +421,16 @@ OctaGrid.Protocol.Printers.UpdatePrinterRequest.Version.get -> long
 OctaGrid.Protocol.Printers.UpdatePrinterRequest.Version.init -> void
 OctaGrid.Protocol.Printers.PrinterActionPins.PrinterVersion.get -> long
 OctaGrid.Protocol.Printers.PrinterActionPins.PrinterVersion.init -> void
+OctaGrid.Protocol.AgentLink.Requests.CancelRequest
+OctaGrid.Protocol.AgentLink.Requests.CancelRequest.CancelRequest(System.Guid CorrelationId) -> void
+OctaGrid.Protocol.AgentLink.Requests.CancelRequest.Deconstruct(out System.Guid CorrelationId) -> void
+OctaGrid.Protocol.AgentLink.Requests.CancelRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.CancelRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.CancelRequest.CorrelationId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.CancelRequest.CorrelationId.init -> void
+override OctaGrid.Protocol.AgentLink.Requests.CancelRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.CancelRequest!
+override OctaGrid.Protocol.AgentLink.Requests.CancelRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.CancelRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.CancelRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Requests.CancelRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.CancelRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.CancelRequest? left, OctaGrid.Protocol.AgentLink.Requests.CancelRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.CancelRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.CancelRequest? left, OctaGrid.Protocol.AgentLink.Requests.CancelRequest? right) -> bool

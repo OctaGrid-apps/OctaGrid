@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Reflection;
 using Microsoft.Extensions.Logging;
@@ -26,6 +27,7 @@ public sealed class AgentRequestDispatcher : IDisposable
     private readonly AgentDownloads _downloads;
     private readonly AgentNotificationHub _hub;
     private readonly ILogger<AgentRequestDispatcher> _logger;
+    private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _running = new();
 
     // Held from noticing a state change until it is published, so a new connection gets the last changes before newer ones.
     private readonly Lock _stateOrder = new();
@@ -63,21 +65,33 @@ public sealed class AgentRequestDispatcher : IDisposable
     /// Handles one request. A failure the app understands (<see cref="AppException"/>) becomes an error in the
     /// reply; cancellation and unexpected exceptions are thrown, for the transport to deal with.
     /// </summary>
+    /// <exception cref="OperationCanceledException">
+    /// The token was cancelled, or a <see cref="CancelRequest"/> named this request. Nobody waits for a reply then.
+    /// </exception>
     public async Task<AgentReplyEnvelope> DispatchAsync(AgentRequestEnvelope envelope, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
         // Only the kind of request is logged: several requests carry secrets or file content.
         _logger.LogDebug("Handling {RequestType} ({CorrelationId})", envelope.Request.GetType().Name, envelope.CorrelationId);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var tracked = _running.TryAdd(envelope.CorrelationId, stop);
         try
         {
-            return new AgentReplyEnvelope(envelope.CorrelationId, await HandleAsync(envelope.Request, cancellationToken));
+            return new AgentReplyEnvelope(envelope.CorrelationId, await HandleAsync(envelope.Request, stop.Token));
         }
         catch (AppException ex)
         {
             _logger.LogInformation("{RequestType} ({CorrelationId}) was refused: {ErrorTitle}",
                 envelope.Request.GetType().Name, envelope.CorrelationId, ex.Title);
             return new AgentReplyEnvelope(envelope.CorrelationId, Reply: null, AgentError.From(ex));
+        }
+        finally
+        {
+            if (tracked)
+            {
+                _running.TryRemove(envelope.CorrelationId, out _);
+            }
         }
     }
 
@@ -268,10 +282,35 @@ public sealed class AgentRequestDispatcher : IDisposable
                 await _uploads.AbortAsync(r.UploadId);
                 return Ack;
 
+            case CancelRequest r:
+                await StopAsync(r.CorrelationId);
+                return Ack;
+
             default:
                 // A request from a newer backend: say so instead of failing in an unexpected way.
                 var name = request is UnknownAgentRequest unknown ? unknown.WireName : request.GetType().Name;
                 throw new ValidationException("request", $"This agent does not understand '{name}'. Update the agent.");
+        }
+    }
+
+    private async Task StopAsync(Guid correlationId)
+    {
+        if (!_running.TryGetValue(correlationId, out var request))
+        {
+            return;
+        }
+
+        try
+        {
+            await request.CancelAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            // It was answered in the meantime.
+        }
+        catch (AggregateException ex)
+        {
+            _logger.LogWarning(ex, "A connector failed while request {CorrelationId} was cancelled", correlationId);
         }
     }
 

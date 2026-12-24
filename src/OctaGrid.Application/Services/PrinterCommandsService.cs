@@ -321,9 +321,9 @@ public sealed class PrinterCommandsService
         {
             await _link.SendAsync(agentId, new StorePrinterFileRequest(printerId, uploadId, fileName), cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or AgentTimeoutException)
         {
-            // Cancelled before the agent took the upload: do not leave it behind.
+            // The agent may not have taken the upload: do not leave it behind.
             await AgentLinkUploads.AbortQuietlyAsync(_link, agentId, uploadId);
             throw;
         }

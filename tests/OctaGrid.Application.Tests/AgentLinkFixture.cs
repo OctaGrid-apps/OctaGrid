@@ -192,6 +192,9 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>Requests of this type reach the agent, but the wait for its reply is cancelled.</summary>
     public Type? CancelledAfterSending { get; set; }
 
+    /// <summary>Requests of this type reach the agent, but it does not answer them before their deadline.</summary>
+    public Type? TimedOut { get; set; }
+
     /// <summary>
     /// The content of the files the agent can download, by name. A download hands them out in pieces of
     /// <see cref="DownloadChunkSize"/> bytes; a file left out is not on the printer.
@@ -244,6 +247,11 @@ internal sealed class RecordingAgentLink : IAgentLink
         if (received.GetType() == CancelledAfterSending)
         {
             throw new OperationCanceledException();
+        }
+
+        if (received.GetType() == TimedOut)
+        {
+            throw new AgentTimeoutException(agentId, "The agent did not answer in time.");
         }
 
         AgentReply reply = received switch

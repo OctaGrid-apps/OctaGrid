@@ -265,6 +265,19 @@ public sealed class PrinterCommandsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task An_upload_the_agent_did_not_confirm_in_time_is_not_left_behind_on_it()
+    {
+        var printer = await _fixture.CreatePrinter();
+        _fixture.Link.TimedOut = typeof(StorePrinterFileRequest);
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<AgentTimeoutException>(() => NewService(context).UploadFile(
+            _fixture.UserId, printer.Id, new MemoryStream([1, 2, 3]), "a.gcode", CancellationToken.None));
+
+        Assert.Equal(new AbortUploadRequest(_fixture.Link.UploadId), _fixture.Link.Sent[^1].Request);
+    }
+
+    [Fact]
     public async Task A_saved_printer_is_tested_by_its_own_agent_with_its_saved_secrets()
     {
         var printer = await _fixture.CreatePrinter();
