@@ -77,6 +77,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         {
             WeakReferenceMessenger.Default.Register<PrinterActionsChangedData, Guid>(this, Item.Id, (_, _) => PrinterActions.Refresh());
             WeakReferenceMessenger.Default.Register<PrinterEntityUpsert>(this, OnPrinterSaved);
+            PrinterActions.FollowPermissions();
             LoadActions();
         }
     }
@@ -147,6 +148,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         _stopped = true;
         WeakReferenceMessenger.Default.Unregister<PrinterActionsChangedData, Guid>(this, Item.Id);
         WeakReferenceMessenger.Default.Unregister<PrinterEntityUpsert>(this);
+        PrinterActions.StopFollowingPermissions();
         Item.PropertyChanged -= OnItemPropertyChanged;
         Item.UnseenConditionAppeared -= OnUnseenConditionAppeared;
         Card.PropertyChanged -= OnCardPropertyChanged;

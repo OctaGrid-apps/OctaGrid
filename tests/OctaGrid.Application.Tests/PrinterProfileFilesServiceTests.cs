@@ -375,7 +375,7 @@ public sealed class PrinterProfileFilesServiceTests : IDisposable
         foreach (var action in actions)
         {
             await using var context = _fixture.NewContext();
-            saved.Add(await new PrinterActionSettingsService(context, TestAccess.For(context), _fixture.Link).Save(_fixture.UserId, printerId, action, None));
+            saved.Add(await _fixture.ActionSettings(context).Save(_fixture.UserId, printerId, action, None));
         }
 
         return saved;
@@ -384,7 +384,7 @@ public sealed class PrinterProfileFilesServiceTests : IDisposable
     private async Task<IReadOnlyList<UserPrinterAction>> ActionsOf(Guid printerId)
     {
         await using var context = _fixture.NewContext();
-        return await new PrinterActionSettingsService(context, TestAccess.For(context), _fixture.Link).List(_fixture.UserId, printerId, None);
+        return await _fixture.ActionSettings(context).List(_fixture.UserId, printerId, None);
     }
 
     private async Task<PrinterResponse> CreatePrinter(string name)

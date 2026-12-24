@@ -388,8 +388,9 @@ confirmation repeats it. An action with a `Color` has its icon, name and border 
 While something is saved about actions the printer no longer offers, edit mode says how many there are, and **Review**
 lists them with what is saved about each and clears all of it once the user confirms. Only actions missing from a complete
 online list count, so one is never offered because the printer is off. The agent is asked again before clearing; when the
-list is incomplete or one of the actions is back, nothing is cleared. It needs both `ManagePrinters` and `SendCommands`,
-because it removes hiding, pins and places as well as customizations, but not Expert mode.
+list is incomplete, one of the actions is back or the printer was changed since the review, nothing is cleared. It needs
+both `ManagePrinters` and `SendCommands`, because it removes hiding, pins and places as well as customizations, but not
+Expert mode.
 
 With Expert mode on, a user who may send commands also customizes one of your actions for a printer from its
 right-click menu: its name, description, icon, colour, danger and states (`PrinterActionOverride`). Any danger may be

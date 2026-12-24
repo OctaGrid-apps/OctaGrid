@@ -9,6 +9,7 @@ using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Replies;
+using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Testing;
@@ -242,25 +243,32 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         release.SetResult();
     }
 
-    private sealed class FixedPolicy(params Permission[] granted) : IPermissionPolicy
+    private sealed class FixedPolicy : IPermissionPolicy
     {
-        public IReadOnlySet<Permission> For(Role role) => granted.ToHashSet();
+        private readonly HashSet<Permission> _granted;
+
+        public FixedPolicy(IEnumerable<Permission> granted) => _granted = granted.ToHashSet();
+
+        public IReadOnlySet<Permission> For(Role role) => _granted;
     }
 
     private async Task<IReadOnlyList<MissingPrinterAction>> Missing(Guid printerId, params Permission[] granted)
     {
         await using var context = _fixture.NewContext();
-        return await Settings(context, granted).Missing(_fixture.UserId, printerId, CancellationToken.None);
+        return (await Settings(context, granted).Missing(_fixture.UserId, printerId, CancellationToken.None)).Actions;
     }
 
-    private async Task Clear(Guid printerId, IReadOnlyList<string> actionIds, params Permission[] granted)
+    private async Task Clear(Guid printerId, IReadOnlyList<string> actionIds, params Permission[] granted) =>
+        await ClearReviewedAt((await Load(printerId)).Version, printerId, actionIds, granted);
+
+    private async Task ClearReviewedAt(long version, Guid printerId, IReadOnlyList<string> actionIds, params Permission[] granted)
     {
         await using var context = _fixture.NewContext();
-        await Settings(context, granted).ClearMissing(_fixture.UserId, printerId, actionIds, CancellationToken.None);
+        await Settings(context, granted).ClearMissing(_fixture.UserId, printerId, actionIds, version, CancellationToken.None);
     }
 
     private PrinterActionSettingsService Settings(Data.OctaGridContext context, Permission[] granted) =>
-        new(context, granted.Length == 0 ? TestAccess.For(context) : new WorkspaceAccess(context, new FixedPolicy(granted)), _fixture.Link, _time);
+        _fixture.ActionSettings(context, granted.Length == 0 ? null : new WorkspaceAccess(context, new FixedPolicy(granted)), _time);
 
     private async Task AssertNothingCleared(Guid printerId)
     {
@@ -469,5 +477,93 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         var printer = await Load(printerId);
         Assert.Contains(printer.ActionCustomizations, c => c.ActionId == "macro:OLD");
         Assert.Equal(["macro:GONE"], printer.HiddenActionIds);
+    }
+
+    [Fact]
+    public async Task Nothing_is_cleared_when_the_settings_changed_after_the_user_reviewed_them()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        MissingPrinterActions reviewed;
+        await using (var context = _fixture.NewContext())
+        {
+            reviewed = await Settings(context, []).Missing(_fixture.UserId, printerId, CancellationToken.None);
+        }
+
+        await using (var context = _fixture.NewContext())
+        {
+            await Settings(context, []).SaveOverride(
+                _fixture.UserId, printerId, new PrinterActionOverride("macro:OLD") { Name = "Renamed" }, CancellationToken.None);
+        }
+
+        _fixture.Link.Sent.Clear();
+        await Assert.ThrowsAsync<ConflictException>(
+            () => ClearReviewedAt(reviewed.PrinterVersion, printerId, reviewed.Actions.Select(a => a.ActionId).ToList()));
+
+        Assert.Empty(_fixture.Link.Sent);
+        Assert.Contains((await Load(printerId)).ActionCustomizations, c => c is { ActionId: "macro:OLD", Name: "Renamed" });
+    }
+
+    [Fact]
+    public async Task The_agent_gets_the_saved_printer_before_it_is_asked_what_the_printer_offers()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        _fixture.Link.Sent.Clear();
+
+        await Clear(printerId, ["macro:OLD", "macro:GONE"]);
+
+        Assert.Equal([typeof(ApplyPrinterProfilesRequest), typeof(GetPrinterActionsRequest)], _fixture.Link.Sent.Select(s => s.Request.GetType()));
+        Assert.Equal([printerId], ((ApplyPrinterProfilesRequest)_fixture.Link.Sent[0].Request).Profiles.Select(p => p.PrinterId));
+    }
+
+    [Fact]
+    public async Task Nothing_is_cleared_when_the_agent_does_not_take_the_saved_printer()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        _fixture.Link.Refused = typeof(ApplyPrinterProfilesRequest);
+
+        await Assert.ThrowsAsync<ValidationException>(() => Clear(printerId, ["macro:OLD", "macro:GONE"]));
+
+        await AssertNothingCleared(printerId);
+    }
+
+    [Fact]
+    public async Task Nothing_is_cleared_when_one_of_the_actions_is_no_longer_recorded_as_missing()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT", "macro:OLD"]));
+
+        // Removed again, which the backend has not recorded yet.
+        _fixture.Link.ActionLists[printerId] = CompleteList(["macro:KEPT"]);
+
+        await Assert.ThrowsAsync<ConflictException>(() => Clear(printerId, ["macro:OLD", "macro:GONE"]));
+
+        await AssertNothingCleared(printerId);
+    }
+
+    [Fact]
+    public async Task An_agent_that_never_takes_the_saved_printer_ends_the_clearing_without_a_change()
+    {
+        using var listening = Recorder.Start();
+        var printerId = await PrinterWithChangedActions();
+        await Report(new PrinterActionsOffered(printerId, ["macro:KEPT"]));
+        var release = new TaskCompletionSource();
+        _fixture.Link.ProfilesHang = release.Task;
+
+        var timeoutArmed = _time.NextTimerCreated();
+        var clearing = Clear(printerId, ["macro:OLD", "macro:GONE"]);
+        await timeoutArmed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        _time.Advance(TimeSpan.FromMinutes(1));
+
+        await Assert.ThrowsAsync<AgentUnavailableException>(() => clearing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        release.SetResult();
+        await AssertNothingCleared(printerId);
     }
 }

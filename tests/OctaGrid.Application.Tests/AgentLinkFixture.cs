@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using OctaGrid.Application.Agents;
+using OctaGrid.Application.Authorization;
 using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;
@@ -122,6 +123,9 @@ internal sealed class AgentLinkFixture : IDisposable
     public PrinterProfileFilesService ProfileFiles(OctaGridContext context, TimeProvider? time = null) =>
         new(context, TestAccess.For(context), Routing(context), Secrets(context), Declared(context), Link, time: time);
 
+    public PrinterActionSettingsService ActionSettings(OctaGridContext context, WorkspaceAccess? access = null, TimeProvider? time = null) =>
+        new(context, access ?? TestAccess.For(context), Link, new AgentProfilesService(Profiles(context), Link, new AgentPushGate()), time);
+
     private DeclaredSecrets Declared(OctaGridContext context) => new(TestAccess.For(context), Link);
 
     public PrinterProfiles Profiles(OctaGridContext context) => new(context, Secrets(context));
@@ -169,6 +173,9 @@ internal sealed class RecordingAgentLink : IAgentLink
 
     /// <summary>When set, the printers' action lists are answered only once this completes; the read ignores its token.</summary>
     public Task? ActionListsHang { get; set; }
+
+    /// <summary>When set, the agent confirms its printers only once this completes; the send ignores its token.</summary>
+    public Task? ProfilesHang { get; set; }
 
     /// <summary>What the agent answers <see cref="GetPrintJobDetailsRequest"/> with, by file name; none for a file left out.</summary>
     public Dictionary<string, PrintJobDetails> JobDetails { get; } = [];
@@ -263,10 +270,11 @@ internal sealed class RecordingAgentLink : IAgentLink
         };
 
         var answer = (TReply)AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, reply)).Reply!;
-        return (received, ThumbnailsHang, ActionListsHang) switch
+        return (received, ThumbnailsHang, ActionListsHang, ProfilesHang) switch
         {
-            (GetPrintJobPictureRequest, { } hang, _) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
-            (GetPrinterActionsRequest, _, { } hang) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
+            (GetPrintJobPictureRequest, { } hang, _, _) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
+            (GetPrinterActionsRequest, _, { } hang, _) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
+            (ApplyPrinterProfilesRequest, _, _, { } hang) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
             _ => Task.FromResult(answer),
         };
     }

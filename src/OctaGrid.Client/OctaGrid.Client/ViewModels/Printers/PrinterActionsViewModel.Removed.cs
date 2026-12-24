@@ -26,11 +26,22 @@ public partial class PrinterActionsViewModel
     [NotifyPropertyChangedFor(nameof(HasRemovedActions), nameof(RemovedActionsNotice))]
     public partial int RemovedCount { get; private set; }
 
-    public bool HasRemovedActions => IsEditing && RemovedCount > 0;
+    public bool HasRemovedActions => IsEditing && CanClearRemoved && RemovedCount > 0;
 
     public string RemovedActionsNotice => RemovedCount == 1
         ? "1 removed action still has saved settings"
         : $"{RemovedCount} removed actions still have saved settings";
+
+    /// <summary>Shows or hides the removed actions as the user's permissions change, until <see cref="StopFollowingPermissions"/>.</summary>
+    internal void FollowPermissions() => _permissions.Changed += OnPermissionsChanged;
+
+    internal void StopFollowingPermissions() => _permissions.Changed -= OnPermissionsChanged;
+
+    private void OnPermissionsChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(HasRemovedActions));
+        _ = RefreshRemovedAsync();
+    }
 
     private async Task RefreshRemovedAsync()
     {
@@ -45,7 +56,7 @@ public partial class PrinterActionsViewModel
             var removed = await _commands.GetMissingPrinterActionsAsync(_printerId, CancellationToken.None);
             if (request == _removedRequest)
             {
-                RemovedCount = removed.Count;
+                RemovedCount = removed.Actions.Count;
             }
         }
         catch (Exception ex)
@@ -66,9 +77,9 @@ public partial class PrinterActionsViewModel
         try
         {
             var removed = await _commands.GetMissingPrinterActionsAsync(_printerId, CancellationToken.None);
-            if (removed.Count > 0 && await AskToClearRemoved("Clear settings of removed actions?", new RemovedActionsViewModel(removed)))
+            if (removed.Actions.Count > 0 && await AskToClearRemoved("Clear settings of removed actions?", new RemovedActionsViewModel(removed.Actions)))
             {
-                await _commands.ClearMissingPrinterActionsAsync(_printerId, removed.Select(a => a.ActionId).ToList(), CancellationToken.None);
+                await _commands.ClearMissingPrinterActionsAsync(_printerId, removed.Actions.Select(a => a.ActionId).ToList(), removed.PrinterVersion, CancellationToken.None);
                 _savedChanges++;
                 Refresh();
             }

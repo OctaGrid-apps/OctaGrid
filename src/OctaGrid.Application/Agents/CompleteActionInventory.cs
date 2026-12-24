@@ -10,7 +10,7 @@ namespace OctaGrid.Application.Agents;
 /// </summary>
 internal static class CompleteActionInventory
 {
-    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>The ids of the actions the agent lists, or null when the list is not a complete one of an online printer.</summary>
     /// <exception cref="TimeoutException">The agent did not answer in time.</exception>

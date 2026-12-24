@@ -165,6 +165,7 @@ internal static class ClientDtoSamples
         new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["nozzle"] = 240, ["bed"] = 80 }),
         new PrinterActionPins { Pinned = ["macro:PURGE"], Unpinned = ["light"] },
         new MissingPrinterAction("macro:OLD") { Name = "Old", IsCustomized = true, IsHidden = true, IsPinned = true, IsUnpinned = true, IsOrdered = true },
+        new MissingPrinterActions(7, [new MissingPrinterAction("macro:OLD") { IsHidden = true }]),
         new PrinterActionOverride("macro:HOME_LAZY")
         {
             Name = "Home", Description = "Homes the axes that are not homed", Icon = "home", Color = "4C9AFF",

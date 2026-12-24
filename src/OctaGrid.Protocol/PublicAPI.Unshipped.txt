@@ -363,3 +363,17 @@ override OctaGrid.Protocol.Printers.MissingPrinterAction.GetHashCode() -> int
 override OctaGrid.Protocol.Printers.MissingPrinterAction.ToString() -> string!
 static OctaGrid.Protocol.Printers.MissingPrinterAction.operator !=(OctaGrid.Protocol.Printers.MissingPrinterAction? left, OctaGrid.Protocol.Printers.MissingPrinterAction? right) -> bool
 static OctaGrid.Protocol.Printers.MissingPrinterAction.operator ==(OctaGrid.Protocol.Printers.MissingPrinterAction? left, OctaGrid.Protocol.Printers.MissingPrinterAction? right) -> bool
+OctaGrid.Protocol.Printers.MissingPrinterActions
+OctaGrid.Protocol.Printers.MissingPrinterActions.<Clone>$() -> OctaGrid.Protocol.Printers.MissingPrinterActions!
+OctaGrid.Protocol.Printers.MissingPrinterActions.Actions.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.MissingPrinterAction!>!
+OctaGrid.Protocol.Printers.MissingPrinterActions.Actions.init -> void
+OctaGrid.Protocol.Printers.MissingPrinterActions.Deconstruct(out long PrinterVersion, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.MissingPrinterAction!>! Actions) -> void
+OctaGrid.Protocol.Printers.MissingPrinterActions.Equals(OctaGrid.Protocol.Printers.MissingPrinterActions? other) -> bool
+OctaGrid.Protocol.Printers.MissingPrinterActions.MissingPrinterActions(long PrinterVersion, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.MissingPrinterAction!>! Actions) -> void
+OctaGrid.Protocol.Printers.MissingPrinterActions.PrinterVersion.get -> long
+OctaGrid.Protocol.Printers.MissingPrinterActions.PrinterVersion.init -> void
+override OctaGrid.Protocol.Printers.MissingPrinterActions.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.MissingPrinterActions.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.MissingPrinterActions.ToString() -> string!
+static OctaGrid.Protocol.Printers.MissingPrinterActions.operator !=(OctaGrid.Protocol.Printers.MissingPrinterActions? left, OctaGrid.Protocol.Printers.MissingPrinterActions? right) -> bool
+static OctaGrid.Protocol.Printers.MissingPrinterActions.operator ==(OctaGrid.Protocol.Printers.MissingPrinterActions? left, OctaGrid.Protocol.Printers.MissingPrinterActions? right) -> bool

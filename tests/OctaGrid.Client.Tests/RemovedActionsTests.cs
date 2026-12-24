@@ -74,10 +74,49 @@ public class RemovedActionsTests
         Assert.Empty(asked);
     }
 
+    [Theory]
+    [InlineData(Permission.ManagePrinters)]
+    [InlineData(Permission.SendCommands)]
+    public async Task Losing_a_permission_hides_the_removed_actions_and_getting_it_back_shows_them(Permission lost)
+    {
+        await HeadlessUi.Run(() =>
+        {
+            Workspace With(params Permission[] granted) => new() { Id = Guid.NewGuid(), Name = "Lab", Permissions = granted };
+            var state = new ApplicationState(new InMemorySettingsStore())
+            {
+                SelectedWorkspace = With(Permission.View, Permission.ManagePrinters, Permission.SendCommands),
+            };
+            var (page, commands, _) = PrinterPageTabsTests.Create(ConnectorCapabilities.Actions, permissions: new WorkspacePermissions(state));
+            commands.Missing.AddRange([Old, Gone]);
+            var view = new PrinterPageView { DataContext = page };
+            var window = new Window { Content = view, Width = 900, Height = 900 };
+            window.Show();
+            page.PrinterActions.IsEditing = true;
+            Dispatcher.UIThread.RunJobs();
+            var review = view.FindControl<Button>("ReviewRemovedActions")!;
+            Assert.True(review.IsEffectivelyVisible);
+
+            state.SelectedWorkspace = With([.. new[] { Permission.View, Permission.ManagePrinters, Permission.SendCommands }.Where(p => p != lost)]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(review.IsEffectivelyVisible);
+
+            state.SelectedWorkspace = With(Permission.View, Permission.ManagePrinters, Permission.SendCommands);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(review.IsEffectivelyVisible);
+
+            page.Stop();
+            var requests = commands.MissingRequests;
+            state.SelectedWorkspace = With(Permission.View, Permission.ManagePrinters, Permission.SendCommands);
+            Assert.Equal(requests, commands.MissingRequests);
+            window.Close();
+        });
+    }
+
     [Fact]
     public async Task Confirming_clears_exactly_the_actions_shown()
     {
         var (actions, commands, asked) = Create();
+        commands.PrinterVersion = 7;
         actions.IsEditing = true;
 
         await actions.ReviewRemovedActionsCommand.ExecuteAsync(null);
@@ -86,6 +125,7 @@ public class RemovedActionsTests
         Assert.Equal(["Customized, place in the order", "Hidden, pinned"], asked[0].Actions.Select(a => a.Saved));
         Assert.Equal([true, false], asked[0].Actions.Select(a => a.HasOwnName));
         Assert.Equal(["macro:OLD", "macro:GONE"], Assert.Single(commands.Cleared));
+        Assert.Equal([7], commands.ClearedVersions);
         Assert.False(actions.HasRemovedActions);
     }
 

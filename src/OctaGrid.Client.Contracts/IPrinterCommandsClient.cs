@@ -171,7 +171,7 @@ public interface IPrinterCommandsClient
     /// </summary>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not both manage the printer and send commands to it.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
-    Task<IReadOnlyList<MissingPrinterAction>> GetMissingPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
+    Task<MissingPrinterActions> GetMissingPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Forgets everything saved about these actions, for everyone, once the printer confirms that it offers none of them.
@@ -179,13 +179,14 @@ public interface IPrinterCommandsClient
     /// </summary>
     /// <param name="printerId">The printer.</param>
     /// <param name="actionIds">The ids of the actions the user agreed to clear, from <see cref="GetMissingPrinterActionsAsync"/>.</param>
+    /// <param name="printerVersion">The <see cref="MissingPrinterActions.PrinterVersion"/> the user reviewed.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ConflictException">The printer offers one of them again, or was changed meanwhile.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ConflictException">One of them is not missing any more, or the printer was changed since the user reviewed them.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The printer has no agent, or cannot list all its actions now.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException">The agent cannot be reached or did not answer in time.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not both manage the printer and send commands to it.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer, or it is not connected.</exception>
-    Task ClearMissingPrinterActionsAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken);
+    Task ClearMissingPrinterActionsAsync(Guid printerId, IReadOnlyList<string> actionIds, long printerVersion, CancellationToken cancellationToken);
 
     /// <summary>
     /// What starting a file involves: the plates to choose from and the connector's start options. Null when the

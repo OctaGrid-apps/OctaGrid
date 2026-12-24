@@ -159,19 +159,24 @@ public class PrinterPageTabsTests
 
         public List<IReadOnlyList<string>> Cleared { get; } = [];
 
+        public List<long> ClearedVersions { get; } = [];
+
+        public long PrinterVersion { get; set; }
+
         public Exception? ClearFailure { get; set; }
 
         public int MissingRequests { get; private set; }
 
-        public Task<IReadOnlyList<MissingPrinterAction>> GetMissingPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
+        public Task<MissingPrinterActions> GetMissingPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
         {
             MissingRequests++;
-            return Task.FromResult<IReadOnlyList<MissingPrinterAction>>(Missing.ToList());
+            return Task.FromResult(new MissingPrinterActions(PrinterVersion, Missing.ToList()));
         }
 
-        public Task ClearMissingPrinterActionsAsync(Guid printerId, IReadOnlyList<string> actionIds, CancellationToken cancellationToken)
+        public Task ClearMissingPrinterActionsAsync(Guid printerId, IReadOnlyList<string> actionIds, long printerVersion, CancellationToken cancellationToken)
         {
             Cleared.Add(actionIds);
+            ClearedVersions.Add(printerVersion);
             if (ClearFailure is { } failure)
             {
                 return Task.FromException(failure);
@@ -390,12 +395,13 @@ public class PrinterPageTabsTests
         ConnectorCapabilities capabilities = ConnectorCapabilities.None,
         INotificationService? notifications = null,
         PrintHistoryViewModel? history = null,
-        UniversalPrinterState state = UniversalPrinterState.Idle)
+        UniversalPrinterState state = UniversalPrinterState.Idle,
+        WorkspacePermissions? permissions = null)
     {
         var commands = new FakeCommands();
         commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = state, ConnectorId = ConnectorId, AgentId = commands.AgentId };
-        var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog(), notifications: notifications)
+        var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), permissions: permissions, connectors: commands.Catalog(), notifications: notifications)
         {
             // No one answers a dialog in a headless test: the user confirms with the defaults.
             AskToStart = _ => Task.FromResult<PrintStartChoices?>(new PrintStartChoices()),
