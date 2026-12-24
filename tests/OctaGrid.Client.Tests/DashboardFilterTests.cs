@@ -24,8 +24,32 @@ public class DashboardFilterTests
         /// <summary>What the next load returns; tests change it to simulate printers edited elsewhere.</summary>
         public List<PrinterResponse> Printers => _printers;
 
-        public Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<PrinterResponse>>(_printers.ToList());
+        /// <summary>How many times the printers were listed.</summary>
+        public int Lists { get; private set; }
+
+        public Exception? ListFails { get; set; }
+
+        /// <summary>Holds the next list back after it was read, so a later one can be answered first.</summary>
+        public Task? HoldNextList { get; set; }
+
+        public async Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken)
+        {
+            Lists++;
+            if (ListFails is { } failure)
+            {
+                throw failure;
+            }
+
+            var printers = _printers.ToList();
+            var hold = HoldNextList;
+            HoldNextList = null;
+            if (hold is not null)
+            {
+                await hold;
+            }
+
+            return printers;
+        }
 
         public Task<PrinterResponse> CreatePrinterAsync(Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 

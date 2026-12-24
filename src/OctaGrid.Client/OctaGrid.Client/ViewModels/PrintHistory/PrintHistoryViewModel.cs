@@ -27,6 +27,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 
     private readonly ApplicationState _appState;
     private readonly ChangeReload _changeReload;
+    private readonly ChangeReload _printerReload;
     private readonly HashSet<string> _durationNotes = [];
     private readonly HashSet<string> _filamentNotes = [];
     private readonly IPrintHistoryClient _client;
@@ -39,7 +40,10 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     private bool _loaded;
     private int _loads;
     private CancellationTokenSource? _pictures;
+    private int _printerLists;
+    private bool _printerListFailed;
     private bool _quiet;
+    private bool _stopped;
     private Guid? _workspaceId;
 
     public PrintHistoryViewModel(
@@ -72,8 +76,11 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             UpdateNotes(e);
         };
         Permissions.Changed += OnPermissionsChanged;
-        _changeReload = new ChangeReload(ReloadForChangesAsync);
+        _changeReload = new ChangeReload(ReloadForChangesAsync, _time);
+        _printerReload = new ChangeReload(ReloadPrintersAsync, _time);
         WeakReferenceMessenger.Default.Register<PrintJobEntityChanged>(this, HandlePrintJobChanged);
+        WeakReferenceMessenger.Default.Register<PrinterEntityUpsert>(this, (_, message) => HandlePrinterChanged(message.Value));
+        WeakReferenceMessenger.Default.Register<PrinterEntityDelete>(this, (_, message) => HandlePrinterChanged(message.Value));
     }
 
     public IReadOnlyList<PrintHistoryRange> Ranges => PrintHistoryRange.All;
@@ -251,6 +258,11 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     {
         WeakReferenceMessenger.Default.UnregisterAll(this);
         Permissions.Changed -= OnPermissionsChanged;
+        _stopped = true;
+        _changeReload.Stop();
+        _printerReload.Stop();
+        // A read under way would otherwise go on to read the pictures of its rows.
+        _loads++;
         _pictures?.Cancel();
     }
 
@@ -324,7 +336,8 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     {
         try
         {
-            await ReloadAsync(CancellationToken.None, keepShown: _loaded);
+            // The rows can be shown while the rest of the first read is still under way.
+            await ReloadAsync(CancellationToken.None, keepShown: _loaded || Jobs.Count > 0, withPrinters: _printerListFailed);
         }
         catch (Exception ex)
         {
@@ -395,17 +408,18 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 
     private bool CanLoadMore() => HasMore && !IsLoadingMore;
 
-    private Task ReloadAsync(CancellationToken cancellationToken, bool keepShown = false)
+    private Task ReloadAsync(CancellationToken cancellationToken, bool keepShown = false, bool withPrinters = true)
     {
-        var reload = ReadPageAsync(keepShown, cancellationToken);
+        var reload = ReadPageAsync(keepShown, withPrinters, cancellationToken);
         Reloading = reload;
         return reload;
     }
 
     // Only the newest load is shown: a filter change and a change notice can ask at the same time.
-    private async Task ReadPageAsync(bool keepShown, CancellationToken cancellationToken)
+    private async Task ReadPageAsync(bool keepShown, bool withPrinters, CancellationToken cancellationToken)
     {
-        if (_appState.SelectedWorkspace is not { } workspace)
+        // A delete that was running when the page stopped still asks for a read.
+        if (_stopped || _appState.SelectedWorkspace is not { } workspace)
         {
             return;
         }
@@ -420,6 +434,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 
             _workspaceId = workspace.Id;
             keepShown = false;
+            withPrinters = true;
             _loaded = false;
             ClearJobs();
             Totals = null;
@@ -439,7 +454,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             ClearJobs();
         }
 
-        var printers = LoadPrintersAsync(workspace.Id, cancellationToken);
+        var printers = withPrinters ? LoadPrintersAsync(workspace.Id, cancellationToken) : Task.CompletedTask;
         await Task.WhenAll(
             LoadStatisticsAsync(workspace.Id, load, cancellationToken),
             LoadFirstPageAsync(workspace.Id, load, keepShown ? Math.Clamp(shown, GetPrintHistoryQuery.DefaultLimit, GetPrintHistoryQuery.MaxLimit) : GetPrintHistoryQuery.DefaultLimit, keepShown, cancellationToken),
@@ -567,14 +582,24 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
+        // Counted apart from the page's reads, because a printer change lists the printers without reading the page.
+        var list = ++_printerLists;
         try
         {
             var printers = await _printers.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
-            SetPrinters(printers.Select(p => new PrinterHistoryFilter(p.Name, p.Id)));
+            if (list == _printerLists)
+            {
+                _printerListFailed = false;
+                SetPrinters(printers.Select(p => new PrinterHistoryFilter(p.Name, p.Id)));
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Failed to list the printers to filter the print history by");
+            if (list == _printerLists)
+            {
+                _printerListFailed = true;
+            }
         }
     }
 
@@ -755,7 +780,8 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     // What is shown stays while it is read again, so the list does not jump back to its top.
     private async void HandlePrintJobChanged(object recipient, PrintJobEntityChanged message)
     {
-        if (message.Value.WorkspaceId != _workspaceId)
+        var change = message.Value;
+        if (change.WorkspaceId != _workspaceId || !ShowsPrintsOf(change.PrinterId))
         {
             return;
         }
@@ -764,11 +790,35 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         _loads++;
 
         // A reload keeps the rows below its first page as they are, so a deleted print is taken out here.
-        if (message.Value.Kind == ChangeKind.Deleted && Jobs.FirstOrDefault(row => row.Job.Id == message.Value.EntityId) is { } deleted)
+        if (change.Kind == ChangeKind.Deleted && Jobs.FirstOrDefault(row => row.Job.Id == change.EntityId) is { } deleted)
         {
             Jobs.Remove(deleted);
         }
 
         await _changeReload.RequestAsync();
     }
+
+    private async void HandlePrinterChanged(EntityChanged change)
+    {
+        if (_printers is null || change.WorkspaceId != _workspaceId)
+        {
+            return;
+        }
+
+        // The prints of a removed printer stay in the history, but no longer under its id.
+        if (change.Kind == ChangeKind.Deleted && ShowsPrintsOf(change.EntityId))
+        {
+            _loads++;
+            _ = _changeReload.RequestAsync();
+        }
+
+        await _printerReload.RequestAsync();
+    }
+
+    // A change that names no printer can be to any print.
+    private bool ShowsPrintsOf(Guid? printerId) =>
+        SelectedPrinter.PrinterId is not { } shown || printerId is not { } changed || changed == shown;
+
+    private Task ReloadPrintersAsync() =>
+        _workspaceId is { } workspaceId ? LoadPrintersAsync(workspaceId, CancellationToken.None) : Task.CompletedTask;
 }

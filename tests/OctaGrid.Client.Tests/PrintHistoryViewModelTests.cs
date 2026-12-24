@@ -548,6 +548,8 @@ public class PrintHistoryViewModelTests
 
         public Exception? StatisticsFails { get; set; }
 
+        public int PictureReads { get; private set; }
+
         public bool Idle => _running == 0;
 
         public List<DeletePrintJobsRequest> DeleteRequests { get; } = [];
@@ -629,10 +631,13 @@ public class PrintHistoryViewModelTests
             }
         }
 
-        public Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken) =>
-            Pictures.TryGetValue(pictureId, out var picture)
+        public Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken)
+        {
+            PictureReads++;
+            return Pictures.TryGetValue(pictureId, out var picture)
                 ? Task.FromResult(picture)
                 : Task.FromException<PrintThumbnail>(new NotFoundException("Print picture", pictureId));
+        }
 
         public PrintRepeatPlan? RepeatPlan { get; set; }
 

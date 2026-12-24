@@ -32,8 +32,7 @@ public class PrinterCardRunningTimeTests
         SynchronizationContext.SetSynchronizationContext(null);
         try
         {
-            _card = new PrinterDashboardCardViewModel(
-                _item, new FakeCommands(), new ByteArrayImageCache(), timeProvider: _time, printHistory: _history, workspaceId: _workspaceId);
+            _card = CardOf(_item);
         }
         finally
         {
@@ -81,6 +80,23 @@ public class PrinterCardRunningTimeTests
     }
 
     [Fact]
+    public void A_job_change_is_read_only_by_the_card_of_its_printer()
+    {
+        var others = Enumerable.Range(0, 9).Select(_ => CardOf(new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "H2D" })).ToList();
+        foreach (var card in others.Append(_card))
+        {
+            Send(UniversalPrinterState.Printing, printerId: card.Item.Id);
+        }
+
+        var queries = _history.Queries;
+        WeakReferenceMessenger.Default.Send(new PrintJobEntityChanged(
+            new EntityChanged(EntityTypes.PrintJob, Guid.NewGuid(), 1, ChangeKind.Upserted, _workspaceId) { PrinterId = _item.Id }));
+
+        Assert.Equal(queries + 1, _history.Queries);
+        others.ForEach(card => card.Detach());
+    }
+
+    [Fact]
     public void An_ended_job_shows_no_elapsed_time()
     {
         _history.Job = Running(Now.AddHours(-2), startObserved: true);
@@ -104,17 +120,20 @@ public class PrinterCardRunningTimeTests
         Assert.Equal(TimeSpan.FromMinutes(30), _item.ElapsedTime);
     }
 
+    private PrinterDashboardCardViewModel CardOf(PrinterStatusWidget item) =>
+        new(item, new FakeCommands(), new ByteArrayImageCache(), timeProvider: _time, printHistory: _history, workspaceId: _workspaceId);
+
     private PrintJobResponse Running(DateTimeOffset startedAt, bool startObserved) =>
         new(Guid.NewGuid(), _item.Id, _item.Name, "Cube", startedAt, null, null) { StartObserved = startObserved };
 
-    private void Send(UniversalPrinterState state, TimeSpan? printDuration = null) =>
+    private void Send(UniversalPrinterState state, TimeSpan? printDuration = null, Guid? printerId = null) =>
         WeakReferenceMessenger.Default.Send(
-            new PrinterTelemetryData(new PrinterTelemetry(_item.Id)
+            new PrinterTelemetryData(new PrinterTelemetry(printerId ?? _item.Id)
             {
                 State = state,
                 PrintStatus = new PrintStatus { FileName = "Cube", PrintDuration = printDuration, TotalDuration = printDuration },
             }),
-            _item.Id);
+            printerId ?? _item.Id);
 
     private sealed class JobsOfPrinter : IPrintHistoryClient
     {

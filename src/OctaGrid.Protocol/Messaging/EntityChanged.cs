@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OctaGrid.Protocol.Messaging;
 
 /// <summary>
@@ -17,4 +19,12 @@ public sealed record EntityChanged(
     Guid EntityId,
     long Version,
     ChangeKind Kind,
-    Guid WorkspaceId);
+    Guid WorkspaceId)
+{
+    /// <summary>
+    /// The printer a changed print job belongs to, so a client that shows other printers can ignore the message. Null
+    /// for every other kind of entity, and for a print job whose printer was deleted or is not known.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PrinterId { get; init; }
+}

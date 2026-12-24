@@ -44,7 +44,8 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         ILogger<LibraryViewModel>? logger = null,
         IPrintersClient? printers = null,
         IPrinterCommandsClient? printerCommands = null,
-        ConnectorCatalog? connectors = null)
+        ConnectorCatalog? connectors = null,
+        TimeProvider? time = null)
     {
         _client = client;
         _printers = printers;
@@ -54,7 +55,7 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         _images = images;
         _notifications = notifications;
         _logger = logger ?? NullLogger<LibraryViewModel>.Instance;
-        _changeReload = new ChangeReload(() => ReloadAsync(CancellationToken.None));
+        _changeReload = new ChangeReload(() => ReloadAsync(CancellationToken.None), time ?? TimeProvider.System);
         WeakReferenceMessenger.Default.Register<LibraryEntityChanged>(this, HandleLibraryChanged);
     }
 

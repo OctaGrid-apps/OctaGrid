@@ -13,17 +13,20 @@ public sealed record PrintJobStarted(Guid PrintJobId, Guid WorkspaceId, Guid Pri
 /// <param name="PrintJobId">The job.</param>
 /// <param name="WorkspaceId">The workspace of the job.</param>
 /// <param name="PictureId">The picture it shows now; null when it shows none.</param>
-public sealed record PrintJobPictureChanged(Guid PrintJobId, Guid WorkspaceId, Guid? PictureId) : DomainEvent;
+/// <param name="PrinterId">The printer of the job; null when it was deleted, or the event was saved before it named the printer.</param>
+public sealed record PrintJobPictureChanged(Guid PrintJobId, Guid WorkspaceId, Guid? PictureId, Guid? PrinterId) : DomainEvent;
 
 /// <summary>What a print job's file says was recorded on it.</summary>
 /// <param name="PrintJobId">The job.</param>
 /// <param name="WorkspaceId">The workspace of the job.</param>
-public sealed record PrintJobDetailsRecorded(Guid PrintJobId, Guid WorkspaceId) : DomainEvent;
+/// <param name="PrinterId">The printer of the job; null when it was deleted, or the event was saved before it named the printer.</param>
+public sealed record PrintJobDetailsRecorded(Guid PrintJobId, Guid WorkspaceId, Guid? PrinterId) : DomainEvent;
 
 /// <summary>A print job was removed from the history.</summary>
 /// <param name="PrintJobId">The job.</param>
 /// <param name="WorkspaceId">The workspace of the job.</param>
-public sealed record PrintJobDeleted(Guid PrintJobId, Guid WorkspaceId) : DomainEvent;
+/// <param name="PrinterId">The printer of the job; null when it was deleted, or the event was saved before it named the printer.</param>
+public sealed record PrintJobDeleted(Guid PrintJobId, Guid WorkspaceId, Guid? PrinterId) : DomainEvent;
 
 /// <summary>A print job ended.</summary>
 /// <param name="PrintJobId">The job.</param>
