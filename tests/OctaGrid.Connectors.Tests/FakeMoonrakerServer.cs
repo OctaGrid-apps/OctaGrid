@@ -24,11 +24,16 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
     private readonly bool _redirectWebSockets;
     private readonly SemaphoreSlim _subscribeArrived = new(0);
     private readonly SemaphoreSlim _subscribeAnswers;
-    private readonly TaskCompletionSource _drop = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private volatile TaskCompletionSource _drop = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _accepting;
     private volatile JsonRpc? _rpc;
     private int _subscribeCount;
     private volatile bool _cancelSubscribes;
+    private volatile string? _subscribeRefusal;
+    private volatile string? _commandRefusal;
+    private volatile bool _holdCommands;
+    private readonly ConcurrentQueue<string> _commands = new();
+    private readonly SemaphoreSlim _commandArrived = new(0);
 
     /// <param name="redirectTo">When set, requests are redirected to the same path on this server.</param>
     /// <param name="redirectWebSockets">Whether <paramref name="redirectTo"/> covers websockets too, or only HTTP requests.</param>
@@ -69,6 +74,39 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
         set => _cancelSubscribes = value;
     }
 
+    /// <summary>When set, subscribes are refused with this message.</summary>
+    public string? SubscribeRefusal
+    {
+        get => _subscribeRefusal;
+        set => _subscribeRefusal = value;
+    }
+
+    /// <summary>The status a subscribe is answered with.</summary>
+    public object Status { get; init; } = new { };
+
+    /// <summary>When set, print and file commands are refused with this message.</summary>
+    public string? CommandRefusal
+    {
+        get => _commandRefusal;
+        set => _commandRefusal = value;
+    }
+
+    /// <summary>Whether print and file commands are never answered.</summary>
+    public bool HoldCommands
+    {
+        get => _holdCommands;
+        set => _holdCommands = value;
+    }
+
+    /// <summary>The error code of <see cref="CommandRefusal"/>.</summary>
+    public int CommandRefusalCode { get; init; } = 400;
+
+    /// <summary>The methods of the print and file commands that arrived.</summary>
+    public IReadOnlyList<string> Commands => [.. _commands];
+
+    /// <summary>Completes when the next print or file command has arrived, before it is answered.</summary>
+    public Task CommandArrivedAsync(CancellationToken cancellationToken) => _commandArrived.WaitAsync(cancellationToken);
+
     /// <summary>Tells the connected client that Klipper is ready.</summary>
     public Task NotifyReadyAsync(CancellationToken cancellationToken) =>
         _rpc!.NotifyAsync("notify_klippy_ready").WaitAsync(cancellationToken);
@@ -92,8 +130,17 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
         }
     }
 
-    /// <summary>Closes the open websockets without a closing handshake.</summary>
-    public void DropConnections() => _drop.TrySetResult();
+    /// <summary>Tells the connected client a changed status.</summary>
+    public Task NotifyStatusAsync(object status, CancellationToken cancellationToken) =>
+        _rpc!.NotifyAsync("notify_status_update", status, 0d).WaitAsync(cancellationToken);
+
+    /// <summary>Closes the open websockets without a closing handshake. The client can connect again.</summary>
+    public void DropConnections()
+    {
+        var drop = _drop;
+        _drop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        drop.TrySetResult();
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -219,7 +266,45 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
                 throw new LocalRpcException("Cancelled.") { ErrorCode = (int)JsonRpcErrorCode.RequestCanceled };
             }
 
-            return new { status = new { } };
+            if (_server.SubscribeRefusal is { } refusal)
+            {
+                throw new LocalRpcException(refusal) { ErrorCode = 503 };
+            }
+
+            return new { status = _server.Status };
+        }
+
+        [JsonRpcMethod("printer.print.start", UseSingleObjectParameterDeserialization = true)]
+        public Task<object> StartAsync(JsonElement file) => CommandAsync("printer.print.start", "ok");
+
+        [JsonRpcMethod("printer.print.pause")]
+        public Task<object> PauseAsync() => CommandAsync("printer.print.pause", "ok");
+
+        [JsonRpcMethod("printer.print.resume")]
+        public Task<object> ResumeAsync() => CommandAsync("printer.print.resume", "ok");
+
+        [JsonRpcMethod("printer.print.cancel")]
+        public Task<object> CancelAsync() => CommandAsync("printer.print.cancel", "ok");
+
+        [JsonRpcMethod("printer.gcode.script", UseSingleObjectParameterDeserialization = true)]
+        public Task<object> ScriptAsync(JsonElement script) => CommandAsync("printer.gcode.script", "ok");
+
+        [JsonRpcMethod("server.files.list")]
+        public Task<object> ListAsync() => CommandAsync("server.files.list", Array.Empty<object>());
+
+        [JsonRpcMethod("server.files.delete_file", UseSingleObjectParameterDeserialization = true)]
+        public Task<object> DeleteAsync(JsonElement file) => CommandAsync("server.files.delete_file", new { });
+
+        private async Task<object> CommandAsync(string method, object answer)
+        {
+            _server._commands.Enqueue(method);
+            _server._commandArrived.Release();
+            if (_server.HoldCommands)
+            {
+                await Task.Delay(Timeout.Infinite, _server._stop.Token);
+            }
+
+            return _server.CommandRefusal is { } refusal ? throw new LocalRpcException(refusal) { ErrorCode = _server.CommandRefusalCode } : answer;
         }
 
         [JsonRpcMethod("server.files.metadata", UseSingleObjectParameterDeserialization = true)]

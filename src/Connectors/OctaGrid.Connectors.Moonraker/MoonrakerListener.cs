@@ -27,6 +27,7 @@ public class MoonrakerListener
     private double? _slicerEstimateSeconds;
     private double? _printDurationSeconds;
     private bool _infoReportsLayers;
+    private bool _closed;
     private double? _z;
     private string? _printMessage;
     private string? _printState;
@@ -64,6 +65,27 @@ public class MoonrakerListener
     // The file/thumbnail flow (MoonrakerFileClient) asks for this instead of duplicating the
     // print_stats tracking that already happens below.
     public string? CurrentFileName => _printerTelemetry.PrintStatus.FileName;
+
+    /// <summary>
+    /// Sends nothing from now on. The connection ended, and an answer that is still on its way would otherwise put the
+    /// printer's last state back after it was reported offline.
+    /// </summary>
+    internal void Close()
+    {
+        lock (_gate)
+        {
+            _closed = true;
+        }
+    }
+
+    // Called with the gate held.
+    private void Send()
+    {
+        if (!_closed)
+        {
+            _telemetry.Send(Snapshot());
+        }
+    }
 
     /// <summary>
     /// Reports the sensors in <paramref name="sensors" /> from now on. Their values come with the next status, so
@@ -108,7 +130,7 @@ public class MoonrakerListener
 
         if (changed)
         {
-            _telemetry.Send(Snapshot());
+            Send();
         }
     }
 
@@ -248,7 +270,7 @@ public class MoonrakerListener
         {
             if (TryApply(payload, out var changed, out newFile) && changed)
             {
-                _telemetry.Send(Snapshot());
+                Send();
             }
         }
 
@@ -266,7 +288,7 @@ public class MoonrakerListener
         {
             if (TryApply(payload, out _, out newFile))
             {
-                _telemetry.Send(Snapshot());
+                Send();
             }
         }
 

@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using OctaGrid.Connectors.Moonraker;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
@@ -19,47 +18,6 @@ public class MoonrakerReadyTests
     {
         public void Send(PrinterTelemetry telemetry)
         {
-        }
-    }
-
-    /// <summary>A clock that stands still until a test lets the timeouts pass.</summary>
-    private sealed class TimeoutClock : TimeProvider
-    {
-        private readonly Channel<Action> _timers = Channel.CreateUnbounded<Action>();
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            _timers.Writer.TryWrite(() => callback(state));
-            return new IdleTimer();
-        }
-
-        /// <summary>
-        /// Lets every timeout pass until <paramref name="timedOut"/> completes: a call can reach the server before its
-        /// own timer exists. For a call that was answered it changes nothing.
-        /// </summary>
-        public async Task TimeOutUntilAsync(Task timedOut)
-        {
-            while (!timedOut.IsCompleted)
-            {
-                await Task.WhenAny(timedOut, _timers.Reader.WaitToReadAsync(Ct).AsTask());
-                while (_timers.Reader.TryRead(out var fire))
-                {
-                    fire();
-                }
-            }
-
-            await timedOut;
-        }
-
-        private sealed class IdleTimer : ITimer
-        {
-            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-
-            public void Dispose()
-            {
-            }
-
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
 
