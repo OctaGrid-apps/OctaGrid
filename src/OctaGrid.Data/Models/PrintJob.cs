@@ -371,7 +371,7 @@ public sealed class PrintJob : Entity
             WeighFilament();
         }
 
-        Raise(new PrintJobDetailsRecorded(Id, WorkspaceId));
+        Raise(new PrintJobDetailsRecorded(Id, WorkspaceId, PrinterId));
     }
 
     /// <summary>Records that the job is removed from the history; the caller removes it in the same save.</summary>
@@ -385,7 +385,7 @@ public sealed class PrintJob : Entity
             throw new InvalidOperationException($"Print job {Id} is still running.");
         }
 
-        Raise(new PrintJobDeleted(Id, WorkspaceId));
+        Raise(new PrintJobDeleted(Id, WorkspaceId, PrinterId));
     }
 
     /// <summary>Stops showing a picture, as when the history keeps pictures for a limited time.</summary>
@@ -396,7 +396,7 @@ public sealed class PrintJob : Entity
         if (PictureId != pictureId)
         {
             PictureId = pictureId;
-            Raise(new PrintJobPictureChanged(Id, WorkspaceId, pictureId));
+            Raise(new PrintJobPictureChanged(Id, WorkspaceId, pictureId, PrinterId));
         }
     }
 

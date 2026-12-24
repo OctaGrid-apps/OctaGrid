@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
@@ -83,7 +84,7 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         await Change(context => context.PrintJobs.Attach(job).Entity.Finish(Data.Models.PrintJobOutcome.Completed, DateTimeOffset.UtcNow));
 
         Assert.Equal(
-            versions.Select(v => new EntityChanged(EntityTypes.PrintJob, job.Id, v, ChangeKind.Upserted, _fixture.WorkspaceId)),
+            versions.Select(v => new EntityChanged(EntityTypes.PrintJob, job.Id, v, ChangeKind.Upserted, _fixture.WorkspaceId) { PrinterId = printer.Id }),
             _published.Messages.Where(m => m.EntityType == EntityTypes.PrintJob));
 
         async Task Change(Action<Data.OctaGridContext> change)
@@ -94,6 +95,54 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
             versions.Add(job.Version);
             await Deliver();
         }
+    }
+
+    [Fact]
+    public async Task A_print_jobs_details_and_removal_are_published_with_its_printer()
+    {
+        var printer = await CreatePrinter();
+        var job = Data.Models.PrintJob.Start(_fixture.WorkspaceId, printer.Id, "Voron", "part.gcode", DateTimeOffset.UtcNow);
+        job.Finish(Data.Models.PrintJobOutcome.Completed, DateTimeOffset.UtcNow);
+        await using (var context = _fixture.NewContext())
+        {
+            context.PrintJobs.Add(job);
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+
+        await Deliver();
+        var before = _published.Messages.Count;
+
+        await using (var context = _fixture.NewContext())
+        {
+            context.PrintJobs.Attach(job).Entity.RecordFileDetails(null);
+            await context.SaveChangesAsync(CancellationToken.None);
+            job.MarkRemoved();
+            context.PrintJobs.Remove(job);
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+
+        await Deliver();
+
+        var changes = _published.Messages.Skip(before).ToList();
+        Assert.Equal([ChangeKind.Upserted, ChangeKind.Deleted], changes.Select(c => c.Kind));
+        Assert.All(changes, c => Assert.Equal(printer.Id, c.PrinterId));
+    }
+
+    [Theory]
+    [InlineData("print-job.picture-changed")]
+    [InlineData("print-job.details-recorded")]
+    [InlineData("print-job.deleted")]
+    public async Task An_event_saved_before_it_named_the_printer_is_published_without_one(string type)
+    {
+        var jobId = Guid.NewGuid();
+        var saved = JsonSerializer.Deserialize<Data.Events.DomainEvent>(
+            $$"""{"$type":"{{type}}","PrintJobId":"{{jobId}}","WorkspaceId":"{{_fixture.WorkspaceId}}"}""")!;
+
+        await new EntityChangePublisher(_published).HandleAsync(saved, CancellationToken.None);
+
+        var change = Assert.Single(_published.Messages);
+        Assert.Equal(jobId, change.EntityId);
+        Assert.Null(change.PrinterId);
     }
 
     [Fact]

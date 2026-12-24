@@ -313,7 +313,9 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     // announced as a change, and so is a next job that started without the printer going idle in between.
     private void HandlePrintJobChanged(object recipient, PrintJobEntityChanged message)
     {
-        if (_jobRunning && message.Value.WorkspaceId == _workspaceId && message.Value.Kind == ChangeKind.Upserted)
+        // A change that names no printer can be to this printer's job.
+        if (_jobRunning && message.Value.WorkspaceId == _workspaceId && message.Value.Kind == ChangeKind.Upserted
+            && (message.Value.PrinterId ?? Item.Id) == Item.Id)
         {
             _ = LoadJobStartAsync();
         }

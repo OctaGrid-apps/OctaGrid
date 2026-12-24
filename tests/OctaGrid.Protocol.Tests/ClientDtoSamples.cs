@@ -53,7 +53,7 @@ internal static class ClientDtoSamples
         new AgentConnectorsChanged(Id),
         new ConsoleLine(42, At, "ok"),
         new ConsolePage([new ConsoleLine(42, At, "ok")], 42, Truncated: true, OtherId),
-        new EntityChanged(EntityTypes.Printer, Id, 7, ChangeKind.Deleted, OtherId),
+        new EntityChanged(EntityTypes.PrintJob, Id, 7, ChangeKind.Upserted, OtherId) { PrinterId = OtherId },
         new PrinterBackfill(
             Id,
             new PrinterTelemetry(Id) {
