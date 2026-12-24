@@ -760,16 +760,13 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
-        if (message.Value.Kind == ChangeKind.Deleted)
-        {
-            // A read under way may still hold the deleted print; the read asked for below replaces it.
-            _loads++;
+        // A read under way may still hold the print as it was; the read asked for below replaces it.
+        _loads++;
 
-            // A reload keeps the rows below its first page as they are, so a deleted print is taken out here.
-            if (Jobs.FirstOrDefault(row => row.Job.Id == message.Value.EntityId) is { } deleted)
-            {
-                Jobs.Remove(deleted);
-            }
+        // A reload keeps the rows below its first page as they are, so a deleted print is taken out here.
+        if (message.Value.Kind == ChangeKind.Deleted && Jobs.FirstOrDefault(row => row.Job.Id == message.Value.EntityId) is { } deleted)
+        {
+            Jobs.Remove(deleted);
         }
 
         await _changeReload.RequestAsync();

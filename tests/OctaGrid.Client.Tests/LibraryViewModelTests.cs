@@ -244,66 +244,67 @@ public class LibraryViewModelTests
     }
 
     [Fact]
-    public async Task Many_changes_during_a_read_are_followed_by_one_more_read()
-    {
-        var page = await Loaded();
-        var reads = _library.Loads;
-        var answer = _library.HoldLoads();
-
-        for (var i = 0; i < 20; i++)
+    public async Task Many_changes_during_a_read_are_followed_by_one_more_read() =>
+        await HeadlessUi.RunAsync(async () =>
         {
+            var page = await Loaded();
+            var reads = _library.Loads;
+            var answer = _library.HoldLoads();
+
+            for (var i = 0; i < 20; i++)
+            {
+                WeakReferenceMessenger.Default.Send(new LibraryEntityChanged(
+                    new EntityChanged(EntityTypes.LibraryFile, Guid.NewGuid(), 1, ChangeKind.Deleted, _state.SelectedWorkspace!.Id)));
+            }
+
+            Assert.Equal(reads + 1, _library.Loads);
+            _library.AddFile("added meanwhile.gcode");
+            answer.SetResult();
+            await Signals.Until(page, () => page.Files.Count == 1);
+
+            Assert.Equal(reads + 2, _library.Loads);
+        });
+
+    [Fact]
+    public async Task A_change_during_the_first_read_is_shown() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var page = new LibraryViewModel(_library, _state, new ByteArrayImageCache(), _notifications);
+            var answer = _library.HoldLoads();
+            var loading = page.LoadDataCommand.ExecuteAsync(null);
+
+            _library.AddFile("added meanwhile.gcode");
             WeakReferenceMessenger.Default.Send(new LibraryEntityChanged(
-                new EntityChanged(EntityTypes.LibraryFile, Guid.NewGuid(), 1, ChangeKind.Deleted, _state.SelectedWorkspace!.Id)));
-        }
+                new EntityChanged(EntityTypes.LibraryFile, Guid.NewGuid(), 1, ChangeKind.Upserted, _state.SelectedWorkspace!.Id)));
+            answer.SetResult();
+            await loading;
+            await Signals.Until(page, () => !page.IsLoading);
 
-        Assert.Equal(reads + 1, _library.Loads);
-        _library.AddFile("added meanwhile.gcode");
-        answer.SetResult();
-        while (page.Files.Count == 0)
-        {
-            await Task.Delay(1, Token);
-        }
-
-        Assert.Equal(reads + 2, _library.Loads);
-    }
+            Assert.Equal("added meanwhile.gcode", Assert.Single(page.Files).Name);
+        });
 
     [Fact]
-    public async Task A_change_during_the_first_read_is_shown()
-    {
-        var page = new LibraryViewModel(_library, _state, new ByteArrayImageCache(), _notifications);
-        var answer = _library.HoldLoads();
-        var loading = page.LoadDataCommand.ExecuteAsync(null);
-
-        _library.AddFile("added meanwhile.gcode");
-        WeakReferenceMessenger.Default.Send(new LibraryEntityChanged(
-            new EntityChanged(EntityTypes.LibraryFile, Guid.NewGuid(), 1, ChangeKind.Upserted, _state.SelectedWorkspace!.Id)));
-        answer.SetResult();
-        await loading;
-        while (page.IsLoading)
+    public async Task A_second_move_does_not_cancel_the_first() =>
+        await HeadlessUi.RunAsync(async () =>
         {
-            await Task.Delay(1, Token);
-        }
+            var parts = _library.AddFolder("Parts");
+            _library.AddFile("a.gcode");
+            _library.AddFile("b.gcode");
+            var page = await Loaded();
+            var release = new Queue<TaskCompletionSource>([new(), new()]);
+            var (releaseFirst, releaseSecond) = (release.First(), release.Last());
+            _library.BeforeMove = () => release.Dequeue().Task;
 
-        Assert.Equal("added meanwhile.gcode", Assert.Single(page.Files).Name);
-    }
+            var first = page.MoveCommand.ExecuteAsync(new LibraryMoveRequest(page.Files[0], parts));
+            var second = page.MoveCommand.ExecuteAsync(new LibraryMoveRequest(page.Files[1], parts));
+            // One after the other: without the UI thread both would go on at the same time.
+            releaseFirst.SetResult();
+            await first;
+            releaseSecond.SetResult();
+            await second;
 
-    [Fact]
-    public async Task A_second_move_does_not_cancel_the_first()
-    {
-        var parts = _library.AddFolder("Parts");
-        _library.AddFile("a.gcode");
-        _library.AddFile("b.gcode");
-        var page = await Loaded();
-        var release = new TaskCompletionSource();
-        _library.BeforeMove = () => release.Task;
-
-        var first = page.MoveCommand.ExecuteAsync(new LibraryMoveRequest(page.Files[0], parts));
-        var second = page.MoveCommand.ExecuteAsync(new LibraryMoveRequest(page.Files[1], parts));
-        release.SetResult();
-        await Task.WhenAll(first, second);
-
-        Assert.Equal(2, _library.Moves);
-    }
+            Assert.Equal(2, _library.Moves);
+        });
 
     [Fact]
     public async Task Dropping_something_where_it_already_is_changes_nothing()

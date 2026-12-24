@@ -413,11 +413,9 @@ public sealed class LocalModeThreadingTests : IDisposable
         using var page = new CancellationTokenSource();
 
         using var held = user.Hold();
-        var first = Task.Run(() => commands.SendConsoleCommandAsync(printerId, "G28", token), token);
+        var first = commands.SendConsoleCommandAsync(printerId, "G28", token);
         await user.Held.WaitAsync(Patient, token);
-        var second = Task.Run(() => commands.SendConsoleCommandAsync(printerId, "M112", page.Token), token);
-        // The delay only lets the second command join the queue; without it the test could pass for a wrong reason, not fail.
-        await Task.Delay(TimeSpan.FromMilliseconds(200), token);
+        var second = commands.SendConsoleCommandAsync(printerId, "M112", page.Token);
         await page.CancelAsync();
         held.Set();
         await first;
@@ -506,6 +504,39 @@ public sealed class LocalModeThreadingTests : IDisposable
         var stopping = calls.WhenSavedAsync();
         release.Set();
         await holding;
+        // The delay only bounds how long a stop that does not wait gets to show it; it cannot fail a correct one.
+        await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromMilliseconds(500), token));
+        var stoppedEarly = stopping.IsCompleted;
+        releaseRest.Set();
+
+        Assert.False(stoppedEarly);
+        await stopping.WaitAsync(Patient, token);
+        await deleting.WaitAsync(Patient, token);
+    }
+
+    [Fact]
+    public async Task Stopping_waits_for_a_call_whose_answer_comes_while_it_waits_for_a_save()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var ui = new SingleThreadContext();
+        var link = new ProbingLink(ui);
+        await using var provider = NewLocalMode(new ProbingCurrentUser(ui), link);
+        var printerId = await NewPrinterAsync(provider, token);
+        var calls = provider.GetRequiredService<LocalCalls>();
+        var answer = link.HoldReplies(handOverAtOnce: true);
+        var deleting = provider.GetRequiredService<IPrinterCommandsClient>().DeleteFileAsync(printerId, "a.gcode", token);
+        await calls.Run<IServiceProvider>((_, _) => Task.CompletedTask, token);
+        using var releaseRest = new ManualResetEventSlim();
+        link.OnAnswered = () => releaseRest.Wait(Patient, token);
+        var save = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saving = calls.SaveOffCallerThread<IServiceProvider>((_, _) => save.Task, token);
+
+        var stopping = calls.WhenSavedAsync();
+        // The queue is empty, so once this call is through, a stop that looked at the queue only at its start is past it.
+        await calls.Run<IServiceProvider>((_, _) => Task.CompletedTask, token);
+        answer.SetResult();
+        save.SetResult();
+        await saving;
         // The delay only bounds how long a stop that does not wait gets to show it; it cannot fail a correct one.
         await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromMilliseconds(500), token));
         var stoppedEarly = stopping.IsCompleted;

@@ -100,10 +100,13 @@ internal sealed class LocalCalls
     {
         do
         {
-            // A call that goes on after an agent's answer is in its queue again, but no longer in _saves.
+            await Task.WhenAll(_saves.Keys).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            // A call that goes on after an agent's answer is in its queue again, but no longer in _saves. Looked at last, so
+            // that an answer that came during the saves counts too.
             var queued = _printerCommands.Values.Append(_inOrder).Select(queue =>
                 Task.Factory.StartNew(() => { }, CancellationToken.None, TaskCreationOptions.DenyChildAttach, queue));
-            await Task.WhenAll(_saves.Keys.Concat(queued)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.WhenAll(queued);
         }
         while (_saves.Keys.Any(save => !save.IsCompleted));
     }
