@@ -140,17 +140,100 @@ public class ChangeReloadTests
             WeakReferenceMessenger.Default.Send(new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printer, 1, ChangeKind.Upserted, WorkspaceId)));
             await Until(waiting);
             Assert.Equal(lists + 1, _printers.Lists);
+            Assert.Equal(reads + 1, _history.HistoryQueries.Count);
 
             _time.Advance(LongEnough);
-            waiting = _time.NextTimerCreated();
-            WeakReferenceMessenger.Default.Send(new PrinterEntityDelete(new EntityChanged(EntityTypes.Printer, printer, 2, ChangeKind.Deleted, WorkspaceId)));
-            await Until(waiting);
+            // Lets the page end its waits, so that the removal is read at once.
+            await Task.Yield();
+            SendPrinterRemoved(printer);
+            await page.Reloading;
             Assert.Equal(lists + 2, _printers.Lists);
+            Assert.Equal(reads + 2, _history.HistoryQueries.Count);
 
             WeakReferenceMessenger.Default.Send(new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printer, 1, ChangeKind.Upserted, Guid.NewGuid())));
             _time.Advance(LongEnough);
             Assert.Equal(lists + 2, _printers.Lists);
+            Assert.Equal(reads + 2, _history.HistoryQueries.Count);
+            page.Stop();
+        });
+
+    [Fact]
+    public async Task A_removed_printer_takes_its_prints_out_of_a_history_filtered_to_it_but_not_to_another() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _history.Add(2);
+            var page = await HistoryPage();
+            var removed = Guid.NewGuid();
+            page.ShowPrinter(removed, "Voron");
+            await page.Reloading;
+            Assert.Equal(2, page.Jobs.Count);
+
+            // The backend keeps the prints of a removed printer, but no longer under its id.
+            foreach (var row in page.Jobs)
+            {
+                _history.DeleteElsewhere(row.Job.Id);
+            }
+
+            var reads = _history.HistoryQueries.Count;
+            SendPrinterRemoved(Guid.NewGuid());
+            Assert.True(_history.Idle);
+            Assert.Equal(reads, _history.HistoryQueries.Count);
+
+            SendPrinterRemoved(removed);
+            await Signals.Until(page, () => page.IsEmpty);
+
+            Assert.Empty(page.Jobs);
             Assert.Equal(reads + 1, _history.HistoryQueries.Count);
+            page.Stop();
+        });
+
+    [Fact]
+    public async Task A_printer_removed_during_a_read_does_not_show_the_prints_as_they_were() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var page = await HistoryPage();
+            _history.AddNewest();
+            var answer = _history.HoldAnswers();
+            SendJobChange();
+
+            _history.Rename("newest.gcode", "after the removal.gcode");
+            SendPrinterRemoved(Guid.NewGuid());
+            var waiting = _time.NextTimerCreated();
+            answer.SetResult();
+            await Until(waiting);
+            Assert.DoesNotContain(page.Jobs, row => row.FileName == "newest.gcode");
+
+            waiting = _time.NextTimerCreated();
+            _time.Advance(LongEnough);
+            await Until(waiting);
+            Assert.Equal("after the removal.gcode", Assert.Single(page.Jobs).FileName);
+            page.Stop();
+        });
+
+    [Fact]
+    public async Task A_printer_list_that_failed_is_read_again_with_the_next_job_change_only() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var page = await HistoryPage();
+            _printers.Printers.Add(new PrinterResponse(Guid.NewGuid(), "Voron", "moonraker", new Dictionary<string, string>(), [], true, 1));
+            _printers.ListFails = new InvalidOperationException("no answer");
+            var waiting = _time.NextTimerCreated();
+            WeakReferenceMessenger.Default.Send(new PrinterEntityUpsert(
+                new EntityChanged(EntityTypes.Printer, _printers.Printers[0].Id, 1, ChangeKind.Upserted, WorkspaceId)));
+            await Until(waiting);
+            _printers.ListFails = null;
+            var lists = _printers.Lists;
+
+            for (var i = 0; i < 2; i++)
+            {
+                waiting = _time.NextTimerCreated();
+                SendJobChange();
+                await Until(waiting);
+                Assert.Equal("Voron", Assert.Single(page.PrinterChoices).Label);
+                Assert.Equal(lists + 1, _printers.Lists);
+                _time.Advance(LongEnough);
+            }
+
             page.Stop();
         });
 
@@ -289,6 +372,10 @@ public class ChangeReloadTests
         await page.LoadDataCommand.ExecuteAsync(null);
         return page;
     }
+
+    private void SendPrinterRemoved(Guid printerId) =>
+        WeakReferenceMessenger.Default.Send(new PrinterEntityDelete(
+            new EntityChanged(EntityTypes.Printer, printerId, 1, ChangeKind.Deleted, WorkspaceId)));
 
     private void SendJobChange(Guid? printerId = null) =>
         WeakReferenceMessenger.Default.Send(new PrintJobEntityChanged(

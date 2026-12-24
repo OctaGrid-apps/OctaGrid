@@ -41,6 +41,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     private int _loads;
     private CancellationTokenSource? _pictures;
     private int _printerLists;
+    private bool _printerListFailed;
     private bool _quiet;
     private bool _stopped;
     private Guid? _workspaceId;
@@ -336,7 +337,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         try
         {
             // The rows can be shown while the rest of the first read is still under way.
-            await ReloadAsync(CancellationToken.None, keepShown: _loaded || Jobs.Count > 0, withPrinters: false);
+            await ReloadAsync(CancellationToken.None, keepShown: _loaded || Jobs.Count > 0, withPrinters: _printerListFailed);
         }
         catch (Exception ex)
         {
@@ -588,12 +589,17 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             var printers = await _printers.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
             if (list == _printerLists)
             {
+                _printerListFailed = false;
                 SetPrinters(printers.Select(p => new PrinterHistoryFilter(p.Name, p.Id)));
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Failed to list the printers to filter the print history by");
+            if (list == _printerLists)
+            {
+                _printerListFailed = true;
+            }
         }
     }
 
@@ -775,9 +781,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     private async void HandlePrintJobChanged(object recipient, PrintJobEntityChanged message)
     {
         var change = message.Value;
-        // A change that names no printer can be to any print.
-        var isShown = SelectedPrinter.PrinterId is not { } shown || change.PrinterId is not { } changed || changed == shown;
-        if (change.WorkspaceId != _workspaceId || !isShown)
+        if (change.WorkspaceId != _workspaceId || !ShowsPrintsOf(change.PrinterId))
         {
             return;
         }
@@ -796,11 +800,24 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 
     private async void HandlePrinterChanged(EntityChanged change)
     {
-        if (_printers is not null && change.WorkspaceId == _workspaceId)
+        if (_printers is null || change.WorkspaceId != _workspaceId)
         {
-            await _printerReload.RequestAsync();
+            return;
         }
+
+        // The prints of a removed printer stay in the history, but no longer under its id.
+        if (change.Kind == ChangeKind.Deleted && ShowsPrintsOf(change.EntityId))
+        {
+            _loads++;
+            _ = _changeReload.RequestAsync();
+        }
+
+        await _printerReload.RequestAsync();
     }
+
+    // A change that names no printer can be to any print.
+    private bool ShowsPrintsOf(Guid? printerId) =>
+        SelectedPrinter.PrinterId is not { } shown || printerId is not { } changed || changed == shown;
 
     private Task ReloadPrintersAsync() =>
         _workspaceId is { } workspaceId ? LoadPrintersAsync(workspaceId, CancellationToken.None) : Task.CompletedTask;

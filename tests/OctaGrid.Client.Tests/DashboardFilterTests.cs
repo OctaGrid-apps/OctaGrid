@@ -27,12 +27,19 @@ public class DashboardFilterTests
         /// <summary>How many times the printers were listed.</summary>
         public int Lists { get; private set; }
 
+        public Exception? ListFails { get; set; }
+
         /// <summary>Holds the next list back after it was read, so a later one can be answered first.</summary>
         public Task? HoldNextList { get; set; }
 
         public async Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken)
         {
             Lists++;
+            if (ListFails is { } failure)
+            {
+                throw failure;
+            }
+
             var printers = _printers.ToList();
             var hold = HoldNextList;
             HoldNextList = null;
