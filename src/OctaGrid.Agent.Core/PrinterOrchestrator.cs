@@ -29,10 +29,15 @@ public class PrinterOrchestrator : IAsyncDisposable
         IReadOnlyList<string> TargetKeys,
         IPrinterSession Session,
         CancellationTokenSource Cts,
+        CancellationToken Stopping,
         Task ExecutionTask,
         LastState State,
         Action StopWatchingActions
     );
+
+    /// <param name="Ids">The connector action ids last raised.</param>
+    /// <param name="SendAgain">Whether they are raised again even when they did not change.</param>
+    private sealed record OfferedActions(string[] Ids, bool SendAgain);
 
     /// <summary>The state a session last reported, which decides whether an action may run.</summary>
     private sealed class LastState
@@ -141,8 +146,8 @@ public class PrinterOrchestrator : IAsyncDisposable
     private readonly ConnectorRegistry _registry;
     private readonly ConcurrentDictionary<Guid, RunningPrinter> _sessions = new();
 
-    // The connector action ids last raised per printer, so that an unchanged list is not sent again.
-    private readonly ConcurrentDictionary<Guid, string[]> _offeredActions = new();
+    // The connector action ids last raised per printer, so that an unchanged list is sent again only when asked for.
+    private readonly ConcurrentDictionary<Guid, OfferedActions> _offeredActions = new();
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _reportGates = new();
 
     // 1 once the first settings push has arrived; only that one sends the action lists again.
@@ -498,16 +503,26 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         // The backend pushes settings when the agent connects, and a report sent before it was there is lost: the first
         // push sends the lists again. Later pushes follow saved changes, which do not change the connectors' lists.
-        // TODO(BeardVis): send the lists again when a remote link reconnects, once the transport tells the agent.
-        if (Interlocked.Exchange(ref _settingsPushed, 1) == 1)
+        if (Interlocked.Exchange(ref _settingsPushed, 1) == 0)
         {
-            return;
+            ReportActionsAgain();
         }
+    }
 
-        _offeredActions.Clear();
+    /// <summary>Raises <see cref="ActionsOffered"/> for every online printer again, also when its actions did not change.</summary>
+    public void ReportActionsAgain()
+    {
         foreach (var (printerId, running) in _sessions)
         {
-            ReportActions(printerId, running.Session as IPrinterActions, running.State, cameOnline: true, running.Cts.Token);
+            // Kept until the list is sent, which can be later when the printer is offline or does not answer now. A
+            // report that replaces it meanwhile is raised after this, so it needs no mark.
+            if (_offeredActions.TryGetValue(printerId, out var last))
+            {
+                _offeredActions.TryUpdate(printerId, last with { SendAgain = true }, last);
+            }
+
+            // The session can end meanwhile, and its Cts is then disposed; its token still works.
+            ReportActions(printerId, running.Session as IPrinterActions, running.State, cameOnline: true, running.Stopping);
         }
     }
 
@@ -1054,7 +1069,7 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         var snapshot = profile with { Settings = new Dictionary<string, string>(profile.Settings) };
         var targetKeys = ActionConfirmation.TargetKeys(connector.Descriptor.Settings);
-        _sessions[profile.PrinterId] = new RunningPrinter(snapshot, targetKeys, session, cts, task, state, () =>
+        _sessions[profile.PrinterId] = new RunningPrinter(snapshot, targetKeys, session, cts, cts.Token, task, state, () =>
         {
             actions?.ActionsChanged -= onActionsChanged;
         });
@@ -1063,7 +1078,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// <summary>
     /// Raised with the ids of a printer's connector actions when it comes online and when its connector says they
     /// changed, only when they differ from the ids raised last for it, and for every printer again after the first
-    /// <see cref="SetActionSettings"/>. Raised on a thread pool thread.
+    /// <see cref="SetActionSettings"/> and on <see cref="ReportActionsAgain"/>. Raised on a thread pool thread.
     /// </summary>
     public event Action<PrinterActionsOffered>? ActionsOffered;
 
@@ -1111,20 +1126,21 @@ public class PrinterOrchestrator : IAsyncDisposable
                     .ToArray();
 
                 // A connector that reads its actions from the printer may not have them yet when the printer comes
-                // online; it raises ActionsChanged once it has, and an empty list then counts.
-                if (cancellationToken.IsCancellationRequested || (cameOnline && ids.Length == 0)
+                // online; it raises ActionsChanged once it has, and an empty list then counts, also when sent again.
+                var last = _offeredActions.GetValueOrDefault(printerId);
+                if (cancellationToken.IsCancellationRequested || (cameOnline && ids.Length == 0 && last is not { Ids.Length: 0 })
                     || generation != Interlocked.Read(ref state.ActionChanges)
                     || !actions.IsActionListComplete)
                 {
                     return;
                 }
 
-                if (_offeredActions.TryGetValue(printerId, out var last) && last.SequenceEqual(ids, StringComparer.Ordinal))
+                if (last is { SendAgain: false } && last.Ids.SequenceEqual(ids, StringComparer.Ordinal))
                 {
                     return;
                 }
 
-                _offeredActions[printerId] = ids;
+                _offeredActions[printerId] = new OfferedActions(ids, SendAgain: false);
                 ActionsOffered?.Invoke(new PrinterActionsOffered(printerId, ids));
             }
             finally

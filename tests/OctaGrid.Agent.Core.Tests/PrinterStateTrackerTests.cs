@@ -69,6 +69,48 @@ public sealed class PrinterStateTrackerTests
         Assert.Null(changed.Previous);
     }
 
+    [Theory]
+    [InlineData(new[] { UniversalPrinterState.Idle, UniversalPrinterState.Printing }, new[] { UniversalPrinterState.Printing })]
+    // A state that says nothing about the print comes after the change that did.
+    [InlineData(
+        new[] { UniversalPrinterState.Printing, UniversalPrinterState.Offline },
+        new[] { UniversalPrinterState.Printing, UniversalPrinterState.Offline })]
+    [InlineData(
+        new[] { UniversalPrinterState.Printing, UniversalPrinterState.Completed, UniversalPrinterState.Idle },
+        new[] { UniversalPrinterState.Completed, UniversalPrinterState.Idle })]
+    [InlineData(
+        new[] { UniversalPrinterState.Printing, UniversalPrinterState.Failed, UniversalPrinterState.Idle, UniversalPrinterState.Offline },
+        new[] { UniversalPrinterState.Failed, UniversalPrinterState.Offline })]
+    // Sending the finished print's start again would record it a second time.
+    [InlineData(new[] { UniversalPrinterState.Printing, UniversalPrinterState.Idle }, new[] { UniversalPrinterState.Idle })]
+    [InlineData(
+        new[] { UniversalPrinterState.Completed, UniversalPrinterState.Preparing, UniversalPrinterState.Printing },
+        new[] { UniversalPrinterState.Printing })]
+    // A fault or an end state seen after the print already ended is not its outcome.
+    [InlineData(
+        new[] { UniversalPrinterState.Printing, UniversalPrinterState.Idle, UniversalPrinterState.Error },
+        new[] { UniversalPrinterState.Idle, UniversalPrinterState.Error })]
+    [InlineData(
+        new[] { UniversalPrinterState.Printing, UniversalPrinterState.Idle, UniversalPrinterState.Offline, UniversalPrinterState.Error },
+        new[] { UniversalPrinterState.Idle, UniversalPrinterState.Error })]
+    // The print ran while the printer could not be reached.
+    [InlineData(
+        new[] { UniversalPrinterState.Idle, UniversalPrinterState.Offline, UniversalPrinterState.Completed },
+        new[] { UniversalPrinterState.Completed })]
+    public void The_last_changes_tell_how_the_last_print_stands_and_the_state_now(
+        UniversalPrinterState[] seen, UniversalPrinterState[] expected)
+    {
+        foreach (var state in seen)
+        {
+            _tracker.Observe(Snapshot(state));
+        }
+
+        var last = _tracker.LastReported();
+
+        Assert.Equal(expected, last.Select(c => c.Current));
+        Assert.All(last, c => Assert.Null(c.Previous));
+    }
+
     [Fact]
     public void A_change_carries_what_the_printer_reported_about_the_print()
     {

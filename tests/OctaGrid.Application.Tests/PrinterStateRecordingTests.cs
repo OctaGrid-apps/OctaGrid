@@ -341,6 +341,38 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
             });
     }
 
+    [Fact]
+    public async Task A_print_whose_end_was_lost_with_the_connection_ends_as_reported_when_the_agent_connects_again()
+    {
+        var printer = await CreatePrinter();
+        using var listening = Recorder.Start();
+        await Report(new PrinterStateChanged(printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At));
+
+        // The agent sends its last changes on each connection.
+        for (var connection = 0; connection < 2; connection++)
+        {
+            await Report(printer.Id, UniversalPrinterState.Completed, "a.gcode", minutes: 95);
+            await Report(printer.Id, UniversalPrinterState.Preparing, "a.gcode", minutes: 100);
+        }
+
+        await Report(new PrinterStateChanged(
+            printer.Id, UniversalPrinterState.Preparing, UniversalPrinterState.Printing, "a.gcode", At.AddMinutes(105)));
+
+        Assert.Collection(Jobs().OrderBy(j => j.StartedAt),
+            j =>
+            {
+                Assert.Equal(PrintJobOutcome.Completed, j.Outcome);
+                Assert.Equal(At.AddMinutes(95), j.EndedAt);
+                Assert.False(j.EndObserved);
+            },
+            j =>
+            {
+                Assert.Equal(At.AddMinutes(105), j.StartedAt);
+                Assert.True(j.IsRunning);
+            });
+        Assert.Equal(["print-job.started", "print-job.finished", "print-job.started"], Outboxed().Select(m => m.Type));
+    }
+
     [Theory]
     [InlineData("b.gcode", null)]
     [InlineData("a.gcode", 20)]

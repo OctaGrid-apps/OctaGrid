@@ -13,9 +13,8 @@ public static class AgentHosting
     /// <summary>
     /// Registers the agent: the built-in connectors, the extension manager with its state, the
     /// <see cref="AgentWorker"/> and the agent's side of the link to a backend
-    /// (<see cref="AgentRequestDispatcher"/> for requests, <see cref="AgentNotificationHub"/> for what the agent
-    /// reports). The host connects those two to its transport; the agent itself needs nothing else. Developer
-    /// extensions load only if the host also registers an <see cref="IDeveloperModePolicy"/> that allows them.
+    /// (<see cref="AgentRequestDispatcher"/>, for requests and for what the agent reports). The host connects it to its
+    /// transport; the agent itself needs nothing else. Developer extensions load only if the host also registers an <see cref="IDeveloperModePolicy"/> that allows them.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">
@@ -44,7 +43,7 @@ public static class AgentHosting
         });
         services.AddSingleton(sp => sp.GetRequiredService<ExtensionManager>().Registry);
 
-        // What the worker reports reaches the hub through the dispatcher; the host's transport picks it up there.
+        // What the worker reports reaches the hub through the dispatcher, which hands it to the transport (Connect).
         services.AddSingleton<AgentNotificationHub>();
         services.AddSingleton(sp => new AgentUploads(
             options().UploadsFolder ?? Path.Combine(AgentLocalData.Temporary, "uploads"),

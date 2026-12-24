@@ -15,7 +15,7 @@ namespace OctaGrid.Agent.Core.Link;
 /// The agent's side of the link to a backend: takes a request message, does it with the
 /// <see cref="AgentWorker"/> and answers with a reply or an error. It also forwards what the worker reports
 /// on its own to the <see cref="AgentNotificationHub"/>. The transport (in process today, SignalR later)
-/// calls <see cref="DispatchAsync"/> and never the worker.
+/// calls <see cref="DispatchAsync"/> and <see cref="Connect"/> and never the worker.
 /// </summary>
 public sealed class AgentRequestDispatcher : IDisposable
 {
@@ -24,6 +24,9 @@ public sealed class AgentRequestDispatcher : IDisposable
     private readonly AgentDownloads _downloads;
     private readonly AgentNotificationHub _hub;
     private readonly ILogger<AgentRequestDispatcher> _logger;
+
+    // Held from noticing a state change until it is published, so a new connection gets the last changes before newer ones.
+    private readonly Lock _stateOrder = new();
     private readonly PrinterStateTracker _states;
     private readonly AgentUploads _uploads;
     private readonly AgentWorker _worker;
@@ -88,6 +91,33 @@ public sealed class AgentRequestDispatcher : IDisposable
             ?? assembly.GetName().Version?.ToString()
             ?? "unknown";
         return new AgentHello(agentId, version, AgentProtocol.Version);
+    }
+
+    /// <summary>
+    /// Sends what the agent reports to a backend that accepted its <see cref="Hello"/>. What it reported while no
+    /// backend was connected is lost, so each printer's last state changes and its action list are sent again. The
+    /// transport calls this for every new connection, also after a short interruption.
+    /// </summary>
+    /// <param name="send">
+    /// Queues a notification for the backend. Called from any thread and while state changes wait, so it must return at
+    /// once and never call the agent.
+    /// </param>
+    /// <returns>Dispose it when the connection is lost.</returns>
+    public IDisposable Connect(Action<AgentNotification> send)
+    {
+        ArgumentNullException.ThrowIfNull(send);
+
+        lock (_stateOrder)
+        {
+            _hub.Published += send;
+            foreach (var change in _states.LastReported())
+            {
+                send(change);
+            }
+        }
+
+        _worker.ReportActionsAgain();
+        return new Connection(_hub, send);
     }
 
     public void Dispose()
@@ -240,14 +270,31 @@ public sealed class AgentRequestDispatcher : IDisposable
     // the state changes.
     private void OnTelemetryReported(PrinterTelemetryReported reported)
     {
-        if (_states.Observe(reported.Telemetry) is { } changed)
+        lock (_stateOrder)
         {
-            _hub.Publish(changed);
+            if (_states.Observe(reported.Telemetry) is { } changed)
+            {
+                _hub.Publish(changed);
+            }
         }
 
         if (_watched.Contains(reported.Telemetry.PrinterId))
         {
             _hub.Publish(reported);
         }
+    }
+
+    private sealed class Connection : IDisposable
+    {
+        private readonly AgentNotificationHub _hub;
+        private readonly Action<AgentNotification> _send;
+
+        public Connection(AgentNotificationHub hub, Action<AgentNotification> send)
+        {
+            _hub = hub;
+            _send = send;
+        }
+
+        public void Dispose() => _hub.Published -= _send;
     }
 }
