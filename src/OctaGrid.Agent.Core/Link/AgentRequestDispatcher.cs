@@ -220,7 +220,8 @@ public sealed class AgentRequestDispatcher : IDisposable
 
             default:
                 // A request from a newer backend: say so instead of failing in an unexpected way.
-                throw new ValidationException("request", $"This agent does not understand '{request.GetType().Name}'. Update the agent.");
+                var name = request is UnknownAgentRequest unknown ? unknown.WireName : request.GetType().Name;
+                throw new ValidationException("request", $"This agent does not understand '{name}'. Update the agent.");
         }
     }
 

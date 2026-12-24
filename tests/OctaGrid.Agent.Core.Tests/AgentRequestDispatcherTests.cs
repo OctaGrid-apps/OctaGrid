@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using OctaGrid.Agent.Core.Connectors;
 using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Agent.Core.Link;
@@ -764,6 +765,20 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
         Assert.Empty(Notified<PrinterTelemetryReported>());
         Assert.Contains(Notified<PrinterEventRecorded>(), n => n.PrinterId == _printer.PrinterId);
+    }
+
+    [Fact]
+    public async Task A_request_this_agent_does_not_know_is_answered_with_an_error_that_names_it()
+    {
+        var correlationId = Guid.NewGuid();
+        var json = $$"""{"agentId":"{{AgentId}}","correlationId":"{{correlationId}}","request":{"$type":"print.teleport"} }""";
+        var envelope = JsonSerializer.Deserialize<AgentRequestEnvelope>(json, AgentWire.Json)!;
+
+        var answer = AgentWire.Cross(await _dispatcher.DispatchAsync(envelope, Ct));
+
+        Assert.Equal(correlationId, answer.CorrelationId);
+        var error = Assert.IsType<ValidationException>(answer.Error!.ToException());
+        Assert.Equal("This agent does not understand 'print.teleport'. Update the agent.", error.Message);
     }
 
     [Fact]

@@ -21,6 +21,7 @@ public sealed record UserPrinterAction(
     string Name,
     string Gcode,
     [property: JsonRequired] PrinterActionDanger Danger,
+    [property: JsonConverter(typeof(WireEnumListConverter<UniversalPrinterState>))]
     IReadOnlyList<UniversalPrinterState> AvailableStates)
 {
     /// <summary>What the action does, shown as its tooltip and when it is confirmed.</summary>

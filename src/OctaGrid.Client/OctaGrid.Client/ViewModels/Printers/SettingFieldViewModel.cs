@@ -71,8 +71,9 @@ public partial class SettingFieldViewModel : ObservableObject
 
     public IReadOnlyList<string> Choices => Field.Choices ?? [];
 
-    /// <summary>A normal text box (text, address, number).</summary>
-    public bool IsTextInput => !Field.Secret && Field.Type is SettingFieldType.Text or SettingFieldType.Url or SettingFieldType.Number;
+    /// <summary>A normal text box (text, address, number, or a type only a newer agent knows).</summary>
+    public bool IsTextInput => !Field.Secret
+        && Field.Type is SettingFieldType.Text or SettingFieldType.Url or SettingFieldType.Number or SettingFieldType.Unknown;
 
     /// <summary>A masked text box for credentials.</summary>
     public bool IsSecretInput => Field.Secret && Field.Type is not (SettingFieldType.Boolean or SettingFieldType.Choice);

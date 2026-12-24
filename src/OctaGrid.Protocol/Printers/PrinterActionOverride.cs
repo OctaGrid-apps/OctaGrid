@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Protocol.Printers;
@@ -29,6 +30,7 @@ public sealed record PrinterActionOverride(string ActionId)
     public PrinterActionDanger? Danger { get; init; }
 
     /// <summary>The printer states in which the action may run; null keeps the connector's.</summary>
+    [JsonConverter(typeof(WireEnumListConverter<UniversalPrinterState>))]
     public IReadOnlyList<UniversalPrinterState>? AvailableStates { get; init; }
 
     /// <summary>

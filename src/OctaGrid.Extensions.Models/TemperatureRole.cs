@@ -1,12 +1,16 @@
+using System.Text.Json.Serialization;
+
 namespace OctaGrid.Extensions.Models;
 
 /// <summary>
 /// What a <see cref="TemperatureSensor"/> measures. The values are sent over the wire, so they never change; new ones are
 /// added at the end. The host reads a value it does not know as <see cref="Other"/>.
 /// </summary>
+[JsonConverter(typeof(WireEnumConverter<TemperatureRole>))]
 public enum TemperatureRole
 {
     /// <summary>Anything the other roles do not describe, such as an auxiliary heater.</summary>
+    [WireFallback]
     Other,
 
     /// <summary>A nozzle (hotend) heater.</summary>

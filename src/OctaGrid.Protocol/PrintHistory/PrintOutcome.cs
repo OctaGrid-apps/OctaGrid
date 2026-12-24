@@ -1,9 +1,10 @@
 using System.Text.Json.Serialization;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Protocol.PrintHistory;
 
 /// <summary>How a print job ended.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<PrintOutcome>))]
+[JsonConverter(typeof(WireEnumConverter<PrintOutcome>))]
 public enum PrintOutcome
 {
     /// <summary>The print finished.</summary>
@@ -16,5 +17,6 @@ public enum PrintOutcome
     Cancelled,
 
     /// <summary>The job is over, but how it ended was not seen.</summary>
+    [WireFallback]
     Unknown,
 }

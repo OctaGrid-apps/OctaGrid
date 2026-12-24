@@ -1,14 +1,17 @@
+using System.Text.Json.Serialization;
 using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Protocol.Extensions;
 
 /// <summary>Where an extension came from.</summary>
+[JsonConverter(typeof(WireEnumConverter<ExtensionSource>))]
 public enum ExtensionSource
 {
     /// <summary>Ships inside OctaGrid. Can be disabled but not removed.</summary>
     BuiltIn,
 
     /// <summary>Installed by the user into the extensions folder.</summary>
+    [WireFallback]
     UserFolder,
 
     /// <summary>Loaded from the developer folder (developer mode). Trusted without asking and reloadable; not removable.</summary>
@@ -19,6 +22,7 @@ public enum ExtensionSource
 }
 
 /// <summary>What the host did with an extension.</summary>
+[JsonConverter(typeof(WireEnumConverter<ExtensionState>))]
 public enum ExtensionState
 {
     /// <summary>Loaded and available.</summary>
@@ -31,6 +35,7 @@ public enum ExtensionState
     Incompatible,
 
     /// <summary>Could not be loaded, or stopped working.</summary>
+    [WireFallback]
     Failed,
 
     /// <summary>Installed by the user but not run yet: its code is loaded only after the user trusts the publisher.</summary>

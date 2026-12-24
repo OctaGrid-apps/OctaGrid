@@ -20,7 +20,9 @@ public sealed class ProtocolJsonTests
                 && !t.IsGenericTypeDefinition
                 && !typeof(Exception).IsAssignableFrom(t)
                 // Not sent: it follows from a notification's type.
-                && t != typeof(AgentNotificationChannel));
+                && t != typeof(AgentNotificationChannel)
+                // Not sent: they stand for a message this version cannot read.
+                && t != typeof(UnknownAgentRequest) && t != typeof(UnknownAgentNotification));
 
     private static IEnumerable<Type> ClientDtoTypes() =>
         ContractTypes().Where(t => t is { IsEnum: false, IsAbstract: false }
@@ -82,7 +84,7 @@ public sealed class ProtocolJsonTests
         var json = JsonSerializer.Serialize(change, Json);
 
         Assert.Equal(
-            """{"entityType":"printer","entityId":"00000000-0000-0000-0000-000000000001","version":7,"kind":1,"workspaceId":"00000000-0000-0000-0000-000000000002"}""",
+            """{"entityType":"printer","entityId":"00000000-0000-0000-0000-000000000001","version":7,"kind":"Deleted","workspaceId":"00000000-0000-0000-0000-000000000002"}""",
             json);
     }
 }

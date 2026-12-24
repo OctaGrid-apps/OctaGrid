@@ -90,6 +90,20 @@ public sealed class AgentLinkTests : IDisposable
     }
 
     [Fact]
+    public void A_notification_this_version_does_not_know_is_skipped_and_the_next_one_arrives()
+    {
+        var fanOut = new AgentNotificationFanOut();
+        using var events = fanOut.Subscribe(AgentNotificationChannel.Events);
+
+        fanOut.Publish(new AgentNotificationEnvelope(AgentId, new UnknownAgentNotification("printer-smell")));
+        fanOut.Publish(new AgentNotificationEnvelope(AgentId, new ConnectorsChanged([])));
+
+        Assert.True(events.Reader.TryRead(out var next));
+        Assert.IsType<ConnectorsChanged>(next.Notification);
+        Assert.False(events.Reader.TryRead(out _));
+    }
+
+    [Fact]
     public void A_reader_that_falls_behind_gets_the_latest_telemetry_of_each_printer_and_every_event()
     {
         var fanOut = new AgentNotificationFanOut();

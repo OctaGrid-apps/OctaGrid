@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace OctaGrid.Extensions.Models;
 
@@ -6,10 +7,12 @@ namespace OctaGrid.Extensions.Models;
 /// What a printer is doing, in the same terms for every connector. Each connector maps its printer's own states to
 /// these. The values are stored and sent over the wire, so they never change; new ones are added at the end.
 /// </summary>
+[JsonConverter(typeof(WireEnumConverter<UniversalPrinterState>))]
 public enum UniversalPrinterState
 {
     /// <summary>The printer is disconnected or cannot be reached.</summary>
     [Display(Name = "Offline", Description = "Printer is disconnected or unreachable")]
+    [WireFallback]
     Offline = 0,
 
     /// <summary>Connected and ready for a job.</summary>

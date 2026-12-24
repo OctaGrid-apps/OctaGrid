@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol;
 using OctaGrid.Protocol.Printers;
@@ -9,6 +10,10 @@ namespace OctaGrid.Agent.Core;
 
 internal static class ActionConfirmation
 {
+    // The v1 format has the parameter's type as a number, also now that the wire has it as a name.
+    private static readonly JsonSerializerOptions V1Json =
+        new(ProtocolJson.Options) { Converters = { new JsonNumberEnumConverter<SettingFieldType>() } };
+
     public static string[] TargetKeys(IReadOnlyList<SettingField> fields) =>
         fields.Where(field => field.Type == SettingFieldType.Url).Select(field => field.Key)
             .Concat(["url", "host", "serialNumber"])
@@ -49,7 +54,7 @@ internal static class ActionConfirmation
             }
 
             writer.WriteEndArray();
-            JsonSerializer.Serialize(writer, action.Parameters, ProtocolJson.Options);
+            JsonSerializer.Serialize(writer, action.Parameters, V1Json);
             writer.WriteStringValue(user?.Gcode);
             foreach (var choice in (user?.ChoiceValues ?? []).OrderBy(c => c.ParameterKey, StringComparer.Ordinal)
                          .ThenBy(c => c.Name, StringComparer.Ordinal))
