@@ -19,12 +19,12 @@ internal sealed class LocalCalls
 
     // One call at a time, in the order they were made, so a later change never overtakes an earlier one. A call that awaits
     // an agent lets the next one run meanwhile.
-    private readonly TaskScheduler _inOrder = NewQueue();
+    private readonly CallQueue _inOrder = new();
 
     // Per printer, in order as well: console commands must reach the printer as they were typed. Apart from the other calls
     // and printers, so that stopping a print waits neither behind reads of the database nor behind another printer's
     // connector that blocks.
-    private readonly ConcurrentDictionary<Guid, TaskScheduler> _printerCommands = new();
+    private readonly ConcurrentDictionary<Guid, CallQueue> _printerCommands = new();
     private readonly ConcurrentDictionary<Task, bool> _saves = new();
     private readonly IServiceScopeFactory _scopes;
 
@@ -65,7 +65,7 @@ internal sealed class LocalCalls
     public Task CommandPrinter(Guid printerId, Func<PrinterCommandsService, Guid, CancellationToken, Task> command, CancellationToken cancellationToken)
     {
         var sent = RunInOrder(
-            _printerCommands.GetOrAdd(printerId, _ => NewQueue()),
+            _printerCommands.GetOrAdd(printerId, _ => new CallQueue()),
             () => CallAsync(WithResult<PrinterCommandsService>((printers, userId) => command(printers, userId, CancellationToken.None)), CancellationToken.None),
             CancellationToken.None);
 
@@ -83,7 +83,9 @@ internal sealed class LocalCalls
         where TService : notnull
     {
         var save = Task.Run(() => CallAsync(call, cancellationToken), cancellationToken);
-        WaitForOnExit(save);
+        _saves.TryAdd(save, true);
+        _ = save.ContinueWith(
+            done => _saves.TryRemove(done, out _), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         return save;
     }
 
@@ -98,17 +100,12 @@ internal sealed class LocalCalls
     /// </summary>
     public async Task WhenSavedAsync()
     {
-        do
+        // Looked at again after each wait, because a call can come back to its queue with an agent's answer meanwhile.
+        while (_saves.Keys.Concat(_printerCommands.Values.Append(_inOrder).Select(queue => queue.WhenEmpty))
+            .Where(task => !task.IsCompleted).ToList() is { Count: > 0 } running)
         {
-            await Task.WhenAll(_saves.Keys).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-
-            // A call that goes on after an agent's answer is in its queue again, but no longer in _saves. Looked at last, so
-            // that an answer that came during the saves counts too.
-            var queued = _printerCommands.Values.Append(_inOrder).Select(queue =>
-                Task.Factory.StartNew(() => { }, CancellationToken.None, TaskCreationOptions.DenyChildAttach, queue));
-            await Task.WhenAll(queued);
+            await Task.WhenAll(running).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
-        while (_saves.Keys.Any(save => !save.IsCompleted));
     }
 
     /// <summary>Runs a call the backend makes by itself, not on behalf of the user.</summary>
@@ -119,22 +116,10 @@ internal sealed class LocalCalls
         await call(scope.ServiceProvider.GetRequiredService<TService>());
     }
 
-    private Task<TResult> RunInOrder<TResult>(TaskScheduler order, Func<Task<TResult>> call, CancellationToken cancellationToken)
-    {
-        // Ends at the call's first real wait, which is for an agent or a file: what it saves before that is stored by then.
-        var started = Task.Factory.StartNew(call, cancellationToken, TaskCreationOptions.DenyChildAttach, order);
-        WaitForOnExit(started);
-        return started.Unwrap();
-    }
-
-    private static TaskScheduler NewQueue() => new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
-
-    private void WaitForOnExit(Task save)
-    {
-        _saves.TryAdd(save, true);
-        _ = save.ContinueWith(
-            done => _saves.TryRemove(done, out _), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-    }
+    // The call leaves the queue at its first real wait, which is for an agent or a file: what it saves before that is stored
+    // by then.
+    private static Task<TResult> RunInOrder<TResult>(CallQueue order, Func<Task<TResult>> call, CancellationToken cancellationToken) =>
+        Task.Factory.StartNew(call, cancellationToken, TaskCreationOptions.DenyChildAttach, order).Unwrap();
 
     private async Task<TResult> CallAsync<TService, TResult>(Func<TService, Guid, Task<TResult>> call, CancellationToken cancellationToken)
         where TService : notnull

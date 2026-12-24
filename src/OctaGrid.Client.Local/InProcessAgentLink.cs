@@ -26,9 +26,9 @@ internal sealed class InProcessAgentLink : IAgentLink
     private readonly ILogger<InProcessAgentLink> _logger;
     private readonly Lock _lock = new();
 
-    // Per printer, for its last print command. Turn: it no longer waits for the one before it. Begun: the connector has it
-    // and gave the thread back.
+    // Per printer, for its last print command. Turn: it has its thread. Begun: the connector has it and gave the thread back.
     private readonly Dictionary<Guid, (Task Turn, Task Begun)> _lastPrintCommand = [];
+    private readonly TaskScheduler _threads;
     private readonly TimeProvider _time;
     private AgentConnectionState? _state;
 
@@ -36,10 +36,12 @@ internal sealed class InProcessAgentLink : IAgentLink
         AgentRequestDispatcher dispatcher,
         LocalAgent localAgent,
         TimeProvider? time = null,
-        ILogger<InProcessAgentLink>? logger = null)
+        ILogger<InProcessAgentLink>? logger = null,
+        TaskScheduler? threads = null)
     {
         _dispatcher = dispatcher;
         _localAgent = localAgent;
+        _threads = threads ?? TaskScheduler.Default;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<InProcessAgentLink>.Instance;
     }
@@ -109,16 +111,16 @@ internal sealed class InProcessAgentLink : IAgentLink
 
         try
         {
-            // The limit counts from the turn of the command before. Counted from sending, it would end for all commands behind a
-            // blocked one at once, and they would begin in any order.
+            // The limit counts from when the command before got its thread, however long that took. Counted from sending, it
+            // would end for all commands behind a blocked one at once, and they would begin in any order.
             await before.Turn.ConfigureAwait(false);
             await before.Begun.WaitAsync(BlockedLimit, _time, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            turn.SetResult();
 
             // Not back on the caller's queue: while that is busy, the deadline would miss an answer that came in time.
-            return await Task.Run(
+            return await Task.Factory.StartNew(
                 () =>
                 {
+                    turn.TrySetResult();
                     try
                     {
                         return _dispatcher.DispatchAsync(envelope, cancellationToken);
@@ -128,10 +130,13 @@ internal sealed class InProcessAgentLink : IAgentLink
                         begun.TrySetResult();
                     }
                 },
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                TaskCreationOptions.DenyChildAttach,
+                _threads).Unwrap().ConfigureAwait(false);
         }
         finally
         {
+            turn.TrySetResult();
             begun.TrySetResult();
         }
     }

@@ -548,6 +548,72 @@ public sealed class LocalModeThreadingTests : IDisposable
     }
 
     [Fact]
+    public async Task Stopping_waits_for_a_call_whose_answer_comes_while_another_answered_call_holds_the_queue()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var ui = new SingleThreadContext();
+        var link = new ProbingLink(ui);
+        await using var provider = NewLocalMode(new ProbingCurrentUser(ui), link);
+        var printerId = await NewPrinterAsync(provider, token);
+        var calls = provider.GetRequiredService<LocalCalls>();
+        var commands = provider.GetRequiredService<IPrinterCommandsClient>();
+        var firstAnswer = link.HoldReplies(handOverAtOnce: true);
+        var first = commands.DeleteFileAsync(printerId, "a.gcode", token);
+        await calls.Run<IServiceProvider>((_, _) => Task.CompletedTask, token);
+        var secondAnswer = link.HoldReplies(handOverAtOnce: true);
+        var second = commands.DeleteFileAsync(printerId, "b.gcode", token);
+        await calls.Run<IServiceProvider>((_, _) => Task.CompletedTask, token);
+        using var releaseFirst = new ManualResetEventSlim();
+        using var releaseSecond = new ManualResetEventSlim();
+        var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        link.OnAnswered = () =>
+        {
+            if (holding.TrySetResult())
+            {
+                releaseFirst.Wait(Patient, token);
+            }
+            else
+            {
+                releaseSecond.Wait(Patient, token);
+            }
+        };
+
+        firstAnswer.SetResult();
+        await holding.Task.WaitAsync(Patient, token);
+        var stopping = calls.WhenSavedAsync();
+        secondAnswer.SetResult();
+        releaseFirst.Set();
+        // The delay only bounds how long a stop that does not wait gets to show it; it cannot fail a correct one.
+        await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromMilliseconds(500), token));
+        var stoppedEarly = stopping.IsCompleted;
+        releaseSecond.Set();
+
+        Assert.False(stoppedEarly);
+        await stopping.WaitAsync(Patient, token);
+        await Task.WhenAll(first, second).WaitAsync(Patient, token);
+    }
+
+    [Fact]
+    public async Task A_connector_that_blocks_on_work_it_started_does_not_stop_the_printers_commands()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var ui = new SingleThreadContext();
+        var link = new ProbingLink(ui) { OnCommand = _ => BlockOnOwnWork() };
+        await using var provider = NewLocalMode(new ProbingCurrentUser(ui), link);
+        var printerId = await NewPrinterAsync(provider, token);
+        var commands = provider.GetRequiredService<IPrinterCommandsClient>();
+
+        await commands.SendConsoleCommandAsync(printerId, "G28", token).WaitAsync(Patient, token);
+        await commands.StopPrintJobAsync(printerId, token).WaitAsync(Patient, token);
+
+        Assert.Equal(2, link.Commands.Count);
+
+        // The current scheduler is also what StartNew uses by default: the work joins the queue that this wait holds.
+        static void BlockOnOwnWork() =>
+            Task.Factory.StartNew(() => { }, CancellationToken.None, TaskCreationOptions.None, TaskScheduler.Current).Wait();
+    }
+
+    [Fact]
     public async Task Cancelling_a_printer_command_ends_the_wait_for_its_answer()
     {
         var token = TestContext.Current.CancellationToken;

@@ -148,6 +148,7 @@ public sealed class InProcessAgentLinkTests : IAsyncDisposable
             {
                 _connector.Begun.Clear();
                 _ = _link.SendAsync(AgentId, new PausePrintRequest(printer.PrinterId), token);
+                Assert.True(await _connector.Pauses.WaitAsync(TimeSpan.FromSeconds(30), token));
                 var start = _link.SendAsync(AgentId, new StartPrintRequest(printer.PrinterId, "a.gcode"), token);
                 var stop = _link.SendAsync(AgentId, new StopPrintRequest(printer.PrinterId), token);
 
@@ -161,6 +162,28 @@ public sealed class InProcessAgentLinkTests : IAsyncDisposable
         {
             released.Set();
         }
+    }
+
+    [Fact]
+    public async Task A_stop_does_not_overtake_a_start_that_gets_no_thread_for_longer_than_the_limit()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var printer = new PrinterProfile(Guid.NewGuid(), _connector.Descriptor.Id, new Dictionary<string, string>());
+        await _link.SendAsync(AgentId, new ApplyPrinterProfilesRequest([printer]), token);
+        var agent = new LocalAgent();
+        agent.Set(AgentId);
+        var threads = new HeldThreads();
+        var link = new InProcessAgentLink(_dispatcher, agent, _time, threads: threads);
+
+        var start = link.SendAsync(AgentId, new StartPrintRequest(printer.PrinterId, "a.gcode"), token);
+        var stop = link.SendAsync(AgentId, new StopPrintRequest(printer.PrinterId), token);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var waiting = threads.Waiting;
+        threads.Release();
+        await Task.WhenAll(start, stop).WaitAsync(TimeSpan.FromSeconds(30), token);
+
+        Assert.Equal(1, waiting);
+        Assert.Equal(["start", "stop"], _connector.Begun);
     }
 
     [Fact]
@@ -269,6 +292,59 @@ public sealed class InProcessAgentLinkTests : IAsyncDisposable
         }
     }
 
+    /// <summary>Gives no work a thread before it is released.</summary>
+    private sealed class HeldThreads : TaskScheduler
+    {
+        private readonly Lock _gate = new();
+        private readonly List<Task> _held = [];
+        private bool _released;
+
+        public int Waiting
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _held.Count;
+                }
+            }
+        }
+
+        public void Release()
+        {
+            Task[] held;
+            lock (_gate)
+            {
+                _released = true;
+                held = [.. _held];
+                _held.Clear();
+            }
+
+            foreach (var task in held)
+            {
+                TryExecuteTask(task);
+            }
+        }
+
+        protected override void QueueTask(Task task)
+        {
+            lock (_gate)
+            {
+                if (!_released)
+                {
+                    _held.Add(task);
+                    return;
+                }
+            }
+
+            ThreadPool.QueueUserWorkItem(_ => TryExecuteTask(task));
+        }
+
+        protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
+
+        protected override IEnumerable<Task> GetScheduledTasks() => [];
+    }
+
     private sealed class StuckConnector : IConnector, IPrinterSession, IPrintControl, IConsoleInput
     {
         private readonly TaskCompletionSource _paused = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -281,6 +357,9 @@ public sealed class InProcessAgentLinkTests : IAsyncDisposable
         public Task ResumeAnswer { get; set; } = Task.CompletedTask;
 
         public Task Paused => _paused.Task;
+
+        /// <summary>Released each time the connector is told to pause.</summary>
+        public SemaphoreSlim Pauses { get; } = new(0);
 
         public Task Stopped => _stopped.Task;
 
@@ -300,6 +379,7 @@ public sealed class InProcessAgentLinkTests : IAsyncDisposable
         public Task PausePrintAsync(CancellationToken cancellationToken)
         {
             _paused.TrySetResult();
+            Pauses.Release();
             PauseBlocks?.Wait(CancellationToken.None);
             return new TaskCompletionSource().Task;
         }
