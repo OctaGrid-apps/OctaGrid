@@ -6,10 +6,9 @@ namespace OctaGrid.Application.Events;
 /// <summary>
 /// Work an event handler hands off instead of doing it, taken one item at a time while the backend runs, so that work
 /// which waits on a printer or an agent does not hold up every event saved after it. An item that fails goes to its
-/// <see cref="BackgroundRetries{TKey}"/>. A restart forgets what is waiting, like the retries. Every host that runs
-/// <see cref="OutboxDispatcher"/> also runs each of these.
+/// <see cref="BackgroundRetries{TKey}"/>. A restart forgets what is waiting, like the retries.
 /// </summary>
-public abstract class BackgroundQueue<TKey>
+public abstract class BackgroundQueue<TKey> : IBackendLoop
     where TKey : notnull
 {
     private readonly Channel<TKey> _queue = Channel.CreateUnbounded<TKey>(new UnboundedChannelOptions { SingleReader = true });

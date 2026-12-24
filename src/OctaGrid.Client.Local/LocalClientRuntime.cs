@@ -1,8 +1,7 @@
 using OctaGrid.Agent.Core;
+using OctaGrid.Application;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
-using OctaGrid.Application.Library;
-using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -18,56 +17,26 @@ namespace OctaGrid.Client.Local;
 internal sealed class LocalClientRuntime : IClientRuntime
 {
     private readonly AgentWorker _agent;
-    private readonly LocalAgentNotifications _notifications;
-    private readonly OutboxDispatcher _outbox;
-    private readonly LibraryContentRetries _contentRetries;
-    private readonly AgentProfilePushes _profilePushes;
-    private readonly AgentProfileRetries _profileRetries;
-    private readonly PrintPictureCaptures _pictureCaptures;
-    private readonly PrintJobFileDetailsReads _detailsReads;
-    private readonly PrintJobFileDetailsRetries _detailsRetries;
-    private readonly PrintPictureExpiry _pictureExpiry;
-    private readonly MissingPrinterActionsExpiry _missingActions;
-    private readonly PrintPictureRemovalRetries _pictureRemovals;
-    private readonly PrintPictureRetries _pictureRetries;
-    private readonly PrinterStateRecorder _printerStates;
+    private readonly BackendRuntime _backend;
     private readonly LocalCalls _calls;
     private readonly LocalAgent _localAgent;
+    private readonly LocalAgentNotifications _notifications;
+    private readonly AgentProfileRetries _profileRetries;
 
     public LocalClientRuntime(
         AgentWorker agent,
+        BackendRuntime backend,
         LocalAgentNotifications notifications,
         LocalCalls calls,
         LocalAgent localAgent,
-        PrinterStateRecorder printerStates,
-        OutboxDispatcher outbox,
-        LibraryContentRetries contentRetries,
-        AgentProfilePushes profilePushes,
-        AgentProfileRetries profileRetries,
-        PrintPictureCaptures pictureCaptures,
-        PrintPictureRetries pictureRetries,
-        PrintPictureRemovalRetries pictureRemovals,
-        PrintPictureExpiry pictureExpiry,
-        MissingPrinterActionsExpiry missingActions,
-        PrintJobFileDetailsReads detailsReads,
-        PrintJobFileDetailsRetries detailsRetries)
+        AgentProfileRetries profileRetries)
     {
         _agent = agent;
+        _backend = backend;
         _notifications = notifications;
         _calls = calls;
         _localAgent = localAgent;
-        _printerStates = printerStates;
-        _outbox = outbox;
-        _contentRetries = contentRetries;
-        _profilePushes = profilePushes;
         _profileRetries = profileRetries;
-        _pictureCaptures = pictureCaptures;
-        _pictureRetries = pictureRetries;
-        _pictureRemovals = pictureRemovals;
-        _pictureExpiry = pictureExpiry;
-        _missingActions = missingActions;
-        _detailsReads = detailsReads;
-        _detailsRetries = detailsRetries;
     }
 
     // Started on the UI thread. Without this every loop below would resume there, and SQLite's async methods run
@@ -80,25 +49,14 @@ internal sealed class LocalClientRuntime : IClientRuntime
     {
         // Listening starts before the agent gets its printers, so nothing reported while they connect is missed.
         using var listening = _notifications.Start();
-        using var recording = _printerStates.Start();
+        using var recording = _backend.Listen();
 
-        // The backend's own background work. It runs for the app's lifetime and is stopped with the rest however
-        // startup ends. Printer changes reach the agent from the outbox (AgentProfilesPublisher, AgentProfilePushes).
+        // Runs for the app's lifetime and is stopped with the rest however startup ends. Printer changes reach the agent
+        // from the outbox (AgentProfilesPublisher, AgentProfilePushes).
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var background = Task.WhenAll(
             _notifications.RunAsync(listening, stopping.Token),
-            _outbox.RunAsync(stopping.Token),
-            _contentRetries.RunAsync(stopping.Token),
-            _profilePushes.RunAsync(stopping.Token),
-            _profileRetries.RunAsync(stopping.Token),
-            _pictureCaptures.RunAsync(stopping.Token),
-            _pictureRetries.RunAsync(stopping.Token),
-            _pictureRemovals.RunAsync(stopping.Token),
-            _pictureExpiry.RunAsync(stopping.Token),
-            _missingActions.RunAsync(stopping.Token),
-            _detailsReads.RunAsync(stopping.Token),
-            _detailsRetries.RunAsync(stopping.Token),
-            _printerStates.RunAsync(stopping.Token));
+            _backend.RunAsync(stopping.Token));
         try
         {
             // What a server does when an agent connects: the in-process agent is connected from the start.

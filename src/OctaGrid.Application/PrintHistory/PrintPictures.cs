@@ -168,7 +168,8 @@ public sealed class PrintPictures
             }
             catch (ConflictException) when (attempt < AttachAttempts)
             {
-                _context.Entry(job).State = EntityState.Detached;
+                // The failed save leaves the job and its staged outbox row tracked; the next one would save that row again.
+                _context.ChangeTracker.Clear();
             }
         }
     }

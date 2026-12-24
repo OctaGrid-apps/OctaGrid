@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using OctaGrid.Application.Events;
 using OctaGrid.Data;
 using OctaGrid.Extensions.Models.Exceptions;
 
@@ -12,9 +13,9 @@ namespace OctaGrid.Application.PrintHistory;
 /// showing their picture. Then, whatever the retention, pictures no job shows are removed once
 /// <see cref="UnshownGrace"/> has passed since a job last took them, as those left by a retention or by deleted jobs;
 /// their images are deleted after the removal is saved (<see cref="PrintPictureRemover"/>). Job rows are never removed
-/// here. Every host runs it next to the outbox.
+/// here.
 /// </summary>
-public sealed class PrintPictureExpiry
+public sealed class PrintPictureExpiry : IBackendLoop
 {
     /// <summary>How long the loop waits between two passes.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromHours(6);

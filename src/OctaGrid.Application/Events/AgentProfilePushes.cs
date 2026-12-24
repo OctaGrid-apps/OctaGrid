@@ -11,10 +11,9 @@ namespace OctaGrid.Application.Events;
 /// Sends agents their printers after a saved change, apart from the outbox, because an agent can take long to answer.
 /// Unlike a <see cref="BackgroundQueue{TKey}"/>, agents do not wait for each other, and requests for an agent that is
 /// still being sent its printers become one more send. A send that fails goes to <see cref="AgentProfileRetries"/>. A
-/// restart forgets what is waiting: an agent gets the complete set when it connects. Every host that runs
-/// <see cref="OutboxDispatcher"/> also runs this.
+/// restart forgets what is waiting: an agent gets the complete set when it connects.
 /// </summary>
-public sealed class AgentProfilePushes
+public sealed class AgentProfilePushes : IBackendLoop
 {
     private readonly Lock _gate = new();
     private readonly ILogger<AgentProfilePushes> _logger;

@@ -12,10 +12,10 @@ namespace OctaGrid.Application.Events;
 /// <summary>
 /// Counts the days on which a printer is online while it leaves out actions users changed, and forgets those changes
 /// once it has left one out on <see cref="Printer.DaysBeforeMissingActionIsForgotten"/> days
-/// (<see cref="Printer.CountMissingActionsDay"/>). Checks the assigned agent's current inventory before counting. Every host runs
-/// it next to the outbox; the agent gets the printer's settings again from the outbox when something is forgotten.
+/// (<see cref="Printer.CountMissingActionsDay"/>). Checks the assigned agent's current inventory before counting.
+/// The agent gets the printer's settings again from the outbox when something is forgotten.
 /// </summary>
-public sealed class MissingPrinterActionsExpiry
+public sealed class MissingPrinterActionsExpiry : IBackendLoop
 {
     /// <summary>How long the loop waits between two passes; a day counts once however many passes see it.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);

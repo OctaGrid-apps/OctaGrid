@@ -23,7 +23,7 @@ public static class DependencyInjection
     /// The host also registers an <c>OctaGridContext</c> provider, an <see cref="IAgentLink"/>, an
     /// <see cref="IMessagePublisher"/>, an <see cref="ISecretKeySource"/>, an <see cref="ILibraryFileStore"/> and an
     /// <see cref="IPrintPictureStore"/>. It may register its own <see cref="ILibraryLimits"/> and
-    /// <see cref="IPrintHistoryLimits"/> before this call.
+    /// <see cref="IPrintHistoryLimits"/> before this call. While it runs it keeps <see cref="BackendRuntime"/> running.
     /// </remarks>
     public static IServiceCollection AddOctaGridApplication(this IServiceCollection services)
     {
@@ -57,26 +57,28 @@ public static class DependencyInjection
         services.AddSingleton<PrinterWatchRegistry>();
 
         // Domain events are saved to the outbox with their change and delivered from there.
-        services.AddSingleton<OutboxDispatcher>();
+        services.AddBackendLoop<OutboxDispatcher>();
+        services.AddBackendLoop<OutboxExpiry>();
         services.AddSingleton<IOutboxSignal>(sp => sp.GetRequiredService<OutboxDispatcher>());
         services.AddScoped<IDomainEventHandler, EntityChangePublisher>();
         services.AddScoped<IDomainEventHandler, AgentProfilesPublisher>();
         services.AddScoped<IDomainEventHandler, LibraryContentRemover>();
         services.AddScoped<IDomainEventHandler, PrintPictureCapture>();
-        services.AddSingleton<PrintPictureCaptures>();
-        services.AddSingleton<PrintPictureRetries>();
+        services.AddBackendLoop<PrintPictureCaptures>();
+        services.AddBackendLoop<PrintPictureRetries>();
         services.AddScoped<IDomainEventHandler, PrintJobFileDetailsRead>();
-        services.AddSingleton<PrintJobFileDetailsReads>();
-        services.AddSingleton<PrintJobFileDetailsRetries>();
+        services.AddBackendLoop<PrintJobFileDetailsReads>();
+        services.AddBackendLoop<PrintJobFileDetailsRetries>();
         services.AddScoped<IDomainEventHandler, PrintPictureRemover>();
-        services.AddSingleton<PrintPictureRemovalRetries>();
-        services.AddSingleton<PrintPictureExpiry>();
-        services.AddSingleton<LibraryContentRetries>();
-        services.AddSingleton<AgentProfilePushes>();
-        services.AddSingleton<AgentProfileRetries>();
+        services.AddBackendLoop<PrintPictureRemovalRetries>();
+        services.AddBackendLoop<PrintPictureExpiry>();
+        services.AddBackendLoop<LibraryContentRetries>();
+        services.AddBackendLoop<AgentProfilePushes>();
+        services.AddBackendLoop<AgentProfileRetries>();
         services.AddSingleton<AgentPushGate>();
         services.AddSingleton<PrinterStateRecorder>();
-        services.AddSingleton<MissingPrinterActionsExpiry>();
+        services.AddSingleton<BackendRuntime>();
+        services.AddBackendLoop<MissingPrinterActionsExpiry>();
 
         services.TryAddSingleton<ILibraryLimits, DefaultLibraryLimits>();
         services.TryAddSingleton<IPrintHistoryLimits, DefaultPrintHistoryLimits>();
@@ -85,5 +87,13 @@ public static class DependencyInjection
         services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
 
         return services;
+    }
+
+    /// <summary>Registers background work that <see cref="BackendRuntime"/> runs, also under its own type for whoever hands it work.</summary>
+    private static void AddBackendLoop<TLoop>(this IServiceCollection services)
+        where TLoop : class, IBackendLoop
+    {
+        services.AddSingleton<TLoop>();
+        services.AddSingleton<IBackendLoop>(sp => sp.GetRequiredService<TLoop>());
     }
 }
