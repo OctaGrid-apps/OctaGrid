@@ -403,3 +403,15 @@ static OctaGrid.Protocol.AgentLink.UnknownAgentNotification.operator !=(OctaGrid
 static OctaGrid.Protocol.AgentLink.UnknownAgentNotification.operator ==(OctaGrid.Protocol.AgentLink.UnknownAgentNotification? left, OctaGrid.Protocol.AgentLink.UnknownAgentNotification? right) -> bool
 static OctaGrid.Protocol.AgentLink.UnknownAgentRequest.operator !=(OctaGrid.Protocol.AgentLink.UnknownAgentRequest? left, OctaGrid.Protocol.AgentLink.UnknownAgentRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.UnknownAgentRequest.operator ==(OctaGrid.Protocol.AgentLink.UnknownAgentRequest? left, OctaGrid.Protocol.AgentLink.UnknownAgentRequest? right) -> bool
+OctaGrid.Protocol.Printers.PrinterFileNameRules
+OctaGrid.Protocol.Printers.PrintStartChoicesRules
+const OctaGrid.Protocol.Printers.PrinterFileNameRules.MaxFiles = 50 -> int
+const OctaGrid.Protocol.Printers.PrinterFileNameRules.MaxLength = 1024 -> int
+const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxOptionKeyLength = 64 -> int
+const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxOptions = 32 -> int
+const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxOptionValueLength = 256 -> int
+const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxPlate = 1000 -> int
+const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxShownFilaments = 256 -> int
+static OctaGrid.Protocol.Printers.PrinterFileNameRules.IsValid(string? fileName) -> bool
+static OctaGrid.Protocol.Printers.PrinterFileNameRules.IsValidForUpload(string? fileName) -> bool
+static OctaGrid.Protocol.Printers.PrintStartChoicesRules.Validate(OctaGrid.Extensions.Models.PrintStartChoices! choices) -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!

@@ -723,6 +723,92 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         Assert.Equal(NotFoundException.Uri, answer.Error!.TypeUri);
     }
 
+    public static TheoryData<string, string> RefusedFileNames()
+    {
+        var cases = new TheoryData<string, string>();
+        foreach (var command in new[] { "start", "plan", "details", "thumbnail", "delete", "download", "store" })
+        {
+            foreach (var name in new[] { "", "..", "../printer.cfg", "a\\..\\printer.cfg", "a\nb.gcode", new string('a', 1025) })
+            {
+                cases.Add(command, name);
+            }
+        }
+
+        cases.Add("store", "folder/a.gcode");
+        return cases;
+    }
+
+    // A remote agent cannot rely on the server having checked the name.
+    [Theory]
+    [MemberData(nameof(RefusedFileNames))]
+    public async Task A_file_name_that_is_not_one_never_reaches_the_connector(string command, string name)
+    {
+        var session = await StartPrinterAsync();
+        var printerId = _printer.PrinterId;
+        AgentRequest request = command switch
+        {
+            "start" => new StartPrintRequest(printerId, name),
+            "plan" => new GetPrintStartPlanRequest(printerId, name),
+            "details" => new GetPrinterFileDetailsRequest(printerId, ["a.gcode", name]),
+            "thumbnail" => new GetPrintThumbnailRequest(printerId, name),
+            "delete" => new DeletePrinterFileRequest(printerId, name),
+            "download" => new DownloadPrinterFileRequest(printerId, name),
+            "store" => new StorePrinterFileRequest(printerId, await UploadAsync(), name),
+            _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
+        };
+
+        var answer = await Send(request);
+
+        Assert.False(answer.Succeeded);
+        Assert.Equal(ValidationException.Uri, answer.Error!.TypeUri);
+        Assert.Empty(session.Calls);
+        Assert.Empty(session.Stored);
+        Assert.Empty(Directory.Exists(_uploadFolder) ? Directory.GetFiles(_uploadFolder) : []);
+    }
+
+    [Fact]
+    public async Task Start_choices_and_batches_out_of_bounds_never_reach_the_connector()
+    {
+        var session = await StartPrinterAsync();
+        var printerId = _printer.PrinterId;
+        var options = Enumerable.Range(0, 33).ToDictionary(i => $"option{i}", _ => "true");
+        var names = Enumerable.Range(0, 51).Select(i => $"{i}.gcode").ToList();
+
+        foreach (var request in new AgentRequest[]
+        {
+            new StartPrintRequest(printerId, "a.gcode") { Choices = new PrintStartChoices(0) },
+            new StartPrintRequest(printerId, "a.gcode") { Choices = new PrintStartChoices(1, options) },
+            new GetPrinterFileDetailsRequest(printerId, names),
+            new GetPrinterFileDetailsRequest(printerId, null!),
+        })
+        {
+            var answer = await Send(request);
+
+            Assert.False(answer.Succeeded);
+            Assert.Equal(ValidationException.Uri, answer.Error!.TypeUri);
+        }
+
+        Assert.Empty(session.Calls);
+    }
+
+    [Fact]
+    public async Task A_file_in_a_folder_is_named_by_its_path()
+    {
+        var session = await StartPrinterAsync();
+
+        await Ask(new StartPrintRequest(_printer.PrinterId, "folder/v1..2.gcode"));
+        await Ask(new DeletePrinterFileRequest(_printer.PrinterId, "/cache/a.3mf"));
+
+        Assert.Equal(["start:folder/v1..2.gcode", "delete:/cache/a.3mf"], session.Calls);
+    }
+
+    private async Task<Guid> UploadAsync()
+    {
+        var started = await Ask(new BeginUploadRequest(3));
+        await Ask(new UploadChunkRequest(started.UploadId, 0, [1, 2, 3]));
+        return started.UploadId;
+    }
+
     [Fact]
     public async Task Using_an_unknown_upload_is_an_error()
     {

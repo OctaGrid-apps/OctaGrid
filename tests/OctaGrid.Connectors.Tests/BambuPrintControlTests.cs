@@ -51,6 +51,22 @@ public class BambuPrintControlTests
 
     private static JsonElement Print(string json) => JsonElement.Parse(json);
 
+    // The type comes from the file, and a printer that reports no spool can start any type.
+    [Fact]
+    public void A_filament_type_too_long_to_come_back_with_the_start_is_shown_shortened()
+    {
+        var longest = new string('a', PlateFilament.MaxTextLength);
+        var loaded = Loaded("{}");
+
+        foreach (var (type, shown) in new[] { (longest, longest), (longest + "a", longest), (longest[1..] + "\U0001F600", longest[1..]) })
+        {
+            var plate = Plate(new BambuPlateFilament(1, type, "FFFFFF"));
+
+            Assert.True(BambuFilamentMatcher.TryMatch(plate, loaded, out var mapping, out _));
+            Assert.Equal(shown, Assert.Single(BambuFilamentMatcher.Describe(plate, loaded, mapping)).Type);
+        }
+    }
+
     // ───────────────────────── Commands and answers ─────────────────────────
 
     [Fact]

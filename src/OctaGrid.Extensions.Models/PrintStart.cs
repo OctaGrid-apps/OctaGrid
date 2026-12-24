@@ -39,6 +39,12 @@ public sealed record PrintPlate(
 public sealed record PlateFilament(string Type, string? Color = null, string? Source = null)
 {
     /// <summary>
+    /// The most characters each text of a filament may have. The filaments a start plan shows come back with the start
+    /// (<see cref="PrintStartChoices.ShownFilaments"/>), and a start with a longer text is refused.
+    /// </summary>
+    public const int MaxTextLength = 1024;
+
+    /// <summary>
     /// Something the user should know before starting that does not stop the start, such as a spool whose colour
     /// differs from the file's. Null when there is nothing to say.
     /// </summary>

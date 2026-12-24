@@ -18,7 +18,7 @@ public class PrinterActionRunValidator : AbstractValidator<PrinterActionRun>
             .NotEmpty()
             .MaximumLength(PrinterActionRules.MaxIdLength)
             .WithMessage("Choose one of the printer's actions.");
-        RuleFor(x => x.Arguments)
+        RuleFor(x => x.Arguments).Cascade(CascadeMode.Stop)
             .NotNull()
             .Must(a => a.Count <= MaxArguments)
             .WithMessage($"Send at most {MaxArguments} values.");

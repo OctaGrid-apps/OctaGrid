@@ -14,6 +14,7 @@ namespace OctaGrid.Application.Services;
 
 public sealed class AgentsService
 {
+    private static readonly CreateAgentRequestValidator CreateValidator = new();
     private static readonly UpdateAgentRequestValidator UpdateValidator = new();
 
     private readonly WorkspaceAccess _access;
@@ -60,6 +61,7 @@ public sealed class AgentsService
     public async Task<AgentResponse> Create(Guid userId, Guid workspaceId, CreateAgentRequest request, CancellationToken cancellationToken)
     {
         await _access.Require(userId, workspaceId, Permission.ManageAgents, cancellationToken);
+        CreateValidator.ValidateOrThrow(request);
 
         Agent agent = new()
         {
@@ -96,12 +98,11 @@ public sealed class AgentsService
 
     public async Task<AgentResponse> Update(Guid userId, Guid agentId, UpdateAgentRequest request, CancellationToken cancellationToken)
     {
-        UpdateValidator.ValidateOrThrow(request);
-
         var agent = await _context.Agents.FirstOrDefaultAsync(a => a.Id == agentId, cancellationToken)
             ?? throw new NotFoundException(nameof(Agent), agentId);
 
         await _access.Require(userId, agent.WorkspaceId, Permission.ManageAgents, cancellationToken);
+        UpdateValidator.ValidateOrThrow(request);
 
         agent.Name = request.Name;
         await _context.SaveChangesAsync(cancellationToken);
