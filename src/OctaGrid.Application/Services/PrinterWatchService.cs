@@ -16,17 +16,26 @@ namespace OctaGrid.Application.Services;
 /// </summary>
 public sealed class PrinterWatchService
 {
+    /// <summary>How long an agent may take to confirm its set when the client that changed it does not wait for it.</summary>
+    public static readonly TimeSpan BackgroundSendTimeout = TimeSpan.FromSeconds(30);
+
     private readonly IAgentLink _link;
     private readonly ILogger<PrinterWatchService> _logger;
     private readonly PrinterRouting _routing;
     private readonly PrinterWatchRegistry _registry;
+    private readonly TimeProvider _time;
 
     public PrinterWatchService(
-        PrinterRouting routing, IAgentLink link, PrinterWatchRegistry registry, ILogger<PrinterWatchService>? logger = null)
+        PrinterRouting routing,
+        IAgentLink link,
+        PrinterWatchRegistry registry,
+        TimeProvider? time = null,
+        ILogger<PrinterWatchService>? logger = null)
     {
         _routing = routing;
         _link = link;
         _registry = registry;
+        _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<PrinterWatchService>.Instance;
     }
 
@@ -55,52 +64,29 @@ public sealed class PrinterWatchService
         var wanted = printerIds.Distinct().ToList();
         var agents = await _routing.AllowedAgentsOf(userId, wanted, Permission.View, cancellationToken);
 
-        IReadOnlySet<Guid> previous;
-        await _registry.Gate.WaitAsync(cancellationToken);
-        try
-        {
-            (previous, var changedAgents) = _registry.Replace(watcherId, agents);
-
-            // Streaming starts before the history is read, so nothing falls between the two; the client drops what it
-            // gets twice by the sample time. An agent that did not get its set is sent it again on the next call, even
-            // when nothing changed by then; one that failed with an unexpected error, and every agent after it, too.
-            var unsent = changedAgents.Keys.ToList();
-            try
-            {
-                foreach (var (agentId, watched) in changedAgents)
-                {
-                    if (await TrySend(agentId, () => _link.SendAsync(agentId, new SetWatchedPrintersRequest(watched), cancellationToken)))
-                    {
-                        unsent.Remove(agentId);
-                    }
-                }
-            }
-            finally
-            {
-                foreach (var agentId in unsent)
-                {
-                    _registry.MarkStale(agentId);
-                }
-            }
-        }
-        finally
-        {
-            _registry.Gate.Release();
-        }
+        var (previous, unconfirmedAgents) = _registry.Replace(watcherId, agents);
 
         var needed = wanted.Where(id => !previous.Contains(id) || resume?.ContainsKey(id) == true).ToList();
-        var backfills = needed.ToDictionary(id => id, Offline);
-        foreach (var group in needed.Where(agents.ContainsKey).GroupBy(id => agents[id]))
+        var queries = needed
+            .Where(agents.ContainsKey)
+            .ToLookup(id => agents[id], id => new PrinterBackfillQuery(id, resume?.GetValueOrDefault(id)));
+
+        var shownAgents = agents.Values.ToHashSet();
+        foreach (var agentId in unconfirmedAgents.Where(id => !shownAgents.Contains(id)))
         {
-            var queries = group.Select(id => new PrinterBackfillQuery(id, resume?.GetValueOrDefault(id))).ToList();
-            await TrySend(group.Key, async () =>
-            {
-                var reply = await _link.SendAsync(group.Key, new GetPrinterBackfillRequest(queries), cancellationToken);
-                foreach (var backfill in reply.Printers.Where(b => backfills.ContainsKey(b.PrinterId)))
-                {
-                    backfills[backfill.PrinterId] = backfill;
-                }
-            });
+            _ = SendInBackground(agentId);
+        }
+
+        // Side by side, so the slowest agent sets the time and not the number of agents.
+        var answers = await Task.WhenAll(unconfirmedAgents
+            .Where(shownAgents.Contains)
+            .Union(queries.Select(q => q.Key))
+            .Select(agentId => StreamAndRead(agentId, unconfirmedAgents.Contains(agentId), [.. queries[agentId]], cancellationToken)));
+
+        var backfills = needed.ToDictionary(id => id, Offline);
+        foreach (var backfill in answers.SelectMany(a => a).Where(b => backfills.ContainsKey(b.PrinterId)))
+        {
+            backfills[backfill.PrinterId] = backfill;
         }
 
         return needed.Select(id => backfills[id]).ToList();
@@ -108,20 +94,53 @@ public sealed class PrinterWatchService
 
     private static PrinterBackfill Offline(Guid printerId) => new(printerId, new PrinterTelemetry(printerId), []);
 
-    // An agent that is not connected must not stop the client from showing the printers of the others: its printers
-    // show as offline. Sending the watched list to an agent when it connects belongs to the Remote-mode agent hub.
-    // Returns whether it reached the agent.
-    private async Task<bool> TrySend(Guid agentId, Func<Task> send)
+    // Streaming starts before the history is read, so nothing falls between the two; the client drops what it gets twice
+    // by the sample time. An agent that is not connected must not stop the client from showing the printers of the
+    // others: its printers show as offline. Sending the watched list to an agent when it connects belongs to the
+    // Remote-mode agent hub.
+    private async Task<IReadOnlyList<PrinterBackfill>> StreamAndRead(
+        Guid agentId, bool unconfirmed, IReadOnlyList<PrinterBackfillQuery> queries, CancellationToken cancellationToken)
     {
         try
         {
-            await send();
-            return true;
+            if (unconfirmed)
+            {
+                await SendWatched(agentId, cancellationToken);
+            }
+
+            return queries.Count == 0
+                ? []
+                : (await _link.SendAsync(agentId, new GetPrinterBackfillRequest(queries), cancellationToken)).Printers;
         }
         catch (AgentUnavailableException)
         {
             _logger.LogInformation("Agent {AgentId} is not connected; its printers are shown as offline", agentId);
-            return false;
+            return [];
         }
     }
+
+    // For an agent whose printers the client does not show, or no longer: nothing it shows depends on the answer, so a
+    // silent agent must not hold up its call. After a failure the next call of any client sends the set again. Uses
+    // nothing of the call's scope, which may end first.
+    private async Task SendInBackground(Guid agentId)
+    {
+        try
+        {
+            // The send keeps the agent's turn, so without a limit an agent that never answers would keep it for good.
+            using var timeout = new CancellationTokenSource(BackgroundSendTimeout, _time);
+            await SendWatched(agentId, timeout.Token);
+        }
+        catch (AgentUnavailableException)
+        {
+            _logger.LogDebug("Agent {AgentId} is not connected; it streams nothing", agentId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not tell agent {AgentId} which printers are still shown", agentId);
+        }
+    }
+
+    private Task SendWatched(Guid agentId, CancellationToken cancellationToken) =>
+        _registry.SendCurrentAsync(
+            agentId, watched => _link.SendAsync(agentId, new SetWatchedPrintersRequest(watched), cancellationToken), cancellationToken);
 }

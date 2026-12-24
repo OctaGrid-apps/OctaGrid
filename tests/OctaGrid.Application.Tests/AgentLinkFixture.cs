@@ -177,6 +177,9 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>When set, the agent confirms its printers only once this completes; the send ignores its token.</summary>
     public Task? ProfilesHang { get; set; }
 
+    /// <summary>Agents that get every request but answer only once their task completes, or never when it is cancelled first.</summary>
+    public Dictionary<Guid, Task> AnswersAfter { get; } = [];
+
     /// <summary>What the agent answers <see cref="GetPrintJobDetailsRequest"/> with, by file name; none for a file left out.</summary>
     public Dictionary<string, PrintJobDetails> JobDetails { get; } = [];
 
@@ -233,7 +236,11 @@ internal sealed class RecordingAgentLink : IAgentLink
             throw AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, Reply: null, missing)).Error!.ToException();
         }
 
-        Sent.Add((agentId, received));
+        lock (Sent)
+        {
+            Sent.Add((agentId, received));
+        }
+
         if (received.GetType() == CancelledAfterSending)
         {
             throw new OperationCanceledException();
@@ -270,6 +277,11 @@ internal sealed class RecordingAgentLink : IAgentLink
         };
 
         var answer = (TReply)AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, reply)).Reply!;
+        if (AnswersAfter.TryGetValue(agentId, out var ready))
+        {
+            return AnswerOnce(ready);
+        }
+
         return (received, ThumbnailsHang, ActionListsHang, ProfilesHang) switch
         {
             (GetPrintJobPictureRequest, { } hang, _, _) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
@@ -277,6 +289,12 @@ internal sealed class RecordingAgentLink : IAgentLink
             (ApplyPrinterProfilesRequest, _, _, { } hang) => hang.ContinueWith(_ => answer, TaskScheduler.Default),
             _ => Task.FromResult(answer),
         };
+
+        async Task<TReply> AnswerOnce(Task answers)
+        {
+            await answers.WaitAsync(cancellationToken);
+            return answer;
+        }
     }
 
     private DownloadStartedReply StartDownload(byte[] content)

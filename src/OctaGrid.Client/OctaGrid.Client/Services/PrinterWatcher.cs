@@ -10,10 +10,19 @@ namespace OctaGrid.Client.Services;
 /// it does. Each new watch gets the printer's current state, even when something else already watched it, because a
 /// card that starts out empty would otherwise wait for the printer's next report. The state and history the backend
 /// returns go where live telemetry goes: the state through <see cref="IClientMessageHandler"/>, the history into the
-/// <see cref="ITemperatureHistoryStore"/>.
+/// <see cref="ITemperatureHistoryStore"/>. A call that fails is made again until one succeeds.
 /// </summary>
 public sealed class PrinterWatcher
 {
+    /// <summary>How long the backend may take to answer before the call is given up and made again.</summary>
+    public static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>The longest wait before the first retry; it doubles while calls keep failing.</summary>
+    public static readonly TimeSpan MinRetryDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>The longest wait before any retry.</summary>
+    public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
+
     private readonly PrinterTelemetryArrivals? _arrivals;
     private readonly IPrinterTelemetryClient _client;
     private readonly Dictionary<Guid, int> _counts = [];
@@ -22,7 +31,11 @@ public sealed class PrinterWatcher
     private readonly ILogger<PrinterWatcher> _logger;
     private readonly IClientMessageHandler _messages;
     private readonly HashSet<Guid> _needState = [];
+    private readonly Random _random;
+    private readonly TimeProvider _time;
     private bool _changed;
+    private int _failures;
+    private ITimer? _retry;
     private Task _sync = Task.CompletedTask;
     private bool _syncing;
 
@@ -31,16 +44,20 @@ public sealed class PrinterWatcher
         IClientMessageHandler messages,
         ITemperatureHistoryStore? histories = null,
         ILogger<PrinterWatcher>? logger = null,
-        PrinterTelemetryArrivals? arrivals = null)
+        PrinterTelemetryArrivals? arrivals = null,
+        TimeProvider? time = null,
+        Random? random = null)
     {
         _client = client;
         _messages = messages;
         _histories = histories;
         _arrivals = arrivals;
+        _time = time ?? TimeProvider.System;
+        _random = random ?? Random.Shared;
         _logger = logger ?? NullLogger<PrinterWatcher>.Instance;
     }
 
-    /// <summary>Completes when the backend has the current set. For tests.</summary>
+    /// <summary>Completes when no call runs: the backend has the current set, or a retry waits. For tests.</summary>
     internal Task Synced
     {
         get
@@ -114,6 +131,8 @@ public sealed class PrinterWatcher
                 }
 
                 _changed = false;
+                _retry?.Dispose();
+                _retry = null;
                 printerIds = _counts.Keys.ToArray();
                 needState = _needState.ToArray();
                 _needState.Clear();
@@ -130,7 +149,8 @@ public sealed class PrinterWatcher
 
             try
             {
-                var backfills = await _client.WatchAsync(printerIds, resume, CancellationToken.None);
+                using var timeout = new CancellationTokenSource(CallTimeout, _time);
+                var backfills = await _client.WatchAsync(printerIds, resume, timeout.Token);
                 foreach (var backfill in backfills)
                 {
                     _histories?.GetOrCreate(backfill.PrinterId).Merge(backfill.History);
@@ -142,14 +162,33 @@ public sealed class PrinterWatcher
             }
             catch (Exception ex)
             {
-                // Nothing shows this to the user: the printers stay "Connecting". The next change sends the set again and
-                // asks again for the state that did not arrive.
-                _logger.LogError(ex, "Could not tell the backend which {PrinterCount} printer(s) are shown", printerIds.Length);
-                lock (_gate)
-                {
-                    _needState.UnionWith(needState.Where(_counts.ContainsKey));
-                }
+                // Nothing shows this to the user: the printers stay "Connecting" until a retry or the next change gets
+                // through, which also asks again for the state that did not arrive.
+                var delay = RetryLater(needState);
+                _logger.LogError(
+                    ex, "Could not tell the backend which {PrinterCount} printer(s) are shown; trying again within {Delay}", printerIds.Length, delay);
+                continue;
             }
+
+            lock (_gate)
+            {
+                _failures = 0;
+            }
+        }
+    }
+
+    private TimeSpan RetryLater(Guid[] needState)
+    {
+        lock (_gate)
+        {
+            _needState.UnionWith(needState.Where(_counts.ContainsKey));
+
+            var longest = TimeSpan.FromTicks(Math.Min(MinRetryDelay.Ticks << Math.Min(_failures, 10), MaxRetryDelay.Ticks));
+            _failures++;
+
+            // Random, so the clients of a backend that restarts do not all come back at the same moment.
+            _retry = _time.CreateTimer(_ => RequestSync(), null, longest * (0.5 + (_random.NextDouble() / 2)), Timeout.InfiniteTimeSpan);
+            return longest;
         }
     }
 
