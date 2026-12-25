@@ -33,6 +33,9 @@ internal static class BambuLogin
     /// The host is where the printer announced itself, not its saved address, so it must prove that it is the printer
     /// before the access code goes to it.
     /// </param>
+    /// <param name="requireSerial">
+    /// The host must prove that it is the printer even at the saved address. Needs <paramref name="serial"/>.
+    /// </param>
     /// <returns>The key of the certificate the host showed.</returns>
     public static async Task<string> ConnectAsync(
         IMqttClient client,
@@ -42,6 +45,7 @@ internal static class BambuLogin
         string accessCode,
         string? serial,
         bool announced,
+        bool requireSerial,
         CancellationToken cancellationToken)
     {
         var notThePrinter = false;
@@ -65,7 +69,7 @@ internal static class BambuLogin
                 .WithCertificateValidationHandler(args =>
                 {
                     var namesPrinter = serial is not null && BambuIdentity.IsPrinter(args.Certificate, serial);
-                    notThePrinter = announced && !namesPrinter;
+                    notThePrinter = (announced || requireSerial) && !namesPrinter;
                     if (notThePrinter)
                     {
                         return false;

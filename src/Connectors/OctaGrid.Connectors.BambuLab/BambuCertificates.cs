@@ -24,6 +24,13 @@ internal sealed class BambuCertificates
         "The printer shows a different certificate than before, so OctaGrid did not sign in. If you expect this, open the printer's settings and choose \"Trust new certificate\".";
     private const string UnreadableMessage =
         "OctaGrid cannot read the certificate it remembered for this printer, so it did not sign in. Open the printer's settings and choose \"Trust new certificate\".";
+    // The user already has the settings open, and they offer the button only after a session was refused.
+    private const string TestHint =
+        " Check the address. If it is right, save the settings and choose \"Trust new certificate\" once OctaGrid has tried to connect.";
+    private const string TestChangedMessage =
+        "The printer at this address shows a different certificate than the one OctaGrid remembered, so it did not sign in." + TestHint;
+    private const string TestUnreadableMessage =
+        "OctaGrid cannot read the certificate it remembered for this printer, so it did not sign in." + TestHint;
     private const string FilesChangedMessage =
         "The printer's file server shows a certificate OctaGrid does not know, so its files are unavailable. If you expect this, open the printer's settings and choose \"Trust new certificate\".";
     private const string FilesBeforeConnectionMessage =
@@ -82,6 +89,18 @@ internal sealed class BambuCertificates
                 }
 
                 return conditions;
+            }
+        }
+    }
+
+    /// <summary>Why a connection test did not sign in, or null when the certificate was not the reason.</summary>
+    public string? TestRefusal
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _pending is null ? null : _loaded ? TestChangedMessage : TestUnreadableMessage;
             }
         }
     }

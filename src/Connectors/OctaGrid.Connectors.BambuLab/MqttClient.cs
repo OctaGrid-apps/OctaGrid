@@ -798,7 +798,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         using var client = _factory.CreateMqttClient();
         try
         {
-            await BambuLogin.ConnectAsync(client, _certificates, host, _port, accessCode, serial, announced: false, cancellationToken)
+            // A printer may accept a subscription for any serial number, so a wrong one is only found by the certificate.
+            await BambuLogin.ConnectAsync(
+                    client, _certificates, host, _port, accessCode, serial, announced: false, requireSerial: serial is not null, cancellationToken)
                 .ConfigureAwait(false);
             using var timeout = new CancellationTokenSource(TestReplyTimeout, _time);
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -818,8 +820,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         {
             cancellationToken.ThrowIfCancellationRequested();
             _logger.LogDebug(ex, "Bambu connection test failed for {Host}:{Port}", host, _port);
-            var untrusted = _certificates.Conditions;
-            return ConnectionTestResult.Fail(untrusted.Count > 0 ? untrusted[0].Message : BambuLogin.Describe(ex, host, _port));
+            return ConnectionTestResult.Fail(_certificates.TestRefusal ?? BambuLogin.Describe(ex, host, _port));
         }
         finally
         {
@@ -1216,7 +1217,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             return Task.CompletedTask;
         };
 
-        var key = await BambuLogin.ConnectAsync(client, _certificates, host, port, accessCode, serialToProve, announced, ct).ConfigureAwait(false);
+        var key = await BambuLogin.ConnectAsync(client, _certificates, host, port, accessCode, serialToProve, announced, requireSerial: false, ct).ConfigureAwait(false);
 
         // Only now: another device at the printer's address refuses the access code and must not be remembered.
         await _certificates.RememberFirstAsync(key, ct).ConfigureAwait(false);

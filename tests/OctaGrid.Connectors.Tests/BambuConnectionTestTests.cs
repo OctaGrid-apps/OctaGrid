@@ -34,11 +34,23 @@ public sealed class BambuConnectionTestTests : IDisposable
     [InlineData("01P00A000000001", "device/01P00A000000001/report")]
     public async Task The_reports_a_session_would_ask_for_are_asked_for(string? serial, string topic)
     {
-        await using var printer = new FakeBambuPrinter(FakeBambuPrinter.CreateCertificate());
+        await using var printer = new FakeBambuPrinter(FakeBambuPrinter.CreateCertificate(serial ?? FakeBambuPrinter.Serial));
 
         await TestAsync(printer.Address, serial: serial);
 
         Assert.Equal(topic, printer.Topic);
+    }
+
+    [Fact]
+    public async Task A_printer_with_another_serial_number_never_gets_the_access_code()
+    {
+        await using var printer = new FakeBambuPrinter(FakeBambuPrinter.CreateCertificate());
+
+        var result = await TestAsync(printer.Address, serial: "01P00A000000001");
+
+        Assert.False(result.Success);
+        Assert.Contains("serial number", result.Error);
+        Assert.Equal(0, printer.Logins);
     }
 
     [Fact]
@@ -67,7 +79,7 @@ public sealed class BambuConnectionTestTests : IDisposable
     public async Task A_printer_that_stops_answering_after_the_login_fails_with_that_reason()
     {
         await using var printer = new FakeBambuPrinter(FakeBambuPrinter.CreateCertificate()) { IgnoresSubscription = true };
-        var clock = new TimeoutClock();
+        var clock = new TimeoutClock(only: TimeSpan.FromSeconds(10));
 
         var test = TestAsync(printer.Address, time: clock);
         await clock.TimeOutUntilAsync(test).WaitAsync(TimeSpan.FromSeconds(20), Ct);
@@ -136,6 +148,7 @@ public sealed class BambuConnectionTestTests : IDisposable
 
         Assert.False(result.Success);
         Assert.Contains("different certificate", result.Error);
+        Assert.Contains("save the settings", result.Error);
         Assert.Equal(1, printer.Logins);
     }
 
@@ -149,6 +162,7 @@ public sealed class BambuConnectionTestTests : IDisposable
 
         Assert.False(result.Success);
         Assert.Contains("cannot read", result.Error);
+        Assert.Contains("save the settings", result.Error);
         Assert.Equal(0, printer.Logins);
     }
 

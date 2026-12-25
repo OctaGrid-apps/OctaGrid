@@ -293,7 +293,8 @@ all such tests share.
 The Bambu Lab connector remembers the SHA-256 of the certificate's public key after the first accepted login, so a
 renewed certificate with the same key is not a change. It checks the key before every login, over MQTT and FTPS.
 
-- **Test connection** checks the key as well, but never remembers one.
+- **Test connection** checks the key as well, but never remembers one. When a serial number is entered, the certificate
+  must also name it.
 - The first connection is trusted: a device that poses as the printer then is not noticed. A printer moved to another
   agent, or imported from a file, starts over with a first connection.
 - FTPS must show the key MQTT is known by. A printer that uses another one for its files asks once more.
