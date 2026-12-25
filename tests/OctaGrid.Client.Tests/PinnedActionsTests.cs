@@ -456,7 +456,7 @@ public class PinnedActionsTests
     }
 
     [Fact]
-    public void An_open_page_shows_what_someone_else_pinned_until_it_is_closed()
+    public async Task An_open_page_shows_what_someone_else_pinned_until_it_is_closed()
     {
         var (page, commands, item) = PrinterPageTabsTests.Create(ConnectorCapabilities.Actions);
         page.Card.Detach();
@@ -465,14 +465,14 @@ public class PinnedActionsTests
 
         commands.Pinned.Add("b");
         commands.Hidden.Add("c");
-        Saved(Guid.NewGuid());
+        await Saved(Guid.NewGuid());
         Assert.Equal(["Printer: a b c"], GroupsOf(page.PrinterActions));
-        Saved(item.Id);
+        await Saved(item.Id);
         Assert.Equal(["Pinned: b", "Printer: a"], GroupsOf(page.PrinterActions));
 
         page.Stop();
         commands.Pinned.Add("a");
-        Saved(item.Id);
+        await Saved(item.Id);
         Assert.Equal(["Pinned: b", "Printer: a"], GroupsOf(page.PrinterActions));
     }
 
@@ -488,13 +488,13 @@ public class PinnedActionsTests
         var shown = actions.Groups[0].Items;
 
         await actions.DropActionCommand.ExecuteAsync(new PrinterActionDrop(shown[1], shown[0], After: false));
-        Saved(item.Id);
+        await Saved(item.Id);
 
         Assert.Equal(["Printer: b a"], GroupsOf(actions));
     }
 
-    private static void Saved(Guid printerId) => WeakReferenceMessenger.Default.Send(
-        new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printerId, 1, ChangeKind.Upserted, Guid.NewGuid())));
+    private static Task Saved(Guid printerId) =>
+        HeadlessUi.SendAsync(new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printerId, 1, ChangeKind.Upserted, Guid.NewGuid())));
 
     [Fact]
     public async Task An_action_the_printer_did_not_confirm_is_a_warning_not_a_failure()
@@ -568,24 +568,21 @@ public class PinnedActionsTests
     }
 
     [Fact]
-    public void A_change_to_the_printer_reads_its_pins_again_until_the_card_is_detached()
+    public async Task A_change_to_the_printer_reads_its_pins_again_until_the_card_is_detached()
     {
         _commands.ActionList.AddRange([Action("a"), Action("b")]);
         var card = Card();
         _commands.Pinned.Add("a");
 
-        Changed(Guid.NewGuid());
+        await Saved(Guid.NewGuid());
         Assert.Empty(OnCard(card));
-        Changed(card.Item.Id);
+        await Saved(card.Item.Id);
         Assert.Equal(["a"], OnCard(card));
 
         card.Detach();
         _commands.Pinned.Add("b");
-        Changed(card.Item.Id);
+        await Saved(card.Item.Id);
         Assert.Equal(["a"], OnCard(card));
-
-        static void Changed(Guid printerId) => WeakReferenceMessenger.Default.Send(
-            new PrinterEntityUpsert(new EntityChanged(EntityTypes.Printer, printerId, 1, ChangeKind.Upserted, Guid.NewGuid())));
     }
 
     [Fact]
