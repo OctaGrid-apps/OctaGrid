@@ -8,6 +8,7 @@ namespace OctaGrid.Protocol.AgentLink.Requests;
 /// </summary>
 /// <param name="Length">The total size in bytes when it is known, so the agent can refuse what is too large before receiving it.</param>
 /// <param name="ChunksInFlight">
-/// How many pieces the sender would like to have under way at once. The agent answers with how many it takes.
+/// How many pieces the sender would like to have under way at once, counted from the first that is still missing.
+/// The agent answers with how many it takes.
 /// </param>
 public sealed record BeginUploadRequest(long? Length, int ChunksInFlight = 1) : AgentRequest<UploadStartedReply>;
