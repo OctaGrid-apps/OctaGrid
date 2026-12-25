@@ -287,7 +287,7 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
     {
         for (var attempt = 1; ; attempt++)
         {
-            var saved = await _commands.GetPinnedPrinterActionsAsync(_printerId, CancellationToken.None);
+            var saved = (await _commands.GetPrinterActionPreferencesAsync(_printerId, CancellationToken.None)).Pins;
             var defaults = Actions.Select(a => a.Action).Where(a => a.IsPinnedByDefault).ToList();
             var pins = change(saved.Resolve(defaults));
             var unpinned = saved.Unpinned.Union(defaults.Select(a => a.Id), StringComparer.Ordinal).Except(pins, StringComparer.Ordinal).ToList();
@@ -405,12 +405,9 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
             {
                 _changedWhileLoading = false;
                 var savedChanges = _savedChanges;
-                var pins = await _commands.GetPinnedPrinterActionsAsync(_printerId, cancellationToken);
-                var actions = await _commands.GetPrinterActionsAsync(_printerId, cancellationToken);
-                var hidden = (await _commands.GetHiddenPrinterActionsAsync(_printerId, cancellationToken)).ToHashSet(StringComparer.Ordinal);
-                var overrides = await _commands.GetPrinterActionOverridesAsync(_printerId, cancellationToken);
+                var (actions, preferences) = await _commands.GetPrinterActionsAsync(_printerId, cancellationToken);
 
-                // A newer load cancels this one, whose answers may be older.
+                // A newer load cancels this one, whose answer may be older.
                 cancellationToken.ThrowIfCancellationRequested();
                 if (savedChanges != _savedChanges)
                 {
@@ -418,10 +415,11 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
                     continue;
                 }
 
-                _overrides = overrides
+                _overrides = preferences.Overrides
                     .GroupBy(o => o.ActionId, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
-                var pinnedIds = pins.Resolve(actions).ToList();
+                var hidden = preferences.Hidden.ToHashSet(StringComparer.Ordinal);
+                var pinnedIds = preferences.Pins.Resolve(actions).ToList();
                 Show(
                     actions.Select(a => a.Id).ToList(),
                     pinnedIds,
@@ -492,20 +490,19 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         var savedChanges = _savedChanges;
         try
         {
-            var saved = await _commands.GetPinnedPrinterActionsAsync(_printerId, CancellationToken.None);
-            var hidden = await _commands.GetHiddenPrinterActionsAsync(_printerId, CancellationToken.None);
+            var saved = await _commands.GetPrinterActionPreferencesAsync(_printerId, CancellationToken.None);
 
-            // A newer request, load or save knows better than these answers.
+            // A newer request, load or save knows better than this answer.
             if (request != _pinsRequest || savedChanges != _savedChanges || LoadCommand.IsRunning)
             {
                 return;
             }
 
-            _pinnedIds = [.. saved.Resolve(Actions.Select(a => a.Action))];
+            _pinnedIds = [.. saved.Pins.Resolve(Actions.Select(a => a.Action))];
             foreach (var item in Actions)
             {
                 item.IsPinned = _pinnedIds.Contains(item.Action.Id);
-                item.IsHidden = hidden.Contains(item.Action.Id);
+                item.IsHidden = saved.Hidden.Contains(item.Action.Id);
             }
 
             Regroup();

@@ -21,6 +21,9 @@ public class PrinterPageTabsTests
 
         public int ActionRequests { get; set; }
 
+        /// <summary>Every request that reads something about the printer's actions, also without asking its agent.</summary>
+        public int ActionReads { get; private set; }
+
         public List<PrinterActionRun> Runs { get; } = [];
 
         public Exception? RunFailure { get; set; }
@@ -30,13 +33,26 @@ public class PrinterPageTabsTests
 
         public Task RunGate { get; set; } = Task.CompletedTask;
 
-        public async Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
+        public async Task<OfferedPrinterActions> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken)
         {
             ActionRequests++;
-            var answer = ActionList.ToList();
+            ActionReads++;
+            var answer = new OfferedPrinterActions(ActionList.ToList(), Preferences());
             await ListGate;
             return answer;
         }
+
+        public Task<PrinterActionPreferences> GetPrinterActionPreferencesAsync(Guid printerId, CancellationToken cancellationToken)
+        {
+            ActionReads++;
+            return Task.FromResult(Preferences());
+        }
+
+        private PrinterActionPreferences Preferences() =>
+            new(
+                new PrinterActionPins { PrinterVersion = PrinterVersion, Pinned = Pinned.ToList(), Unpinned = Unpinned.ToList() },
+                Hidden.ToList(),
+                Overrides.Values.ToList());
 
         public async Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken)
         {
@@ -78,9 +94,6 @@ public class PrinterPageTabsTests
 
         public HashSet<string> Hidden { get; } = [];
 
-        public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<string>>(Hidden.ToList());
-
         /// <summary>The action whose hiding the backend refuses.</summary>
         public string? RefusesToHide { get; set; }
 
@@ -110,9 +123,6 @@ public class PrinterPageTabsTests
         /// <summary>What happens after the pins were read and before they are saved, such as a change by someone else.</summary>
         public Action? BeforePinsSaved { get; set; }
 
-        public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
-            Task.FromResult(new PrinterActionPins { PrinterVersion = PrinterVersion, Pinned = Pinned.ToList(), Unpinned = Unpinned.ToList() });
-
         public Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken)
         {
             if (SaveFailure is { } failure)
@@ -135,9 +145,6 @@ public class PrinterPageTabsTests
         }
 
         public Dictionary<string, PrinterActionOverride> Overrides { get; } = [];
-
-        public Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<PrinterActionOverride>>(Overrides.Values.ToList());
 
         public Task SavePrinterActionOverrideAsync(Guid printerId, PrinterActionOverride change, CancellationToken cancellationToken)
         {

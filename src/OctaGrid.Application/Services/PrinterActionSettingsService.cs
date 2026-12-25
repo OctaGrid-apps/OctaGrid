@@ -6,6 +6,7 @@ using OctaGrid.Application.Authorization;
 using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Printers;
 
@@ -28,13 +29,15 @@ public sealed class PrinterActionSettingsService
     private readonly IAgentLink _link;
     private readonly ILogger<PrinterActionSettingsService> _logger;
     private readonly AgentProfilesService _profiles;
+    private readonly PrinterRouting _routing;
     private readonly TimeProvider _time;
 
-    public PrinterActionSettingsService(OctaGridContext context, WorkspaceAccess access, IAgentLink link, AgentProfilesService profiles, TimeProvider? time = null,
-        ILogger<PrinterActionSettingsService>? logger = null)
+    public PrinterActionSettingsService(OctaGridContext context, WorkspaceAccess access, PrinterRouting routing, IAgentLink link, AgentProfilesService profiles,
+        TimeProvider? time = null, ILogger<PrinterActionSettingsService>? logger = null)
     {
         _context = context;
         _access = access;
+        _routing = routing;
         _link = link;
         _profiles = profiles;
         _time = time ?? TimeProvider.System;
@@ -88,13 +91,30 @@ public sealed class PrinterActionSettingsService
         _logger.LogInformation("Deleted action {ActionId} of printer {PrinterId} by user {UserId}", actionId, printerId, userId);
     }
 
-    /// <summary>The ids of the printer's actions that are hidden from everyone.</summary>
+    /// <summary>The actions the printer offers now, with the state of its toggles and what is saved about how they are shown.</summary>
+    /// <exception cref="ValidationException">The printer has no agent.</exception>
+    /// <exception cref="AgentUnavailableException">The agent cannot be reached or did not answer in time.</exception>
+    /// <exception cref="NotFoundException">There is no such printer, or it is not connected.</exception>
+    /// <exception cref="ForbiddenException">The user may not see the printer.</exception>
+    public async Task<OfferedPrinterActions> Offered(Guid userId, Guid printerId, CancellationToken cancellationToken)
+    {
+        var agentId = await _routing.AgentOf(userId, printerId, Permission.View, cancellationToken);
+        var offered = await _link.SendAsync(agentId, new GetPrinterActionsRequest(printerId), cancellationToken);
+
+        // Read last, because the agent can take long: what users save meanwhile is in the answer.
+        return new OfferedPrinterActions(offered.Actions, await Preferences(userId, printerId, cancellationToken));
+    }
+
+    /// <summary>What is saved about how the printer's actions are shown: pinned, hidden and changed ones. Does not ask its agent.</summary>
     /// <exception cref="NotFoundException">There is no such printer.</exception>
     /// <exception cref="ForbiddenException">The user may not see the printer.</exception>
-    public async Task<IReadOnlyList<string>> Hidden(Guid userId, Guid printerId, CancellationToken cancellationToken)
+    public async Task<PrinterActionPreferences> Preferences(Guid userId, Guid printerId, CancellationToken cancellationToken)
     {
         var printer = await Load(userId, printerId, track: false, cancellationToken, Permission.View);
-        return printer.HiddenActionIds.ToList();
+        return new PrinterActionPreferences(
+            new PrinterActionPins { PrinterVersion = printer.Version, Pinned = printer.PinnedActionIds.ToList(), Unpinned = printer.UnpinnedActionIds.ToList() },
+            printer.HiddenActionIds.ToList(),
+            printer.ActionCustomizations.Select(ToDto).ToList());
     }
 
     /// <summary>Hides one of the printer's actions from everyone, or shows it again.</summary>
@@ -108,15 +128,6 @@ public sealed class PrinterActionSettingsService
         await _context.SaveChangesAsync(cancellationToken);
 
         _logger.LogInformation("Action {ActionId} of printer {PrinterId} hidden: {Hidden}, by user {UserId}", actionId, printerId, hidden, userId);
-    }
-
-    /// <summary>Which of the printer's actions users pinned, in their order, and which pinned by default they unpinned.</summary>
-    /// <exception cref="NotFoundException">There is no such printer.</exception>
-    /// <exception cref="ForbiddenException">The user may not see the printer.</exception>
-    public async Task<PrinterActionPins> Pinned(Guid userId, Guid printerId, CancellationToken cancellationToken)
-    {
-        var printer = await Load(userId, printerId, track: false, cancellationToken, Permission.View);
-        return new PrinterActionPins { PrinterVersion = printer.Version, Pinned = printer.PinnedActionIds.ToList(), Unpinned = printer.UnpinnedActionIds.ToList() };
     }
 
     /// <summary>Saves what is pinned and unpinned for everyone, in place of what was saved before.</summary>
@@ -143,15 +154,6 @@ public sealed class PrinterActionSettingsService
         printer.PinActions(pins.Pinned, pins.Unpinned);
         await _context.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Pinned {Count} actions of printer {PrinterId} by user {UserId}", pins.Pinned.Count, printerId, userId);
-    }
-
-    /// <summary>What users changed about the printer's actions, one entry per changed action.</summary>
-    /// <exception cref="NotFoundException">There is no such printer.</exception>
-    /// <exception cref="ForbiddenException">The user may not see the printer.</exception>
-    public async Task<IReadOnlyList<PrinterActionOverride>> Overrides(Guid userId, Guid printerId, CancellationToken cancellationToken)
-    {
-        var printer = await Load(userId, printerId, track: false, cancellationToken, Permission.View);
-        return printer.ActionCustomizations.Select(ToDto).ToList();
     }
 
     /// <summary>

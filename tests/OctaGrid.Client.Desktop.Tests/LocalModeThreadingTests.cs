@@ -91,7 +91,7 @@ public sealed class LocalModeThreadingTests : IDisposable
         await ui.RunAsync(() => commands.SetPrinterActionHiddenAsync(printer.Id, "macro:PURGE", true, token));
 
         Assert.False(user.CalledOnUi, "The save ran on the UI thread.");
-        Assert.Equal(["macro:PURGE"], await commands.GetHiddenPrinterActionsAsync(printer.Id, token));
+        Assert.Equal(["macro:PURGE"], (await commands.GetPrinterActionPreferencesAsync(printer.Id, token)).Hidden);
     }
 
     [Fact]
@@ -472,7 +472,7 @@ public sealed class LocalModeThreadingTests : IDisposable
 
         await Task.WhenAll(ids.Select(id => commands.SetPrinterActionHiddenAsync(printerId, id, hidden: true, token)));
 
-        Assert.Equal(ids.Order(), (await commands.GetHiddenPrinterActionsAsync(printerId, token)).Order());
+        Assert.Equal(ids.Order(), (await commands.GetPrinterActionPreferencesAsync(printerId, token)).Hidden.Order());
     }
 
     [Fact]

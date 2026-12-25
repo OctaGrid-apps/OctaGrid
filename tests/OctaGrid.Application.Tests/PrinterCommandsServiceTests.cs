@@ -52,6 +52,22 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         Assert.True(sent.Run.On);
     }
 
+    [Theory]
+    [InlineData(Role.Operator)]
+    [InlineData(Role.Owner)]
+    public async Task An_action_run_reads_the_printer_the_role_and_the_user_name_once(Role role)
+    {
+        var printer = await _fixture.CreatePrinter();
+        var userId = _fixture.AddMember(role);
+        var run = new PrinterActionRun("light", new Dictionary<string, string>(), On: true) { ConfirmedRevision = "v1:" + new string('A', 64) };
+        var queries = new QueryCounter();
+
+        await using var context = _fixture.NewContext(interceptor: queries);
+        await NewService(context).RunAction(userId, printer.Id, run, CancellationToken.None);
+
+        Assert.Equal(3, queries.Count);
+    }
+
     [Fact]
     public async Task An_action_run_with_too_many_values_never_reaches_the_agent()
     {

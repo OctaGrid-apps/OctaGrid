@@ -3,6 +3,7 @@ using OctaGrid.Application.Agents;
 using OctaGrid.Application.Services;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Printers;
 
@@ -22,6 +23,9 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
             Icon = "fire",
             Parameters = [new SettingField("bed", "Bed", SettingFieldType.Number, DefaultValue: "60") { Minimum = 0, Maximum = 110 }],
         };
+
+    private static readonly PrinterActionDescriptor Light =
+        new("light", "Light", PrinterActionKind.Toggle, PrinterActionDanger.Low, [UniversalPrinterState.Idle]);
 
     private readonly AgentLinkFixture _fixture = new();
 
@@ -144,12 +148,65 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
 
         await using (var context = _fixture.NewContext())
         {
-            Assert.Equal(["macro:PURGE", "light"], await Service(context).Hidden(_fixture.UserId, printer.Id, None));
+            Assert.Equal(["macro:PURGE", "light"], (await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Hidden);
             await Service(context).SetHidden(_fixture.UserId, printer.Id, "macro:PURGE", false, None);
         }
 
         await using var check = _fixture.NewContext();
-        Assert.Equal(["light"], await Service(check).Hidden(_fixture.UserId, printer.Id, None));
+        Assert.Equal(["light"], (await Service(check).Preferences(_fixture.UserId, printer.Id, None)).Hidden);
+    }
+
+    [Fact]
+    public async Task The_offered_actions_come_with_everything_saved_about_them()
+    {
+        var printer = await _fixture.CreatePrinter();
+        _fixture.Link.ActionLists[printer.Id] = new PrinterActionsReply([Light]);
+        await using (var context = _fixture.NewContext())
+        {
+            await Service(context).SetPinned(_fixture.UserId, printer.Id, Pins(printer.Version, "light"), None);
+            await Service(context).SetHidden(_fixture.UserId, printer.Id, "macro:PURGE", true, None);
+            await Service(context).SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride("light") { Color = "D64545" }, None);
+        }
+
+        await using var check = _fixture.NewContext();
+        var offered = await Service(check).Offered(_fixture.UserId, printer.Id, None);
+
+        Assert.Equal("light", Assert.Single(offered.Actions).Id);
+        Assert.Equal(["light"], offered.Preferences.Pins.Pinned);
+        Assert.Equal(["macro:PURGE"], offered.Preferences.Hidden);
+        Assert.Equal("D64545", Assert.Single(offered.Preferences.Overrides).Color);
+        Assert.IsType<GetPrinterActionsRequest>(Assert.Single(_fixture.Link.Sent).Request);
+    }
+
+    [Fact]
+    public async Task What_is_saved_while_the_agent_lists_the_actions_is_in_the_answer()
+    {
+        var printer = await _fixture.CreatePrinter();
+        var answers = new TaskCompletionSource();
+        _fixture.Link.ActionListsHang = answers.Task;
+        await using var context = _fixture.NewContext();
+        var reading = Service(context).Offered(_fixture.UserId, printer.Id, None);
+
+        await using (var other = _fixture.NewContext())
+        {
+            await Service(other).SetHidden(_fixture.UserId, printer.Id, "light", true, None);
+        }
+
+        answers.SetResult();
+
+        Assert.Equal(["light"], (await reading).Preferences.Hidden);
+    }
+
+    [Fact]
+    public async Task What_is_saved_about_the_actions_can_be_read_without_an_agent()
+    {
+        var printer = await _fixture.CreatePrinter();
+        _fixture.UnassignPrinter(printer.Id);
+        await using var context = _fixture.NewContext();
+
+        Assert.Empty((await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Hidden);
+        await Assert.ThrowsAsync<ValidationException>(() => Service(context).Offered(_fixture.UserId, printer.Id, None));
+        Assert.Empty(_fixture.Link.Sent);
     }
 
     [Fact]
@@ -162,7 +219,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
 
         await Service(context).Delete(_fixture.UserId, printer.Id, saved.Id, None);
 
-        Assert.Empty(await Service(context).Hidden(_fixture.UserId, printer.Id, None));
+        Assert.Empty((await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Hidden);
     }
 
     [Fact]
@@ -174,19 +231,19 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         {
             var service = Service(context);
             saved = (await service.Save(_fixture.UserId, printer.Id, Preheat, None)).Id;
-            await service.SetPinned(_fixture.UserId, printer.Id, Pins((await service.Pinned(_fixture.UserId, printer.Id, None)).PrinterVersion, "macro:PURGE", UserPrinterActionRules.ActionIdOf(saved), "light"), None);
-            await service.SetPinned(_fixture.UserId, printer.Id, Pins((await service.Pinned(_fixture.UserId, printer.Id, None)).PrinterVersion, "light", UserPrinterActionRules.ActionIdOf(saved), "macro:PURGE"), None);
+            await service.SetPinned(_fixture.UserId, printer.Id, Pins((await service.Preferences(_fixture.UserId, printer.Id, None)).Pins.PrinterVersion, "macro:PURGE", UserPrinterActionRules.ActionIdOf(saved), "light"), None);
+            await service.SetPinned(_fixture.UserId, printer.Id, Pins((await service.Preferences(_fixture.UserId, printer.Id, None)).Pins.PrinterVersion, "light", UserPrinterActionRules.ActionIdOf(saved), "macro:PURGE"), None);
         }
 
         await using (var context = _fixture.NewContext())
         {
             var service = Service(context);
-            Assert.Equal(["light", UserPrinterActionRules.ActionIdOf(saved), "macro:PURGE"], (await service.Pinned(_fixture.UserId, printer.Id, None)).Pinned);
+            Assert.Equal(["light", UserPrinterActionRules.ActionIdOf(saved), "macro:PURGE"], (await service.Preferences(_fixture.UserId, printer.Id, None)).Pins.Pinned);
             await service.Delete(_fixture.UserId, printer.Id, saved, None);
         }
 
         await using var check = _fixture.NewContext();
-        Assert.Equal(["light", "macro:PURGE"], (await Service(check).Pinned(_fixture.UserId, printer.Id, None)).Pinned);
+        Assert.Equal(["light", "macro:PURGE"], (await Service(check).Preferences(_fixture.UserId, printer.Id, None)).Pins.Pinned);
     }
 
     [Fact]
@@ -198,7 +255,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
 
         await Service(context).SetOrder(_fixture.UserId, printer.Id, ["light"], None);
 
-        Assert.Equal(["macro:PURGE"], (await Service(context).Pinned(_fixture.UserId, printer.Id, None)).Pinned);
+        Assert.Equal(["macro:PURGE"], (await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Pins.Pinned);
     }
 
     [Fact]
@@ -218,7 +275,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
             await Assert.ThrowsAsync<ValidationException>(() => Service(context).SetPinned(_fixture.UserId, printer.Id, pins, None));
         }
 
-        var saved = await Service(context).Pinned(_fixture.UserId, printer.Id, None);
+        var saved = (await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Pins;
         Assert.Empty(saved.Pinned);
         Assert.Empty(saved.Unpinned);
     }
@@ -233,7 +290,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         }
 
         await using var check = _fixture.NewContext();
-        var saved = await Service(check).Pinned(_fixture.UserId, printer.Id, None);
+        var saved = (await Service(check).Preferences(_fixture.UserId, printer.Id, None)).Pins;
         Assert.Equal(["home"], saved.Pinned);
         Assert.Equal(["light"], saved.Unpinned);
     }
@@ -271,13 +328,13 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
 
         await using (var context = _fixture.NewContext())
         {
-            var saved = Assert.Single(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+            var saved = Assert.Single((await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Overrides);
             Assert.Equal(("Home", "home", "4C9AFF", PrinterActionDanger.Low), (saved.Name, saved.Icon, saved.Color, saved.Danger));
             Assert.Equal([UniversalPrinterState.Idle, UniversalPrinterState.Paused], saved.AvailableStates);
 
             await new AgentProfilesService(_fixture.Profiles(context), _fixture.Link, new AgentPushGate()).Push(_fixture.AgentId, None);
             await Service(context).ResetOverride(_fixture.UserId, printer.Id, "macro:HOME_LAZY", None);
-            Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+            Assert.Empty((await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Overrides);
         }
 
         var settings = Assert.IsType<ApplyPrinterProfilesRequest>(Assert.Single(_fixture.Link.Sent).Request).ActionSettings[printer.Id];
@@ -294,7 +351,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
 
         await Service(context).SaveOverride(_fixture.UserId, printer.Id, new PrinterActionOverride("light"), None);
 
-        Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+        Assert.Empty((await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Overrides);
     }
 
     private static PrinterActionOverride BrokenChange(string problem) => problem switch
@@ -322,7 +379,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         await using var context = _fixture.NewContext();
 
         await Assert.ThrowsAsync<ValidationException>(() => Service(context).SaveOverride(_fixture.UserId, printer.Id, change, None));
-        Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+        Assert.Empty((await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Overrides);
     }
 
     [Theory]
@@ -348,7 +405,7 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
 
         await Service(context).Delete(_fixture.UserId, printer.Id, saved.Id, None);
 
-        Assert.Empty(await Service(context).Overrides(_fixture.UserId, printer.Id, None));
+        Assert.Empty((await Service(context).Preferences(_fixture.UserId, printer.Id, None)).Overrides);
         var stored = await context.Printers.AsNoTracking().SingleAsync(p => p.Id == printer.Id, None);
         Assert.Equal(["light"], stored.ActionOrder);
     }
@@ -372,9 +429,9 @@ public sealed class PrinterActionSettingsServiceTests : IDisposable
         }
 
         await using var after = _fixture.NewContext();
-        var kept = Assert.Single(await Service(after).Overrides(_fixture.UserId, printer.Id, None));
+        var kept = Assert.Single((await Service(after).Preferences(_fixture.UserId, printer.Id, None)).Overrides);
         Assert.Equal((light.ActionId, light.Name, light.Danger), (kept.ActionId, kept.Name, kept.Danger));
         Assert.Equal(light.AvailableStates, kept.AvailableStates);
-        Assert.Equal([light.ActionId], await Service(after).Hidden(_fixture.UserId, printer.Id, None));
+        Assert.Equal([light.ActionId], (await Service(after).Preferences(_fixture.UserId, printer.Id, None)).Hidden);
     }
 }
