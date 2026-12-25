@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using OctaGrid.Agent.Core.Link;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Agent.Core.Tests;
 
@@ -184,6 +185,80 @@ public sealed class AgentDownloadsTests : IDisposable
         await Assert.ThrowsAsync<ObjectDisposedException>(() => begin);
         Assert.Equal(0, downloads.Count);
         Assert.Empty(FilesOnDisk());
+    }
+
+    [Fact]
+    public async Task A_download_left_unread_is_discarded_without_another_one()
+    {
+        var time = new ManualTimeProvider();
+        using var downloads = new AgentDownloads(_folder, idleTimeout: TimeSpan.FromMinutes(10), timeProvider: time);
+        await downloads.BeginAsync(Writing([1, 2, 3]), Ct);
+
+        time.Advance(TimeSpan.FromMinutes(9));
+        Assert.Equal(1, downloads.Count);
+        time.Advance(TimeSpan.FromMinutes(3));
+
+        Assert.Equal(0, downloads.Count);
+        Assert.Empty(FilesOnDisk());
+    }
+
+    [Fact]
+    public async Task Downloads_over_the_limit_are_refused_before_the_printer_is_read_until_another_ends()
+    {
+        using var downloads = new AgentDownloads(_folder);
+        await Assert.ThrowsAsync<IOException>(() => downloads.BeginAsync((_, _) => throw new IOException("cut off"), Ct));
+        var held = new List<Guid>();
+        for (var i = 0; i < 8; i++)
+        {
+            held.Add((await downloads.BeginAsync(Writing([1]), Ct)).DownloadId);
+        }
+
+        var filled = false;
+        await Assert.ThrowsAsync<ValidationException>(() => downloads.BeginAsync(
+            (_, _) =>
+            {
+                filled = true;
+                return Task.CompletedTask;
+            },
+            Ct));
+        Assert.False(filled);
+
+        await ReadToEndAsync(downloads, held[0]);
+        await downloads.BeginAsync(Writing([1]), Ct);
+        await Assert.ThrowsAsync<ValidationException>(() => downloads.BeginAsync(Writing([1]), Ct));
+    }
+
+    [Fact]
+    public async Task Pieces_asked_for_together_are_answered_in_any_order_and_once()
+    {
+        using var downloads = new AgentDownloads(_folder);
+        var content = Enumerable.Range(0, (3 * AgentDownloads.MaxChunkSize) + 5).Select(i => (byte)(i / 251)).ToArray();
+        var (id, _) = await downloads.BeginAsync(Writing(content), Ct);
+
+        var third = await downloads.ReadAsync(id, 2, Ct);
+        var second = await downloads.ReadAsync(id, 1, Ct);
+        await Assert.ThrowsAsync<ValidationException>(() => downloads.ReadAsync(id, 1, Ct));
+        var last = await downloads.ReadAsync(id, 3, Ct);
+
+        // The end would discard the piece that was not read yet.
+        await Assert.ThrowsAsync<ValidationException>(() => downloads.ReadAsync(id, 4, Ct));
+        var first = await downloads.ReadAsync(id, 0, Ct);
+
+        Assert.Equal(content, first.Concat(second).Concat(third).Concat(last));
+        Assert.Empty(await downloads.ReadAsync(id, 4, Ct));
+        Assert.Equal(0, downloads.Count);
+    }
+
+    [Fact]
+    public async Task A_piece_too_far_ahead_is_refused()
+    {
+        using var downloads = new AgentDownloads(_folder);
+        var (id, _) = await downloads.BeginAsync(Writing(new byte[10 * AgentDownloads.MaxChunkSize]), Ct);
+
+        await downloads.ReadAsync(id, 7, Ct);
+
+        await Assert.ThrowsAsync<ValidationException>(() => downloads.ReadAsync(id, 8, Ct));
+        await Assert.ThrowsAsync<ValidationException>(() => downloads.ReadAsync(id, -1, Ct));
     }
 
     [Fact]

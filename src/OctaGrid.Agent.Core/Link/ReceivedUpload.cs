@@ -10,12 +10,14 @@ namespace OctaGrid.Agent.Core.Link;
 public sealed class ReceivedUpload : IDisposable
 {
     private readonly ILogger _logger;
+    private readonly TransferRoom.Place _place;
 
-    internal ReceivedUpload(string path, long length, ILogger logger)
+    internal ReceivedUpload(string path, long length, TransferRoom.Place place, ILogger logger)
     {
         Path = path;
         Content = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
         Length = length;
+        _place = place;
         _logger = logger;
     }
 
@@ -38,6 +40,10 @@ public sealed class ReceivedUpload : IDisposable
         catch (IOException ex)
         {
             _logger.LogWarning(ex, "Could not delete the temporary file of a finished upload");
+        }
+        finally
+        {
+            _place.Dispose();
         }
     }
 }

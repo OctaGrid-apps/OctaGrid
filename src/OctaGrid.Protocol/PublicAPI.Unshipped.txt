@@ -436,3 +436,17 @@ override OctaGrid.Protocol.AgentLink.Requests.CancelRequest.ToString() -> string
 override sealed OctaGrid.Protocol.AgentLink.Requests.CancelRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.CancelRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.CancelRequest? left, OctaGrid.Protocol.AgentLink.Requests.CancelRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.CancelRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.CancelRequest? left, OctaGrid.Protocol.AgentLink.Requests.CancelRequest? right) -> bool
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.ChunkSize.get -> int
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.ChunkSize.init -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.ChunksInFlight.get -> int
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.ChunksInFlight.init -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Deconstruct(out System.Guid DownloadId, out long Length, out int ChunkSize, out int ChunksInFlight) -> void
+OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.DownloadStartedReply(System.Guid DownloadId, long Length, int ChunkSize = 0, int ChunksInFlight = 1) -> void
+OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.ChunksInFlight.get -> int
+OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.ChunksInFlight.init -> void
+OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.Deconstruct(out System.Guid UploadId, out int MaxChunkSize, out int ChunksInFlight) -> void
+OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.UploadStartedReply(System.Guid UploadId, int MaxChunkSize, int ChunksInFlight = 1) -> void
+OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.BeginUploadRequest(long? Length, int ChunksInFlight = 1) -> void
+OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.ChunksInFlight.get -> int
+OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.ChunksInFlight.init -> void
+OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.Deconstruct(out long? Length, out int ChunksInFlight) -> void

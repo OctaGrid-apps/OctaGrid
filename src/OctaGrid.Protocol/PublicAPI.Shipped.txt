@@ -165,10 +165,8 @@ OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.Deconstruct(out byte[]! D
 OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.DownloadChunkReply(byte[]! Data) -> void
 OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply.Equals(OctaGrid.Protocol.AgentLink.Replies.DownloadChunkReply? other) -> bool
 OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply
-OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Deconstruct(out System.Guid DownloadId, out long Length) -> void
 OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.DownloadId.get -> System.Guid
 OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.DownloadId.init -> void
-OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.DownloadStartedReply(System.Guid DownloadId, long Length) -> void
 OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Equals(OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply? other) -> bool
 OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Length.get -> long
 OctaGrid.Protocol.AgentLink.Replies.DownloadStartedReply.Length.init -> void
@@ -248,13 +246,11 @@ OctaGrid.Protocol.AgentLink.Replies.PrinterFilesReply.Files.get -> System.Collec
 OctaGrid.Protocol.AgentLink.Replies.PrinterFilesReply.Files.init -> void
 OctaGrid.Protocol.AgentLink.Replies.PrinterFilesReply.PrinterFilesReply(System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrintMetadata!>! Files) -> void
 OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply
-OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.Deconstruct(out System.Guid UploadId, out int MaxChunkSize) -> void
 OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.Equals(OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply? other) -> bool
 OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.MaxChunkSize.get -> int
 OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.MaxChunkSize.init -> void
 OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.UploadId.get -> System.Guid
 OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.UploadId.init -> void
-OctaGrid.Protocol.AgentLink.Replies.UploadStartedReply.UploadStartedReply(System.Guid UploadId, int MaxChunkSize) -> void
 OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest
 OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.AbortDownloadRequest(System.Guid DownloadId) -> void
 OctaGrid.Protocol.AgentLink.Requests.AbortDownloadRequest.Deconstruct(out System.Guid DownloadId) -> void
@@ -282,8 +278,6 @@ OctaGrid.Protocol.AgentLink.Requests.ApproveExtensionRequest.Equals(OctaGrid.Pro
 OctaGrid.Protocol.AgentLink.Requests.ApproveExtensionRequest.ExtensionId.get -> string!
 OctaGrid.Protocol.AgentLink.Requests.ApproveExtensionRequest.ExtensionId.init -> void
 OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest
-OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.BeginUploadRequest(long? Length) -> void
-OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.Deconstruct(out long? Length) -> void
 OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest? other) -> bool
 OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.Length.get -> long?
 OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.Length.init -> void

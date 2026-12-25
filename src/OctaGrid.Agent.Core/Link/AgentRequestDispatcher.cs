@@ -35,6 +35,10 @@ public sealed class AgentRequestDispatcher : IDisposable
     private readonly AgentUploads _uploads;
     private readonly AgentWorker _worker;
 
+    // Held while the transfers of a lost connection are discarded, so that a new one cannot start any among them.
+    private readonly Lock _connecting = new();
+    private Connection? _connection;
+
     // Replaced as a whole and read without a lock: telemetry arrives on connector threads while a request changes it.
     private volatile FrozenSet<Guid> _watched = [];
 
@@ -118,12 +122,15 @@ public sealed class AgentRequestDispatcher : IDisposable
     /// Queues a notification for the backend. Called from any thread and while state changes wait, so it must return at
     /// once and never call the agent.
     /// </param>
-    /// <returns>Dispose it when the connection is lost.</returns>
+    /// <returns>
+    /// Dispose it when the connection is lost, which also discards the file transfers that ran over it. The transport ends the
+    /// requests of that connection first, by cancelling the token of <see cref="DispatchAsync"/>.
+    /// </returns>
     public IDisposable Connect(Action<AgentNotification> send)
     {
         ArgumentNullException.ThrowIfNull(send);
 
-        var connection = new Connection(_hub, send);
+        var connection = new Connection(this, send);
         try
         {
             lock (_stateOrder)
@@ -136,6 +143,13 @@ public sealed class AgentRequestDispatcher : IDisposable
             }
 
             _worker.ReportActionsAgain();
+
+            // Only now: one that fails above must not discard the transfers of the connection before it.
+            lock (_connecting)
+            {
+                _connection = connection;
+            }
+
             return connection;
         }
         catch
@@ -210,7 +224,14 @@ public sealed class AgentRequestDispatcher : IDisposable
                 RequireFileName(r.FileName);
                 var (downloadId, length) = await _downloads.BeginAsync(
                     (destination, token) => _worker.DownloadFileAsync(r.PrinterId, r.FileName, destination, token), ct);
-                return new DownloadStartedReply(downloadId, length);
+                if (ct.IsCancellationRequested)
+                {
+                    // Nobody learns the id, so nobody else would end it.
+                    await _downloads.AbortAsync(downloadId);
+                    ct.ThrowIfCancellationRequested();
+                }
+
+                return new DownloadStartedReply(downloadId, length, AgentDownloads.MaxChunkSize, AgentDownloads.MaxChunksInFlight);
             case DownloadChunkRequest r:
                 return new DownloadChunkReply(await _downloads.ReadAsync(r.DownloadId, r.Sequence, ct));
             case AbortDownloadRequest r:
@@ -274,7 +295,16 @@ public sealed class AgentRequestDispatcher : IDisposable
                 return new ExtensionChangeReply(await _worker.ReloadDeveloperExtensionsAsync(ct));
 
             case BeginUploadRequest r:
-                return new UploadStartedReply(_uploads.Begin(r.Length), AgentUploads.MaxChunkSize);
+                var chunksInFlight = Math.Clamp(r.ChunksInFlight, 1, AgentUploads.MaxChunksInFlight);
+                var uploadId = _uploads.Begin(r.Length, chunksInFlight);
+                if (ct.IsCancellationRequested)
+                {
+                    // Nobody learns the id, so nobody else would end it.
+                    await _uploads.AbortAsync(uploadId);
+                    ct.ThrowIfCancellationRequested();
+                }
+
+                return new UploadStartedReply(uploadId, AgentUploads.MaxChunkSize, chunksInFlight);
             case UploadChunkRequest r:
                 await _uploads.AppendAsync(r.UploadId, r.Sequence, r.Data, ct);
                 return Ack;
@@ -291,6 +321,33 @@ public sealed class AgentRequestDispatcher : IDisposable
                 // A request from a newer backend: say so instead of failing in an unexpected way.
                 var name = request is UnknownAgentRequest unknown ? unknown.WireName : request.GetType().Name;
                 throw new ValidationException("request", $"This agent does not understand '{name}'. Update the agent.");
+        }
+    }
+
+    // A newer connection may already run transfers of its own. What the old one left is then discarded when it is idle.
+    private void Disconnect(Connection connection)
+    {
+        lock (_connecting)
+        {
+            if (_connection == connection)
+            {
+                _connection = null;
+
+                // Takes every transfer off the lists before it first waits.
+                _ = DiscardTransfersAsync();
+            }
+        }
+    }
+
+    private async Task DiscardTransfersAsync()
+    {
+        try
+        {
+            await Task.WhenAll(_uploads.AbortAllAsync(), _downloads.AbortAllAsync());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not discard the file transfers of a lost connection");
         }
     }
 
@@ -372,19 +429,23 @@ public sealed class AgentRequestDispatcher : IDisposable
 
     private sealed class Connection : IDisposable
     {
-        private readonly AgentNotificationHub _hub;
+        private readonly AgentRequestDispatcher _dispatcher;
         private readonly Action<AgentNotification> _send;
 
-        public Connection(AgentNotificationHub hub, Action<AgentNotification> send)
+        public Connection(AgentRequestDispatcher dispatcher, Action<AgentNotification> send)
         {
-            _hub = hub;
+            _dispatcher = dispatcher;
             _send = send;
         }
 
-        public void Open() => _hub.Published += Send;
+        public void Open() => _dispatcher._hub.Published += Send;
 
-        // Removes only this connection's own handler, also when another one uses the same delegate.
-        public void Dispose() => _hub.Published -= Send;
+        public void Dispose()
+        {
+            // Removes only this connection's own handler, also when another one uses the same delegate.
+            _dispatcher._hub.Published -= Send;
+            _dispatcher.Disconnect(this);
+        }
 
         private void Send(AgentNotification notification) => _send(notification);
     }

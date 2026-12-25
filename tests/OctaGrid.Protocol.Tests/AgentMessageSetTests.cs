@@ -199,6 +199,20 @@ public sealed class AgentMessageSetTests
     }
 
     [Fact]
+    public void A_transfer_started_by_an_older_version_moves_one_piece_at_a_time()
+    {
+        var request = JsonSerializer.Deserialize<AgentRequest>("{\"$type\":\"upload.begin\",\"length\":5}", Json);
+        var upload = JsonSerializer.Deserialize<AgentReply>(
+            $"{{\"$type\":\"upload-started\",\"uploadId\":\"{Guid.NewGuid()}\",\"maxChunkSize\":4}}", Json);
+        var download = JsonSerializer.Deserialize<AgentReply>(
+            $"{{\"$type\":\"download-started\",\"downloadId\":\"{Guid.NewGuid()}\",\"length\":5}}", Json);
+
+        Assert.Equal(1, Assert.IsType<BeginUploadRequest>(request).ChunksInFlight);
+        Assert.Equal(1, Assert.IsType<UploadStartedReply>(upload).ChunksInFlight);
+        Assert.Equal(1, Assert.IsType<DownloadStartedReply>(download).ChunksInFlight);
+    }
+
+    [Fact]
     public void An_unknown_request_keeps_its_envelope_so_it_can_be_answered()
     {
         var json = $$"""{"agentId":"{{AgentId}}","correlationId":"{{CorrelationId}}","request":{"$type":"print.teleport","to":{"x":[1,2]} } }""";
