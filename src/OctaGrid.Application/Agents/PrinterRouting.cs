@@ -28,14 +28,29 @@ public sealed class PrinterRouting
     /// <exception cref="ForbiddenException">The user lacks <paramref name="permission"/> there.</exception>
     /// <exception cref="ValidationException">The printer has no agent.</exception>
     public async Task<Guid> AgentOf(Guid userId, Guid printerId, Permission permission, CancellationToken cancellationToken) =>
-        await AssignedAgentOf(userId, printerId, permission, cancellationToken)
-        ?? throw new ValidationException(nameof(Printer.AgentId), "The printer has no agent to connect to it.");
+        (await AccessTo(userId, printerId, permission, cancellationToken)).AgentId;
+
+    /// <summary>
+    /// Returns the agent of the printer with everything the user may do there, for a request that depends on more than
+    /// one permission. Throws the same exceptions as <see cref="AgentOf"/>.
+    /// </summary>
+    public async Task<PrinterAccess> AccessTo(Guid userId, Guid printerId, Permission permission, CancellationToken cancellationToken)
+    {
+        var (agentId, permissions) = await Authorize(userId, printerId, permission, cancellationToken);
+        return new PrinterAccess(
+            agentId ?? throw new ValidationException(nameof(Printer.AgentId), "The printer has no agent to connect to it."),
+            permissions);
+    }
 
     /// <summary>
     /// Returns the agent of the printer, or null when the printer has none.
     /// Throws the same exceptions as <see cref="AgentOf"/> otherwise.
     /// </summary>
-    public async Task<Guid?> AssignedAgentOf(Guid userId, Guid printerId, Permission permission, CancellationToken cancellationToken)
+    public async Task<Guid?> AssignedAgentOf(Guid userId, Guid printerId, Permission permission, CancellationToken cancellationToken) =>
+        (await Authorize(userId, printerId, permission, cancellationToken)).AgentId;
+
+    private async Task<(Guid? AgentId, IReadOnlySet<Permission> Permissions)> Authorize(
+        Guid userId, Guid printerId, Permission permission, CancellationToken cancellationToken)
     {
         var printer = await _context.Printers
             .AsNoTracking()
@@ -44,8 +59,8 @@ public sealed class PrinterRouting
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException(nameof(Printer), printerId);
 
-        await _access.Require(userId, printer.WorkspaceId, permission, cancellationToken);
-        return printer.AgentId;
+        var permissions = await _access.Require(userId, printer.WorkspaceId, permission, cancellationToken);
+        return (printer.AgentId, permissions);
     }
 
     /// <summary>The name of a user, as the agent records who asked for something; null when there is no such user.</summary>

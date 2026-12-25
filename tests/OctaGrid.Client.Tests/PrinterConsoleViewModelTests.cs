@@ -14,7 +14,9 @@ public class PrinterConsoleViewModelTests
     /// <summary>Answers console requests the way the agent does and counts them; everything else is unused here.</summary>
     internal sealed class FakeCommands : IPrinterCommandsClient
     {
-        public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<OfferedPrinterActions> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<PrinterActionPreferences> GetPrinterActionPreferencesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -24,15 +26,9 @@ public class PrinterConsoleViewModelTests
 
         public Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
         public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
         public Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SavePrinterActionOverrideAsync(Guid printerId, PrinterActionOverride change, CancellationToken cancellationToken) => throw new NotSupportedException();
 

@@ -82,7 +82,7 @@ public sealed class OutdatedEditTests : IDisposable
     private async Task<PrinterActionPins> Pinned(Guid printerId)
     {
         await using var context = _fixture.NewContext();
-        return await _fixture.ActionSettings(context).Pinned(_fixture.UserId, printerId, None);
+        return (await _fixture.ActionSettings(context).Preferences(_fixture.UserId, printerId, None)).Pins;
     }
 
     private async Task Pin(Guid printerId, PrinterActionPins pins)

@@ -63,8 +63,8 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    public Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<PrinterActionDescriptor>>(
+    public async Task<OfferedPrinterActions> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        new(
         [
             new("light", "Chamber light", PrinterActionKind.Toggle, PrinterActionDanger.Low, Enum.GetValues<UniversalPrinterState>())
             {
@@ -77,7 +77,11 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
                 Icon = PrinterActionIcons.Macro,
                 Source = PrinterActionSource.Discovered,
             },
-        ]);
+        ],
+        await GetPrinterActionPreferencesAsync(printerId, cancellationToken));
+
+    public Task<PrinterActionPreferences> GetPrinterActionPreferencesAsync(Guid printerId, CancellationToken cancellationToken) =>
+        Task.FromResult(new PrinterActionPreferences(new PrinterActionPins { PrinterVersion = 1, Pinned = ["light"] }, [], []));
 
     public Task RunPrinterActionAsync(Guid printerId, PrinterActionRun run, CancellationToken cancellationToken) =>
         Task.CompletedTask;
@@ -97,18 +101,9 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
 
     public Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<string>>([]);
-
     public Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken) =>
-        Task.FromResult(new PrinterActionPins { PrinterVersion = 1, Pinned = ["light"] });
-
     public Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<PrinterActionOverride>>([]);
 
     public Task SavePrinterActionOverrideAsync(Guid printerId, PrinterActionOverride change, CancellationToken cancellationToken) => Task.CompletedTask;
 

@@ -450,3 +450,33 @@ OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.BeginUploadRequest(long?
 OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.ChunksInFlight.get -> int
 OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.ChunksInFlight.init -> void
 OctaGrid.Protocol.AgentLink.Requests.BeginUploadRequest.Deconstruct(out long? Length, out int ChunksInFlight) -> void
+OctaGrid.Protocol.Printers.OfferedPrinterActions
+OctaGrid.Protocol.Printers.OfferedPrinterActions.<Clone>$() -> OctaGrid.Protocol.Printers.OfferedPrinterActions!
+OctaGrid.Protocol.Printers.OfferedPrinterActions.Actions.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterActionDescriptor!>!
+OctaGrid.Protocol.Printers.OfferedPrinterActions.Actions.init -> void
+OctaGrid.Protocol.Printers.OfferedPrinterActions.Preferences.get -> OctaGrid.Protocol.Printers.PrinterActionPreferences!
+OctaGrid.Protocol.Printers.OfferedPrinterActions.Preferences.init -> void
+OctaGrid.Protocol.Printers.OfferedPrinterActions.Deconstruct(out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterActionDescriptor!>! Actions, out OctaGrid.Protocol.Printers.PrinterActionPreferences! Preferences) -> void
+OctaGrid.Protocol.Printers.OfferedPrinterActions.Equals(OctaGrid.Protocol.Printers.OfferedPrinterActions? other) -> bool
+OctaGrid.Protocol.Printers.OfferedPrinterActions.OfferedPrinterActions(System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterActionDescriptor!>! Actions, OctaGrid.Protocol.Printers.PrinterActionPreferences! Preferences) -> void
+override OctaGrid.Protocol.Printers.OfferedPrinterActions.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.OfferedPrinterActions.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.OfferedPrinterActions.ToString() -> string!
+static OctaGrid.Protocol.Printers.OfferedPrinterActions.operator !=(OctaGrid.Protocol.Printers.OfferedPrinterActions? left, OctaGrid.Protocol.Printers.OfferedPrinterActions? right) -> bool
+static OctaGrid.Protocol.Printers.OfferedPrinterActions.operator ==(OctaGrid.Protocol.Printers.OfferedPrinterActions? left, OctaGrid.Protocol.Printers.OfferedPrinterActions? right) -> bool
+OctaGrid.Protocol.Printers.PrinterActionPreferences
+OctaGrid.Protocol.Printers.PrinterActionPreferences.<Clone>$() -> OctaGrid.Protocol.Printers.PrinterActionPreferences!
+OctaGrid.Protocol.Printers.PrinterActionPreferences.Pins.get -> OctaGrid.Protocol.Printers.PrinterActionPins!
+OctaGrid.Protocol.Printers.PrinterActionPreferences.Pins.init -> void
+OctaGrid.Protocol.Printers.PrinterActionPreferences.Hidden.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Protocol.Printers.PrinterActionPreferences.Hidden.init -> void
+OctaGrid.Protocol.Printers.PrinterActionPreferences.Overrides.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterActionOverride!>!
+OctaGrid.Protocol.Printers.PrinterActionPreferences.Overrides.init -> void
+OctaGrid.Protocol.Printers.PrinterActionPreferences.Deconstruct(out OctaGrid.Protocol.Printers.PrinterActionPins! Pins, out System.Collections.Generic.IReadOnlyList<string!>! Hidden, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterActionOverride!>! Overrides) -> void
+OctaGrid.Protocol.Printers.PrinterActionPreferences.Equals(OctaGrid.Protocol.Printers.PrinterActionPreferences? other) -> bool
+OctaGrid.Protocol.Printers.PrinterActionPreferences.PrinterActionPreferences(OctaGrid.Protocol.Printers.PrinterActionPins! Pins, System.Collections.Generic.IReadOnlyList<string!>! Hidden, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Printers.PrinterActionOverride!>! Overrides) -> void
+override OctaGrid.Protocol.Printers.PrinterActionPreferences.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Printers.PrinterActionPreferences.GetHashCode() -> int
+override OctaGrid.Protocol.Printers.PrinterActionPreferences.ToString() -> string!
+static OctaGrid.Protocol.Printers.PrinterActionPreferences.operator !=(OctaGrid.Protocol.Printers.PrinterActionPreferences? left, OctaGrid.Protocol.Printers.PrinterActionPreferences? right) -> bool
+static OctaGrid.Protocol.Printers.PrinterActionPreferences.operator ==(OctaGrid.Protocol.Printers.PrinterActionPreferences? left, OctaGrid.Protocol.Printers.PrinterActionPreferences? right) -> bool

@@ -128,11 +128,6 @@ public sealed class PrinterCommandsService
         await _link.SendAsync(agentId, new TrustPrinterIdentityRequest(printerId, identity), cancellationToken);
     }
 
-    /// <summary>The actions the printer offers now, with the state of its toggles.</summary>
-    /// <exception cref="NotFoundException">The printer is not connected.</exception>
-    public async Task<IReadOnlyList<PrinterActionDescriptor>> GetActions(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
-        (await _link.SendAsync(await AgentOf(userId, printerId, Permission.View, cancellationToken), new GetPrinterActionsRequest(printerId), cancellationToken)).Actions;
-
     /// <summary>
     /// Runs one of the printer's actions. It needs the permission of the action's danger
     /// (<see cref="PrinterActionPermissions"/>), at least <see cref="Permission.ControlPrint"/>. The agent checks that
@@ -151,32 +146,21 @@ public sealed class PrinterCommandsService
             run = run with { Arguments = new Dictionary<string, string>(run.Arguments, StringComparer.Ordinal) };
         }
 
-        var agentId = await AgentOf(userId, printerId, PrinterActionPermissions.For(PrinterActionDanger.Low), cancellationToken);
+        var access = await _routing.AccessTo(userId, printerId, PrinterActionPermissions.For(PrinterActionDanger.Low), cancellationToken);
         ActionRunValidator.ValidateOrThrow(run);
         if (run.ConfirmedRevision is not null && !PrinterActionRules.IsConfirmationRevision(run.ConfirmedRevision))
         {
             throw new ActionChangedException("Cannot verify this action. Refresh the list or update the app and agent.");
         }
 
-        var maxDanger = await MaxActionDanger(userId, printerId, cancellationToken);
         var userName = await _routing.UserNameOf(userId, cancellationToken);
-        await _link.SendAsync(agentId, new RunConfirmedPrinterActionRequest(printerId, run, maxDanger) { RequestedBy = userName }, cancellationToken);
+        await _link.SendAsync(
+            access.AgentId, new RunConfirmedPrinterActionRequest(printerId, run, MaxDangerOf(access.Permissions)) { RequestedBy = userName }, cancellationToken);
     }
 
-    // The most dangerous action the user may run on the printer; the caller has already required the least.
-    private async Task<PrinterActionDanger> MaxActionDanger(Guid userId, Guid printerId, CancellationToken cancellationToken)
-    {
-        foreach (var danger in Enum.GetValues<PrinterActionDanger>().OrderDescending())
-        {
-            var allowed = await _routing.AllowedAgentsOf(userId, [printerId], PrinterActionPermissions.For(danger), cancellationToken);
-            if (allowed.ContainsKey(printerId))
-            {
-                return danger;
-            }
-        }
-
-        return PrinterActionDanger.Low;
-    }
+    // The most dangerous action these permissions allow; the caller has already required the least.
+    private static PrinterActionDanger MaxDangerOf(IReadOnlySet<Permission> permissions) =>
+        Enum.GetValues<PrinterActionDanger>().Where(danger => permissions.Contains(PrinterActionPermissions.For(danger))).Max();
 
     public async Task SendConsoleCommand(Guid userId, Guid printerId, string command, CancellationToken cancellationToken)
     {

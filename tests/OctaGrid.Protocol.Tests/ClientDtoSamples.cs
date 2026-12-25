@@ -164,6 +164,10 @@ internal static class ClientDtoSamples
         },
         new UserPrinterActionChoice("material", "PETG", new Dictionary<string, double> { ["nozzle"] = 240, ["bed"] = 80 }),
         new PrinterActionPins { PrinterVersion = 7, Pinned = ["macro:PURGE"], Unpinned = ["light"] },
+        new PrinterActionPreferences(new PrinterActionPins { PrinterVersion = 7, Pinned = ["light"] }, ["macro:PURGE"], [new PrinterActionOverride("light") { Color = "4C9AFF" }]),
+        new OfferedPrinterActions(
+            [new PrinterActionDescriptor("light", "Light", PrinterActionKind.Toggle, PrinterActionDanger.Low, [UniversalPrinterState.Idle]) { IsOn = true }],
+            new PrinterActionPreferences(new PrinterActionPins { PrinterVersion = 7 }, [], [])),
         new MissingPrinterAction("macro:OLD") { Name = "Old", IsCustomized = true, IsHidden = true, IsPinned = true, IsUnpinned = true, IsOrdered = true },
         new MissingPrinterActions(7, [new MissingPrinterAction("macro:OLD") { IsHidden = true }]),
         new PrinterActionOverride("macro:HOME_LAZY")

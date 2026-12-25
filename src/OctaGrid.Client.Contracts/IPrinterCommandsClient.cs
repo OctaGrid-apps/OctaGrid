@@ -66,10 +66,25 @@ public interface IPrinterCommandsClient
     Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The actions a printer offers now, such as switching its light or running a macro, with the state of each toggle.
-    /// Empty when its connector does not declare <see cref="ConnectorCapabilities.Actions"/>.
+    /// The actions a printer offers now, such as switching its light or running a macro, with the state of each toggle and
+    /// what is saved about how they are shown. No actions when its connector does not declare
+    /// <see cref="ConnectorCapabilities.Actions"/>. It asks the printer's agent; when only what is saved can have changed,
+    /// use <see cref="GetPrinterActionPreferencesAsync"/>.
     /// </summary>
-    Task<IReadOnlyList<PrinterActionDescriptor>> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The printer has no agent.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException">The agent cannot be reached or did not answer in time.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not see the printer.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer, or it is not connected.</exception>
+    Task<OfferedPrinterActions> GetPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What is saved about how a printer's actions are shown, its own and its connector's: which are pinned
+    /// (<see cref="PrinterActionPins.Resolve"/> adds the ones the connector pins by default) and hidden, and what users
+    /// changed about them. It does not ask the printer's agent, so it also answers while the printer is off.
+    /// </summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not see the printer.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
+    Task<PrinterActionPreferences> GetPrinterActionPreferencesAsync(Guid printerId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Runs the displayed revision with the chosen parameter values and requested toggle state.
@@ -104,11 +119,6 @@ public interface IPrinterCommandsClient
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer or action.</exception>
     Task DeleteUserPrinterActionAsync(Guid printerId, Guid actionId, CancellationToken cancellationToken);
 
-    /// <summary>The ids of a printer's actions that are hidden from everyone, its own and its connector's.</summary>
-    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not see the printer.</exception>
-    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
-    Task<IReadOnlyList<string>> GetHiddenPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
-
     /// <summary>Hides one of a printer's actions from everyone, or shows it again.</summary>
     /// <param name="printerId">The printer.</param>
     /// <param name="actionId">The id under which the printer offers the action.</param>
@@ -119,14 +129,6 @@ public interface IPrinterCommandsClient
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
     Task SetPrinterActionHiddenAsync(Guid printerId, string actionId, bool hidden, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// What users pinned and unpinned of a printer's actions, its own and its connector's;
-    /// <see cref="PrinterActionPins.Resolve"/> adds the ones the connector pins by default.
-    /// </summary>
-    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not see the printer.</exception>
-    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
-    Task<PrinterActionPins> GetPinnedPrinterActionsAsync(Guid printerId, CancellationToken cancellationToken);
-
     /// <summary>Saves which of a printer's actions are pinned and unpinned for everyone, in place of what was saved before.</summary>
     /// <param name="printerId">The printer.</param>
     /// <param name="pins">The pinned actions, first to last, and the unpinned defaults.</param>
@@ -136,11 +138,6 @@ public interface IPrinterCommandsClient
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not manage the printer.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
     Task SetPinnedPrinterActionsAsync(Guid printerId, PrinterActionPins pins, CancellationToken cancellationToken);
-
-    /// <summary>What users changed about a printer's actions (its connector's and the macros it found), one entry per changed action.</summary>
-    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ForbiddenException">The user may not see the printer.</exception>
-    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">There is no such printer.</exception>
-    Task<IReadOnlyList<PrinterActionOverride>> GetPrinterActionOverridesAsync(Guid printerId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Saves what the user changed about one of a printer's actions, in place of an earlier change of it; a change that

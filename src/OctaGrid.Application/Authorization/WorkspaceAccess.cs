@@ -29,7 +29,8 @@ public sealed class WorkspaceAccess
     /// Fails with <see cref="AuthenticationException"/> when the user is not a member of the workspace, and with
     /// <see cref="ForbiddenException"/> when the member's role lacks the permission.
     /// </summary>
-    public async Task Require(Guid userId, Guid workspaceId, Permission permission, CancellationToken cancellationToken)
+    /// <returns>Everything the member may do in the workspace, for a caller that depends on more than one permission.</returns>
+    public async Task<IReadOnlySet<Permission>> Require(Guid userId, Guid workspaceId, Permission permission, CancellationToken cancellationToken)
     {
         var role = await _context.WorkspaceMembers
             .AsNoTracking()
@@ -43,11 +44,14 @@ public sealed class WorkspaceAccess
             throw new AuthenticationException("User does not have access to this workspace");
         }
 
-        if (!_policy.For(role.Value).Contains(permission))
+        var permissions = _policy.For(role.Value);
+        if (!permissions.Contains(permission))
         {
             _logger.LogWarning("User {UserId} ({Role}) was refused {Permission} in workspace {WorkspaceId}", userId, role.Value, permission, workspaceId);
             throw new ForbiddenException();
         }
+
+        return permissions;
     }
 
     /// <summary>What a member with this role may do, in a fixed order, to tell a client what to show.</summary>

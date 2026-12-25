@@ -568,6 +568,34 @@ public class PinnedActionsTests
     }
 
     [Fact]
+    public void A_card_reads_its_actions_and_what_is_saved_about_them_in_one_request()
+    {
+        _commands.ActionList.AddRange([Action("a"), Action("b")]);
+        _commands.Pinned.AddRange(["a", "b"]);
+        _commands.Hidden.Add("b");
+
+        var card = Card();
+
+        Assert.Equal(["a"], OnCard(card));
+        Assert.Equal(1, _commands.ActionReads);
+    }
+
+    [Fact]
+    public async Task An_open_page_reads_what_is_pinned_and_hidden_again_in_one_request_without_the_agent()
+    {
+        _commands.ActionList.AddRange([Action("a"), Action("b")]);
+        var page = await OpenPage();
+        var (reads, agentRequests) = (_commands.ActionReads, _commands.ActionRequests);
+        _commands.Pinned.Add("a");
+        _commands.Hidden.Add("b");
+
+        await page.RefreshPinsAsync();
+
+        Assert.Equal(["Pinned: a"], GroupsOf(page));
+        Assert.Equal((reads + 1, agentRequests), (_commands.ActionReads, _commands.ActionRequests));
+    }
+
+    [Fact]
     public async Task A_change_to_the_printer_reads_its_pins_again_until_the_card_is_detached()
     {
         _commands.ActionList.AddRange([Action("a"), Action("b")]);

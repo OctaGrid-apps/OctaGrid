@@ -51,7 +51,7 @@ public sealed class LocalClientStartupTests : IDisposable
         await context.SaveChangesAsync(token);
 
         var commands = provider.GetRequiredService<IPrinterCommandsClient>();
-        var action = Assert.Single(await commands.GetPrinterActionsAsync(printer.Id, token));
+        var action = Assert.Single((await commands.GetPrinterActionsAsync(printer.Id, token)).Actions);
         var run = new PrinterActionRun(action.Id, new Dictionary<string, string>(), true) { ConfirmedRevision = action.ConfirmationRevision };
         await commands.RunPrinterActionAsync(printer.Id, run, token);
 
