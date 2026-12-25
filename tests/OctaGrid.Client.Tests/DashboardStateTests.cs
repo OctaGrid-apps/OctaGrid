@@ -27,8 +27,8 @@ public class DashboardStateTests
         return (page, printers);
     }
 
-    private static void PrinterChanged(Guid printerId) =>
-        WeakReferenceMessenger.Default.Send(new PrinterEntityUpsert(
+    private static Task PrinterChanged(Guid printerId) =>
+        HeadlessUi.SendAsync(new PrinterEntityUpsert(
             new EntityChanged(EntityTypes.Printer, printerId, 2, ChangeKind.Upserted, DesignOctaGridClient.DefaultWorkspaceId)));
 
     [Fact]
@@ -56,7 +56,7 @@ public class DashboardStateTests
         var b = printers.Printers[1];
         printers.Printers[1] = b with { Name = "B renamed" };
         printers.Printers.Add(printers.Printers[0] with { Id = Guid.NewGuid(), Name = "C" });
-        PrinterChanged(b.Id);
+        await PrinterChanged(b.Id);
         await page.ShowCommand.ExecuteAsync(null);
 
         Assert.Equal(["A", "B renamed", "C"], page.Printers.Select(p => p.Item.Name));
@@ -72,7 +72,7 @@ public class DashboardStateTests
         var before = page.Printers[1];
 
         printers.Printers[1] = printers.Printers[1] with { ConnectorId = "bambu" };
-        PrinterChanged(printers.Printers[1].Id);
+        await PrinterChanged(printers.Printers[1].Id);
         await page.ShowCommand.ExecuteAsync(null);
 
         Assert.NotSame(before, page.Printers[1]);
@@ -86,7 +86,7 @@ public class DashboardStateTests
         var removed = page.Printers[1];
 
         printers.Printers.RemoveAt(1);
-        PrinterChanged(removed.Item.Id);
+        await PrinterChanged(removed.Item.Id);
         await page.ShowCommand.ExecuteAsync(null);
         WeakReferenceMessenger.Default.Send(
             new PrinterTelemetryData(new PrinterTelemetry(removed.Item.Id) { State = UniversalPrinterState.Printing }),

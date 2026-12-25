@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless;
+using CommunityToolkit.Mvvm.Messaging;
 
 [assembly: AssemblyFixture(typeof(OctaGrid.Client.Tests.HeadlessUiStartup))]
 
@@ -31,6 +32,14 @@ internal static class HeadlessUi
             await action();
             return true;
         }, CancellationToken.None);
+
+    /// <summary>
+    /// Sends a message on the UI thread, as the app does. Pages that earlier tests left behind still receive messages, and
+    /// changing their lists on another thread puts the list and its view out of step, which fails a later test.
+    /// </summary>
+    public static Task SendAsync<TMessage>(TMessage message)
+        where TMessage : class =>
+        Run(() => { WeakReferenceMessenger.Default.Send(message); });
 }
 
 /// <summary>
