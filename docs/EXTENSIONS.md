@@ -286,9 +286,14 @@ connect again. Never trust an identity because the stored one cannot be read. If
 its own value, so an approval never counts for the other one. Finish or refuse an approval before `RunAsync` returns: the
 printer's next session may already read what is stored.
 
+`TestConnectionAsync` must check the remembered identity too, before it sends the secret: for a saved printer it gets
+that printer's `DataDirectory`. It must not remember a new identity. A printer that is not saved yet gets a folder that
+all such tests share.
+
 The Bambu Lab connector remembers the SHA-256 of the certificate's public key after the first accepted login, so a
 renewed certificate with the same key is not a change. It checks the key before every login, over MQTT and FTPS.
 
+- **Test connection** checks the key as well, but never remembers one.
 - The first connection is trusted: a device that poses as the printer then is not noticed. A printer moved to another
   agent, or imported from a file, starts over with a first connection.
 - FTPS must show the key MQTT is known by. A printer that uses another one for its files asks once more.

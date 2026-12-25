@@ -27,6 +27,8 @@ OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest.RequestedBy.init ->
 OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest.Run.get -> OctaGrid.Extensions.Models.PrinterActionRun!
 OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest.Run.init -> void
 OctaGrid.Protocol.AgentLink.Requests.RunPrinterActionRequest.RunPrinterActionRequest(System.Guid PrinterId, OctaGrid.Extensions.Models.PrinterActionRun! Run, OctaGrid.Extensions.Models.PrinterActionDanger MaxDanger) -> void
+OctaGrid.Protocol.AgentLink.Requests.TestConnectionRequest.PrinterId.get -> System.Guid?
+OctaGrid.Protocol.AgentLink.Requests.TestConnectionRequest.PrinterId.init -> void
 OctaGrid.Protocol.Messaging.EntityChanged.PrinterId.get -> System.Guid?
 OctaGrid.Protocol.Messaging.EntityChanged.PrinterId.init -> void
 OctaGrid.Protocol.Messaging.PrinterEvent.State.get -> OctaGrid.Extensions.Models.UniversalPrinterState?

@@ -26,6 +26,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     private static readonly Guid AgentId = Guid.NewGuid();
 
     private readonly FakeConnector _connector;
+    private readonly string _connectorData = Path.Combine(Path.GetTempPath(), "octagrid-tests", "dispatcher-connectors", Guid.NewGuid().ToString("N"));
     private readonly AgentRequestDispatcher _dispatcher;
     private readonly AgentDownloads _downloads;
     private readonly string _downloadFolder = Path.Combine(Path.GetTempPath(), "octagrid-tests", "dispatcher-downloads", Guid.NewGuid().ToString("N"));
@@ -46,8 +47,9 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             _sessions.Add(session);
             return session;
         });
-        _worker = new AgentWorker(new ExtensionManager(
-            new ConnectorRegistry().Add(_connector), new InMemoryStateStore(), extensionsRoot: _extensionsFolder));
+        _worker = new AgentWorker(
+            new ExtensionManager(new ConnectorRegistry().Add(_connector), new InMemoryStateStore(), extensionsRoot: _extensionsFolder),
+            connectorDataRoot: _connectorData);
         _uploads = new AgentUploads(_uploadFolder);
         _downloads = new AgentDownloads(_downloadFolder);
         _dispatcher = new AgentRequestDispatcher(_worker, _uploads, _downloads, _hub);
@@ -68,7 +70,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         _uploads.Dispose();
         _downloads.Dispose();
         await _worker.DisposeAsync();
-        foreach (var folder in new[] { _uploadFolder, _downloadFolder, _extensionsFolder })
+        foreach (var folder in new[] { _uploadFolder, _downloadFolder, _extensionsFolder, _connectorData })
         {
             if (Directory.Exists(folder))
             {
@@ -643,6 +645,17 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
         Assert.False(reply.Result.Success);
         Assert.Equal("No route to host", reply.Result.Error);
+    }
+
+    [Fact]
+    public async Task A_connection_test_of_a_saved_printer_gets_that_printers_connector_data()
+    {
+        await StartPrinterAsync();
+
+        await Ask(new TestConnectionRequest(_printer.ConnectorId, _printer.Settings) { PrinterId = _printer.PrinterId });
+
+        Assert.Equal(2, _connector.Contexts.Count);
+        Assert.Equal(_connector.Contexts[0].DataDirectory, _connector.Contexts[1].DataDirectory);
     }
 
     [Fact]

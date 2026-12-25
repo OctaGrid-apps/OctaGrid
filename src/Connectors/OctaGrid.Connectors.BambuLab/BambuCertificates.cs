@@ -29,6 +29,10 @@ internal sealed class BambuCertificates
     private const string FilesBeforeConnectionMessage =
         "OctaGrid has to connect to the printer before it can use its files. Try again when the printer is connected.";
 
+    // A connection test reads the file of a printer whose session may be storing it, and Windows refuses to replace an
+    // open file. The files are tiny, so one lock for all printers will do.
+    private static readonly SemaphoreSlim FileAccess = new(1, 1);
+
     private readonly Func<string>? _directory;
     private readonly Lock _gate = new();
     private readonly ILogger _logger;
@@ -332,13 +336,19 @@ internal sealed class BambuCertificates
     private async Task<Pins?> ReadAsync(CancellationToken cancellationToken)
     {
         string text;
+        var path = Path.Combine(_directory!(), FileName);
+        await FileAccess.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            text = await File.ReadAllTextAsync(Path.Combine(_directory!(), FileName), cancellationToken).ConfigureAwait(false);
+            text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
         }
         catch (FileNotFoundException)
         {
             return null;
+        }
+        finally
+        {
+            FileAccess.Release();
         }
 
         return JsonSerializer.Deserialize<Pins>(text) is { } pins && IsKey(pins.Mqtt) && (pins.Ftps is null || IsKey(pins.Ftps))
@@ -355,8 +365,16 @@ internal sealed class BambuCertificates
             {
                 var path = Path.Combine(_directory(), FileName);
                 var temporary = path + ".tmp";
-                await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(pins), cancellationToken).ConfigureAwait(false);
-                File.Move(temporary, path, overwrite: true);
+                await FileAccess.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(pins), cancellationToken).ConfigureAwait(false);
+                    File.Move(temporary, path, overwrite: true);
+                }
+                finally
+                {
+                    FileAccess.Release();
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

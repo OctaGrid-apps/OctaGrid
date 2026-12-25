@@ -312,9 +312,10 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         Assert.True(result.Success);
         var (agentId, request) = Assert.Single(_fixture.Link.Sent);
         Assert.Equal(_fixture.AgentId, agentId);
-        var settings = Assert.IsType<TestConnectionRequest>(request).Settings;
-        Assert.Equal("192.168.1.9", settings["url"]);
-        Assert.Equal("123456", settings["apiKey"]);
+        var test = Assert.IsType<TestConnectionRequest>(request);
+        Assert.Equal("192.168.1.9", test.Settings["url"]);
+        Assert.Equal("123456", test.Settings["apiKey"]);
+        Assert.Equal(printer.Id, test.PrinterId);
     }
 
     [Theory]
@@ -370,7 +371,9 @@ public sealed class PrinterCommandsServiceTests : IDisposable
             second,
             CancellationToken.None);
 
-        Assert.Equal(second, Assert.Single(_fixture.Link.Sent).AgentId);
+        var (agentId, request) = Assert.Single(_fixture.Link.Sent);
+        Assert.Equal(second, agentId);
+        Assert.Null(Assert.IsType<TestConnectionRequest>(request).PrinterId);
     }
 
     [Fact]

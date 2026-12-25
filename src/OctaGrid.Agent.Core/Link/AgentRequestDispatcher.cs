@@ -264,7 +264,7 @@ public sealed class AgentRequestDispatcher : IDisposable
                 _states.Retain(r.Profiles.Select(p => p.PrinterId).ToList());
                 return Ack;
             case TestConnectionRequest r:
-                return new ConnectionTestReply(await _worker.TestConnectionAsync(r.ConnectorId, r.Settings, ct));
+                return new ConnectionTestReply(await _worker.TestConnectionAsync(r.ConnectorId, r.Settings, ct, r.PrinterId));
 
             case GetConnectorsRequest:
                 return new ConnectorsReply(_worker.ConnectorDescriptors);

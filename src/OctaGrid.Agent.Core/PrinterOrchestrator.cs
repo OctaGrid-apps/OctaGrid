@@ -1030,7 +1030,7 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         var context = new ConnectorContext(
             _loggerFactory.CreateLogger($"Connector.{connector.Descriptor.Id}"),
-            Path.Combine(_dataRoot, connector.Descriptor.Id, profile.PrinterId.ToString("N")));
+            ConnectorContext.FolderOf(_dataRoot, connector.Descriptor.Id, profile.PrinterId));
 
         var session = connector.CreateSession(profile, context);
 

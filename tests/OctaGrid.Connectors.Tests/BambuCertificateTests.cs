@@ -379,6 +379,43 @@ public sealed class BambuCertificateTests : IDisposable
         await approval;
     }
 
+    [Fact]
+    public async Task Reading_the_file_while_another_instance_stores_it_fails_neither()
+    {
+        Known("AA");
+        var session = await LoadedAsync();
+        var stored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var unreadable = 0;
+        var reading = Task.Run(async () =>
+        {
+            await stored.Task;
+            for (var i = 0; i < 300; i++)
+            {
+                var test = await LoadedAsync();
+                test.AcceptConnection(Key("CC"), "host", announced: false, namesPrinter: true);
+                unreadable += test.Conditions[0].Message.Contains("cannot read", StringComparison.Ordinal) ? 1 : 0;
+            }
+        }, TestContext.Current.CancellationToken);
+
+        try
+        {
+            for (var i = 0; !reading.IsCompleted; i++)
+            {
+                var key = Key(i % 2 == 0 ? "BB" : "AA");
+                session.AcceptConnection(key, "host", announced: false, namesPrinter: true);
+                await session.TrustAsync(key, TestContext.Current.CancellationToken);
+                stored.TrySetResult();
+            }
+        }
+        finally
+        {
+            stored.TrySetResult();
+            await reading;
+        }
+
+        Assert.Equal(0, unreadable);
+    }
+
     private static bool IsBlocked(PrinterTelemetry telemetry) =>
         telemetry.Conditions.Any(c => c.Code == BambuCertificates.ConditionCode);
 
