@@ -24,10 +24,21 @@ internal sealed class BambuCertificates
         "The printer shows a different certificate than before, so OctaGrid did not sign in. If you expect this, open the printer's settings and choose \"Trust new certificate\".";
     private const string UnreadableMessage =
         "OctaGrid cannot read the certificate it remembered for this printer, so it did not sign in. Open the printer's settings and choose \"Trust new certificate\".";
+    // The user already has the settings open, and they offer the button only after a session was refused.
+    private const string TestHint =
+        " Check the address. If it is right, save the settings and choose \"Trust new certificate\" once OctaGrid has tried to connect.";
+    private const string TestChangedMessage =
+        "The printer at this address shows a different certificate than the one OctaGrid remembered, so it did not sign in." + TestHint;
+    private const string TestUnreadableMessage =
+        "OctaGrid cannot read the certificate it remembered for this printer, so it did not sign in." + TestHint;
     private const string FilesChangedMessage =
         "The printer's file server shows a certificate OctaGrid does not know, so its files are unavailable. If you expect this, open the printer's settings and choose \"Trust new certificate\".";
     private const string FilesBeforeConnectionMessage =
         "OctaGrid has to connect to the printer before it can use its files. Try again when the printer is connected.";
+
+    // A connection test reads the file of a printer whose session may be storing it, and Windows refuses to replace an
+    // open file. The files are tiny, so one lock for all printers will do.
+    private static readonly SemaphoreSlim FileAccess = new(1, 1);
 
     private readonly Func<string>? _directory;
     private readonly Lock _gate = new();
@@ -78,6 +89,18 @@ internal sealed class BambuCertificates
                 }
 
                 return conditions;
+            }
+        }
+    }
+
+    /// <summary>Why a connection test did not sign in, or null when the certificate was not the reason.</summary>
+    public string? TestRefusal
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _pending is null ? null : _loaded ? TestChangedMessage : TestUnreadableMessage;
             }
         }
     }
@@ -332,13 +355,19 @@ internal sealed class BambuCertificates
     private async Task<Pins?> ReadAsync(CancellationToken cancellationToken)
     {
         string text;
+        var path = Path.Combine(_directory!(), FileName);
+        await FileAccess.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            text = await File.ReadAllTextAsync(Path.Combine(_directory!(), FileName), cancellationToken).ConfigureAwait(false);
+            text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
         }
         catch (FileNotFoundException)
         {
             return null;
+        }
+        finally
+        {
+            FileAccess.Release();
         }
 
         return JsonSerializer.Deserialize<Pins>(text) is { } pins && IsKey(pins.Mqtt) && (pins.Ftps is null || IsKey(pins.Ftps))
@@ -355,8 +384,16 @@ internal sealed class BambuCertificates
             {
                 var path = Path.Combine(_directory(), FileName);
                 var temporary = path + ".tmp";
-                await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(pins), cancellationToken).ConfigureAwait(false);
-                File.Move(temporary, path, overwrite: true);
+                await FileAccess.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(pins), cancellationToken).ConfigureAwait(false);
+                    File.Move(temporary, path, overwrite: true);
+                }
+                finally
+                {
+                    FileAccess.Release();
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

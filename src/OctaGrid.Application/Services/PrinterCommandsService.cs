@@ -273,7 +273,8 @@ public sealed class PrinterCommandsService
             settings = saved.With(settings).Values;
         }
 
-        return (await _link.SendAsync(target.Value, new TestConnectionRequest(connectorId, settings), cancellationToken)).Result;
+        var request = new TestConnectionRequest(connectorId, settings) { PrinterId = printerId };
+        return (await _link.SendAsync(target.Value, request, cancellationToken)).Result;
     }
 
     /// <summary>

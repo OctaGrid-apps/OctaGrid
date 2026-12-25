@@ -431,8 +431,9 @@ public class AgentWorker : IAsyncDisposable
     /// <param name="connectorId">The connector to test with.</param>
     /// <param name="settings">The settings entered for the printer, including secrets, by the keys the connector declared.</param>
     /// <param name="cancellationToken">Cancels the test.</param>
+    /// <param name="printerId">The saved printer the settings are for, or null for one that is not saved yet.</param>
     public async Task<ConnectionTestResult> TestConnectionAsync(
-        string connectorId, IReadOnlyDictionary<string, string> settings, CancellationToken cancellationToken)
+        string connectorId, IReadOnlyDictionary<string, string> settings, CancellationToken cancellationToken, Guid? printerId = null)
     {
         // Settings can hold secrets, so only the connector id is logged.
         _logger.LogInformation("Testing printer connection with connector '{ConnectorId}'", connectorId);
@@ -453,8 +454,12 @@ public class AgentWorker : IAsyncDisposable
             Guid.NewGuid(),
             connector.Descriptor.Id,
             settings.Where(kv => !string.IsNullOrEmpty(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value));
+        // A saved printer's own folder holds what the connector remembers of it, such as its certificate.
         var context = new ConnectorContext(
-            _logger, Path.Combine(_connectorDataRoot, connector.Descriptor.Id, "connection-test"));
+            _logger,
+            printerId is { } id
+                ? ConnectorContext.FolderOf(_connectorDataRoot, connector.Descriptor.Id, id)
+                : Path.Combine(_connectorDataRoot, connector.Descriptor.Id, "connection-test"));
 
         await using var session = connector.CreateSession(profile, context);
         var result = await session.TestConnectionAsync(cancellationToken);

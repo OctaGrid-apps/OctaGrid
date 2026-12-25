@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Authentication;
 using System.Text.Json;
 using FluentFTP;
 using FluentFTP.Exceptions;
@@ -7,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MQTTnet;
 using MQTTnet.Exceptions;
-using MQTTnet.Formatter;
 using MQTTnet.Protocol;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
@@ -24,16 +22,13 @@ namespace OctaGrid.Connectors.BambuLab;
 internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust
 {
     private const int DefaultPort = 8883;
-    private const string Username = "bblp";
 
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan InitialStateRetryInterval = TimeSpan.FromSeconds(5);
-
-    private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan PushAllMinInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan TestReplyTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(5);
     private const string NoSdCardMessage =
         "This printer has no SD card. Files in its internal storage can only be started from the printer's screen.";
@@ -53,6 +48,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private readonly int _port;
     private readonly PrinterProfile _profile;
     private readonly string? _savedHost;
+    private readonly TimeProvider _time;
     private readonly string _url;
     private volatile IMqttClient? _client;
     private long _lastPushAll;
@@ -97,13 +93,16 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     /// <param name="createFtpClient">Replaces the FTPS connection to the printer in tests.</param>
     /// <param name="certificates">The certificates the printer is known by; by default they last as long as this session.</param>
+    /// <param name="time">Measures how long a connection test waits for the printer after it signed in.</param>
     public MqttClient(
         PrinterProfile profile,
         ILogger<MqttClient>? logger = null,
         BambuDiscovery? discovery = null,
         Func<AsyncFtpClient>? createFtpClient = null,
-        BambuCertificates? certificates = null)
+        BambuCertificates? certificates = null,
+        TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _certificates = certificates ?? new BambuCertificates();
         _certificates.Changed += OnCertificatesChanged;
         _profile = profile;
@@ -483,7 +482,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         if (_savedHost is not { } savedHost)
         {
             _logger.LogWarning("Bambu printer {PrinterId} has invalid endpoint '{Endpoint}'", PrinterId, _url);
-            ReportOffline($"'{_url}' is not a valid printer address.");
+            ReportOffline(BambuLogin.InvalidAddressMessage(_url));
             await WaitUntilCancelledAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -492,7 +491,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         if (string.IsNullOrEmpty(accessCode))
         {
             _logger.LogWarning("Bambu printer {PrinterId} ({Host}:{Port}) is missing LAN access code", PrinterId, savedHost, _port);
-            ReportOffline("The printer's LAN access code is not set.");
+            ReportOffline(BambuLogin.NoAccessCodeMessage);
             await WaitUntilCancelledAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -522,7 +521,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             }
             catch (Exception ex)
             {
-                failure = Describe(ex, host, port);
+                failure = BambuLogin.Describe(ex, host, port);
                 _logger.LogWarning(ex, "Bambu MQTT connection to {Host}:{Port} failed for printer {PrinterId}: {FailureReason}",
                     host, port, PrinterId, failure);
             }
@@ -778,9 +777,55 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
-    public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Signs in with the entered settings and asks for the printer's reports, then disconnects. It shares nothing with a
+    /// running session. The certificate must be the remembered one, but a first one is not remembered: the settings may
+    /// never be saved.
+    /// </summary>
+    public async Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        if (_savedHost is not { } host)
+        {
+            return ConnectionTestResult.Fail(BambuLogin.InvalidAddressMessage(_url));
+        }
+
+        if (_profile.Settings.GetValueOrDefault("apiKey") is not { Length: > 0 } accessCode)
+        {
+            return ConnectionTestResult.Fail(BambuLogin.NoAccessCodeMessage);
+        }
+
+        var serial = _profile.Settings.GetValueOrDefault("serialNumber") is { Length: > 0 } configured ? configured : null;
+        using var client = _factory.CreateMqttClient();
+        try
+        {
+            // A printer may accept a subscription for any serial number, so a wrong one is only found by the certificate.
+            await BambuLogin.ConnectAsync(
+                    client, _certificates, host, _port, accessCode, serial, announced: false, requireSerial: serial is not null, cancellationToken)
+                .ConfigureAwait(false);
+            using var timeout = new CancellationTokenSource(TestReplyTimeout, _time);
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            try
+            {
+                await BambuLogin.SubscribeAsync(client, serial, waiting.Token).ConfigureAwait(false);
+                return ConnectionTestResult.Ok();
+            }
+            catch (Exception ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                // MQTTnet reports the end of the wait in more than one way, so the exception's type does not tell.
+                _logger.LogDebug(ex, "Bambu connection test: {Host}:{Port} did not answer after the login", host, _port);
+                return ConnectionTestResult.Fail("Connected, but the printer did not answer in time.");
+            }
+        }
+        catch (Exception ex)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _logger.LogDebug(ex, "Bambu connection test failed for {Host}:{Port}", host, _port);
+            return ConnectionTestResult.Fail(_certificates.TestRefusal ?? BambuLogin.Describe(ex, host, _port));
+        }
+        finally
+        {
+            await BambuLogin.DisconnectQuietlyAsync(client).ConfigureAwait(false);
+        }
     }
 
     public async Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
@@ -889,34 +934,6 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         _logger.LogInformation("Downloaded '{FileName}' from Bambu printer {PrinterId} in {ElapsedMs}ms",
             name, PrinterId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-    }
-
-    private static string Describe(Exception ex, string host, int port) => ex switch
-    {
-        BrokerRefusedException
-        {
-            ResultCode: MqttClientConnectResultCode.BadUserNameOrPassword or MqttClientConnectResultCode.NotAuthorized
-        } => "Authentication failed — check the printer's LAN access code.",
-        BrokerRefusedException refused => $"The printer refused the connection ({refused.ResultCode}).",
-        OperationCanceledException or MqttCommunicationTimedOutException => $"Timed out connecting to {host}:{port}.",
-        AppException refused => refused.Message,
-        UntrustedCertificateException => "The printer's certificate is not trusted.",
-        NotThePrinterException => $"The device at {host} did not prove it is this printer: its certificate does not name the printer's serial number.",
-        AuthenticationException => "The TLS handshake with the printer failed.",
-        _ => (ex.InnerException ?? ex).Message
-    };
-
-    private static async Task DisconnectQuietlyAsync(IMqttClient client)
-    {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        try
-        {
-            await client.DisconnectAsync(new MqttClientDisconnectOptionsBuilder().Build(), cts.Token).ConfigureAwait(false);
-        }
-        catch
-        {
-            // Best effort only.
-        }
     }
 
     private static bool TryGetSerialFromTopic(string topic, out string serial)
@@ -1166,9 +1183,6 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private async Task<bool> RunSessionAsync(string host, int port, string accessCode, bool announced, CancellationToken ct)
     {
         var serialToProve = KnownSerial;
-        var notThePrinter = false;
-        var untrusted = false;
-        string? key = null;
         using var client = _factory.CreateMqttClient();
         var mapper = new BambuReportMapper(PrinterId);
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1203,64 +1217,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             return Task.CompletedTask;
         };
 
-        var options = new MqttClientOptionsBuilder()
-            .WithTcpServer(host, port)
-            .WithCredentials(Username, accessCode)
-            // Random per session: two OctaGrid instances watching one printer must not share an id,
-            // because the broker would then kick each of them off in turn, forever.
-            .WithClientId($"octagrid-{Guid.NewGuid():N}"[..21])
-            .WithProtocolVersion(MqttProtocolVersion.V311)
-            .WithCleanSession()
-            .WithKeepAlivePeriod(KeepAlive)
-            .WithTimeout(ConnectTimeout)
-            .WithTlsOptions(tls => tls
-                .UseTls()
-                // The printer presents a certificate of Bambu's own CA, so the chain can't be validated
-                // against the system store. The key it showed first is required instead; only the first
-                // connection is not protected against MITM. MQTTnet sends the access code after this.
-                .WithCertificateValidationHandler(args =>
-                {
-                    var namesPrinter = serialToProve is not null && BambuIdentity.IsPrinter(args.Certificate, serialToProve);
-                    notThePrinter = announced && !namesPrinter;
-                    if (notThePrinter)
-                    {
-                        return false;
-                    }
+        var key = await BambuLogin.ConnectAsync(client, _certificates, host, port, accessCode, serialToProve, announced, requireSerial: false, ct).ConfigureAwait(false);
 
-                    key = BambuCertificates.KeyOf(args.Certificate);
-                    untrusted = !_certificates.AcceptConnection(key, host, announced, namesPrinter);
-                    return !untrusted;
-                }))
-            .Build();
-
-        await _certificates.LoadAsync(ct).ConfigureAwait(false);
-        using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
-        {
-            connectCts.CancelAfter(ConnectTimeout);
-            MqttClientConnectResult connected;
-            try
-            {
-                connected = await client.ConnectAsync(options, connectCts.Token).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (notThePrinter)
-            {
-                throw new NotThePrinterException(ex);
-            }
-            catch (Exception ex) when (untrusted)
-            {
-                throw new UntrustedCertificateException(ex);
-            }
-
-            // MQTTnet's own exception doesn't expose the broker's reason, so a refused login is
-            // checked here, where it can be told apart from a network failure.
-            if (connected.ResultCode != MqttClientConnectResultCode.Success)
-            {
-                throw new BrokerRefusedException(connected.ResultCode);
-            }
-
-            // Only now: another device at the printer's address refuses the access code and must not be remembered.
-            await _certificates.RememberFirstAsync(key!, ct).ConfigureAwait(false);
-        }
+        // Only now: another device at the printer's address refuses the access code and must not be remembered.
+        await _certificates.RememberFirstAsync(key, ct).ConfigureAwait(false);
 
         _host = host;
         if (announced)
@@ -1273,19 +1233,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         _client = client;
         try
         {
-            // Exact topic once the serial is known; otherwise the wildcard, which on the printer's
-            // own LAN broker only ever matches this one printer and lets us learn the serial.
-            var reportTopic = _serial is { } serial ? BambuTopics.Report(serial) : BambuTopics.Report("+");
-            var subscribeOptions = _factory.CreateSubscribeOptionsBuilder()
-                .WithTopicFilter(reportTopic, MqttQualityOfServiceLevel.AtMostOnce)
-                .Build();
-
-            var subscribed = await client.SubscribeAsync(subscribeOptions, ct).ConfigureAwait(false);
-            if (subscribed.Items.Any(i => (int)i.ResultCode >= 0x80))
-            {
-                throw new InvalidOperationException($"The printer refused the subscription to '{reportTopic}'.");
-            }
-
+            var reportTopic = await BambuLogin.SubscribeAsync(client, _serial, ct).ConfigureAwait(false);
             _logger.LogInformation("Connected and subscribed to Bambu printer {PrinterId} at {Host}:{Port} (topic: {Topic})",
                 PrinterId, host, port, reportTopic);
 
@@ -1306,7 +1254,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
                 if (ct.IsCancellationRequested)
                 {
-                    await DisconnectQuietlyAsync(client).ConfigureAwait(false);
+                    await BambuLogin.DisconnectQuietlyAsync(client).ConfigureAwait(false);
                     ct.ThrowIfCancellationRequested();
                 }
 
@@ -1383,26 +1331,5 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         host = uri.Host;
         port = uri.Port == -1 ? DefaultPort : uri.Port;
         return true;
-    }
-
-    private sealed class NotThePrinterException : Exception
-    {
-        public NotThePrinterException(Exception inner)
-            : base("The host's certificate does not name the printer's serial number.", inner)
-        {
-        }
-    }
-
-    private sealed class UntrustedCertificateException : Exception
-    {
-        public UntrustedCertificateException(Exception inner)
-            : base("The host's certificate is not the one remembered for the printer.", inner)
-        {
-        }
-    }
-
-    private sealed class BrokerRefusedException(MqttClientConnectResultCode resultCode) : Exception
-    {
-        public MqttClientConnectResultCode ResultCode { get; } = resultCode;
     }
 }

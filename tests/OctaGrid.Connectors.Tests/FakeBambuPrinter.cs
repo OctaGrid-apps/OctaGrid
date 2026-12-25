@@ -20,6 +20,7 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _accepting;
+    private readonly TaskCompletionSource _disconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly bool _files;
     private int _handshakes;
     private int _logins;
@@ -44,6 +45,16 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
     }
 
     public bool RefusesLogin { get; set; }
+
+    public bool RefusesSubscription { get; set; }
+
+    public bool IgnoresSubscription { get; set; }
+
+    /// <summary>Set once a client that signed in said goodbye.</summary>
+    public Task Disconnected => _disconnected.Task;
+
+    /// <summary>The topic of the last subscription.</summary>
+    public string? Topic { get; private set; }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -117,13 +128,20 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
                             await tls.WriteAsync(new byte[] { 0x20, 2, 0, (byte)(RefusesLogin ? 5 : 0) }, _stop.Token);
                             break;
                         case 8:
-                            await tls.WriteAsync(new byte[] { 0x90, 3, body[0], body[1], 0 }, _stop.Token);
+                            Topic = Encoding.UTF8.GetString(body, 4, (body[2] << 8) | body[3]);
+                            if (IgnoresSubscription)
+                            {
+                                break;
+                            }
+
+                            await tls.WriteAsync(new byte[] { 0x90, 3, body[0], body[1], (byte)(RefusesSubscription ? 0x80 : 0) }, _stop.Token);
                             await tls.WriteAsync(Report(), _stop.Token);
                             break;
                         case 12:
                             await tls.WriteAsync(new byte[] { 0xD0, 0 }, _stop.Token);
                             break;
                         case 14:
+                            _disconnected.TrySetResult();
                             return;
                     }
                 }

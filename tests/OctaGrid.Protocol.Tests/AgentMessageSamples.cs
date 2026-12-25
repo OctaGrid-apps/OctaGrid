@@ -95,7 +95,7 @@ internal static class AgentMessageSamples
                 },
             },
         },
-        new TestConnectionRequest("acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5" }),
+        new TestConnectionRequest("acme.printer", new Dictionary<string, string> { ["url"] = "10.0.0.5" }) { PrinterId = PrinterId },
         new GetConnectorsRequest(),
         new DiscoverPrintersRequest(),
         new TrustPrinterIdentityRequest(PrinterId, "AB12"),

@@ -22,6 +22,10 @@ public sealed class ConnectorContext : IConnectorContext
     /// </summary>
     public static string DefaultRoot { get; } = Path.Combine(AgentLocalData.Root, "connectors");
 
+    /// <summary>The folder a connector has for one printer.</summary>
+    public static string FolderOf(string root, string connectorId, Guid printerId) =>
+        Path.Combine(root, connectorId, printerId.ToString("N"));
+
     public ILogger Logger { get; }
 
     /// <summary>The connector's private folder. It is created the first time this property is read.</summary>
