@@ -39,6 +39,10 @@ internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage
 
     public ITelemetrySink? Telemetry { get; private set; }
 
+    public byte[] Thumbnail { get; set; } = [9];
+
+    public Exception? UploadFailure { get; set; }
+
     public bool Disposed { get; private set; }
 
     public Task Started => _started.Task;
@@ -68,14 +72,14 @@ internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage
     }
 
     public Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken) =>
-        Record($"upload:{fileName}");
+        UploadFailure is { } failure ? Task.FromException(failure) : Record($"upload:{fileName}");
 
     public Task DeleteFileAsync(string fileName, CancellationToken cancellationToken) => Record($"delete:{fileName}");
 
     public Task<PrintThumbnail?> GetThumbnailAsync(string fileName, CancellationToken cancellationToken)
     {
         Calls.Add($"thumb:{fileName}");
-        return Task.FromResult<PrintThumbnail?>(new PrintThumbnail("image/png", [9]));
+        return Task.FromResult<PrintThumbnail?>(new PrintThumbnail("image/png", Thumbnail));
     }
 
     public ValueTask DisposeAsync()

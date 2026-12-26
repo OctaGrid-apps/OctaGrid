@@ -232,5 +232,10 @@ public interface IPrinterCommandsClient
     /// </param>
     Task<IReadOnlyList<DiscoveredPrinter>> DiscoverPrintersAsync(Guid workspaceId, Guid? agentId, CancellationToken cancellationToken);
 
-    Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken);
+    /// <summary>Stores a file on the printer.</summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.FileExistsException">
+    /// The printer has a file of this name and <paramref name="overwrite"/> is false. The printer's file is unchanged, but
+    /// <paramref name="stream"/> may have been read.
+    /// </exception>
+    Task UploadFileAsync(Guid printerId, Stream stream, string fileName, bool overwrite, CancellationToken cancellationToken);
 }

@@ -16,6 +16,7 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonDerivedType(typeof(GetPrintThumbnailRequest), "files.thumbnail")]
 [JsonDerivedType(typeof(DeletePrinterFileRequest), "files.delete")]
 [JsonDerivedType(typeof(StorePrinterFileRequest), "files.store")]
+[JsonDerivedType(typeof(FindPrinterFileRequest), "files.find")]
 [JsonDerivedType(typeof(GetPrinterConsoleRequest), "console.get")]
 [JsonDerivedType(typeof(SendConsoleCommandRequest), "console.send")]
 [JsonDerivedType(typeof(GetPrinterEventsRequest), "events.get")]

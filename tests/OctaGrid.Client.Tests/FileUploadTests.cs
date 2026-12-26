@@ -57,6 +57,50 @@ public class FileUploadTests
     }
 
     [Fact]
+    public async Task A_new_name_is_uploaded_without_a_question()
+    {
+        _picker.AskToOverwrite = (_, _) => throw new InvalidOperationException("Nothing to ask.");
+
+        await _picker.UploadFileCommand.ExecuteAsync(Request("part.gcode"));
+
+        Assert.Single(_notifications.Successes);
+        Assert.Empty(_notifications.Errors);
+    }
+
+    [Fact]
+    public async Task Overwriting_a_file_on_the_printer_sends_all_of_the_new_one_once_the_user_agrees()
+    {
+        var asked = new List<string>();
+        _commands.OnPrinter.Add("part.gcode");
+        _picker.AskToOverwrite = (name, _) =>
+        {
+            asked.Add(name);
+            return Task.FromResult(true);
+        };
+
+        await _picker.UploadFileCommand.ExecuteAsync(Request("part.gcode"));
+
+        Assert.Equal(["The printer already has a file named \"part.gcode\"."], asked);
+        Assert.Equal(new byte[] { 1, 2, 3 }, _commands.Uploaded);
+        Assert.Single(_notifications.Successes);
+        Assert.Empty(_notifications.Errors);
+    }
+
+    [Fact]
+    public async Task Declining_to_overwrite_leaves_the_printers_file_and_reports_nothing()
+    {
+        _commands.OnPrinter.Add("part.gcode");
+        _picker.AskToOverwrite = (_, _) => Task.FromResult(false);
+
+        await _picker.UploadFileCommand.ExecuteAsync(Request("part.gcode"));
+
+        Assert.Null(_commands.Uploaded);
+        Assert.Empty(_notifications.Successes);
+        Assert.Empty(_notifications.Errors);
+        Assert.False(_picker.IsUploading);
+    }
+
+    [Fact]
     public async Task A_second_upload_cannot_start_while_one_is_running()
     {
         var printerHasIt = new TaskCompletionSource();
@@ -176,6 +220,68 @@ public class FileUploadOnReturnTests
             Assert.False(reopened.IsUploading);
             Assert.Equal("part.gcode", Assert.Single(reopened.Files).Metadata.FileName);
             Assert.Null(notifications.FindProgress(printerId));
+        });
+    }
+
+    [Fact]
+    public async Task A_file_list_opened_before_the_overwrite_question_follows_the_upload_to_its_end()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var notifications = new NotificationService();
+            var printerId = Guid.NewGuid();
+            var commands = new PrinterPageTabsTests.FakeCommands();
+            commands.OnPrinter.Add("part.gcode");
+            var answer = new TaskCompletionSource<bool>();
+            var printerHasIt = new TaskCompletionSource();
+            commands.Upload = (_, _) => printerHasIt.Task;
+            var left = new FilePickerViewModel(printerId, commands, new ByteArrayImageCache(), notifications: notifications)
+            {
+                AskToOverwrite = (_, _) => answer.Task,
+            };
+            var upload = left.UploadFileCommand.ExecuteAsync(new UploadFileRequest(new MemoryStream([1, 2, 3]), "part.gcode"));
+            var reopened = new FilePickerViewModel(printerId, commands, new ByteArrayImageCache(), notifications: notifications);
+
+            answer.SetResult(true);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(["part.gcode", "part.gcode"], commands.Uploads);
+            Assert.True(reopened.IsUploading);
+
+            printerHasIt.SetResult();
+            await upload;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await reopened.LoadDataCommand.ExecutionTask!;
+
+            Assert.False(reopened.IsUploading);
+        });
+    }
+
+    [Fact]
+    public async Task Cancelling_an_upload_closes_the_overwrite_question_and_sends_nothing()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var commands = new PrinterPageTabsTests.FakeCommands();
+            commands.OnPrinter.Add("part.gcode");
+            var picker = new FilePickerViewModel(Guid.NewGuid(), commands, new ByteArrayImageCache());
+            var window = new Avalonia.Controls.Window { Width = 600, Height = 400 };
+            DialogManager.SetRegister(window, picker);
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var upload = picker.UploadFileCommand.ExecuteAsync(new UploadFileRequest(new MemoryStream([1, 2, 3]), "part.gcode"));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var layer = Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(window)!;
+            Assert.Single(layer.Children.OfType<OctaGrid.Client.Controls.Dialogs.OverlayDialog>());
+
+            picker.UploadFileCommand.Cancel();
+            await upload;
+
+            Assert.Empty(layer.Children.OfType<OctaGrid.Client.Controls.Dialogs.OverlayDialog>());
+            Assert.Null(commands.Uploaded);
+            Assert.False(picker.IsUploading);
+            window.Close();
         });
     }
 

@@ -251,7 +251,7 @@ public sealed class InputValidationTests : IDisposable
 
     private Task Call(string call, PrinterCommandsService service, Guid printerId, string name) =>
         call == "upload"
-            ? service.UploadFile(_fixture.UserId, printerId, new MemoryStream([1, 2, 3]), name, CancellationToken.None)
+            ? service.UploadFile(_fixture.UserId, printerId, new MemoryStream([1, 2, 3]), name, overwrite: true, CancellationToken.None)
             : FileCalls[call](service, _fixture.UserId, printerId, name);
 
     private PrinterCommandsService Commands(OctaGridContext context) =>

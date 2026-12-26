@@ -461,7 +461,7 @@ public class LibraryViewModelTests
             return Files[0] with { FolderId = folderId };
         }
 
-        public Task SendToPrinterAsync(Guid fileId, Guid printerId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SendToPrinterAsync(Guid fileId, Guid printerId, bool overwrite, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DeleteFileAsync(Guid fileId, CancellationToken cancellationToken) => Task.CompletedTask;
 

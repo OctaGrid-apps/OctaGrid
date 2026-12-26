@@ -548,8 +548,11 @@ public class AgentWorker : IAsyncDisposable
         return result;
     }
 
-    public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken) =>
-        _orchestrator.UploadFileAsync(printerId, stream, fileName, cancellationToken);
+    public Task<PrintMetadata?> FindFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
+        _orchestrator.FindFileAsync(printerId, fileName, cancellationToken);
+
+    public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, bool overwrite, CancellationToken cancellationToken) =>
+        _orchestrator.UploadFileAsync(printerId, stream, fileName, overwrite, cancellationToken);
 
     // One at a time, and the set is replaced and read inside the gate: otherwise a re-apply that read the old set
     // could finish last, stop the session of a printer added in between, and forget its history.

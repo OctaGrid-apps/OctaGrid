@@ -71,7 +71,8 @@ public partial class PrintHistoryViewModel
                 "Clear print history",
                 $"Delete every ended print of {workspace.Name} from the history, on every printer and whatever the filters show? "
                 + "The statistics start over. Prints still running are kept. This cannot be undone.",
-                "Clear history"))
+                "Clear history",
+                cancellationToken))
         {
             return;
         }
@@ -119,7 +120,7 @@ public partial class PrintHistoryViewModel
         var (title, question) = rows.Count == 1
             ? ("Delete print", $"Delete \"{rows[0].FileName}\" from the print history? It will no longer count in the statistics. This cannot be undone.")
             : ("Delete prints", $"Delete {Prints(rows.Count)} from the print history? They will no longer count in the statistics. This cannot be undone.");
-        if (!await AskToConfirm(title, question, "Delete"))
+        if (!await AskToConfirm(title, question, "Delete", cancellationToken))
         {
             return;
         }

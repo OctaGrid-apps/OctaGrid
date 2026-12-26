@@ -267,6 +267,7 @@ internal sealed class RecordingAgentLink : IAgentLink
             // Small pieces, so a short stream still arrives as several of them.
             BeginUploadRequest => new UploadStartedReply(UploadId, MaxChunkSize: 4),
             ListPrinterFilesRequest => new PrinterFilesReply(Files.ToList()),
+            FindPrinterFileRequest r => new PrinterFileReply(Files.FirstOrDefault(f => f.FileName == r.FileName)),
             DownloadPrinterFileRequest r => StartDownload(Downloadable[r.FileName]),
             DownloadChunkRequest r => new DownloadChunkReply(_downloads[r.DownloadId].Skip(r.Sequence * DownloadChunkSize).Take(DownloadChunkSize).ToArray()),
             GetPrinterFileDetailsRequest => new PrinterFilesReply([]),

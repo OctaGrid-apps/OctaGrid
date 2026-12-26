@@ -32,7 +32,10 @@ public interface ILibraryClient
     /// its connector has to take the file's format.
     /// </summary>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.ValidationException">The printer cannot receive the file.</exception>
-    Task SendToPrinterAsync(Guid fileId, Guid printerId, CancellationToken cancellationToken);
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.FileExistsException">
+    /// The printer has a file of this name and <paramref name="overwrite"/> is false. The printer's file is unchanged.
+    /// </exception>
+    Task SendToPrinterAsync(Guid fileId, Guid printerId, bool overwrite, CancellationToken cancellationToken);
 
     Task<LibraryFolderResponse> CreateFolderAsync(Guid parentFolderId, string name, CancellationToken cancellationToken);
 

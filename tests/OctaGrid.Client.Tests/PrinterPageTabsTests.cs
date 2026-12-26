@@ -366,13 +366,29 @@ public class PrinterPageTabsTests
         /// <summary>The name of each file uploaded, in order.</summary>
         public List<string> Uploads { get; } = [];
 
+        /// <summary>The names an upload is refused for unless it may overwrite.</summary>
+        public HashSet<string> OnPrinter { get; } = [];
+
+        /// <summary>The content of the last upload that was not refused.</summary>
+        public byte[]? Uploaded { get; private set; }
+
         /// <summary>What an upload does once recorded; by default it succeeds at once.</summary>
         public Func<string, CancellationToken, Task>? Upload { get; set; }
 
-        public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken)
+        public async Task UploadFileAsync(Guid printerId, Stream stream, string fileName, bool overwrite, CancellationToken cancellationToken)
         {
             Uploads.Add(fileName);
-            return Upload?.Invoke(fileName, cancellationToken) ?? Task.CompletedTask;
+            if (OnPrinter.Contains(fileName) && !overwrite)
+            {
+                // The agent may find the file only once it has the content.
+                await stream.CopyToAsync(Stream.Null, cancellationToken);
+                throw FileExistsException.Named(fileName);
+            }
+
+            using var content = new MemoryStream();
+            await stream.CopyToAsync(content, cancellationToken);
+            Uploaded = content.ToArray();
+            await (Upload?.Invoke(fileName, cancellationToken) ?? Task.CompletedTask);
         }
     }
 

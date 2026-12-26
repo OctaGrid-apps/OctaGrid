@@ -220,12 +220,15 @@ public sealed class AgentRequestDispatcher : IDisposable
                 RequireFileName(r.FileName);
                 await _worker.DeleteFileAsync(r.PrinterId, r.FileName, ct);
                 return Ack;
+            case FindPrinterFileRequest r:
+                RequireFileName(r.FileName);
+                return new PrinterFileReply(await _worker.FindFileAsync(r.PrinterId, r.FileName, ct));
             case StorePrinterFileRequest r:
                 using (var upload = await _uploads.CompleteAsync(r.UploadId, extension: null, ct))
                 {
                     // Checked once the upload is taken, so a refused one leaves no file behind.
                     Require(PrinterFileNameRules.IsValidForUpload(r.FileName), "fileName", "A file cannot be stored on the printer under this name.");
-                    await _worker.UploadFileAsync(r.PrinterId, upload.Content, r.FileName, ct);
+                    await _worker.UploadFileAsync(r.PrinterId, upload.Content, r.FileName, r.Overwrite, ct);
                 }
 
                 return Ack;

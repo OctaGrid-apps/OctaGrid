@@ -10,6 +10,7 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(AgentAck), "ack")]
 [JsonDerivedType(typeof(PrinterFilesReply), "files")]
+[JsonDerivedType(typeof(PrinterFileReply), "file")]
 [JsonDerivedType(typeof(PrintThumbnailReply), "thumbnail")]
 [JsonDerivedType(typeof(PrinterConsoleReply), "console")]
 [JsonDerivedType(typeof(PrinterEventsReply), "events")]

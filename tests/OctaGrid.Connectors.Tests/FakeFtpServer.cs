@@ -21,6 +21,7 @@ internal sealed class FakeFtpServer : IAsyncDisposable
     private readonly Task _accepting;
     private int _transfers;
     private volatile bool _losesConnections;
+    private volatile string? _refusedListing;
 
     /// <param name="content">What the file sends.</param>
     /// <param name="listedBytes">The size its listing claims; the real one by default.</param>
@@ -43,6 +44,16 @@ internal sealed class FakeFtpServer : IAsyncDisposable
     {
         get => _losesConnections;
         set => _losesConnections = value;
+    }
+
+    /// <summary>
+    /// While set, the card cannot be read: a file is answered for as if it were missing, and a listing ends with this
+    /// reply. One with a success code comes after an empty listing, as from vsftpd.
+    /// </summary>
+    public string? RefusedListing
+    {
+        get => _refusedListing;
+        set => _refusedListing = value;
     }
 
     /// <summary>A client of this server, signed in with a printer's user name.</summary>
@@ -110,6 +121,17 @@ internal sealed class FakeFtpServer : IAsyncDisposable
                             break;
                         case "PWD":
                             await ReplyAsync("257 \"/\" is the current folder");
+                            break;
+                        case "SIZE" or "MDTM" when RefusedListing is not null:
+                            await ReplyAsync("550 Could not get file size.");
+                            break;
+                        case "LIST" when RefusedListing is { } refusal:
+                            if (refusal.StartsWith('2'))
+                            {
+                                await SendAsync(data!, ReplyAsync, []);
+                            }
+
+                            await ReplyAsync(refusal);
                             break;
                         case "SIZE":
                             await ReplyAsync($"213 {_listedBytes}");

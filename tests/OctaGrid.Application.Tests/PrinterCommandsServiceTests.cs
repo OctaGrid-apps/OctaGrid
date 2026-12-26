@@ -205,7 +205,7 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         await Assert.ThrowsAsync<AuthenticationException>(() => service.SendConsoleCommand(stranger, printer.Id, "M112", CancellationToken.None));
         await Assert.ThrowsAsync<AuthenticationException>(() => service.GetFiles(stranger, printer.Id, CancellationToken.None));
         await Assert.ThrowsAsync<AuthenticationException>(
-            () => service.UploadFile(stranger, printer.Id, new MemoryStream([1, 2, 3]), "a.gcode", CancellationToken.None));
+            () => service.UploadFile(stranger, printer.Id, new MemoryStream([1, 2, 3]), "a.gcode", overwrite: true, CancellationToken.None));
         Assert.Empty(_fixture.Link.Sent);
     }
 
@@ -256,14 +256,43 @@ public sealed class PrinterCommandsServiceTests : IDisposable
 
         await using var context = _fixture.NewContext();
         await NewService(context).UploadFile(
-            _fixture.UserId, printer.Id, new MemoryStream([1, 2, 3, 4, 5, 6]), "a.gcode", CancellationToken.None);
+            _fixture.UserId, printer.Id, new MemoryStream([1, 2, 3, 4, 5, 6]), "a.gcode", overwrite: true, CancellationToken.None);
 
         Assert.All(_fixture.Link.Sent, sent => Assert.Equal(_fixture.AgentId, sent.AgentId));
         var requests = _fixture.Link.Sent.Select(s => s.Request).ToList();
         Assert.IsType<BeginUploadRequest>(requests[0]);
         var chunks = requests.OfType<UploadChunkRequest>().ToList();
         Assert.Equal([1, 2, 3, 4, 5, 6], chunks.SelectMany(c => c.Data));
-        Assert.Equal(new StorePrinterFileRequest(printer.Id, _fixture.Link.UploadId, "a.gcode"), requests[^1]);
+        Assert.Equal(new StorePrinterFileRequest(printer.Id, _fixture.Link.UploadId, "a.gcode") { Overwrite = true }, requests[^1]);
+    }
+
+    [Fact]
+    public async Task An_upload_the_user_did_not_let_overwrite_is_sent_only_when_the_printer_lacks_the_file()
+    {
+        var printer = await _fixture.CreatePrinter();
+        _fixture.Link.Files.Add(new PrintMetadata("a.gcode", 10, null, null, null));
+        await using var context = _fixture.NewContext();
+        var service = NewService(context);
+
+        await Assert.ThrowsAsync<FileExistsException>(() => service.UploadFile(
+            _fixture.UserId, printer.Id, new MemoryStream([1]), "a.gcode", overwrite: false, CancellationToken.None));
+        Assert.DoesNotContain(_fixture.Link.Sent, s => s.Request is BeginUploadRequest);
+
+        await service.UploadFile(_fixture.UserId, printer.Id, new MemoryStream([1]), "b.gcode", overwrite: false, CancellationToken.None);
+        Assert.Equal(new StorePrinterFileRequest(printer.Id, _fixture.Link.UploadId, "b.gcode"), _fixture.Link.Sent[^1].Request);
+    }
+
+    [Fact]
+    public async Task An_upload_is_not_sent_when_the_printer_cannot_be_checked()
+    {
+        var printer = await _fixture.CreatePrinter();
+        _fixture.Link.TimedOut = typeof(FindPrinterFileRequest);
+        await using var context = _fixture.NewContext();
+
+        await Assert.ThrowsAsync<AgentTimeoutException>(() => NewService(context).UploadFile(
+            _fixture.UserId, printer.Id, new MemoryStream([1]), "a.gcode", overwrite: false, CancellationToken.None));
+
+        Assert.DoesNotContain(_fixture.Link.Sent, s => s.Request is BeginUploadRequest or StorePrinterFileRequest);
     }
 
     [Fact]
@@ -273,7 +302,7 @@ public sealed class PrinterCommandsServiceTests : IDisposable
 
         await using var context = _fixture.NewContext();
         await Assert.ThrowsAsync<IOException>(() => NewService(context).UploadFile(
-            _fixture.UserId, printer.Id, new BrokenStream(readsBeforeFailing: 1), "a.gcode", CancellationToken.None));
+            _fixture.UserId, printer.Id, new BrokenStream(readsBeforeFailing: 1), "a.gcode", overwrite: true, CancellationToken.None));
 
         var requests = _fixture.Link.Sent.Select(s => s.Request).ToList();
         Assert.Equal(new AbortUploadRequest(_fixture.Link.UploadId), requests[^1]);
@@ -288,7 +317,7 @@ public sealed class PrinterCommandsServiceTests : IDisposable
 
         await using var context = _fixture.NewContext();
         await Assert.ThrowsAsync<AgentTimeoutException>(() => NewService(context).UploadFile(
-            _fixture.UserId, printer.Id, new MemoryStream([1, 2, 3]), "a.gcode", CancellationToken.None));
+            _fixture.UserId, printer.Id, new MemoryStream([1, 2, 3]), "a.gcode", overwrite: true, CancellationToken.None));
 
         Assert.Equal(new AbortUploadRequest(_fixture.Link.UploadId), _fixture.Link.Sent[^1].Request);
     }

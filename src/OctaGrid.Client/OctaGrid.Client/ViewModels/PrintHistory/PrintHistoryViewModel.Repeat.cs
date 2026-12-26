@@ -26,8 +26,8 @@ public partial class PrintHistoryViewModel
     /// </summary>
     internal Func<PrintStartViewModel, Task<PrintStartChoices?>> AskToStart { get; set; }
 
-    /// <summary>Asks the user a question with a title, a message and a confirm button. Tests replace it.</summary>
-    internal Func<string, string, string, Task<bool>> AskToConfirm { get; set; }
+    /// <summary>Asks the user a question with a title, a message and a confirm button, which closes when the token is cancelled. Tests replace it.</summary>
+    internal Func<string, string, string, CancellationToken, Task<bool>> AskToConfirm { get; set; }
 
     private async Task<PrintStartChoices?> ShowStartDialogAsync(PrintStartViewModel start)
     {
@@ -35,8 +35,8 @@ public partial class PrintHistoryViewModel
         return await this.ShowOverlayDialogAsync($"Repeat print on {start.PrinterName}", start);
     }
 
-    private async Task<bool> ShowConfirmAsync(string title, string message, string confirmText) =>
-        await this.ShowOverlayDialogAsync(title, new ConfirmViewModel(message, confirmText)) == true;
+    private Task<bool> ShowConfirmAsync(string title, string message, string confirmText, CancellationToken cancellationToken) =>
+        OverwriteConfirmation.AskAsync(this, title, new ConfirmViewModel(message, confirmText), cancellationToken);
 
     /// <summary>
     /// Prints a past print again on its printer: sends the library file first when the printer no longer has it and
@@ -66,17 +66,24 @@ public partial class PrintHistoryViewModel
                 var (title, question, confirm) = plan.ReplacesPrinterFile
                     ? ("Replace file", ReplaceQuestion(fileName, printerName), "Replace")
                     : ("Send from the library", SendQuestion(plan.Source, fileName, printerName), "Send");
-                if (!await AskToConfirm(title, question, confirm))
+                if (!await AskToConfirm(title, question, confirm, cancellationToken))
                 {
                     return;
                 }
 
-                await repeat.Notifications.RunWithProgressAsync(
-                    "File uploading",
-                    fileName,
-                    (_, token) => repeat.Library.SendToPrinterAsync(libraryFileId, printerId, token),
+                var sent = await OverwriteConfirmation.SendAsync(
+                    repeat.Notifications,
                     printerId,
+                    fileName,
+                    (overwrite, _, token) => repeat.Library.SendToPrinterAsync(
+                        libraryFileId, printerId, overwrite || plan.ReplacesPrinterFile, token),
+                    (refusal, token) => AskToConfirm(
+                        "Replace file", $"{refusal} Replace it with the library's \"{fileName}\"?", "Replace", token),
                     cancellationToken);
+                if (!sent)
+                {
+                    return;
+                }
             }
 
             var warning = plan.Source == PrintRepeatSource.ChangedOnPrinter ? ChangedOnPrinterWarning : null;
