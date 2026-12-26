@@ -116,7 +116,7 @@ internal static class AgentMessageSamples
         new DownloadChunkRequest(DownloadId, 3),
         new AbortDownloadRequest(DownloadId),
         new GetPrinterBackfillRequest([new PrinterBackfillQuery(PrinterId, At), new PrinterBackfillQuery(Guid.Empty, null)]),
-        new SetWatchedPrintersRequest([PrinterId]),
+        new SetWatchedPrintersRequest([PrinterId]) { ConsolePrinterIds = [PrinterId] },
         new GetPrinterActionsRequest(PrinterId),
         new RunConfirmedPrinterActionRequest(
             PrinterId,

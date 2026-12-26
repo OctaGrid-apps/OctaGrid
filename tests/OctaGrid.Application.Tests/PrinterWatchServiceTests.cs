@@ -20,14 +20,14 @@ public sealed class PrinterWatchServiceTests : IDisposable
     public void Dispose() => _fixture.Dispose();
 
     private Task<IReadOnlyList<Protocol.Messaging.PrinterBackfill>> Watch(
-        Guid watcherId, Guid[] printerIds, IReadOnlyDictionary<Guid, DateTimeOffset>? resume = null, Guid? userId = null) =>
-        WatchUntil(CancellationToken.None, watcherId, printerIds, resume, userId);
+        Guid watcherId, Guid[] printerIds, IReadOnlyDictionary<Guid, DateTimeOffset>? resume = null, Guid? userId = null, Guid[]? consoleIds = null) =>
+        WatchUntil(CancellationToken.None, watcherId, printerIds, resume, userId, consoleIds);
 
     private async Task<IReadOnlyList<Protocol.Messaging.PrinterBackfill>> WatchUntil(
-        CancellationToken cancelled, Guid watcherId, Guid[] printerIds, IReadOnlyDictionary<Guid, DateTimeOffset>? resume = null, Guid? userId = null)
+        CancellationToken cancelled, Guid watcherId, Guid[] printerIds, IReadOnlyDictionary<Guid, DateTimeOffset>? resume = null, Guid? userId = null, Guid[]? consoleIds = null)
     {
         await using var context = _fixture.NewContext();
-        return await NewService(context).Watch(userId ?? _fixture.UserId, watcherId, printerIds, resume, cancelled);
+        return await NewService(context).Watch(userId ?? _fixture.UserId, watcherId, printerIds, consoleIds ?? [], resume, cancelled);
     }
 
     private PrinterWatchService NewService(OctaGridContext context) => new(AgentLinkFixture.Routing(context), _fixture.Link, _registry, _time);
@@ -111,6 +111,40 @@ public sealed class PrinterWatchServiceTests : IDisposable
 
         await Watch(Browser, []);
         Assert.Empty(WatchRequests()[^1].PrinterIds);
+    }
+
+    [Fact]
+    public async Task An_agent_sends_console_lines_while_any_watcher_has_the_console_open()
+    {
+        var printer = await _fixture.CreatePrinter();
+        var other = await _fixture.CreatePrinter();
+        await Watch(Desktop, [printer.Id, other.Id]);
+        Assert.Empty(WatchRequests()[^1].ConsolePrinterIds);
+
+        Assert.Empty(await Watch(Desktop, [printer.Id, other.Id], consoleIds: [printer.Id]));
+        Assert.Equal([printer.Id], WatchRequests()[^1].ConsolePrinterIds);
+        Assert.Equal(new[] { printer.Id, other.Id }.Order(), WatchRequests()[^1].PrinterIds.Order());
+
+        await Watch(Browser, [printer.Id], consoleIds: [printer.Id]);
+        await Watch(Desktop, []);
+        Assert.Equal([printer.Id], WatchRequests()[^1].ConsolePrinterIds);
+
+        await Watch(Browser, [printer.Id]);
+        Assert.Empty(WatchRequests()[^1].ConsolePrinterIds);
+        Assert.Equal([printer.Id], WatchRequests()[^1].PrinterIds);
+    }
+
+    [Fact]
+    public async Task The_console_of_a_printer_the_user_may_not_view_or_does_not_show_is_not_sent()
+    {
+        var printer = await _fixture.CreatePrinter();
+        var hidden = await _fixture.CreatePrinter();
+
+        await Watch(Browser, [printer.Id], userId: Guid.NewGuid(), consoleIds: [printer.Id]);
+        Assert.Empty(_fixture.Link.Sent);
+
+        await Watch(Desktop, [printer.Id], consoleIds: [hidden.Id]);
+        Assert.Empty(Assert.Single(WatchRequests()).ConsolePrinterIds);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public interface IClientMessageHandler
     /// <summary>A new event was recorded for a printer. May be called from any thread.</summary>
     void Handle(PrinterEventRecorded recorded);
 
-    /// <summary>A printer wrote a new line to its console. May be called from any thread.</summary>
+    /// <summary>A printer whose console this client has open wrote a new line to it. May be called from any thread.</summary>
     void Handle(PrinterConsoleLineRecorded recorded);
 
     /// <summary>A printer's actions, or the state of its toggles, changed. May be called from any thread.</summary>

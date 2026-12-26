@@ -222,7 +222,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     /// <summary>The console of this printer, for the printer page. Loads nothing until asked.</summary>
     internal PrinterConsoleViewModel CreateConsoleViewModel() =>
-        new(Item.Id, _printerCommands, _loggerFactory.CreateLogger<PrinterConsoleViewModel>(), SupportsConsoleCommands, Permissions);
+        new(Item.Id, _printerCommands, _loggerFactory.CreateLogger<PrinterConsoleViewModel>(), SupportsConsoleCommands, Permissions, _watcher);
 
     /// <summary>The history of this printer, for the dialog and for the printer page. Loads nothing until asked.</summary>
     internal PrinterEventsViewModel CreateEventsViewModel() =>

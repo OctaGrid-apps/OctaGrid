@@ -1,7 +1,10 @@
+using OctaGrid.Protocol.AgentLink.Requests;
+
 namespace OctaGrid.Application.Telemetry;
 
 /// <summary>
-/// Which printers each client connection (watcher) shows, and through that which printers each agent has to stream.
+/// Which printers each client connection (watcher) shows, and of which it has the console open, and through that what each
+/// agent has to stream.
 /// One per backend process, shared by every <see cref="Services.PrinterWatchService"/>. Thread-safe: the sets change
 /// without waiting for an agent, and each agent is sent its set on its own, so one that does not answer holds up only
 /// the watchers that need it.
@@ -10,25 +13,26 @@ public sealed class PrinterWatchRegistry
 {
     private readonly Dictionary<Guid, AgentEntry> _agents = [];
     private readonly Lock _gate = new();
-    private readonly Dictionary<Guid, IReadOnlyDictionary<Guid, Guid>> _watchers = [];
+    private readonly Dictionary<Guid, Watcher> _watchers = [];
 
     /// <summary>
     /// Replaces what a watcher shows.
     /// </summary>
     /// <param name="watcherId">The client connection.</param>
     /// <param name="printerAgents">Each printer the watcher shows, with the agent it is assigned to.</param>
+    /// <param name="openConsoles">The printers whose console the watcher has open. Those it does not show are ignored.</param>
     /// <returns>
     /// The printers the watcher showed before, and every agent that has not confirmed its current set yet, also when
     /// another watcher changed it: that watcher may be gone. The caller sends them their set with
     /// <see cref="SendCurrentAsync"/>.
     /// </returns>
     public (IReadOnlySet<Guid> Previous, IReadOnlySet<Guid> UnconfirmedAgents) Replace(
-        Guid watcherId, IReadOnlyDictionary<Guid, Guid> printerAgents)
+        Guid watcherId, IReadOnlyDictionary<Guid, Guid> printerAgents, IReadOnlyCollection<Guid> openConsoles)
     {
         lock (_gate)
         {
             var before = WatchedByAgent();
-            var previous = _watchers.TryGetValue(watcherId, out var old) ? old.Keys.ToHashSet() : [];
+            var previous = _watchers.TryGetValue(watcherId, out var old) ? old.PrinterAgents.Keys.ToHashSet() : [];
 
             if (printerAgents.Count == 0)
             {
@@ -36,7 +40,7 @@ public sealed class PrinterWatchRegistry
             }
             else
             {
-                _watchers[watcherId] = printerAgents;
+                _watchers[watcherId] = new Watcher(printerAgents, openConsoles.Where(printerAgents.ContainsKey).ToList());
             }
 
             var after = WatchedByAgent();
@@ -61,9 +65,9 @@ public sealed class PrinterWatchRegistry
     /// <see cref="Replace"/> returns the agent again.
     /// </summary>
     /// <param name="agentId">The agent.</param>
-    /// <param name="send">Sends the agent its complete set, empty when nobody shows any of its printers any more.</param>
+    /// <param name="send">Sends the agent the request with its complete set, empty when nobody shows any of its printers any more.</param>
     /// <param name="cancellationToken">Ends the wait for the agent's turn.</param>
-    public async Task SendCurrentAsync(Guid agentId, Func<IReadOnlyList<Guid>, Task> send, CancellationToken cancellationToken)
+    public async Task SendCurrentAsync(Guid agentId, Func<SetWatchedPrintersRequest, Task> send, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(send);
 
@@ -77,7 +81,7 @@ public sealed class PrinterWatchRegistry
         try
         {
             long version;
-            IReadOnlyList<Guid> printerIds;
+            SetWatchedPrintersRequest request;
             lock (_gate)
             {
                 if (agent.IsConfirmed)
@@ -86,10 +90,14 @@ public sealed class PrinterWatchRegistry
                 }
 
                 version = agent.Version;
-                printerIds = [.. WatchedByAgent().GetValueOrDefault(agentId) ?? []];
+                var streams = WatchedByAgent().GetValueOrDefault(agentId) ?? [];
+                request = new SetWatchedPrintersRequest([.. streams.Where(s => !s.IsConsole).Select(s => s.PrinterId)])
+                {
+                    ConsolePrinterIds = [.. streams.Where(s => s.IsConsole).Select(s => s.PrinterId)],
+                };
             }
 
-            await send(printerIds);
+            await send(request);
 
             lock (_gate)
             {
@@ -113,22 +121,33 @@ public sealed class PrinterWatchRegistry
         return agent;
     }
 
-    private Dictionary<Guid, HashSet<Guid>> WatchedByAgent()
+    // What each agent streams: the telemetry of a printer, and apart from it the console.
+    private Dictionary<Guid, HashSet<(Guid PrinterId, bool IsConsole)>> WatchedByAgent()
     {
-        var result = new Dictionary<Guid, HashSet<Guid>>();
-        foreach (var (printerId, agentId) in _watchers.Values.SelectMany(w => w))
+        var result = new Dictionary<Guid, HashSet<(Guid PrinterId, bool IsConsole)>>();
+        foreach (var watcher in _watchers.Values)
         {
-            if (!result.TryGetValue(agentId, out var printers))
+            foreach (var (printerId, agentId) in watcher.PrinterAgents)
             {
-                printers = [];
-                result[agentId] = printers;
+                if (!result.TryGetValue(agentId, out var streams))
+                {
+                    streams = [];
+                    result[agentId] = streams;
+                }
+
+                streams.Add((printerId, IsConsole: false));
             }
 
-            printers.Add(printerId);
+            foreach (var printerId in watcher.OpenConsoles)
+            {
+                result[watcher.PrinterAgents[printerId]].Add((printerId, IsConsole: true));
+            }
         }
 
         return result;
     }
+
+    private sealed record Watcher(IReadOnlyDictionary<Guid, Guid> PrinterAgents, IReadOnlyList<Guid> OpenConsoles);
 
     private sealed class AgentEntry
     {

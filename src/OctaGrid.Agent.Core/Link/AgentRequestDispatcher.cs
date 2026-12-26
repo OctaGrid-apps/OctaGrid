@@ -42,8 +42,10 @@ public sealed class AgentRequestDispatcher : IDisposable
     private readonly Lock _connecting = new();
     private Connection? _connection;
 
-    // Replaced as a whole and read without a lock: telemetry arrives on connector threads while a request changes it.
-    private volatile FrozenSet<Guid> _watched = [];
+    private readonly TelemetryThrottle _telemetry;
+
+    // Replaced as a whole and read without a lock: lines arrive on connector threads while a request changes it.
+    private volatile FrozenSet<Guid> _openConsoles = [];
 
     public AgentRequestDispatcher(
         AgentWorker worker,
@@ -58,6 +60,7 @@ public sealed class AgentRequestDispatcher : IDisposable
         _downloads = downloads;
         _hub = hub;
         _states = new PrinterStateTracker(time);
+        _telemetry = new TelemetryThrottle(_hub.Publish, time ?? TimeProvider.System);
         _logger = logger ?? NullLogger<AgentRequestDispatcher>.Instance;
 
         _worker.TelemetryReported += OnTelemetryReported;
@@ -176,6 +179,7 @@ public sealed class AgentRequestDispatcher : IDisposable
         _worker.ActionsChanged -= OnActionsChanged;
         _worker.ConsoleLineRecorded -= OnConsoleLineRecorded;
         _worker.ConnectorsChanged -= OnConnectorsChanged;
+        _telemetry.Dispose();
     }
 
     private async Task<AgentReply> HandleAsync(AgentRequest request, CancellationToken ct)
@@ -268,7 +272,8 @@ public sealed class AgentRequestDispatcher : IDisposable
             case GetPrinterBackfillRequest r:
                 return new PrinterBackfillReply(r.Printers.Select(p => _worker.GetPrinterBackfill(p.PrinterId, p.After)).ToList());
             case SetWatchedPrintersRequest r:
-                _watched = r.PrinterIds.ToFrozenSet();
+                _telemetry.SetWatched(r.PrinterIds);
+                _openConsoles = r.ConsolePrinterIds.ToFrozenSet();
                 return Ack;
 
             case ApplyPrinterProfilesRequest r:
@@ -418,7 +423,14 @@ public sealed class AgentRequestDispatcher : IDisposable
         }
     }
 
-    private void OnConsoleLineRecorded(PrinterConsoleLineRecorded recorded) => _hub.Publish(recorded);
+    // Lines can come by the dozen each second, and a console that opens reads what it missed.
+    private void OnConsoleLineRecorded(PrinterConsoleLineRecorded recorded)
+    {
+        if (_openConsoles.Contains(recorded.PrinterId))
+        {
+            _hub.Publish(recorded);
+        }
+    }
 
     private void OnEventRecorded(PrinterEventRecorded recorded) => _hub.Publish(recorded);
 
@@ -426,9 +438,8 @@ public sealed class AgentRequestDispatcher : IDisposable
 
     private void OnActionsChanged(PrinterActionsChanged changed) => _hub.Publish(changed);
 
-    // Telemetry is the one stream sent for printers nobody shows only if asked: it is by far the largest. Events,
-    // console lines and state changes are rare and go out for every printer; the backend follows print jobs by
-    // the state changes.
+    // Telemetry is sent only for printers somebody shows: it is by far the largest stream. Events and state changes are
+    // rare and go out for every printer; the backend follows print jobs by the state changes.
     private void OnTelemetryReported(PrinterTelemetryReported reported)
     {
         lock (_stateOrder)
@@ -439,10 +450,7 @@ public sealed class AgentRequestDispatcher : IDisposable
             }
         }
 
-        if (_watched.Contains(reported.Telemetry.PrinterId))
-        {
-            _hub.Publish(reported);
-        }
+        _telemetry.Report(reported);
     }
 
     private sealed class Connection : IDisposable
