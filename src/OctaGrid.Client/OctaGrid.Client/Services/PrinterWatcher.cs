@@ -235,13 +235,13 @@ public sealed class PrinterWatcher
                 continue;
             }
 
-            foreach (var console in consoles)
-            {
-                console.Confirm();
-            }
-
             lock (_gate)
             {
+                foreach (var console in consoles.Where(_consoles.Contains))
+                {
+                    console.Confirm();
+                }
+
                 _failures = 0;
             }
         }
@@ -276,7 +276,7 @@ public sealed class PrinterWatcher
         }
 
         /// <summary>
-        /// Completes once the lines arrive. Those written before may be missing, so read the console again then. Never
+        /// Completes once the backend knows of the console, from when the lines of a connected agent arrive. Those written before may be missing, so read the console again then. Never
         /// completes when this is disposed first.
         /// </summary>
         public Task Started => _started.Task;

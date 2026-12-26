@@ -375,6 +375,22 @@ public class PrinterWatcherTests
         await console.Started.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task A_console_closed_while_the_call_runs_never_starts()
+    {
+        _client.Fail = true;
+        var console = _watcher.WatchConsole(Guid.NewGuid());
+        await _watcher.Synced;
+        _client.Fail = false;
+        _client.DuringCall = console.Dispose;
+
+        _time.Advance(PrinterWatcher.MinRetryDelay);
+        await _watcher.Synced;
+
+        Assert.Empty(_client.OpenConsoles);
+        Assert.False(console.Started.IsCompleted);
+    }
+
     /// <summary>Makes every retry come as early as it can: after half of its longest delay.</summary>
     private sealed class ShortestDelay : Random
     {

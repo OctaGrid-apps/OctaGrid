@@ -38,18 +38,13 @@ internal sealed class TelemetryThrottle : IDisposable
         {
             foreach (var printerId in _watched.Keys.Except(printerIds).ToList())
             {
-                _watched[printerId].Timer.Dispose();
+                EndInterval(_watched[printerId]);
                 _watched.Remove(printerId);
             }
 
             foreach (var printerId in printerIds)
             {
-                if (!_watched.ContainsKey(printerId))
-                {
-                    var printer = new WatchedPrinter();
-                    printer.Timer = _time.CreateTimer(_ => OnIntervalEnded(printerId, printer), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-                    _watched[printerId] = printer;
-                }
+                _watched.TryAdd(printerId, new WatchedPrinter());
             }
         }
     }
@@ -77,7 +72,7 @@ internal sealed class TelemetryThrottle : IDisposable
                 }
             }
 
-            if (printer.IntervalRuns && !IsUrgent(printer.LastSent, reported.Telemetry))
+            if (printer.Timer is not null && !IsUrgent(printer.LastSent, reported.Telemetry))
             {
                 printer.Waiting = reported;
             }
@@ -90,16 +85,17 @@ internal sealed class TelemetryThrottle : IDisposable
 
     public void Dispose() => SetWatched([]);
 
-    private void OnIntervalEnded(Guid printerId, WatchedPrinter printer)
+    private void OnIntervalEnded(WatchedPrinter printer, int interval)
     {
         lock (_gate)
         {
-            if (_watched.GetValueOrDefault(printerId) != printer)
+            // A callback that waited for the lock can come after its interval was ended, and a newer one may run.
+            if (printer.Interval != interval)
             {
                 return;
             }
 
-            printer.IntervalRuns = false;
+            EndInterval(printer);
             if (printer.Waiting is { } waiting)
             {
                 Send(printer, waiting);
@@ -111,9 +107,17 @@ internal sealed class TelemetryThrottle : IDisposable
     {
         printer.Waiting = null;
         printer.LastSent = reported.Telemetry;
-        printer.IntervalRuns = true;
-        printer.Timer.Change(Interval, Timeout.InfiniteTimeSpan);
+        EndInterval(printer);
+        var interval = printer.Interval;
+        printer.Timer = _time.CreateTimer(_ => OnIntervalEnded(printer, interval), null, Interval, Timeout.InfiniteTimeSpan);
         _send(reported);
+    }
+
+    private static void EndInterval(WatchedPrinter printer)
+    {
+        printer.Timer?.Dispose();
+        printer.Timer = null;
+        printer.Interval++;
     }
 
     // Messages of conditions are left out: some count down, and a new text may wait a second.
@@ -125,11 +129,13 @@ internal sealed class TelemetryThrottle : IDisposable
 
     private sealed class WatchedPrinter
     {
-        public bool IntervalRuns { get; set; }
+        /// <summary>Changes whenever an interval ends, so a late callback can tell that it is not about the running one.</summary>
+        public int Interval { get; set; }
 
         public PrinterTelemetry? LastSent { get; set; }
 
-        public ITimer Timer { get; set; } = null!;
+        /// <summary>Set while an interval runs.</summary>
+        public ITimer? Timer { get; set; }
 
         public PrinterTelemetryReported? Waiting { get; set; }
     }
