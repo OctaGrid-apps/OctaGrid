@@ -111,7 +111,6 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             return null;
         }
 
-        // ToDo: Cache the result for the current file name
         var result = await MoonrakerFileClient.GetFileMetadataAsync(rpc, fileName, cancellationToken, _logger).ConfigureAwait(false);
 
         listener?.OnFileMetadata(fileName, result.EstimatedTimeSeconds, result.Layers);

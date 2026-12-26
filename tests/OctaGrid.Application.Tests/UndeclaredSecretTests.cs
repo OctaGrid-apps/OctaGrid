@@ -216,7 +216,7 @@ public sealed class UndeclaredSecretTests : IDisposable
         AssertRefused(await Assert.ThrowsAsync<ValidationException>(() => Import(_adminId, Values(("proxy", HiddenUrl)))), "has no agent");
         Assert.Equal(0, PrinterCount());
 
-        Assert.Empty(Assert.Single(await Import(_adminId, secrets: null)).SecretKeys);
+        Assert.Empty(Assert.Single(await Import(_adminId, secrets: null)).SecretKeys!);
     }
 
     [Theory]

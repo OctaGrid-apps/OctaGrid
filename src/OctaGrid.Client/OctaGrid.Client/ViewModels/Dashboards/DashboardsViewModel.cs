@@ -10,6 +10,7 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Printers;
 
@@ -38,6 +39,10 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     private List<PrinterDashboardCardViewModel> _allPrinters = [];
     private bool _isStale = true;
     private bool _isUpdatingFilters;
+    private Guid? _workspaceId;
+
+    // Cancelled when another workspace is selected, which ends every load of the one before, whatever started it.
+    private CancellationTokenSource _selection = new();
 
     /// <summary>What the user may do in the selected workspace. Buttons for anything else are not shown.</summary>
     public WorkspacePermissions Permissions { get; }
@@ -83,11 +88,18 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         _notifications = notifications;
         _appState = appState;
         _logger = logger;
-        _appState.PropertyChanged += async (s, e) =>
+        _appState.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ApplicationState.SelectedWorkspace) && _appState.SelectedWorkspace is not null)
             {
-                await LoadData(CancellationToken.None);
+                // It is also set again when it is only renamed or read again.
+                if (_appState.SelectedWorkspace.Id != _workspaceId)
+                {
+                    _selection.Cancel();
+                    _selection = new CancellationTokenSource();
+                }
+
+                LoadDataCommand.Execute(null);
             }
         };
         // Printers are added, edited and deleted on other pages; the next time this page is shown it loads them again.
@@ -105,6 +117,13 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     [ObservableProperty]
     public partial ObservableCollection<DashboardResponse> Dashboards { get; set; } = [];
+
+    /// <summary>Why the last load failed, when that left no cards to show; null otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string? ErrorMessage { get; private set; }
+
+    public bool HasError => ErrorMessage is not null;
 
     /// <summary>
     /// True when the last load found no printers in the workspace. False until a load succeeds, so the empty state
@@ -203,8 +222,10 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     // Loads run one at a time. Two at once would both build cards from the same old ones,
     // and on an empty workspace both would create the default dashboard.
-    private async Task LoadSerialized(bool startOver, CancellationToken cancellationToken)
+    private async Task LoadSerialized(bool startOver, CancellationToken commandToken)
     {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(commandToken, _selection.Token);
+        var cancellationToken = linked.Token;
         try
         {
             await _loading.WaitAsync(cancellationToken);
@@ -218,7 +239,10 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
         try
         {
-            if (startOver)
+            var workspaceId = _appState.SelectedWorkspace?.Id;
+            var workspaceChanged = _workspaceId != workspaceId;
+            _workspaceId = workspaceId;
+            if (startOver || workspaceChanged)
             {
                 foreach (var card in _allPrinters)
                 {
@@ -227,6 +251,18 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                 }
 
                 _allPrinters = [];
+            }
+
+            if (workspaceChanged)
+            {
+                // Nothing of the other workspace may stay on the page, also when this load fails.
+                Dashboards = [];
+                SelectedDashboard = null;
+                HasNoPrinters = false;
+                HasOnlyDisabledPrinters = false;
+                ErrorMessage = null;
+                BuildConnectorOptions();
+                ApplyFilter();
             }
 
             await LoadDataCore(cancellationToken);
@@ -335,6 +371,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             HasNoPrinters = !hasAnyPrinter;
             HasOnlyDisabledPrinters = hasAnyPrinter && printers.Count == 0;
 
+            ErrorMessage = null;
             BuildConnectorOptions();
             ApplyFilter();
             _logger.LogInformation("Loaded {Count} printers for workspace {WorkspaceId}", printers.Count, workspaceId);
@@ -348,6 +385,15 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         {
             _isStale = true;
             _logger.LogError(ex, "Failed to load dashboard data for workspace {WorkspaceId}", workspaceId);
+            if (_allPrinters.Count == 0)
+            {
+                HasNoPrinters = false;
+                HasOnlyDisabledPrinters = false;
+                ErrorMessage = ex is AppException ? ex.Message : "The dashboard could not be loaded.";
+                ApplyFilter();
+                return;
+            }
+
             throw;
         }
     }

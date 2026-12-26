@@ -273,18 +273,26 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     }
 
     [RelayCommand]
-    private async Task EditPrinter(PrinterListItem printer)
+    private async Task EditPrinter(PrinterListItem printer, CancellationToken cancellationToken)
     {
+        var workspaceId = _appState.GetWorkspaceId();
+        // The rows do not know which secrets are saved.
+        var saved = await _printersClient.GetPrinterAsync(workspaceId, printer.Id, cancellationToken);
+        if (_workspaceId != workspaceId)
+        {
+            return;
+        }
+
         var printerViewModel = new EditPrinterViewModel(new PrinterViewModel(new Printer()
         {
-            Id = printer.Id,
-            Name = printer.Name,
-            Settings = [with(printer.Settings)],
-            ConnectorId = printer.ConnectorId,
-            Enabled = printer.Enabled,
-            SavedSecretKeys = printer.SecretKeys,
-        }), _appState.GetWorkspaceId(), _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>(),
-            Printers.ToList(), Permissions, printer.Saved?.AgentId, _watcher, SaveAsync);
+            Id = saved.Id,
+            Name = saved.Name,
+            Settings = [with(saved.Settings)],
+            ConnectorId = saved.ConnectorId,
+            Enabled = saved.Enabled,
+            SavedSecretKeys = saved.SecretKeys ?? [],
+        }), workspaceId, _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>(),
+            Printers.ToList(), Permissions, saved.AgentId, _watcher, SaveAsync);
 
         await this.ShowOverlayDialogAsync("Edit printer", printerViewModel);
 
@@ -294,11 +302,11 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
                 printer.Id, result.Name, result.ConnectorId);
             try
             {
-                _ = await _printersClient.UpdatePrinterAsync(printer.Id, new UpdatePrinterRequest(result.Name, result.ConnectorId, result.Settings, result.Secrets, printer.Version, result.Enabled), cancellationToken);
+                _ = await _printersClient.UpdatePrinterAsync(printer.Id, new UpdatePrinterRequest(result.Name, result.ConnectorId, result.Settings, result.Secrets, saved.Version, result.Enabled), cancellationToken);
             }
             catch (ConflictException)
             {
-                // The next edit starts from this row, whose change notification may be late or lost.
+                // The change notification of this row may be late or lost.
                 await ReloadRowAsync(printer.Id);
                 throw;
             }

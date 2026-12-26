@@ -121,7 +121,7 @@ public class DashboardEmptyStateTests
         var printers = new PrintersClient { Failure = new AgentUnavailableException(Guid.NewGuid(), "The agent is not connected.") };
         var vm = Page(printers);
 
-        await Assert.ThrowsAnyAsync<Exception>(() => vm.LoadDataCommand.ExecuteAsync(null));
+        await vm.LoadDataCommand.ExecuteAsync(null);
 
         Assert.False(vm.HasNoPrinters);
         Assert.False(vm.HasOnlyDisabledPrinters);

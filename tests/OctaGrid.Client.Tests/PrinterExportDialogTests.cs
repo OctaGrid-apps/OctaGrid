@@ -23,7 +23,7 @@ public class PrinterExportDialogTests
         await HeadlessUi.Run(() =>
         {
             var printers = Enumerable.Range(1, PrinterCount)
-                .Select(i => new PrinterListItem(Guid.NewGuid(), $"Printer {i:000}", "octagrid.moonraker", "Moonraker", "10.0.0.1", new Dictionary<string, string>(), [], true, 1))
+                .Select(i => new PrinterListItem(Guid.NewGuid(), $"Printer {i:000}", "octagrid.moonraker", "Moonraker", "10.0.0.1", new Dictionary<string, string>(), true, 1))
                 .ToList();
             var view = new ExportPrintersView { DataContext = new ExportPrintersViewModel(printers) };
             var window = new Window { Content = new OverlayDialog { Header = "Export printers", Content = view }, Width = 1000, Height = 600 };
@@ -49,7 +49,7 @@ public class PrinterExportDialogTests
         await HeadlessUi.Run(() =>
         {
             var printers = Enumerable.Range(1, PrinterCount)
-                .Select(i => new PrinterListItem(Guid.NewGuid(), $"Printer {i:000}", "octagrid.moonraker", "Moonraker", "10.0.0.1", new Dictionary<string, string>(), [], true, 1))
+                .Select(i => new PrinterListItem(Guid.NewGuid(), $"Printer {i:000}", "octagrid.moonraker", "Moonraker", "10.0.0.1", new Dictionary<string, string>(), true, 1))
                 .ToList();
             var export = new ExportPrintersViewModel(printers, isExpertMode: true) { IncludeSecrets = true, IncludeActions = true };
 

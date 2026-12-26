@@ -246,7 +246,7 @@ public sealed class InputValidationTests : IDisposable
         var updated = await _fixture.Printers(context).Update(
             _fixture.UserId, printer.Id, new UpdatePrinterRequest("Printer", Connector, Url, new Dictionary<string, string> { ["apiKey"] = string.Empty }, printer.Version), CancellationToken.None);
 
-        Assert.Empty(updated.SecretKeys);
+        Assert.Empty(updated.SecretKeys!);
     }
 
     private Task Call(string call, PrinterCommandsService service, Guid printerId, string name) =>

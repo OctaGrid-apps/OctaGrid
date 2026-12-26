@@ -17,7 +17,6 @@ internal static class Extensions
             connector?.DisplayName ?? printer.ConnectorId,
             PrinterDisplay.Address(connector, printer.Settings),
             printer.Settings,
-            printer.SecretKeys,
             printer.Enabled,
             printer.Version,
             connector is not null);

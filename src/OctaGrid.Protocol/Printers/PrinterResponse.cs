@@ -9,7 +9,7 @@ namespace OctaGrid.Protocol.Printers;
 /// <param name="Settings">Values for the connector's non-secret settings, by key.</param>
 /// <param name="SecretKeys">
 /// The keys of the connector's secret settings that have a saved value. Secret values are write-only:
-/// they are never returned to a client.
+/// they are never returned to a client. Null in a list of printers, which does not tell; read the printer itself to know.
 /// </param>
 /// <param name="Enabled">Whether the agent connects to the printer.</param>
 /// <param name="Version">Version used to ignore out-of-date change notifications, and sent back with an edit (<see cref="UpdatePrinterRequest.Version"/>).</param>
@@ -23,7 +23,7 @@ public record PrinterResponse(
     string Name,
     string ConnectorId,
     IReadOnlyDictionary<string, string> Settings,
-    IReadOnlyList<string> SecretKeys,
+    IReadOnlyList<string>? SecretKeys,
     bool Enabled,
     long Version,
     Guid? AgentId = null,
