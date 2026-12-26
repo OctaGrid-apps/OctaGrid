@@ -331,6 +331,51 @@ public class PrinterConsoleViewModelTests
         Assert.Equal(2, viewModel.Lines.Count);
     }
 
+    /// <summary>A backend that starts sending console lines only when the test lets it.</summary>
+    private sealed class ConsoleTelemetryClient : IPrinterTelemetryClient
+    {
+        public TaskCompletionSource Answers { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IReadOnlyCollection<Guid> OpenConsoles { get; private set; } = [];
+
+        public async Task<IReadOnlyList<PrinterBackfill>> WatchAsync(
+            IReadOnlyCollection<Guid> printerIds,
+            IReadOnlyCollection<Guid> consoleIds,
+            IReadOnlyDictionary<Guid, DateTimeOffset>? resume,
+            CancellationToken cancellationToken)
+        {
+            OpenConsoles = consoleIds;
+            await Answers.Task.WaitAsync(cancellationToken);
+            return [];
+        }
+    }
+
+    [Fact]
+    public async Task A_line_written_before_the_lines_are_sent_is_shown_without_waiting_for_the_next_one()
+    {
+        var client = new ConsoleTelemetryClient();
+        var watcher = new PrinterWatcher(client, new MessageHandler());
+        var commands = new FakeCommands { Stored = { Line(1) } };
+        var printerId = Guid.NewGuid();
+        var viewModel = new PrinterConsoleViewModel(printerId, commands, watcher: watcher);
+        Assert.True(watcher.Synced.IsCompleted);
+        await viewModel.LoadCommand.ExecuteAsync(null);
+        Assert.Single(viewModel.Lines);
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.Lines.CollectionChanged += (_, _) => shown.TrySetResult();
+
+        commands.Stored.Add(Line(2));
+        client.Answers.SetResult();
+
+        await shown.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(2, viewModel.Lines.Count);
+        Assert.Equal([printerId], client.OpenConsoles);
+
+        viewModel.Stop();
+        await watcher.Synced;
+        Assert.Empty(client.OpenConsoles);
+    }
+
     [Fact]
     public async Task A_stopped_console_ignores_new_lines()
     {

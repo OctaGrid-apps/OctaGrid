@@ -921,6 +921,7 @@ public class PrinterListPageTests
 
         public Task<IReadOnlyList<PrinterBackfill>> WatchAsync(
             IReadOnlyCollection<Guid> printerIds,
+            IReadOnlyCollection<Guid> consoleIds,
             IReadOnlyDictionary<Guid, DateTimeOffset>? resume,
             CancellationToken cancellationToken)
         {

@@ -20,8 +20,9 @@ internal sealed class LocalPrinterTelemetryClient : IPrinterTelemetryClient
 
     public Task<IReadOnlyList<PrinterBackfill>> WatchAsync(
         IReadOnlyCollection<Guid> printerIds,
+        IReadOnlyCollection<Guid> consoleIds,
         IReadOnlyDictionary<Guid, DateTimeOffset>? resume,
         CancellationToken cancellationToken) =>
         _calls.Run<PrinterWatchService, IReadOnlyList<PrinterBackfill>>(
-            (service, userId) => service.Watch(userId, _watcherId, printerIds, resume, cancellationToken), cancellationToken);
+            (service, userId) => service.Watch(userId, _watcherId, printerIds, consoleIds, resume, cancellationToken), cancellationToken);
 }

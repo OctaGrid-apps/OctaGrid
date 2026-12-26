@@ -86,7 +86,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["console.read"] = (Permission.View, (s, u) => s.Commands.GetConsole(u, s.PrinterId, null, 100, None)),
         ["console.send"] = (Permission.SendCommands, (s, u) => s.Commands.SendConsoleCommand(u, s.PrinterId, "M105", None)),
         ["events.read"] = (Permission.View, (s, u) => s.Commands.GetEvents(u, s.PrinterId, null, 100, None)),
-        ["telemetry.watch"] = (Permission.View, (s, u) => s.Watch.Watch(u, Guid.NewGuid(), [s.PrinterId], null, None)),
+        ["telemetry.watch"] = (Permission.View, (s, u) => s.Watch.Watch(u, Guid.NewGuid(), [s.PrinterId], [s.PrinterId], null, None)),
         ["connection.test-saved"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, s.PrinterId, null, None)),
         ["connection.test-new"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, null, s.AgentId, None)),
         ["connection.test-new-default-agent"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, null, null, None)),

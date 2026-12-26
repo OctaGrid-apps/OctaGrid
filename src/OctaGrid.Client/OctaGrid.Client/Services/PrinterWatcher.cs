@@ -26,6 +26,7 @@ public sealed class PrinterWatcher
 
     private readonly PrinterTelemetryArrivals? _arrivals;
     private readonly IPrinterTelemetryClient _client;
+    private readonly List<ConsoleWatch> _consoles = [];
     private readonly Dictionary<Guid, int> _counts = [];
     private readonly Lock _gate = new();
     private readonly ITemperatureHistoryStore? _histories;
@@ -97,6 +98,36 @@ public sealed class PrinterWatcher
         return new Lease(this, printerId);
     }
 
+    /// <summary>
+    /// Asks for the console lines of a printer that something watches with <see cref="Watch"/> meanwhile. Dispose the result
+    /// to stop.
+    /// </summary>
+    /// <param name="printerId">The printer.</param>
+    public ConsoleWatch WatchConsole(Guid printerId)
+    {
+        var console = new ConsoleWatch(this, printerId);
+        lock (_gate)
+        {
+            _consoles.Add(console);
+        }
+
+        RequestSync();
+        return console;
+    }
+
+    private void Release(ConsoleWatch console)
+    {
+        lock (_gate)
+        {
+            if (!_consoles.Remove(console))
+            {
+                return;
+            }
+        }
+
+        RequestSync();
+    }
+
     private void Release(Guid printerId)
     {
         lock (_gate)
@@ -134,6 +165,7 @@ public sealed class PrinterWatcher
         while (true)
         {
             Guid[] printerIds;
+            ConsoleWatch[] consoles;
             Guid[] needState;
             Guid[] needHistory;
             lock (_gate)
@@ -148,6 +180,7 @@ public sealed class PrinterWatcher
                 _retry?.Dispose();
                 _retry = null;
                 printerIds = _counts.Keys.ToArray();
+                consoles = _consoles.ToArray();
                 needState = _needState.ToArray();
                 _needState.Clear();
                 needHistory = _needHistory.ToArray();
@@ -176,7 +209,8 @@ public sealed class PrinterWatcher
             try
             {
                 using var timeout = new CancellationTokenSource(CallTimeout, _time);
-                var backfills = await _client.WatchAsync(printerIds, resume, timeout.Token);
+                var backfills = await _client.WatchAsync(
+                    printerIds, consoles.Select(c => c.PrinterId).Distinct().ToArray(), resume, timeout.Token);
                 foreach (var backfill in backfills)
                 {
                     _histories?.GetOrCreate(backfill.PrinterId).Merge(backfill.History);
@@ -201,6 +235,11 @@ public sealed class PrinterWatcher
                 continue;
             }
 
+            foreach (var console in consoles)
+            {
+                console.Confirm();
+            }
+
             lock (_gate)
             {
                 _failures = 0;
@@ -222,6 +261,31 @@ public sealed class PrinterWatcher
             _retry = _time.CreateTimer(_ => RequestSync(), null, longest * (0.5 + (_random.NextDouble() / 2)), Timeout.InfiniteTimeSpan);
             return longest;
         }
+    }
+
+    /// <summary>An open console: its printer's lines arrive until this is disposed.</summary>
+    public sealed class ConsoleWatch : IDisposable
+    {
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly PrinterWatcher _watcher;
+
+        internal ConsoleWatch(PrinterWatcher watcher, Guid printerId)
+        {
+            _watcher = watcher;
+            PrinterId = printerId;
+        }
+
+        /// <summary>
+        /// Completes once the lines arrive. Those written before may be missing, so read the console again then. Never
+        /// completes when this is disposed first.
+        /// </summary>
+        public Task Started => _started.Task;
+
+        internal Guid PrinterId { get; }
+
+        public void Dispose() => _watcher.Release(this);
+
+        internal void Confirm() => _started.TrySetResult();
     }
 
     private sealed class Lease : IDisposable

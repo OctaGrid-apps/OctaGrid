@@ -338,6 +338,43 @@ public class PrinterWatcherTests
         Assert.Empty(_client.Calls[^1].PrinterIds);
     }
 
+    [Fact]
+    public async Task An_open_console_is_sent_until_the_last_one_of_its_printer_closes()
+    {
+        var printer = Guid.NewGuid();
+        _watcher.Watch(printer);
+        var first = _watcher.WatchConsole(printer);
+        var second = _watcher.WatchConsole(printer);
+        await _watcher.Synced;
+        Assert.Equal([printer], _client.OpenConsoles);
+        await first.Started.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        first.Dispose();
+        first.Dispose();
+        await _watcher.Synced;
+        Assert.Equal([printer], _client.OpenConsoles);
+
+        second.Dispose();
+        await _watcher.Synced;
+        Assert.Empty(_client.OpenConsoles);
+        Assert.Equal([printer], _client.Calls[^1].PrinterIds);
+    }
+
+    [Fact]
+    public async Task A_console_starts_only_once_a_call_that_names_it_succeeds()
+    {
+        _client.Fail = true;
+        var console = _watcher.WatchConsole(Guid.NewGuid());
+        await _watcher.Synced;
+        Assert.False(console.Started.IsCompleted);
+
+        _client.Fail = false;
+        _time.Advance(PrinterWatcher.MinRetryDelay);
+        await _watcher.Synced;
+
+        await console.Started.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+
     /// <summary>Makes every retry come as early as it can: after half of its longest delay.</summary>
     private sealed class ShortestDelay : Random
     {
@@ -360,6 +397,9 @@ public class PrinterWatcherTests
             }
         }
 
+        /// <summary>The consoles named by the last call.</summary>
+        public IReadOnlyCollection<Guid> OpenConsoles { get; private set; } = [];
+
         public bool Fail { get; set; }
 
         /// <summary>Calls made while this is set are never answered; they end only when they are cancelled.</summary>
@@ -377,12 +417,14 @@ public class PrinterWatcherTests
 
         public async Task<IReadOnlyList<PrinterBackfill>> WatchAsync(
             IReadOnlyCollection<Guid> printerIds,
+            IReadOnlyCollection<Guid> consoleIds,
             IReadOnlyDictionary<Guid, DateTimeOffset>? resume,
             CancellationToken cancellationToken)
         {
             lock (_gate)
             {
                 _calls.Add((printerIds.ToList(), resume ?? new Dictionary<Guid, DateTimeOffset>()));
+                OpenConsoles = consoleIds;
             }
 
             var hang = Hang;

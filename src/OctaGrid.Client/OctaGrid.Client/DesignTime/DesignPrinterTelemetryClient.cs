@@ -8,6 +8,7 @@ internal sealed class DesignPrinterTelemetryClient : IPrinterTelemetryClient
 {
     public Task<IReadOnlyList<PrinterBackfill>> WatchAsync(
         IReadOnlyCollection<Guid> printerIds,
+        IReadOnlyCollection<Guid> consoleIds,
         IReadOnlyDictionary<Guid, DateTimeOffset>? resume,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<PrinterBackfill>>([]);

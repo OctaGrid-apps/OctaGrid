@@ -38,17 +38,21 @@ public partial class PrinterConsoleViewModel : LiveLogViewModel<ConsoleLine, Con
     private readonly List<string> _history = [];
     private readonly ILogger<PrinterConsoleViewModel> _logger;
     private readonly WorkspacePermissions _permissions;
+    private readonly PrinterWatcher? _watcher;
     private int _historyIndex;
+    private PrinterWatcher.ConsoleWatch? _watch;
 
     public PrinterConsoleViewModel(
         Guid printerId,
         IPrinterCommandsClient commands,
         ILogger<PrinterConsoleViewModel>? logger = null,
         bool supportsCommands = false,
-        WorkspacePermissions? permissions = null)
+        WorkspacePermissions? permissions = null,
+        PrinterWatcher? watcher = null)
         : base(printerId, "console", PageSize, MaxShown, logger ?? NullLogger<PrinterConsoleViewModel>.Instance)
     {
         _commands = commands;
+        _watcher = watcher;
         _permissions = permissions ?? WorkspacePermissions.Unrestricted;
         _logger = logger ?? NullLogger<PrinterConsoleViewModel>.Instance;
         SupportsCommands = supportsCommands;
@@ -106,14 +110,34 @@ public partial class PrinterConsoleViewModel : LiveLogViewModel<ConsoleLine, Con
 
     protected override async Task<LogSlice<ConsoleLine>> FetchAsync(long? afterSequence, int limit, CancellationToken cancellationToken)
     {
+        if (_watch is null && !LifetimeToken.IsCancellationRequested)
+        {
+            _ = FollowAsync();
+        }
+
         var page = await _commands.GetPrinterConsoleAsync(PrinterId, afterSequence, limit, cancellationToken);
         return new LogSlice<ConsoleLine>(page.Lines, page.LatestSequence, page.Truncated, page.StreamId);
     }
 
     protected override long SequenceOf(ConsoleLine entry) => entry.Sequence;
 
-    protected override void StopListening() =>
+    protected override void StopListening()
+    {
+        _watch?.Dispose();
         WeakReferenceMessenger.Default.Unregister<PrinterConsoleData, Guid>(this, PrinterId);
+    }
+
+    // The printer's lines are only sent while its console is open. One written after the first page was read and before they
+    // are sent would show up only with the line after it, so the console is read once more.
+    private async Task FollowAsync()
+    {
+        _watch = _watcher?.WatchConsole(PrinterId);
+        if (_watch is not null)
+        {
+            await _watch.Started;
+            await CatchUpAsync();
+        }
+    }
 
     /// <summary>
     /// Empties the list on screen. The agent's log is not touched, and what was cleared does not come back: the next lines

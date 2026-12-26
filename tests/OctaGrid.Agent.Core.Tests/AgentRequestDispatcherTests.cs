@@ -36,6 +36,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     private readonly PrinterProfile _printer = new(Guid.NewGuid(), "acme.fake", new Dictionary<string, string> { ["url"] = "10.0.0.1" });
     private readonly List<StoringSession> _sessions = [];
     private readonly string _uploadFolder = Path.Combine(Path.GetTempPath(), "octagrid-tests", "dispatcher", Guid.NewGuid().ToString("N"));
+    private readonly ManualTimeProvider _time = new();
     private readonly AgentUploads _uploads;
     private readonly AgentWorker _worker;
     private bool _sessionsFail;
@@ -55,10 +56,11 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         });
         _worker = new AgentWorker(
             new ExtensionManager(new ConnectorRegistry().Add(_connector), new InMemoryStateStore(), extensionsRoot: _extensionsFolder),
-            connectorDataRoot: _connectorData);
+            connectorDataRoot: _connectorData,
+            timeProvider: _time);
         _uploads = new AgentUploads(_uploadFolder);
         _downloads = new AgentDownloads(_downloadFolder);
-        _dispatcher = new AgentRequestDispatcher(_worker, _uploads, _downloads, _hub);
+        _dispatcher = new AgentRequestDispatcher(_worker, _uploads, _downloads, _hub, time: _time);
         _hub.Published += n =>
         {
             lock (_notifications)
@@ -1081,6 +1083,133 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
 
         Assert.Empty(Notified<PrinterTelemetryReported>());
         Assert.Contains(Notified<PrinterEventRecorded>(), n => n.PrinterId == _printer.PrinterId);
+    }
+
+    [Fact]
+    public async Task Console_lines_of_an_open_console_are_published_until_it_closes()
+    {
+        await StartPrinterAsync();
+        await Ask(new SetWatchedPrintersRequest([_printer.PrinterId]) { ConsolePrinterIds = [_printer.PrinterId] });
+        await Ask(new SendConsoleCommandRequest(_printer.PrinterId, "M105"));
+        Assert.All(Notified<PrinterConsoleLineRecorded>(), n => Assert.Equal(_printer.PrinterId, n.PrinterId));
+        var sent = Notified<PrinterConsoleLineRecorded>().Count;
+        Assert.NotEqual(0, sent);
+
+        await Ask(new SetWatchedPrintersRequest([_printer.PrinterId]));
+        await Ask(new SendConsoleCommandRequest(_printer.PrinterId, "M106"));
+
+        Assert.Equal(sent, Notified<PrinterConsoleLineRecorded>().Count);
+    }
+
+    private PrinterTelemetry Heating(double? nozzle, double target = 210, UniversalPrinterState state = UniversalPrinterState.Printing) =>
+        new(_printer.PrinterId)
+        {
+            State = state,
+            Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, nozzle) { Target = target }],
+        };
+
+    private List<double?> NozzleSent() =>
+        Notified<PrinterTelemetryReported>().Select(n => n.Telemetry.Temperatures.Single().Current).ToList();
+
+    [Fact]
+    public async Task A_printer_that_reports_often_is_sent_about_once_a_second_and_its_last_values_always_arrive()
+    {
+        var session = await StartPrinterAsync();
+        await Ask(new SetWatchedPrintersRequest([_printer.PrinterId]));
+
+        for (var i = 1; i <= 40; i++)
+        {
+            session.Telemetry!.Send(Heating(nozzle: i));
+            _time.Advance(TimeSpan.FromMilliseconds(250));
+        }
+
+        _time.Advance(TimeSpan.FromSeconds(5));
+
+        Assert.Equal([1, 4, 8, 11, 15, 18, 22, 26, 29, 33, 36, 40], NozzleSent());
+    }
+
+    [Fact]
+    public async Task A_printer_that_reports_once_a_second_does_not_stay_behind_after_a_change_in_between()
+    {
+        var session = await StartPrinterAsync();
+        await Ask(new SetWatchedPrintersRequest([_printer.PrinterId]));
+        session.Telemetry!.Send(Heating(1));
+        _time.Advance(TimeSpan.FromMilliseconds(500));
+        session.Telemetry!.Send(Heating(2, target: 0));
+        _time.Advance(TimeSpan.FromMilliseconds(500));
+        for (var i = 3; i <= 12; i++)
+        {
+            session.Telemetry!.Send(Heating(i, target: 0));
+            _time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        session.Telemetry!.Send(Heating(13, target: 0));
+
+        // Every report was sent, the last one without waiting.
+        Assert.Equal(Enumerable.Range(1, 13).Select(i => (double?)i), NozzleSent());
+    }
+
+    [Fact]
+    public async Task A_change_of_state_target_or_condition_is_sent_at_once()
+    {
+        var session = await StartPrinterAsync();
+        await Ask(new SetWatchedPrintersRequest([_printer.PrinterId]));
+        session.Telemetry!.Send(Heating(1));
+        session.Telemetry!.Send(Heating(2));
+
+        session.Telemetry!.Send(Heating(3, target: 0));
+        session.Telemetry!.Send(Heating(4, target: 0, state: UniversalPrinterState.Paused));
+        var warned = Heating(5, target: 0, state: UniversalPrinterState.Paused);
+        warned.Conditions = [new PrinterCondition("filament.out", PrinterSeverity.Warning, "Out of filament")];
+        session.Telemetry!.Send(warned);
+        _time.Advance(TimeSpan.FromSeconds(5));
+
+        // The second report was replaced by the third, and must not arrive after it.
+        Assert.Equal([1, 3, 4, 5], NozzleSent());
+    }
+
+    [Fact]
+    public async Task A_history_sample_is_not_lost_when_a_newer_report_replaces_the_one_it_came_with()
+    {
+        var session = await StartPrinterAsync();
+        await Ask(new SetWatchedPrintersRequest([_printer.PrinterId]));
+        session.Telemetry!.Send(Heating(nozzle: null));
+
+        session.Telemetry!.Send(Heating(60));
+        session.Telemetry!.Send(Heating(61));
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        var sent = Notified<PrinterTelemetryReported>();
+        Assert.Equal([null, 61], NozzleSent());
+        Assert.Null(sent[0].Sample);
+        Assert.Equal(60, Assert.Single(sent[1].Sample!.Readings).Value);
+    }
+
+    [Fact]
+    public async Task Nothing_that_waited_is_sent_once_the_printer_is_no_longer_watched()
+    {
+        var session = await StartPrinterAsync();
+        await Ask(new SetWatchedPrintersRequest([_printer.PrinterId]));
+        session.Telemetry!.Send(Heating(1));
+        session.Telemetry!.Send(Heating(2));
+
+        await Ask(new SetWatchedPrintersRequest([]));
+        _time.Advance(TimeSpan.FromSeconds(5));
+
+        Assert.Equal([1], NozzleSent());
+    }
+
+    [Fact]
+    public async Task Console_lines_of_a_printer_whose_console_nobody_has_open_are_not_published_but_kept()
+    {
+        await StartPrinterAsync();
+        await Ask(new SetWatchedPrintersRequest([_printer.PrinterId]));
+
+        await Ask(new SendConsoleCommandRequest(_printer.PrinterId, "M105"));
+
+        Assert.Empty(Notified<PrinterConsoleLineRecorded>());
+        var page = (await Ask(new GetPrinterConsoleRequest(_printer.PrinterId, null, 10))).Page;
+        Assert.Contains(page.Lines, l => l.Text.Contains("M105", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -12,7 +12,8 @@ namespace OctaGrid.Application.Services;
 
 /// <summary>
 /// Which printers a client shows. A client sets the whole list whenever it changes; it gets the state and recent
-/// history of the printers it starts showing, and the agents stream live telemetry only for printers some client shows.
+/// history of the printers it starts showing, and the agents stream live telemetry only for printers some client shows,
+/// and console lines only for printers whose console some client has open.
 /// </summary>
 public sealed class PrinterWatchService
 {
@@ -47,6 +48,7 @@ public sealed class PrinterWatchService
     /// <param name="userId">The user.</param>
     /// <param name="watcherId">The client connection. Each connection has its own list.</param>
     /// <param name="printerIds">Every printer the connection shows; empty to show none.</param>
+    /// <param name="consoleIds">Those of <paramref name="printerIds"/> whose console the connection has open; others are ignored.</param>
     /// <param name="resume">
     /// Printers the connection wants the state of again although it may already show them, each with the time of the last
     /// history sample it has: they are returned with only the history after it.
@@ -56,15 +58,17 @@ public sealed class PrinterWatchService
         Guid userId,
         Guid watcherId,
         IReadOnlyCollection<Guid> printerIds,
+        IReadOnlyCollection<Guid> consoleIds,
         IReadOnlyDictionary<Guid, DateTimeOffset>? resume,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(printerIds);
+        ArgumentNullException.ThrowIfNull(consoleIds);
 
         var wanted = printerIds.Distinct().ToList();
         var agents = await _routing.AllowedAgentsOf(userId, wanted, Permission.View, cancellationToken);
 
-        var (previous, unconfirmedAgents) = _registry.Replace(watcherId, agents);
+        var (previous, unconfirmedAgents) = _registry.Replace(watcherId, agents, consoleIds);
 
         var needed = wanted.Where(id => !previous.Contains(id) || resume?.ContainsKey(id) == true).ToList();
         var queries = needed
@@ -142,5 +146,5 @@ public sealed class PrinterWatchService
 
     private Task SendWatched(Guid agentId, CancellationToken cancellationToken) =>
         _registry.SendCurrentAsync(
-            agentId, watched => _link.SendAsync(agentId, new SetWatchedPrintersRequest(watched), cancellationToken), cancellationToken);
+            agentId, request => _link.SendAsync(agentId, request, cancellationToken), cancellationToken);
 }
