@@ -19,6 +19,12 @@ public partial class FileThumbnail : UserControl
     /// <summary>The longest side of a picture that is decoded at all, well above the 512 px slicers write.</summary>
     internal const int MaxSourceSide = 4096;
 
+    /// <summary>How many pictures all tiles together decode at once: one of the largest size takes 64 MB while it is scaled.</summary>
+    internal const int MaxDecodes = 4;
+
+    /// <summary>A decode holds one of these; tests take them to hold decodes back.</summary>
+    internal static readonly SemaphoreSlim DecodeSlots = new(MaxDecodes);
+
     private CancellationTokenSource? _decoding;
     private bool _isAttached;
     private PixelSize _sourceSize;
@@ -186,7 +192,21 @@ public partial class FileThumbnail : UserControl
         var sourceSize = default(PixelSize);
         try
         {
-            (picture, sourceSize) = await Task.Run(() => DecodeScaled(bytes, box, stretch, scaling), cancellationToken);
+            (picture, sourceSize) = await Task.Run(
+                async () =>
+                {
+                    // A picture no longer wanted leaves the queue here without being decoded.
+                    await DecodeSlots.WaitAsync(cancellationToken);
+                    try
+                    {
+                        return DecodeScaled(bytes, box, stretch, scaling);
+                    }
+                    finally
+                    {
+                        DecodeSlots.Release();
+                    }
+                },
+                cancellationToken);
         }
         catch (Exception)
         {

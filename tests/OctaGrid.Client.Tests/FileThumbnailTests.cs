@@ -183,10 +183,23 @@ public class FileThumbnailTests
         {
             var thumbnail = new FileThumbnail();
             var window = Show(thumbnail);
+            for (var i = 0; i < FileThumbnail.MaxDecodes; i++)
+            {
+                await FileThumbnail.DecodeSlots.WaitAsync(TestContext.Current.CancellationToken);
+            }
 
-            thumbnail.Data = Png;
+            try
+            {
+                thumbnail.Data = Png;
 
-            Assert.False(thumbnail.HasImage);
+                Assert.False(thumbnail.HasImage);
+                Assert.False(thumbnail.Decoding.IsCompleted);
+            }
+            finally
+            {
+                FileThumbnail.DecodeSlots.Release(FileThumbnail.MaxDecodes);
+            }
+
             await thumbnail.Decoding;
             Assert.True(thumbnail.HasImage);
             window.Close();
