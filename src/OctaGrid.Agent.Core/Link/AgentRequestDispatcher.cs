@@ -29,6 +29,9 @@ public sealed class AgentRequestDispatcher : IDisposable
     private readonly ILogger<AgentRequestDispatcher> _logger;
     private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _running = new();
 
+    // Held from reading the connectors until they are published, so the list published last is the newest.
+    private readonly Lock _connectorOrder = new();
+
     // Held from noticing a state change until it is published, so a new connection gets the last changes before newer ones.
     private readonly Lock _stateOrder = new();
     private readonly PrinterStateTracker _states;
@@ -115,8 +118,8 @@ public sealed class AgentRequestDispatcher : IDisposable
 
     /// <summary>
     /// Sends what the agent reports to a backend that accepted its <see cref="Hello"/>. What it reported while no
-    /// backend was connected is lost, so each printer's last state changes and its action list are sent again. The
-    /// transport calls this for every new connection, also after a short interruption.
+    /// backend was connected is lost, so each printer's last state changes and its action list are sent again, and so
+    /// are the agent's connectors. The transport calls this for every new connection, also after a short interruption.
     /// </summary>
     /// <param name="send">
     /// Queues a notification for the backend. Called from any thread and while state changes wait, so it must return at
@@ -140,6 +143,12 @@ public sealed class AgentRequestDispatcher : IDisposable
                 {
                     send(change);
                 }
+            }
+
+            // After Open, so a change that this misses is published to the connection.
+            lock (_connectorOrder)
+            {
+                send(new ConnectorsChanged(_worker.ConnectorDescriptors));
             }
 
             _worker.ReportActionsAgain();
@@ -398,7 +407,13 @@ public sealed class AgentRequestDispatcher : IDisposable
         }
     }
 
-    private void OnConnectorsChanged() => _hub.Publish(new ConnectorsChanged(_worker.ConnectorDescriptors));
+    private void OnConnectorsChanged()
+    {
+        lock (_connectorOrder)
+        {
+            _hub.Publish(new ConnectorsChanged(_worker.ConnectorDescriptors));
+        }
+    }
 
     private void OnConsoleLineRecorded(PrinterConsoleLineRecorded recorded) => _hub.Publish(recorded);
 

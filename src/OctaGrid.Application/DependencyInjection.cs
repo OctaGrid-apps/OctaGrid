@@ -76,6 +76,7 @@ public static class DependencyInjection
         services.AddBackendLoop<AgentProfilePushes>();
         services.AddBackendLoop<AgentProfileRetries>();
         services.AddSingleton<AgentPushGate>();
+        services.AddSingleton<AgentConnectors>();
         services.AddSingleton<PrinterStateRecorder>();
         services.AddSingleton<BackendRuntime>();
         services.AddBackendLoop<MissingPrinterActionsExpiry>();

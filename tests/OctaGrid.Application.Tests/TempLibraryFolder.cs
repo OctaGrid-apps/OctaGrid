@@ -35,6 +35,7 @@ internal sealed class TempLibraryFolder : IDisposable
             new PrinterRouting(context, TestAccess.For(context)),
             new PrinterSecretStore(context, new AesGcmSecretProtector(new FixedKeySource())),
             new RecordingAgentLink(),
+            new AgentConnectors(new RecordingAgentLink()),
             new PrintStartRecords(context));
 
     private sealed class FixedKeySource : ISecretKeySource

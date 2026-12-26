@@ -95,7 +95,7 @@ public sealed class LibrarySendTests : IDisposable
     private LibraryService Service(OctaGridContext context)
     {
         var access = TestAccess.For(context);
-        var printers = new PrinterCommandsService(access, AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
+        var printers = new PrinterCommandsService(access, AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, _fixture.Connectors, new PrintStartRecords(context));
         return _folder.Service(context, printers: printers);
     }
 

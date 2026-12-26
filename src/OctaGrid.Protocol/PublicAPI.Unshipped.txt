@@ -482,3 +482,17 @@ override OctaGrid.Protocol.Printers.PrinterActionPreferences.GetHashCode() -> in
 override OctaGrid.Protocol.Printers.PrinterActionPreferences.ToString() -> string!
 static OctaGrid.Protocol.Printers.PrinterActionPreferences.operator !=(OctaGrid.Protocol.Printers.PrinterActionPreferences? left, OctaGrid.Protocol.Printers.PrinterActionPreferences? right) -> bool
 static OctaGrid.Protocol.Printers.PrinterActionPreferences.operator ==(OctaGrid.Protocol.Printers.PrinterActionPreferences? left, OctaGrid.Protocol.Printers.PrinterActionPreferences? right) -> bool
+OctaGrid.Protocol.Agents.AgentConnectorsResponse
+OctaGrid.Protocol.Agents.AgentConnectorsResponse.<Clone>$() -> OctaGrid.Protocol.Agents.AgentConnectorsResponse!
+OctaGrid.Protocol.Agents.AgentConnectorsResponse.AgentConnectorsResponse(System.Guid AgentId, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.ConnectorDescriptor!>? Connectors) -> void
+OctaGrid.Protocol.Agents.AgentConnectorsResponse.AgentId.get -> System.Guid
+OctaGrid.Protocol.Agents.AgentConnectorsResponse.AgentId.init -> void
+OctaGrid.Protocol.Agents.AgentConnectorsResponse.Connectors.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.ConnectorDescriptor!>?
+OctaGrid.Protocol.Agents.AgentConnectorsResponse.Connectors.init -> void
+OctaGrid.Protocol.Agents.AgentConnectorsResponse.Deconstruct(out System.Guid AgentId, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.ConnectorDescriptor!>? Connectors) -> void
+OctaGrid.Protocol.Agents.AgentConnectorsResponse.Equals(OctaGrid.Protocol.Agents.AgentConnectorsResponse? other) -> bool
+override OctaGrid.Protocol.Agents.AgentConnectorsResponse.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Agents.AgentConnectorsResponse.GetHashCode() -> int
+override OctaGrid.Protocol.Agents.AgentConnectorsResponse.ToString() -> string!
+static OctaGrid.Protocol.Agents.AgentConnectorsResponse.operator !=(OctaGrid.Protocol.Agents.AgentConnectorsResponse? left, OctaGrid.Protocol.Agents.AgentConnectorsResponse? right) -> bool
+static OctaGrid.Protocol.Agents.AgentConnectorsResponse.operator ==(OctaGrid.Protocol.Agents.AgentConnectorsResponse? left, OctaGrid.Protocol.Agents.AgentConnectorsResponse? right) -> bool

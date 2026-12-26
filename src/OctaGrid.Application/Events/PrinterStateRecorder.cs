@@ -3,30 +3,43 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Services;
+using OctaGrid.Application.Telemetry;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Notifications;
+using OctaGrid.Protocol.Messaging;
 
 namespace OctaGrid.Application.Events;
 
 /// <summary>
-/// The backend's consumer of the state changes and action lists agents report. It listens on the events channel, which
-/// keeps every report in order, and records them one at a time through <see cref="PrinterStateService"/>.
+/// The backend's consumer of the state changes, action lists and connectors agents report. It listens on the events
+/// channel, which keeps every report in order, and records them one at a time: printers through
+/// <see cref="PrinterStateService"/>, connectors in <see cref="AgentConnectors"/>. Clients are told about changed
+/// connectors from here, only after they are kept, or a client could read the old ones and not be told again.
 /// </summary>
 public sealed class PrinterStateRecorder
 {
     /// <summary>How often a report is tried when something else saves the same print job meanwhile.</summary>
     private const int RecordAttempts = 3;
 
+    private readonly AgentConnectors _connectors;
     private readonly IAgentLink _link;
     private readonly ILogger<PrinterStateRecorder> _logger;
+    private readonly IMessagePublisher _publisher;
     private readonly IServiceScopeFactory _scopes;
     private AgentNotificationSubscription? _subscription;
 
-    public PrinterStateRecorder(IAgentLink link, IServiceScopeFactory scopes, ILogger<PrinterStateRecorder>? logger = null)
+    public PrinterStateRecorder(
+        IAgentLink link,
+        IServiceScopeFactory scopes,
+        AgentConnectors connectors,
+        IMessagePublisher publisher,
+        ILogger<PrinterStateRecorder>? logger = null)
     {
         _link = link;
         _scopes = scopes;
+        _connectors = connectors;
+        _publisher = publisher;
         _logger = logger ?? NullLogger<PrinterStateRecorder>.Instance;
     }
 
@@ -65,14 +78,21 @@ public sealed class PrinterStateRecorder
 
         while (subscription.Reader.TryRead(out var envelope))
         {
-            if (envelope.Notification is not (PrinterStateChanged or PrinterActionsOffered))
+            if (envelope.Notification is not (PrinterStateChanged or PrinterActionsOffered or ConnectorsChanged))
             {
                 continue;
             }
 
             try
             {
-                await RecordAsync(envelope, cancellationToken);
+                if (envelope.Notification is ConnectorsChanged changed)
+                {
+                    RecordConnectors(envelope.AgentId, changed);
+                }
+                else
+                {
+                    await RecordAsync(envelope, cancellationToken);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -80,6 +100,14 @@ public sealed class PrinterStateRecorder
                 _logger.LogError(ex, "Could not record {Notification} from agent {AgentId}",
                     envelope.Notification.GetType().Name, envelope.AgentId);
             }
+        }
+    }
+
+    private void RecordConnectors(Guid agentId, ConnectorsChanged changed)
+    {
+        if (_connectors.Report(agentId, changed.Connectors))
+        {
+            _publisher.Publish(new AgentConnectorsChanged(agentId));
         }
     }
 

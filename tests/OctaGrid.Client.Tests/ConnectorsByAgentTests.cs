@@ -24,7 +24,7 @@ public class ConnectorsByAgentTests
         var newer = Guid.NewGuid();
         var without = Guid.NewGuid();
         var design = new DesignOctaGridClient();
-        var catalog = new ConnectorCatalog(new DesignPrinterCommandsClient(), new AgentDirectory(design, design));
+        var catalog = new ConnectorCatalog(new DesignPrinterCommandsClient(), design);
         catalog.Set(older, [Descriptor("Acme 1.0", ConnectorCapabilities.None)]);
         catalog.Set(newer, [Descriptor("Acme 2.0", ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands)]);
         catalog.Set(without, []);

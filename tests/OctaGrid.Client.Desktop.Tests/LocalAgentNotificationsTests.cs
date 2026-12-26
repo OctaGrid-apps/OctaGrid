@@ -21,9 +21,9 @@ public sealed class LocalAgentNotificationsTests
         using var stopping = new CancellationTokenSource();
         var running = notifications.RunAsync(listening, stopping.Token);
 
-        var agentId = Guid.NewGuid();
-        link.Publish(new AgentNotificationEnvelope(agentId, new ConnectorsChanged([])));
-        link.Publish(new AgentNotificationEnvelope(agentId, new ConnectorsChanged([])));
+        var recorded = new PrinterConsoleLineRecorded(Guid.NewGuid(), Guid.NewGuid(), new ConsoleLine(1, DateTimeOffset.UnixEpoch, "ok"));
+        link.Publish(new AgentNotificationEnvelope(Guid.NewGuid(), recorded));
+        link.Publish(new AgentNotificationEnvelope(Guid.NewGuid(), recorded));
         await handler.Second.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.False(running.IsCompleted);
@@ -63,10 +63,10 @@ public sealed class LocalAgentNotificationsTests
         public void Publish(AgentNotificationEnvelope envelope) => _fanOut.Publish(envelope);
     }
 
-    /// <summary>Throws on the first connector change and signals <see cref="Second"/> on the next one.</summary>
+    /// <summary>Throws on the first console line and signals <see cref="Second"/> on the next one.</summary>
     private sealed class FailingFirstHandler : IClientMessageHandler
     {
-        private int _changes;
+        private int _lines;
 
         public TaskCompletionSource Second { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -76,9 +76,13 @@ public sealed class LocalAgentNotificationsTests
 
         public void Handle(AgentConnectorsChanged changed)
         {
-            if (++_changes == 1)
+        }
+
+        public void Handle(PrinterConsoleLineRecorded recorded)
+        {
+            if (++_lines == 1)
             {
-                throw new InvalidOperationException("The first change cannot be handled.");
+                throw new InvalidOperationException("The first line cannot be handled.");
             }
 
             Second.TrySetResult();
@@ -93,10 +97,6 @@ public sealed class LocalAgentNotificationsTests
         }
 
         public void Handle(PrinterEventRecorded recorded)
-        {
-        }
-
-        public void Handle(PrinterConsoleLineRecorded recorded)
         {
         }
     }

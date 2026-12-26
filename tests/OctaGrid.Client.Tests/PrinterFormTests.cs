@@ -92,6 +92,108 @@ public class PrinterFormTests
         Assert.Empty(form.ToPrinter().Secrets);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_saved_setting_that_became_a_secret_is_sent_as_a_secret(bool mustReenterSecrets)
+    {
+        var saved = new Printer
+        {
+            Id = Guid.NewGuid(),
+            Name = "P",
+            Settings = new Dictionary<string, string> { ["url"] = "10.0.0.2", ["apiKey"] = "plain" },
+        };
+        var form = Form("octagrid.moonraker", saved);
+        form.MustReenterSecrets = mustReenterSecrets;
+
+        form.Name = "Renamed";
+
+        var sent = form.ToPrinter();
+        Assert.Equal(["url"], sent.Settings.Keys);
+        Assert.Equal("plain", Assert.Single(sent.Secrets, s => s.Key == "apiKey").Value);
+
+        // Cleared by the user, it is dropped and not sent as a setting either, also after the connectors are read again.
+        Field(form, "apiKey").Value = string.Empty;
+        form.SetConnectors([Bambu, Moonraker]);
+        Assert.DoesNotContain("apiKey", form.ToPrinter().Settings.Keys);
+        Assert.Empty(form.ToPrinter().Secrets);
+    }
+
+    [Fact]
+    public void A_saved_setting_that_became_a_secret_does_not_carry_over_to_another_connector()
+    {
+        var saved = new Printer
+        {
+            Id = Guid.NewGuid(),
+            Name = "P",
+            Settings = new Dictionary<string, string> { ["url"] = "10.0.0.2", ["apiKey"] = "plain" },
+        };
+        var form = Form("octagrid.moonraker", saved);
+
+        form.ConnectorId = "octagrid.bambu-mqtt";
+        Assert.Equal(string.Empty, Field(form, "apiKey").Value);
+
+        form.ConnectorId = "octagrid.moonraker";
+        Assert.Equal("plain", Field(form, "apiKey").Value);
+
+        // What the user typed still carries over.
+        Field(form, "apiKey").Value = "typed";
+        form.ConnectorId = "octagrid.bambu-mqtt";
+        Assert.Equal("typed", Field(form, "apiKey").Value);
+    }
+
+    [Theory]
+    [InlineData(null, "plain")]
+    [InlineData("typed", "")]
+    public void A_secret_never_fills_in_a_setting_of_another_connector(string? typed, string afterSwitchingBack)
+    {
+        var plainKey = new ConnectorDescriptor(
+            "acme.plain", "Plain", "1.0.0", "Acme", ConnectorCapabilities.None,
+            [new SettingField("url", "Address"), new SettingField("apiKey", "Key name", Required: false)]);
+        var saved = new Printer
+        {
+            Id = Guid.NewGuid(),
+            Name = "P",
+            Settings = new Dictionary<string, string> { ["url"] = "10.0.0.2" },
+        };
+        if (typed is null)
+        {
+            // Saved before the connector declared it as a secret.
+            saved.Settings["apiKey"] = "plain";
+        }
+
+        var form = Form("octagrid.moonraker", saved, Moonraker, plainKey);
+        if (typed is not null)
+        {
+            Field(form, "apiKey").Value = typed;
+        }
+
+        form.ConnectorId = "acme.plain";
+
+        Assert.Equal(string.Empty, Field(form, "apiKey").Value);
+        Assert.Equal(["url"], form.ToPrinter().Settings.Keys);
+        Assert.Equal("10.0.0.2", Field(form, "url").Value);
+
+        form.ConnectorId = "octagrid.moonraker";
+        Assert.Equal(afterSwitchingBack, Field(form, "apiKey").Value);
+    }
+
+    [Fact]
+    public void A_saved_secret_wins_over_a_saved_setting_with_the_same_key()
+    {
+        var saved = new Printer
+        {
+            Id = Guid.NewGuid(),
+            Name = "P",
+            Settings = new Dictionary<string, string> { ["url"] = "10.0.0.2", ["apiKey"] = "plain" },
+            SavedSecretKeys = ["apiKey"],
+        };
+        var form = Form("octagrid.moonraker", saved);
+
+        Assert.Equal(string.Empty, Field(form, "apiKey").Value);
+        Assert.Empty(form.ToPrinter().Secrets);
+    }
+
     [Fact]
     public void Typing_over_a_saved_secret_sends_the_new_value()
     {

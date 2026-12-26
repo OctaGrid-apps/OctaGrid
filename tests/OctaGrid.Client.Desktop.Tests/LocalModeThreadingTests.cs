@@ -661,6 +661,10 @@ public sealed class LocalModeThreadingTests : IDisposable
     {
         await provider.GetRequiredService<IClientStartup>().PrepareAsync(token);
         var workspace = Assert.Single(await provider.GetRequiredService<IWorkspacesClient>().GetWorkspaceListAsync(token));
+
+        // As the agent reports when it connects, so it is not asked for them here and the test sees only its own requests.
+        var agent = Assert.Single(await provider.GetRequiredService<IAgentsClient>().GetAgentListAsync(workspace.Id, token));
+        provider.GetRequiredService<AgentConnectors>().Report(agent.Id, [ProbingLink.Connector]);
         var request = new CreatePrinterRequest(name, "octagrid.moonraker", new Dictionary<string, string> { ["url"] = "http://127.0.0.1:1" }, new Dictionary<string, string>(), Enabled: false);
         return (await provider.GetRequiredService<IPrintersClient>().CreatePrinterAsync(workspace.Id, request, token)).Id;
     }

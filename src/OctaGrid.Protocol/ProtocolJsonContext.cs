@@ -25,6 +25,7 @@ namespace OctaGrid.Protocol;
 [JsonSerializable(typeof(UpdateAgentRequest))]
 [JsonSerializable(typeof(AgentResponse))]
 [JsonSerializable(typeof(IReadOnlyList<AgentResponse>))]
+[JsonSerializable(typeof(IReadOnlyList<AgentConnectorsResponse>))]
 [JsonSerializable(typeof(CreateDashboardRequest))]
 [JsonSerializable(typeof(UpdateDashboardRequest))]
 [JsonSerializable(typeof(DashboardResponse))]

@@ -229,6 +229,7 @@ public sealed class PrinterWatchServiceTests : IDisposable
     public async Task One_call_asks_its_agents_at_the_same_time()
     {
         var secondAgent = _fixture.AddAgent();
+        _fixture.Connectors.Report(secondAgent, []);
         var first = await _fixture.CreatePrinter(agentId: _fixture.AgentId);
         var second = await _fixture.CreatePrinter(agentId: secondAgent);
         var answers = new TaskCompletionSource();

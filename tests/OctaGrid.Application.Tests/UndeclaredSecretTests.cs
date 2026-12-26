@@ -163,7 +163,7 @@ public sealed class UndeclaredSecretTests : IDisposable
         await Update(_adminId, printer.Id, Values(("apiKey", "replaced")));
 
         Assert.All(_fixture.Link.Sent, s => Assert.Equal(second, s.AgentId));
-        Assert.Equal(2, _fixture.Link.Sent.Count(s => s.Request is GetConnectorsRequest));
+        Assert.Single(_fixture.Link.Sent, s => s.Request is GetConnectorsRequest);
     }
 
     [Fact]

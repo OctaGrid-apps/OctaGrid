@@ -51,6 +51,7 @@ internal static class ClientDtoSamples
             [new LibraryFileResponse(OtherId, Id, "cube.gcode", LibraryFileFormat.Gcode, 10, At, 1)],
             TotalBytes: 10),
         new AgentConnectorsChanged(Id),
+        new AgentConnectorsResponse(Id, [new ConnectorDescriptor("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.Console, [new SettingField("key", "Key", Secret: true)])]),
         new ConsoleLine(42, At, "ok"),
         new ConsolePage([new ConsoleLine(42, At, "ok")], 42, Truncated: true, OtherId),
         new EntityChanged(EntityTypes.PrintJob, Id, 7, ChangeKind.Upserted, OtherId) { PrinterId = OtherId },

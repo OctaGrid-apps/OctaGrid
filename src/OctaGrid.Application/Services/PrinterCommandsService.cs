@@ -6,6 +6,7 @@ using OctaGrid.Application.Validation;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink.Requests;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Permissions;
 
@@ -27,19 +28,21 @@ public sealed class PrinterCommandsService
     private static readonly PrintStartChoicesValidator StartChoicesValidator = new();
 
     private readonly WorkspaceAccess _access;
+    private readonly AgentConnectors _connectors;
     private readonly IAgentLink _link;
     private readonly PrinterRouting _routing;
     private readonly PrinterSecretStore _secrets;
     private readonly PrintStartRecords _starts;
 
     public PrinterCommandsService(
-        WorkspaceAccess access, PrinterRouting routing, PrinterSecretStore secrets, IAgentLink link, PrintStartRecords starts)
+        WorkspaceAccess access, PrinterRouting routing, PrinterSecretStore secrets, IAgentLink link, AgentConnectors connectors, PrintStartRecords starts)
     {
         _access = access;
         _starts = starts;
         _routing = routing;
         _secrets = secrets;
         _link = link;
+        _connectors = connectors;
     }
 
     /// <summary>
@@ -51,7 +54,17 @@ public sealed class PrinterCommandsService
     public async Task<IReadOnlyList<ConnectorDescriptor>> GetConnectors(Guid userId, Guid agentId, CancellationToken cancellationToken)
     {
         await _access.RequireForAgent(userId, agentId, Permission.View, cancellationToken);
-        return (await _link.SendAsync(agentId, new GetConnectorsRequest(), cancellationToken)).Connectors;
+        return await _connectors.GetAsync(agentId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The connectors of every agent of the workspace, in one read. Unlike <see cref="GetConnectors"/>, an agent that is
+    /// offline is described as it was before, and one that is not known yet does not fail the others.
+    /// </summary>
+    public async Task<IReadOnlyList<AgentConnectorsResponse>> GetWorkspaceConnectors(Guid userId, Guid workspaceId, CancellationToken cancellationToken)
+    {
+        var agentIds = await _routing.AgentsIn(userId, workspaceId, Permission.View, cancellationToken);
+        return await Task.WhenAll(agentIds.Select(async id => new AgentConnectorsResponse(id, await _connectors.FindAsync(id, cancellationToken))));
     }
 
     public async Task DeleteFile(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken)

@@ -1,4 +1,5 @@
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
 
 using OctaGrid.Protocol.Printers;
@@ -13,6 +14,12 @@ public interface IPrinterCommandsClient
     /// </summary>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.AgentUnavailableException">The agent cannot be reached.</exception>
     Task<IReadOnlyList<ConnectorDescriptor>> GetConnectorsAsync(Guid agentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The connectors of every agent of a workspace in one call. An agent that is offline is described as it was when it
+    /// was last connected; one the backend does not know yet has no list.
+    /// </summary>
+    Task<IReadOnlyList<AgentConnectorsResponse>> GetWorkspaceConnectorsAsync(Guid workspaceId, CancellationToken cancellationToken);
 
     Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken);
 
