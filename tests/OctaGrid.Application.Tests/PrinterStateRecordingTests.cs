@@ -4,10 +4,12 @@ using Microsoft.Extensions.DependencyInjection;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Events;
 using OctaGrid.Application.Services;
+using OctaGrid.Application.Telemetry;
 using OctaGrid.Data.Events;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.AgentLink.Notifications;
+using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Application.Tests;
@@ -22,16 +24,20 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
 
     private readonly AgentLinkFixture _fixture = new();
     private readonly RecordingHandler _handler = new();
+    private readonly ConnectorPublisher _published;
     private readonly ServiceProvider _services;
     private IInterceptor? _meanwhile;
 
     public PrinterStateRecordingTests()
     {
+        _published = new ConnectorPublisher(_fixture.Connectors);
         var services = new ServiceCollection();
         services.AddScoped(sp => _fixture.NewContext(sp.GetRequiredService<OutboxDispatcher>(), interceptor: _meanwhile));
         services.AddScoped<PrinterStateService>();
         services.AddSingleton<IDomainEventHandler>(_handler);
         services.AddSingleton<IAgentLink>(_fixture.Link);
+        services.AddSingleton(_fixture.Connectors);
+        services.AddSingleton<IMessagePublisher>(_published);
         services.AddSingleton<OutboxDispatcher>();
         services.AddSingleton<PrinterStateRecorder>();
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
@@ -57,6 +63,23 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
     {
         _fixture.Link.Notify(_fixture.AgentId, change);
         await Recorder.RecordQueuedAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Reported_connectors_are_kept_before_clients_are_told_and_clients_are_told_only_of_changes()
+    {
+        using var listening = Recorder.Start();
+        foreach (var version in new[] { "1.0.0", "1.0.0", "2.0.0" })
+        {
+            _fixture.Link.Notify(_fixture.AgentId, new ConnectorsChanged([
+                new ConnectorDescriptor("acme.printer", "Acme", version, "Acme", ConnectorCapabilities.None, [new SettingField("url", "Address")])]));
+            await Recorder.RecordQueuedAsync(CancellationToken.None);
+        }
+
+        Assert.All(_published.Told, t => Assert.Equal(_fixture.AgentId, t.AgentId));
+        var read = await Task.WhenAll(_published.Told.Select(t => t.Read));
+        Assert.Equal(["1.0.0", "2.0.0"], read.Select(connectors => Assert.Single(connectors).Version));
+        Assert.Empty(_fixture.Link.Sent);
     }
 
     private List<PrintJob> Jobs()
@@ -716,5 +739,25 @@ public sealed class PrinterStateRecordingTests : IAsyncDisposable
         }
 
         public override DateTimeOffset GetUtcNow() => _now;
+    }
+
+    /// <summary>Reads the connectors the moment clients are told, as a client that answers at once.</summary>
+    private sealed class ConnectorPublisher : IMessagePublisher
+    {
+        private readonly AgentConnectors _connectors;
+
+        public ConnectorPublisher(AgentConnectors connectors)
+        {
+            _connectors = connectors;
+        }
+
+        public List<(Guid AgentId, Task<IReadOnlyList<ConnectorDescriptor>> Read)> Told { get; } = [];
+
+        public void Publish(EntityChanged entity)
+        {
+        }
+
+        public void Publish(AgentConnectorsChanged changed) =>
+            Told.Add((changed.AgentId, _connectors.GetAsync(changed.AgentId, CancellationToken.None)));
     }
 }

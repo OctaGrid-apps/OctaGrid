@@ -50,7 +50,7 @@ public sealed class PrintersServiceTests : IDisposable
         new(new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection).Options);
 
     private PrintersService NewService(OctaGridContext context) =>
-        new(context, TestAccess.For(context), Routing(context), Secrets(context), new DeclaredSecrets(TestAccess.For(context), new RecordingAgentLink()));
+        new(context, TestAccess.For(context), Routing(context), Secrets(context), new DeclaredSecrets(TestAccess.For(context), new AgentConnectors(new RecordingAgentLink())));
 
     private PrinterSecretStore Secrets(OctaGridContext context) => new(context, _protector);
 

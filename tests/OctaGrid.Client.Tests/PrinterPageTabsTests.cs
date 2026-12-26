@@ -5,6 +5,7 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Printers;
@@ -223,10 +224,13 @@ public class PrinterPageTabsTests
         public ConnectorCatalog Catalog()
         {
             var design = new DesignOctaGridClient();
-            var catalog = new ConnectorCatalog(this, new AgentDirectory(design, design));
+            var catalog = new ConnectorCatalog(this, design);
             catalog.Set(AgentId, ConnectorList.ToList());
             return catalog;
         }
+
+        public Task<IReadOnlyList<AgentConnectorsResponse>> GetWorkspaceConnectorsAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<IReadOnlyList<ConnectorDescriptor>> GetConnectorsAsync(Guid agentId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConnectorDescriptor>>(ConnectorList.ToList());

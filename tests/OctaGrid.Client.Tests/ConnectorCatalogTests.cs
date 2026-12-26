@@ -1,11 +1,12 @@
 using System.Threading.Channels;
+using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.DesignTime;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
-
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.Tests;
@@ -22,7 +23,7 @@ public sealed class ConnectorCatalogTests
     private static ConnectorCatalog NewCatalog(IPrinterCommandsClient? commands = null, TimeProvider? time = null)
     {
         var design = new DesignOctaGridClient();
-        return new ConnectorCatalog(commands ?? new DesignPrinterCommandsClient(), new AgentDirectory(design, design), time: time);
+        return new ConnectorCatalog(commands ?? new DesignPrinterCommandsClient(), design, time: time);
     }
 
     [Fact]
@@ -86,6 +87,78 @@ public sealed class ConnectorCatalogTests
         await Assert.ThrowsAsync<AgentUnavailableException>(() => catalog.RefreshAsync(Guid.NewGuid(), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task An_agent_that_is_not_known_keeps_what_was_read_and_one_that_is_gone_is_dropped()
+    {
+        var commands = new ConnectorsByAgent();
+        var catalog = NewCatalog(commands);
+        var gone = Guid.NewGuid();
+        catalog.Set(DesignOctaGridClient.DesignAgentId, [Bambu]);
+        catalog.Set(gone, [Moonraker]);
+
+        Assert.False(await catalog.RefreshAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal([Bambu], catalog.ForAgent(DesignOctaGridClient.DesignAgentId));
+        Assert.Empty(catalog.ForAgent(gone));
+    }
+
+    [Fact]
+    public async Task A_workspace_that_cannot_be_read_drops_nothing()
+    {
+        var commands = new ConnectorsByAgent { Fails = true };
+        var catalog = NewCatalog(commands);
+        catalog.Set(DesignOctaGridClient.DesignAgentId, [Bambu]);
+
+        Assert.False(await catalog.RefreshAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal([Bambu], catalog.ForAgent(DesignOctaGridClient.DesignAgentId));
+    }
+
+    [Fact]
+    public async Task A_read_that_began_before_a_change_does_not_undo_it()
+    {
+        var agentId = DesignOctaGridClient.DesignAgentId;
+        var held = new TaskCompletionSource();
+        var commands = new ConnectorsByAgent { Connectors = { [agentId] = [Bambu] }, WorkspaceAnswersAfter = held.Task };
+        var catalog = NewCatalog(commands);
+
+        var loading = catalog.RefreshAsync(TestContext.Current.CancellationToken);
+        commands.Connectors[agentId] = [Moonraker];
+        await catalog.RefreshAsync(agentId, TestContext.Current.CancellationToken);
+        held.SetResult();
+        await loading;
+
+        Assert.Equal([Moonraker], catalog.ForAgent(agentId));
+    }
+
+    [Fact]
+    public async Task An_agent_read_during_an_older_full_read_is_not_dropped_by_it()
+    {
+        var added = Guid.NewGuid();
+        var held = new TaskCompletionSource();
+        var commands = new ConnectorsByAgent { Connectors = { [DesignOctaGridClient.DesignAgentId] = [Bambu] }, WorkspaceAnswersAfter = held.Task };
+        var catalog = NewCatalog(commands);
+
+        var loading = catalog.RefreshAsync(TestContext.Current.CancellationToken);
+        commands.Connectors[added] = [Moonraker];
+        await catalog.RefreshAsync(added, TestContext.Current.CancellationToken);
+        held.SetResult();
+        await loading;
+
+        Assert.Equal([Moonraker], catalog.ForAgent(added));
+    }
+
+    [Fact]
+    public void A_change_of_an_agent_that_went_offline_meanwhile_is_still_read()
+    {
+        var agentId = Guid.NewGuid();
+        var catalog = NewCatalog(new ConnectorsByAgent { Connectors = { [agentId] = [Moonraker] }, Offline = true });
+
+        WeakReferenceMessenger.Default.Send(new AgentConnectorsChangedMessage(agentId));
+
+        Assert.Equal([Moonraker], catalog.ForAgent(agentId));
+    }
+
     /// <summary>Timers that fire only when a test fires them.</summary>
     private sealed class ManualTimers : TimeProvider
     {
@@ -132,9 +205,32 @@ public sealed class ConnectorCatalogTests
         public Dictionary<Guid, IReadOnlyList<ConnectorDescriptor>> Connectors { get; } = [];
 
         public Task<IReadOnlyList<ConnectorDescriptor>> GetConnectorsAsync(Guid agentId, CancellationToken cancellationToken) =>
-            Connectors.TryGetValue(agentId, out var connectors)
+            !Offline && Connectors.TryGetValue(agentId, out var connectors)
                 ? Task.FromResult(connectors)
                 : throw new AgentUnavailableException(agentId, "The agent is not connected.");
+
+        /// <summary>Whether the agents are offline: only the list of a workspace still describes them.</summary>
+        public bool Offline { get; init; }
+
+        /// <summary>Whether reading a workspace fails.</summary>
+        public bool Fails { get; init; }
+
+        /// <summary>Holds back the answer for a workspace, which is made when it is asked for.</summary>
+        public Task WorkspaceAnswersAfter { get; init; } = Task.CompletedTask;
+
+        public async Task<IReadOnlyList<AgentConnectorsResponse>> GetWorkspaceConnectorsAsync(Guid workspaceId, CancellationToken cancellationToken)
+        {
+            if (Fails)
+            {
+                throw new HttpRequestException("The backend cannot be reached.");
+            }
+
+            var answer = Connectors.Keys.Append(DesignOctaGridClient.DesignAgentId).Distinct()
+                .Select(id => new AgentConnectorsResponse(id, Connectors.GetValueOrDefault(id)))
+                .ToList();
+            await WorkspaceAnswersAfter.WaitAsync(cancellationToken);
+            return answer;
+        }
 
         public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
 

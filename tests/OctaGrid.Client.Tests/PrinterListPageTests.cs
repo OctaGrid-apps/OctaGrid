@@ -29,7 +29,7 @@ public class PrinterListPageTests
     private static readonly ConnectorDescriptor Other = new("other.printer", "Other", "1.0.0", "Other", ConnectorCapabilities.None, []);
 
     private readonly ApplicationState _appState = new(new InMemorySettingsStore()) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Lab" } };
-    private readonly ConnectorCatalog _catalog = new(new DesignPrinterCommandsClient(), new AgentDirectory(new DesignOctaGridClient(), new DesignOctaGridClient()));
+    private readonly ConnectorCatalog _catalog = new(new DesignPrinterCommandsClient(), new DesignOctaGridClient());
     private readonly PrintersClient _client = new();
     private readonly TelemetryClient _telemetry = new();
     private readonly PrinterWatcher _watcher;

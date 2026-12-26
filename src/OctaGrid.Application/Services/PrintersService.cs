@@ -50,7 +50,8 @@ public sealed class PrintersService
     /// Creates a printer. A user who may not read secrets saves only the ones its connector declares
     /// (<see cref="DeclaredSecrets"/>).
     /// </summary>
-    /// <exception cref="ValidationException">The request is not valid, or a secret is not declared or cannot be checked.</exception>
+    /// <exception cref="ValidationException">The request is not valid, a secret is not declared or cannot be checked, or a
+    /// setting is a secret.</exception>
     /// <exception cref="AgentUnavailableException">The agent cannot be reached to check the secrets.</exception>
     public async Task<PrinterResponse> Create(Guid userId, Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken)
     {
@@ -60,6 +61,7 @@ public sealed class PrintersService
         var agent = await _routing.AgentForNewPrinter(workspaceId, request.AgentId, cancellationToken);
 
         var printer = Printer.Create(workspaceId, request.Name, request.ConnectorId, request.Settings, request.Enabled, agent);
+        await _declaredSecrets.RequireNoneIn(request.Settings, printer.AgentId, printer.ConnectorId, cancellationToken);
         await _declaredSecrets.Require(userId, workspaceId, printer.AgentId, printer.ConnectorId, request.Secrets, cancellationToken);
         _secrets.Write(printer, PrinterSecrets.None.With(request.Secrets));
 
@@ -168,7 +170,7 @@ public sealed class PrintersService
     /// (<see cref="DeclaredSecrets"/>).
     /// </summary>
     /// <exception cref="ValidationException">The request is not valid, a saved secret has to be entered again, or a secret
-    /// is not declared or cannot be checked.</exception>
+    /// is not declared or cannot be checked, or a setting is a secret.</exception>
     /// <exception cref="ConflictException">The printer changed since the version the request was made from.</exception>
     /// <exception cref="AgentUnavailableException">The agent cannot be reached to check the secrets.</exception>
     public async Task<PrinterResponse> Update(Guid userId, Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken)
@@ -199,6 +201,7 @@ public sealed class PrintersService
             }
         }
 
+        await _declaredSecrets.RequireNoneIn(request.Settings!, printer.AgentId, request.ConnectorId!, cancellationToken);
         await _declaredSecrets.Require(userId, printer.WorkspaceId, printer.AgentId, request.ConnectorId!, request.Secrets, cancellationToken);
 
         // Drops the saved secrets when the connector changes: they belong to the connector they were entered for.

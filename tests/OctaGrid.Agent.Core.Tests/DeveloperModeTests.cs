@@ -431,6 +431,27 @@ public sealed class DeveloperModeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_reload_that_a_printer_breaks_off_still_reports_the_connectors_that_are_left()
+    {
+        Build(typeof(DevConnectorA));
+        var broken = new FakeConnector("acme.broken", _ => throw new InvalidOperationException("The connector cannot create a session."));
+        var printers = new List<PrinterProfile>();
+        var worker = new TestWorker(new FakeTelemetry(), () => printers, NewManager(new ConnectorRegistry().Add(broken)), timeProvider: new ManualTimeProvider());
+        await worker.SetDeveloperFolderAsync(DevFolder, CancellationToken.None);
+        printers.Add(new PrinterProfile(Guid.NewGuid(), "acme.broken", new Dictionary<string, string>()));
+        await Record.ExceptionAsync(() => worker.PushProfilesAsync(CancellationToken.None));
+        var reported = worker.ConnectorDescriptors;
+        Assert.Equal(2, reported.Count);
+        worker.ConnectorsChanged += () => reported = worker.ConnectorDescriptors;
+
+        Assert.NotNull(await Record.ExceptionAsync(() => worker.ReloadDeveloperExtensionsAsync(CancellationToken.None)));
+
+        Assert.Equal(worker.ConnectorDescriptors.Select(c => c.Id), reported.Select(c => c.Id));
+        Assert.Equal("acme.broken", Assert.Single(reported).Id);
+        await worker.DisposeAsync();
+    }
+
+    [Fact]
     public async Task The_automatic_reload_after_a_build_waits_for_the_agents_clock_and_restarts_the_session()
     {
         Build(typeof(DevConnectorA));

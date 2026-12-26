@@ -198,6 +198,7 @@ public sealed class AgentLinkTests : IDisposable
     {
         var connector = new ConnectorDescriptor("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, []);
         _fixture.Link.Connectors.Add(connector);
+        _fixture.ForgetConnectors();
 
         await using var context = _fixture.NewContext();
         var connectors = await Commands(context).GetConnectors(_fixture.UserId, _fixture.AgentId, CancellationToken.None);
@@ -310,7 +311,7 @@ public sealed class AgentLinkTests : IDisposable
     }
 
     private PrinterCommandsService Commands(Data.OctaGridContext context) =>
-        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
+        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, _fixture.Connectors, new PrintStartRecords(context));
 
     private SendingPublisher Publisher(Data.OctaGridContext context, AgentProfileRetries? retries = null) =>
         new(context, new AgentProfilePushes(Scopes(), retries ?? Retries()));
