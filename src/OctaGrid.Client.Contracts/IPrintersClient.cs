@@ -17,6 +17,7 @@ public interface IPrintersClient
 
     Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken);
 
+    /// <summary>The printers of a workspace, without <see cref="PrinterResponse.SecretKeys"/>.</summary>
     Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken);
 
     /// <summary>

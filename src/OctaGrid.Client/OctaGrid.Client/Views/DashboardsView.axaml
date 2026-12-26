@@ -146,6 +146,19 @@
                     Text="No printers match the selected filter." />
 
                 <controls:EmptyState
+                    Title="The dashboard could not be loaded"
+                    Grid.Row="2"
+                    Grid.ColumnSpan="2"
+                    Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
+                    IsVisible="{Binding HasError}"
+                    Message="{Binding ErrorMessage}">
+                    <Button
+                        Classes="primary"
+                        Command="{Binding LoadDataCommand}"
+                        Content="Try again" />
+                </controls:EmptyState>
+
+                <controls:EmptyState
                     Title="No printers yet"
                     Grid.Row="2"
                     Grid.ColumnSpan="2"

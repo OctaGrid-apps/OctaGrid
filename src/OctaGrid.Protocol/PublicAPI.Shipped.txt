@@ -1063,7 +1063,7 @@ OctaGrid.Protocol.Printers.PrinterResponse.AgentId.get -> System.Guid?
 OctaGrid.Protocol.Printers.PrinterResponse.AgentId.init -> void
 OctaGrid.Protocol.Printers.PrinterResponse.ConnectorId.get -> string!
 OctaGrid.Protocol.Printers.PrinterResponse.ConnectorId.init -> void
-OctaGrid.Protocol.Printers.PrinterResponse.Deconstruct(out System.Guid Id, out string! Name, out string! ConnectorId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, out System.Collections.Generic.IReadOnlyList<string!>! SecretKeys, out bool Enabled, out long Version, out System.Guid? AgentId, out OctaGrid.Extensions.Models.UniversalPrinterState? State) -> void
+OctaGrid.Protocol.Printers.PrinterResponse.Deconstruct(out System.Guid Id, out string! Name, out string! ConnectorId, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, out System.Collections.Generic.IReadOnlyList<string!>? SecretKeys, out bool Enabled, out long Version, out System.Guid? AgentId, out OctaGrid.Extensions.Models.UniversalPrinterState? State) -> void
 OctaGrid.Protocol.Printers.PrinterResponse.Enabled.get -> bool
 OctaGrid.Protocol.Printers.PrinterResponse.Enabled.init -> void
 OctaGrid.Protocol.Printers.PrinterResponse.Id.get -> System.Guid
@@ -1071,8 +1071,8 @@ OctaGrid.Protocol.Printers.PrinterResponse.Id.init -> void
 OctaGrid.Protocol.Printers.PrinterResponse.Name.get -> string!
 OctaGrid.Protocol.Printers.PrinterResponse.Name.init -> void
 OctaGrid.Protocol.Printers.PrinterResponse.PrinterResponse(OctaGrid.Protocol.Printers.PrinterResponse! original) -> void
-OctaGrid.Protocol.Printers.PrinterResponse.PrinterResponse(System.Guid Id, string! Name, string! ConnectorId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, System.Collections.Generic.IReadOnlyList<string!>! SecretKeys, bool Enabled, long Version, System.Guid? AgentId = null, OctaGrid.Extensions.Models.UniversalPrinterState? State = null) -> void
-OctaGrid.Protocol.Printers.PrinterResponse.SecretKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Protocol.Printers.PrinterResponse.PrinterResponse(System.Guid Id, string! Name, string! ConnectorId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, System.Collections.Generic.IReadOnlyList<string!>? SecretKeys, bool Enabled, long Version, System.Guid? AgentId = null, OctaGrid.Extensions.Models.UniversalPrinterState? State = null) -> void
+OctaGrid.Protocol.Printers.PrinterResponse.SecretKeys.get -> System.Collections.Generic.IReadOnlyList<string!>?
 OctaGrid.Protocol.Printers.PrinterResponse.SecretKeys.init -> void
 OctaGrid.Protocol.Printers.PrinterResponse.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 OctaGrid.Protocol.Printers.PrinterResponse.Settings.init -> void

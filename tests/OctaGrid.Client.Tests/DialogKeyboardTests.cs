@@ -447,7 +447,7 @@ public class DialogKeyboardTests
         var list = new PrinterListViewModel(
             printers, new PrinterPageTabsTests.RecordingNotifications(), new ApplicationState(new InMemorySettingsStore()), new PrinterPageTabsTests.FakeCommands());
         using var page = new Page(list);
-        var printer = new PrinterListItem(Guid.NewGuid(), "Voron", "acme.printer", "Acme", "10.0.0.1", new Dictionary<string, string>(), [], true, 1);
+        var printer = new PrinterListItem(Guid.NewGuid(), "Voron", "acme.printer", "Acme", "10.0.0.1", new Dictionary<string, string>(), true, 1);
 
         var deleting = list.DeletePrinterCommand.ExecuteAsync(printer);
         Page.Settle();
@@ -468,13 +468,15 @@ public class DialogKeyboardTests
         var agentId = new Guid("00000000-0000-0000-0000-000000000002");
         catalog.Set(new Guid("00000000-0000-0000-0000-000000000001"), [Connector("Old")]);
         catalog.Set(agentId, [Connector("New")]);
+        var client = new DashboardFilterTests.FakePrintersClient();
         var list = new PrinterListViewModel(
-            new DashboardFilterTests.FakePrintersClient(), new PrinterPageTabsTests.RecordingNotifications(),
+            client, new PrinterPageTabsTests.RecordingNotifications(),
             new ApplicationState(new InMemorySettingsStore()) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Lab" } },
             commands, connectors: catalog);
         using var page = new Page(list);
         var saved = new PrinterResponse(Guid.NewGuid(), "Voron", "acme.printer", new Dictionary<string, string>(), [], Enabled: false, Version: 1, agentId);
-        var printer = new PrinterListItem(saved.Id, saved.Name, saved.ConnectorId, "Acme", "", saved.Settings, [], false, 1) { Saved = saved };
+        client.Printers.Add(saved);
+        var printer = new PrinterListItem(saved.Id, saved.Name, saved.ConnectorId, "Acme", "", saved.Settings, false, 1) { Saved = saved };
 
         var editing = list.EditPrinterCommand.ExecuteAsync(printer);
         Page.Settle();
@@ -486,6 +488,22 @@ public class DialogKeyboardTests
 
         static ConnectorDescriptor Connector(string label) =>
             new("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, [new SettingField("host", label, Required: false)]);
+    });
+
+    [Fact]
+    public Task The_printer_form_knows_which_secrets_are_saved() => HeadlessUi.RunAsync(async () =>
+    {
+        var client = new DashboardFilterTests.FakePrintersClient(("Voron", "acme.printer"));
+        client.Printers[0] = client.Printers[0] with { SecretKeys = ["token"] };
+        var list = await PrinterList(client, new SettingField("token", "Token", Secret: true));
+        using var page = new Page(list);
+
+        var editing = list.EditPrinterCommand.ExecuteAsync(list.Printers[0]);
+
+        Assert.True(OpenForm(page).Item.Fields.Single().HasSavedValue);
+
+        page.Press(Key.Escape);
+        await editing;
     });
 
     [Fact]
@@ -593,11 +611,11 @@ public class DialogKeyboardTests
         Assert.False(form.HasSaveError);
     });
 
-    private static async Task<PrinterListViewModel> PrinterList(IPrintersClient client)
+    private static async Task<PrinterListViewModel> PrinterList(IPrintersClient client, params SettingField[] settings)
     {
         var commands = new PrinterPageTabsTests.FakeCommands();
         commands.ConnectorList.Clear();
-        commands.ConnectorList.Add(new ConnectorDescriptor("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, []));
+        commands.ConnectorList.Add(new ConnectorDescriptor("acme.printer", "Acme", "1.0.0", "Acme", ConnectorCapabilities.None, settings));
         var list = new PrinterListViewModel(
             client, new PrinterPageTabsTests.RecordingNotifications(),
             new ApplicationState(new InMemorySettingsStore()) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Lab" } },
@@ -652,7 +670,7 @@ public class DialogKeyboardTests
     public Task An_export_asks_for_custom_actions_only_in_expert_mode_and_with_permission(bool maySend, bool expert, bool expected) => HeadlessUi.RunAsync(async () =>
     {
         using var page = new Page();
-        var printer = new PrinterListItem(Guid.NewGuid(), "Voron", "acme.printer", "Acme", "10.0.0.1", new Dictionary<string, string>(), [], true, 1);
+        var printer = new PrinterListItem(Guid.NewGuid(), "Voron", "acme.printer", "Acme", "10.0.0.1", new Dictionary<string, string>(), true, 1);
         var permissions = PrinterImportTests.PermissionsWith(maySend ? [Permission.SendCommands] : [Permission.View]);
         var export = new ExportPrintersViewModel([printer], permissions, expert);
         Assert.False(export.IncludeActions);

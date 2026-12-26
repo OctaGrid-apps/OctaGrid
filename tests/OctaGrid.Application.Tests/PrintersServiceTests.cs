@@ -151,8 +151,29 @@ public sealed class PrintersServiceTests : IDisposable
 
         Assert.Equal("printer.local:7125", loaded.Settings["url"]);
         Assert.Equal(["token"], loaded.SecretKeys);
-        Assert.Equal(["token"], listed.SecretKeys);
+        Assert.Null(listed.SecretKeys);
         Assert.Equal("t\"o'k\\en", SavedSecrets(created.Id)["token"]);
+    }
+
+    [Fact]
+    public async Task Listing_printers_decrypts_no_secrets()
+    {
+        var created = await CreatePrinter();
+
+        await using var context = NewContext();
+        var service = new PrintersService(
+            context, TestAccess.For(context), Routing(context), new PrinterSecretStore(context, new RefusingProtector()),
+            new DeclaredSecrets(TestAccess.For(context), new AgentConnectors(new RecordingAgentLink())));
+        var listed = Assert.Single(await service.GetPrintersList(_userId, _workspaceId, new GetPrintersQuery(null), CancellationToken.None));
+
+        Assert.Equal(created.Id, listed.Id);
+    }
+
+    private sealed class RefusingProtector : ISecretProtector
+    {
+        public string Protect(string plaintext, string purpose) => throw new InvalidOperationException("Nothing is to be encrypted.");
+
+        public string Unprotect(string protectedText, string purpose) => throw new InvalidOperationException("Nothing is to be decrypted.");
     }
 
     [Fact]
@@ -163,7 +184,7 @@ public sealed class PrintersServiceTests : IDisposable
         await using var context = NewContext();
         var loaded = await NewService(context).GetPrinter(_userId, _workspaceId, created.Id, CancellationToken.None);
 
-        Assert.Empty(loaded.SecretKeys);
+        Assert.Empty(loaded.SecretKeys!);
         Assert.Empty(SavedSecrets(created.Id));
     }
 
@@ -172,7 +193,7 @@ public sealed class PrintersServiceTests : IDisposable
     {
         var created = await CreatePrinter(secrets: new Dictionary<string, string> { ["apiKey"] = "" });
 
-        Assert.Empty(created.SecretKeys);
+        Assert.Empty(created.SecretKeys!);
         Assert.Empty(SavedSecrets(created.Id));
     }
 
@@ -241,7 +262,7 @@ public sealed class PrintersServiceTests : IDisposable
         var profile = Assert.Single(await Profiles(context).ForAgent(_agentId, CancellationToken.None));
         Assert.Null(profile.Get("apiKey"));
         // The form must not claim a secret is saved when it can no longer be read.
-        Assert.Empty((await service.GetPrinter(_userId, _workspaceId, created.Id, CancellationToken.None)).SecretKeys);
+        Assert.Empty((await service.GetPrinter(_userId, _workspaceId, created.Id, CancellationToken.None)).SecretKeys!);
 
         var updated = await service.Update(
             _userId,
@@ -321,7 +342,7 @@ public sealed class PrintersServiceTests : IDisposable
         Assert.Equal("octagrid.moonraker", loaded.ConnectorId);
         Assert.Equal("10.0.0.9", loaded.Settings["url"]);
         Assert.DoesNotContain("serialNumber", loaded.Settings.Keys);
-        Assert.Empty(loaded.SecretKeys);
+        Assert.Empty(loaded.SecretKeys!);
         Assert.Empty(SavedSecrets(created.Id));
     }
 

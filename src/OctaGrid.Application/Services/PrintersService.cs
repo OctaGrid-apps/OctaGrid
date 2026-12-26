@@ -126,23 +126,22 @@ public sealed class PrintersService
     {
         await _access.Require(userId, workspaceId, Permission.View, cancellationToken);
 
-        var response = await _context.Printers
+        // Without the secret names: finding them would decrypt the secrets of every printer.
+        return await _context.Printers
             .AsNoTracking()
             .WhereIf(query.Enabled.HasValue, p => p.Enabled == query.Enabled!.Value)
             .Where(p => p.WorkspaceId == workspaceId)
             .Select(p =>
-                new PrinterRow(p.Id,
+                new PrinterResponse(p.Id,
                     p.Name,
                     p.ConnectorId,
                     p.Settings,
-                    p.ProtectedSecrets,
-                    p.Status != null ? p.Status.State : null,
+                    null,
                     p.Enabled,
                     p.Version,
-                    p.AgentId))
+                    p.AgentId,
+                    p.Status != null ? p.Status.State : null))
             .ToListAsync(cancellationToken);
-
-        return response.Select(MapToResponse).ToList();
     }
 
     public async Task SetEnabled(Guid userId, Guid printerId, bool state, CancellationToken cancellationToken)

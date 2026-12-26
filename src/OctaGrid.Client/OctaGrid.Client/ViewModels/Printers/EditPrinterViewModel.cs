@@ -211,7 +211,7 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         }
     }
 
-    public bool CanTestPritnerConnection() => Item.CanTestConnection();
+    public bool CanTestPrinterConnection() => Item.CanTestConnection();
 
     /// <summary>True when one of the connectors can look for printers on the network.</summary>
     public bool CanDiscoverPrinters => Connectors.Any(c => c.Capabilities.HasFlag(ConnectorCapabilities.Discovery));
@@ -501,11 +501,11 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         if (e.PropertyName is nameof(Item.ConnectorId))
         {
             OnPropertyChanged(nameof(SelectedConnectorId));
-            OnPropertyChanged(nameof(CanTestPritnerConnection));
+            OnPropertyChanged(nameof(CanTestPrinterConnection));
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanTestPritnerConnection))]
+    [RelayCommand(CanExecute = nameof(CanTestPrinterConnection))]
     private async Task TestConnection(CancellationToken cancellationToken)
     {
         IsTesting = true;

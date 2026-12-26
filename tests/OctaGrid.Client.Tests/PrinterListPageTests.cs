@@ -114,6 +114,27 @@ public class PrinterListPageTests
     }
 
     [Fact]
+    public async Task A_printer_whose_workspace_was_left_while_it_was_read_is_not_edited()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _client.Add("Voron");
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            var window = Show(vm);
+            var read = _client.HoldNextRead();
+
+            var editing = vm.EditPrinterCommand.ExecuteAsync(vm.Printers[0]);
+            _appState.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Other" };
+            read.SetResult();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(editing.IsCompletedSuccessfully);
+            window.Close();
+        });
+    }
+
+    [Fact]
     public async Task Switching_a_printer_locks_only_its_row_until_it_is_saved()
     {
         await HeadlessUi.RunAsync(async () =>

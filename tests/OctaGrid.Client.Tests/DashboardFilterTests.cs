@@ -40,7 +40,8 @@ public class DashboardFilterTests
                 throw failure;
             }
 
-            var printers = _printers.ToList();
+            // Like the backend: a list does not say which secrets are saved.
+            var printers = _printers.Select(p => p with { SecretKeys = null }).ToList();
             var hold = HoldNextList;
             HoldNextList = null;
             if (hold is not null)

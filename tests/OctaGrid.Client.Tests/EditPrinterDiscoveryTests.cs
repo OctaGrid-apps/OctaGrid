@@ -105,10 +105,10 @@ public class EditPrinterDiscoveryTests
     {
         var p2s = new PrinterListItem(
             Guid.NewGuid(), "P2S-1", "acme.bambu", "Bambu Lab (LAN mode)", "192.168.1.140",
-            new Dictionary<string, string> { ["url"] = "192.168.1.140", ["serialNumber"] = "22E8BJ620700748" }, [], true, 1);
+            new Dictionary<string, string> { ["url"] = "192.168.1.140", ["serialNumber"] = "22E8BJ620700748" }, true, 1);
         var klipperAtSameAddress = new PrinterListItem(
             Guid.NewGuid(), "Voron", "acme.klipper", "Klipper", "192.168.1.115",
-            new Dictionary<string, string> { ["url"] = "192.168.1.115" }, [], true, 1);
+            new Dictionary<string, string> { ["url"] = "192.168.1.115" }, true, 1);
         var commands = new PrinterPageTabsTests.FakeCommands
         {
             Discover = _ => Task.FromResult<IReadOnlyList<DiscoveredPrinter>>(
@@ -142,7 +142,7 @@ public class EditPrinterDiscoveryTests
     {
         var saved = new PrinterListItem(
             Guid.NewGuid(), "P2S-1", "acme.bambu", "Bambu Lab (LAN mode)", "192.168.1.102",
-            new Dictionary<string, string> { ["url"] = "192.168.1.102" }, [], true, 1);
+            new Dictionary<string, string> { ["url"] = "192.168.1.102" }, true, 1);
         var commands = new PrinterPageTabsTests.FakeCommands
         {
             Discover = _ => Task.FromResult<IReadOnlyList<DiscoveredPrinter>>([Found("3DP-22E-748", "192.168.1.102", "22E8BJ620700748")]),
@@ -189,7 +189,7 @@ public class EditPrinterDiscoveryTests
     {
         var saved = new PrinterListItem(
             Guid.NewGuid(), "P2S-1", "acme.bambu", "Bambu Lab (LAN mode)", "192.168.1.101",
-            new Dictionary<string, string> { ["url"] = "192.168.1.101", ["serialNumber"] = "22E8BJ620800191" }, [], true, 1);
+            new Dictionary<string, string> { ["url"] = "192.168.1.101", ["serialNumber"] = "22E8BJ620800191" }, true, 1);
         var commands = new PrinterPageTabsTests.FakeCommands
         {
             Discover = _ => Task.FromResult<IReadOnlyList<DiscoveredPrinter>>(
@@ -224,7 +224,7 @@ public class EditPrinterDiscoveryTests
     {
         var saved = new PrinterListItem(
             Guid.NewGuid(), "P2S-1", "acme.bambu", "Bambu Lab (LAN mode)", "192.168.1.102",
-            new Dictionary<string, string> { ["url"] = "192.168.1.102", ["serialNumber"] = "22E8BJ620700748" }, [], true, 1);
+            new Dictionary<string, string> { ["url"] = "192.168.1.102", ["serialNumber"] = "22E8BJ620700748" }, true, 1);
         var commands = new PrinterPageTabsTests.FakeCommands
         {
             Discover = _ => Task.FromResult<IReadOnlyList<DiscoveredPrinter>>(
