@@ -156,6 +156,10 @@ public sealed class AgentProfilePushesTests : IAsyncDisposable
 
         public IReadOnlyCollection<EntityChanged> Messages => _messages;
 
+        public void Publish(AgentConnectorsChanged changed)
+        {
+        }
+
         public void Publish(EntityChanged entity) => _messages.Enqueue(entity);
     }
 

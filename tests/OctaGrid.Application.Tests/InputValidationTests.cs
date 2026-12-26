@@ -255,7 +255,7 @@ public sealed class InputValidationTests : IDisposable
             : FileCalls[call](service, _fixture.UserId, printerId, name);
 
     private PrinterCommandsService Commands(OctaGridContext context) =>
-        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
+        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, _fixture.Connectors, new PrintStartRecords(context));
 
     private static string? NameIn(object request) => request switch
     {

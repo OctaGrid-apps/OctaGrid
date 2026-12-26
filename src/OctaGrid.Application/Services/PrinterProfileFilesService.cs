@@ -36,7 +36,7 @@ public sealed class PrinterProfileFilesService
     private readonly WorkspaceAccess _access;
     private readonly OctaGridContext _context;
     private readonly DeclaredSecrets _declaredSecrets;
-    private readonly IAgentLink _link;
+    private readonly AgentConnectors _connectors;
     private readonly ILogger<PrinterProfileFilesService> _logger;
     private readonly PrinterRouting _routing;
     private readonly PrinterSecretStore _secrets;
@@ -48,7 +48,7 @@ public sealed class PrinterProfileFilesService
         PrinterRouting routing,
         PrinterSecretStore secrets,
         DeclaredSecrets declaredSecrets,
-        IAgentLink link,
+        AgentConnectors connectors,
         ILogger<PrinterProfileFilesService>? logger = null,
         TimeProvider? time = null)
     {
@@ -57,7 +57,7 @@ public sealed class PrinterProfileFilesService
         _routing = routing;
         _secrets = secrets;
         _declaredSecrets = declaredSecrets;
-        _link = link;
+        _connectors = connectors;
         _logger = logger ?? NullLogger<PrinterProfileFilesService>.Instance;
         _time = time ?? TimeProvider.System;
     }
@@ -226,7 +226,7 @@ public sealed class PrinterProfileFilesService
 
         var connectors = agent is null
             ? null
-            : (await _link.SendAsync(agent.Id, new GetConnectorsRequest(), cancellationToken)).Connectors;
+            : await _connectors.GetAsync(agent.Id, cancellationToken);
 
         var existing = (await _context.Printers
                 .AsNoTracking()

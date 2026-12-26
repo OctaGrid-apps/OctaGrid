@@ -74,7 +74,7 @@ public sealed class BackendRuntimeTests : IDisposable
     }
 
     private BackendRuntime Runtime(params IBackendLoop[] loops) =>
-        new(loops, new PrinterStateRecorder(_fixture.Link, new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>()));
+        new(loops, new PrinterStateRecorder(_fixture.Link, new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), _fixture.Connectors, new NoClients()));
 
     /// <summary>Stops only when the test lets it, as a loop that finishes what it is doing.</summary>
     private sealed class HeldLoop : IBackendLoop

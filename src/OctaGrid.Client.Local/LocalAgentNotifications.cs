@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Application.Agents;
+using OctaGrid.Application.Events;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Notifications;
@@ -10,7 +11,8 @@ namespace OctaGrid.Client.Local;
 
 /// <summary>
 /// Passes what the local agent reports on to the UI: telemetry, recorded events, console lines and changed
-/// actions go to the client's message handler, and a changed connector list tells the client to read the agent's connectors again.
+/// actions go to the client's message handler. Changed connectors do not: the backend keeps them first and then tells
+/// the clients itself (<see cref="PrinterStateRecorder"/>).
 /// Telemetry and events are read from separate channels, so a burst of telemetry never delays an event.
 /// </summary>
 internal sealed class LocalAgentNotifications
@@ -76,10 +78,6 @@ internal sealed class LocalAgentNotifications
 
             case PrinterActionsChanged changed:
                 _messageHandler.Handle(changed);
-                break;
-
-            case ConnectorsChanged:
-                _messageHandler.Handle(new AgentConnectorsChanged(envelope.AgentId));
                 break;
         }
     }

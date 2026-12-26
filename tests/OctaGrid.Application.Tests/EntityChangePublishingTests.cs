@@ -32,6 +32,7 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         services.AddScoped<PrinterRouting>();
         services.AddScoped<PrinterSecretStore>();
         services.AddSingleton<IAgentLink>(_fixture.Link);
+        services.AddSingleton(_fixture.Connectors);
         services.AddScoped<DeclaredSecrets>();
         services.AddScoped<PrintersService>();
         services.AddScoped<WorkspacesService>();
@@ -273,6 +274,10 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
                     return _messages.ToList();
                 }
             }
+        }
+
+        public void Publish(AgentConnectorsChanged changed)
+        {
         }
 
         public void Publish(EntityChanged entity)

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Agents;
 
 namespace OctaGrid.Client.Services;
 
@@ -19,8 +20,8 @@ public sealed class ConnectorCatalogChanged
 
 /// <summary>
 /// The connectors of every agent the user can see, kept so views can name a printer's connector and check its
-/// capabilities without waiting. Each agent has its own set (extensions are installed per agent), so they are read
-/// per agent and read again when an agent reports that its set changed.
+/// capabilities without waiting. Each agent has its own set (extensions are installed per agent), so they are kept
+/// per agent, and one agent is read again when the backend says that its set changed.
 /// <para>
 /// Use it from the UI thread. Its refreshes start there (at startup, and from the message the client's message
 /// handler posts there), so they finish there and <see cref="ConnectorCatalogChanged"/> reaches view models on it.
@@ -35,19 +36,21 @@ public sealed class ConnectorCatalog
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(1);
 
     private readonly IPrinterCommandsClient _commands;
-    private readonly AgentDirectory _directory;
+    private readonly Dictionary<Guid, long> _keptReads = [];
     private readonly ILogger<ConnectorCatalog> _logger;
     private readonly TimeProvider _time;
+    private readonly IWorkspacesClient _workspaces;
     private volatile ImmutableDictionary<Guid, IReadOnlyList<ConnectorDescriptor>> _byAgent = [];
+    private long _reads;
 
     public ConnectorCatalog(
         IPrinterCommandsClient commands,
-        AgentDirectory directory,
+        IWorkspacesClient workspaces,
         ILogger<ConnectorCatalog>? logger = null,
         TimeProvider? time = null)
     {
         _commands = commands;
-        _directory = directory;
+        _workspaces = workspaces;
         _logger = logger ?? NullLogger<ConnectorCatalog>.Instance;
         _time = time ?? TimeProvider.System;
         WeakReferenceMessenger.Default.Register<AgentConnectorsChangedMessage>(this, (_, message) => _ = RefreshQuietlyAsync(message.AgentId));
@@ -80,8 +83,8 @@ public sealed class ConnectorCatalog
     public IReadOnlyList<ConnectorDescriptor> ForAgent(Guid agentId) => _byAgent.GetValueOrDefault(agentId, []);
 
     /// <summary>
-    /// Reads the connectors of every agent the user can see, and reads again with a growing delay until the agent
-    /// list and every agent could be read, or until cancelled.
+    /// Reads the connectors of every agent the user can see, and reads again with a growing delay until those of
+    /// every agent are known, or until cancelled.
     /// </summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
@@ -94,66 +97,107 @@ public sealed class ConnectorCatalog
     }
 
     /// <summary>
-    /// Reads the connectors of every agent the user can see. An agent that cannot be reached keeps what was read
-    /// from it before, so one offline agent does not hide the connectors of the others.
+    /// Reads the connectors of every agent the user can see, one call per workspace. An agent the backend does not know
+    /// the connectors of keeps what was read before, so one offline agent does not hide the connectors of the others.
     /// </summary>
-    /// <returns>True when the agent list and every agent could be read.</returns>
+    /// <returns>True when every workspace could be read and the connectors of every agent are known.</returns>
     public async Task<bool> RefreshAsync(CancellationToken cancellationToken)
     {
-        IReadOnlyList<AgentChoice> agents;
+        var read = ++_reads;
+        var known = new HashSet<Guid>();
+        var complete = true;
+        var allRead = true;
         try
         {
-            agents = await _directory.GetAgentsAsync(cancellationToken);
+            foreach (var workspace in await _workspaces.GetWorkspaceListAsync(cancellationToken))
+            {
+                if (await ReadWorkspaceAsync(workspace.Id, cancellationToken) is not { } agents)
+                {
+                    allRead = false;
+                    continue;
+                }
+
+                foreach (var agent in agents)
+                {
+                    known.Add(agent.AgentId);
+                    if (agent.Connectors is { } connectors)
+                    {
+                        Keep(agent.AgentId, connectors, read);
+                    }
+                    else
+                    {
+                        complete = false;
+                    }
+                }
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Could not read the agents to load their connectors");
+            _logger.LogWarning(ex, "Could not read the workspaces to load the connectors of their agents");
             return false;
         }
 
-        var complete = true;
-        foreach (var agent in agents)
+        if (allRead)
         {
-            complete &= await RefreshQuietlyAsync(agent.Id, notify: false, cancellationToken: cancellationToken);
+            _byAgent = _byAgent.RemoveRange(_byAgent.Keys.Where(id => !known.Contains(id) && _keptReads.GetValueOrDefault(id) <= read));
         }
 
-        var known = agents.Select(a => a.Id).ToHashSet();
-        _byAgent = _byAgent.RemoveRange(_byAgent.Keys.Where(id => !known.Contains(id)));
         Notify();
-        return complete;
+        return complete && allRead;
     }
 
     /// <summary>Reads the connectors of one agent again.</summary>
     public async Task RefreshAsync(Guid agentId, CancellationToken cancellationToken)
     {
-        Set(agentId, await _commands.GetConnectorsAsync(agentId, cancellationToken));
+        var read = ++_reads;
+        Keep(agentId, await _commands.GetConnectorsAsync(agentId, cancellationToken), read);
+        Notify();
     }
 
     /// <summary>Replaces what is known about one agent's connectors.</summary>
     public void Set(Guid agentId, IReadOnlyList<ConnectorDescriptor> connectors)
     {
         ArgumentNullException.ThrowIfNull(connectors);
-        _byAgent = _byAgent.SetItem(agentId, connectors);
+        Keep(agentId, connectors, ++_reads);
         Notify();
     }
 
-    private async Task<bool> RefreshQuietlyAsync(Guid agentId, bool notify = true, CancellationToken cancellationToken = default)
+    private async Task<IReadOnlyList<AgentConnectorsResponse>?> ReadWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken)
     {
         try
         {
-            var connectors = await _commands.GetConnectorsAsync(agentId, cancellationToken);
-            _byAgent = _byAgent.SetItem(agentId, connectors);
-            if (notify)
-            {
-                Notify();
-            }
-
-            return true;
+            return await _commands.GetWorkspaceConnectorsAsync(workspaceId, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            _logger.LogWarning(ex, "Could not read the connectors of the agents in workspace {WorkspaceId}", workspaceId);
+            return null;
+        }
+    }
+
+    private async Task RefreshQuietlyAsync(Guid agentId)
+    {
+        try
+        {
+            await RefreshAsync(agentId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
             _logger.LogWarning(ex, "Could not read the connectors of agent {AgentId}", agentId);
-            return false;
+
+            // The agent can have gone offline since, and it is not announced again when it returns with the same
+            // connectors. The list of its workspace still has them.
+            await RefreshAsync(CancellationToken.None);
+        }
+    }
+
+    // Reads overlap: one that began before an agent's change can end after the read that the change caused.
+    private void Keep(Guid agentId, IReadOnlyList<ConnectorDescriptor> connectors, long read)
+    {
+        if (read >= _keptReads.GetValueOrDefault(agentId))
+        {
+            _keptReads[agentId] = read;
+            _byAgent = _byAgent.SetItem(agentId, connectors);
         }
     }
 

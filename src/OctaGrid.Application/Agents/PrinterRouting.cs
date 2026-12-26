@@ -63,6 +63,20 @@ public sealed class PrinterRouting
         return (printer.AgentId, permissions);
     }
 
+    /// <summary>The agents of the workspace.</summary>
+    /// <exception cref="AuthenticationException">The user is not a member of the workspace.</exception>
+    /// <exception cref="ForbiddenException">The user lacks <paramref name="permission"/> there.</exception>
+    public async Task<IReadOnlyList<Guid>> AgentsIn(Guid userId, Guid workspaceId, Permission permission, CancellationToken cancellationToken)
+    {
+        await _access.Require(userId, workspaceId, permission, cancellationToken);
+        return await _context.Agents
+            .AsNoTracking()
+            .Where(a => a.WorkspaceId == workspaceId)
+            .OrderBy(a => a.Id)
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     /// <summary>The name of a user, as the agent records who asked for something; null when there is no such user.</summary>
     public async Task<string?> UserNameOf(Guid userId, CancellationToken cancellationToken) =>
         await _context.Users

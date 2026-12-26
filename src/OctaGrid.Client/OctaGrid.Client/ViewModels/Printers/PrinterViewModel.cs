@@ -15,6 +15,7 @@ public partial class PrinterViewModel : ViewModelValidatorBase
     private const string EnterSecretAgain = "The connection settings or another secret changed. Enter this again, or undo the change.";
 
     private readonly Printer _original;
+    private string? _fieldsConnectorId;
     private IReadOnlyList<ConnectorDescriptor> _connectors = [];
 
     public PrinterViewModel(Printer printer)
@@ -189,8 +190,9 @@ public partial class PrinterViewModel : ViewModelValidatorBase
         }
     }
 
+    // A saved setting that the connector declares as a secret now counts as a change: the backend refuses it as a setting.
     private bool ConnectionChanged() => Fields.Any(f => f.IsSecret
-        ? f.IsSavedValueRemoved || !string.IsNullOrWhiteSpace(f.Value)
+        ? f.IsSavedValueRemoved || !string.IsNullOrWhiteSpace(f.Value) || !string.IsNullOrWhiteSpace(_original.Settings.GetValueOrDefault(f.Key))
         : (f.Value ?? string.Empty).Trim() != (_original.Settings.GetValueOrDefault(f.Key) ?? DefaultOf(f.Field)).Trim());
 
     private bool SendsSavedSettings() => MustReenterSecrets && SavedPrinterId is not null && !ConnectionChanged();
@@ -252,11 +254,20 @@ public partial class PrinterViewModel : ViewModelValidatorBase
         OnPropertyChanged(nameof(Connector));
     }
 
+    private bool IsTypedSecret(SettingFieldViewModel field) =>
+        !string.IsNullOrWhiteSpace(field.Value) && field.Value != _original.Settings.GetValueOrDefault(field.Key);
+
     private void RebuildFields()
     {
         // Values already typed win over the saved ones, so switching connector keeps shared inputs
-        // (such as the printer address) instead of asking for them again.
-        var typed = Fields.ToDictionary(f => f.Key, f => f.Value);
+        // (such as the printer address) instead of asking for them again. A secret that was filled in from the saved
+        // printer belongs to its connector and is not carried to another one. The key includes whether the field is a
+        // secret, so a secret never ends up in a setting, which is saved as plain text.
+        var connectorChanged = !string.Equals(_fieldsConnectorId, ConnectorId, StringComparison.OrdinalIgnoreCase);
+        var typed = Fields
+            .Where(f => !connectorChanged || !f.IsSecret || IsTypedSecret(f))
+            .ToDictionary(f => (f.Key, f.IsSecret), f => f.Value);
+        _fieldsConnectorId = ConnectorId;
 
         foreach (var field in Fields)
         {
@@ -274,16 +285,21 @@ public partial class PrinterViewModel : ViewModelValidatorBase
 
         // Saved secrets belong to the saved connector; after switching to another one they no longer apply.
         var connectorIsSaved = string.Equals(connector.Id, _original.ConnectorId, StringComparison.OrdinalIgnoreCase);
+        var savedConnector = _connectors.FirstOrDefault(c => string.Equals(c.Id, _original.ConnectorId, StringComparison.OrdinalIgnoreCase));
 
         foreach (var setting in connector.Settings)
         {
-            var value = typed.GetValueOrDefault(setting.Key)
-                        ?? (setting.Secret ? string.Empty : null)
-                        ?? _original.Settings.GetValueOrDefault(setting.Key)
-                        ?? DefaultOf(setting);
-
             // A saved secret is never sent to the client, so its input starts empty and means "keep it".
             var hasSavedValue = setting.Secret && connectorIsSaved && _original.SavedSecretKeys.Contains(setting.Key);
+
+            // A value saved as a setting before the connector declared it as a secret is filled in, so that saving the
+            // printer turns it into a secret instead of losing it. Another connector does not get it.
+            var usesSavedSetting = setting.Secret
+                ? connectorIsSaved && !hasSavedValue
+                : savedConnector?.Settings.Any(s => s.Secret && s.Key == setting.Key) != true;
+            var value = typed.GetValueOrDefault((setting.Key, setting.Secret))
+                        ?? (usesSavedSetting ? _original.Settings.GetValueOrDefault(setting.Key) : null)
+                        ?? (setting.Secret ? string.Empty : DefaultOf(setting));
             var field = new SettingFieldViewModel(setting, value, hasSavedValue);
             field.PropertyChanged += OnFieldPropertyChanged;
             Fields.Add(field);

@@ -3,6 +3,7 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
 
 using OctaGrid.Protocol.Printers;
@@ -73,6 +74,9 @@ public class PrinterEventsViewModelTests
                 : Stored.Where(e => e.Sequence > afterSequence).Take(limit).ToList();
             return new PrinterEventPage(events, latest, Truncated, HistoryId);
         }
+
+        public Task<IReadOnlyList<AgentConnectorsResponse>> GetWorkspaceConnectorsAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<IReadOnlyList<ConnectorDescriptor>> GetConnectorsAsync(Guid agentId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConnectorDescriptor>>([]);

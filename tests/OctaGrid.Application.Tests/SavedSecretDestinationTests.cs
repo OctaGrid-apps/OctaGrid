@@ -72,7 +72,7 @@ public sealed class SavedSecretDestinationTests : IDisposable
         await using var context = _fixture.NewContext();
         var access = TestAccess.For(context);
         var service = new PrinterCommandsService(
-            access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
+            access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, _fixture.Connectors, new PrintStartRecords(context));
         await service.TestConnection(userId, _fixture.WorkspaceId, Connector, settings, printerId, agentId, None);
     }
 

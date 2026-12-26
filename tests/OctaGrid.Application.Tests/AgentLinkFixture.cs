@@ -32,6 +32,8 @@ internal sealed class AgentLinkFixture : IDisposable
 
     public AgentLinkFixture()
     {
+        Connectors = new AgentConnectors(Link);
+        Connectors.Report(AgentId, Link.Connectors);
         _connection.Open();
         using var context = NewContext();
         context.Database.EnsureCreated();
@@ -45,6 +47,9 @@ internal sealed class AgentLinkFixture : IDisposable
     public Guid AgentId { get; } = Guid.NewGuid();
 
     public RecordingAgentLink Link { get; } = new();
+
+    /// <summary>What the backend knows of the agents' connectors: <see cref="AgentId"/> reported them when it connected.</summary>
+    public AgentConnectors Connectors { get; private set; }
 
     public Guid UserId { get; } = Guid.NewGuid();
 
@@ -60,6 +65,9 @@ internal sealed class AgentLinkFixture : IDisposable
         TestData.AddMember(context, WorkspaceId, user.Id, role);
         return user.Id;
     }
+
+    /// <summary>As after a restart of the backend, before any agent reported its connectors.</summary>
+    public void ForgetConnectors() => Connectors = new AgentConnectors(Link);
 
     /// <summary>Another agent in the test workspace.</summary>
     public Guid AddAgent()
@@ -121,12 +129,12 @@ internal sealed class AgentLinkFixture : IDisposable
     public PrinterSecretStore Secrets(OctaGridContext context) => new(context, _protector);
 
     public PrinterProfileFilesService ProfileFiles(OctaGridContext context, TimeProvider? time = null) =>
-        new(context, TestAccess.For(context), Routing(context), Secrets(context), Declared(context), Link, time: time);
+        new(context, TestAccess.For(context), Routing(context), Secrets(context), Declared(context), Connectors, time: time);
 
     public PrinterActionSettingsService ActionSettings(OctaGridContext context, WorkspaceAccess? access = null, TimeProvider? time = null) =>
         new(context, access ?? TestAccess.For(context), Routing(context), Link, new AgentProfilesService(Profiles(context), Link, new AgentPushGate()), time);
 
-    private DeclaredSecrets Declared(OctaGridContext context) => new(TestAccess.For(context), Link);
+    private DeclaredSecrets Declared(OctaGridContext context) => new(TestAccess.For(context), Connectors);
 
     public PrinterProfiles Profiles(OctaGridContext context) => new(context, Secrets(context));
 

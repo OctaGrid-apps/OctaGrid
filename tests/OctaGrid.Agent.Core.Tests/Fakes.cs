@@ -134,10 +134,18 @@ internal sealed class InMemoryStateStore : IExtensionStateStore
 
     public int Saves { get; private set; }
 
+    /// <summary>Whether saving fails, as on a full disk.</summary>
+    public bool SaveFails { get; set; }
+
     public IReadOnlySet<string> LoadDisabled() => new HashSet<string>(_disabled, StringComparer.OrdinalIgnoreCase);
 
     public void SaveDisabled(IReadOnlyCollection<string> disabledIds)
     {
+        if (SaveFails)
+        {
+            throw new IOException("The disk is full.");
+        }
+
         Saves++;
         _disabled = new HashSet<string>(disabledIds, StringComparer.OrdinalIgnoreCase);
     }

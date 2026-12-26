@@ -1,5 +1,6 @@
 using OctaGrid.Client.Contracts;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
 
 using OctaGrid.Protocol.Printers;
@@ -140,6 +141,9 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
 
     public Task<IReadOnlyList<ConnectorDescriptor>> GetConnectorsAsync(Guid agentId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ConnectorDescriptor>>([]);
+
+    public Task<IReadOnlyList<AgentConnectorsResponse>> GetWorkspaceConnectorsAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AgentConnectorsResponse>>([new AgentConnectorsResponse(DesignOctaGridClient.DesignAgentId, [])]);
 
     public Task<ConnectionTestResult> TestConnectionAsync(Guid workspaceId, string connectorId, IReadOnlyDictionary<string, string> settings, Guid? printerId, Guid? agentId, CancellationToken cancellationToken) =>
         Task.FromResult(new ConnectionTestResult(true, null));

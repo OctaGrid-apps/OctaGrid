@@ -38,11 +38,17 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     private readonly string _uploadFolder = Path.Combine(Path.GetTempPath(), "octagrid-tests", "dispatcher", Guid.NewGuid().ToString("N"));
     private readonly AgentUploads _uploads;
     private readonly AgentWorker _worker;
+    private bool _sessionsFail;
 
     public AgentRequestDispatcherTests()
     {
         _connector = new FakeConnector("acme.fake", _ =>
         {
+            if (_sessionsFail)
+            {
+                throw new InvalidOperationException("The connector cannot create a session.");
+            }
+
             var session = new StoringSession();
             _sessions.Add(session);
             return session;
@@ -1304,6 +1310,35 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         using var connection = _dispatcher.Connect(received.Add);
 
         Assert.Equal(["light"], Assert.Single(received.OfType<PrinterActionsOffered>()).ActionIds);
+    }
+
+    [Fact]
+    public async Task A_new_connection_gets_the_connectors_as_they_are_now()
+    {
+        await StartPrinterAsync();
+        var before = new List<AgentNotification>();
+        using (_dispatcher.Connect(before.Add))
+        {
+        }
+
+        await Ask(new SetExtensionEnabledRequest("acme.fake", false));
+        var after = new List<AgentNotification>();
+        using var connection = _dispatcher.Connect(after.Add);
+
+        Assert.Equal("acme.fake", Assert.Single(Assert.Single(before.OfType<ConnectorsChanged>()).Connectors).Id);
+        Assert.Empty(Assert.Single(after.OfType<ConnectorsChanged>()).Connectors);
+    }
+
+    [Fact]
+    public async Task Changed_connectors_are_reported_also_when_a_printer_cannot_start_with_them()
+    {
+        await StartPrinterAsync();
+        await Ask(new SetExtensionEnabledRequest("acme.fake", false));
+        _sessionsFail = true;
+
+        await Record.ExceptionAsync(() => Ask(new SetExtensionEnabledRequest("acme.fake", true)));
+
+        Assert.Equal("acme.fake", Assert.Single(Notified<ConnectorsChanged>()[^1].Connectors).Id);
     }
 
     [Fact]

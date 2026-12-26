@@ -377,7 +377,7 @@ public sealed class PrintPicturesTests : IDisposable
     private PrintHistoryService Service(Data.OctaGridContext context)
     {
         var access = TestAccess.For(context);
-        var printers = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
+        var printers = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, _fixture.Connectors, new PrintStartRecords(context));
         return new(context, access, _pictures.Store, printers);
     }
 }

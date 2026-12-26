@@ -160,12 +160,11 @@ public class AgentWorker : IAsyncDisposable
     public async Task<ExtensionInstallResult> ApproveExtensionAsync(string extensionId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var result = _extensions.Approve(extensionId);
+        var result = await ChangeConnectorsAsync(() => _extensions.Approve(extensionId));
         _logger.LogInformation("Approval of extension '{ExtensionId}': {Success} {Message}", extensionId, result.Success, result.Message);
         if (result.Success)
         {
             await ReapplyProfilesAsync();
-            ConnectorsChanged?.Invoke();
         }
 
         return result;
@@ -302,11 +301,18 @@ public class AgentWorker : IAsyncDisposable
         await _reloadGate.WaitAsync(cancellationToken);
         try
         {
-            _extensions.BeginDeveloperReload();
-            await ReapplyProfilesAsync();    // stops the sessions that use the old version
-            _extensions.CompleteDeveloperReload();
+            try
+            {
+                _extensions.BeginDeveloperReload();
+                await ReapplyProfilesAsync();    // stops the sessions that use the old version
+                _extensions.CompleteDeveloperReload();
+            }
+            finally
+            {
+                ConnectorsChanged?.Invoke();
+            }
+
             await ReapplyProfilesAsync();    // starts them again with the new one
-            ConnectorsChanged?.Invoke();
             return ExtensionInstallResult.Ok(null, "Developer extensions reloaded.");
         }
         finally
@@ -372,7 +378,7 @@ public class AgentWorker : IAsyncDisposable
     public async Task SetExtensionEnabledAsync(string extensionId, bool enabled, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!_extensions.SetEnabled(extensionId, enabled))
+        if (!await ChangeConnectorsAsync(() => _extensions.SetEnabled(extensionId, enabled)))
         {
             _logger.LogWarning("Cannot {Action} extension '{ExtensionId}': it is not installed",
                 enabled ? "enable" : "disable", extensionId);
@@ -381,7 +387,6 @@ public class AgentWorker : IAsyncDisposable
 
         _logger.LogInformation("Extension '{ExtensionId}' {State}", extensionId, enabled ? "enabled" : "disabled");
         await ReapplyProfilesAsync();
-        ConnectorsChanged?.Invoke();
     }
 
     /// <summary>The actions a printer offers now. See <see cref="PrinterOrchestrator.GetActionsAsync"/>.</summary>
@@ -533,12 +538,11 @@ public class AgentWorker : IAsyncDisposable
     public async Task<ExtensionInstallResult> UninstallExtensionAsync(string extensionId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var result = _extensions.Uninstall(extensionId);
+        var result = await ChangeConnectorsAsync(() => _extensions.Uninstall(extensionId));
         _logger.LogInformation("Removal of extension '{ExtensionId}': {Success} {Message}", extensionId, result.Success, result.Message);
         if (result.Success)
         {
             await ReapplyProfilesAsync();
-            ConnectorsChanged?.Invoke();
         }
 
         return result;
@@ -595,6 +599,34 @@ public class AgentWorker : IAsyncDisposable
     // Applies the printers the agent already has again, after the set of usable connectors changed. That change is made
     // already, so this cannot be cancelled: the printers would keep running with the old set.
     private Task ReapplyProfilesAsync() => ApplyAsync(null, CancellationToken.None);
+
+    // The backend goes by the last report, so it is made before the caller restarts the printers, which can take long or fail.
+    // A change that could not be saved took effect all the same, so it is reported too and the printers follow it here.
+    private async Task<T> ChangeConnectorsAsync<T>(Func<T> change)
+    {
+        T result;
+        try
+        {
+            result = change();
+        }
+        catch
+        {
+            ConnectorsChanged?.Invoke();
+            try
+            {
+                await ReapplyProfilesAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not apply the printers after an extension change that failed");
+            }
+
+            throw;
+        }
+
+        ConnectorsChanged?.Invoke();
+        return result;
+    }
 
     private async Task ReloadOnChangeAsync()
     {

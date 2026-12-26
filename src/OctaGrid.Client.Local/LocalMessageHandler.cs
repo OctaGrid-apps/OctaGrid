@@ -15,4 +15,6 @@ internal sealed class LocalMessageHandler : IMessagePublisher
     }
 
     public void Publish(EntityChanged entity) => _messageHandler.Handle(entity);
+
+    public void Publish(AgentConnectorsChanged changed) => _messageHandler.Handle(changed);
 }

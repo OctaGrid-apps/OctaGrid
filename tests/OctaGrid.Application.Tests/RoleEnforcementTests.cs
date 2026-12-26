@@ -91,6 +91,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["connection.test-new"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, null, s.AgentId, None)),
         ["connection.test-new-default-agent"] = (Permission.ManagePrinters, (s, u) => s.Commands.TestConnection(u, s.WorkspaceId, Connector, Url, null, null, None)),
         ["connectors.list"] = (Permission.View, (s, u) => s.Commands.GetConnectors(u, s.AgentId, None)),
+        ["connectors.list-workspace"] = (Permission.View, (s, u) => s.Commands.GetWorkspaceConnectors(u, s.WorkspaceId, None)),
         ["printers.discover"] = (Permission.ManagePrinters, (s, u) => s.Commands.DiscoverPrinters(u, s.WorkspaceId, s.AgentId, None)),
         ["printers.discover-default-agent"] = (Permission.ManagePrinters, (s, u) => s.Commands.DiscoverPrinters(u, s.WorkspaceId, null, None)),
 
@@ -202,7 +203,7 @@ public sealed class RoleEnforcementTests : IDisposable
 
         await using var context = _fixture.NewContext();
         var access = TestAccess.For(context);
-        var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context));
+        var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, _fixture.Connectors, new PrintStartRecords(context));
         var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context, printers: commands), files, _pictures.Store, pictureId, jobId), userId));
 
         if (_policy.For(role).Contains(needs))
@@ -278,7 +279,7 @@ public sealed class RoleEnforcementTests : IDisposable
             Printers = fixture.Printers(context);
             ProfileFiles = fixture.ProfileFiles(context);
             var routing = new PrinterRouting(context, access);
-            Commands = new PrinterCommandsService(access, routing, fixture.Secrets(context), fixture.Link, new PrintStartRecords(context));
+            Commands = new PrinterCommandsService(access, routing, fixture.Secrets(context), fixture.Link, fixture.Connectors, new PrintStartRecords(context));
             UserActions = fixture.ActionSettings(context, access);
             Watch = new PrinterWatchService(routing, fixture.Link, new PrinterWatchRegistry());
             Extensions = new ExtensionsService(access, fixture.Link);

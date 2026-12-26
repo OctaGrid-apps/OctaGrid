@@ -243,5 +243,5 @@ public sealed class PrintStartTests : IDisposable
     }
 
     private PrinterCommandsService Commands(OctaGridContext context) =>
-        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, new PrintStartRecords(context, _time));
+        new(TestAccess.For(context), AgentLinkFixture.Routing(context), _fixture.Secrets(context), _fixture.Link, _fixture.Connectors, new PrintStartRecords(context, _time));
 }

@@ -4,6 +4,7 @@ using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Application.Events;
 using OctaGrid.Application.Services;
+using OctaGrid.Application.Telemetry;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -33,6 +34,8 @@ public sealed class MissingPrinterActionsTests : IAsyncDisposable
         services.AddScoped(_ => _fixture.NewContext());
         services.AddScoped<PrinterStateService>();
         services.AddSingleton<IAgentLink>(_fixture.Link);
+        services.AddSingleton(_fixture.Connectors);
+        services.AddSingleton<IMessagePublisher>(new NoClients());
         services.AddSingleton<PrinterStateRecorder>();
         services.AddSingleton(sp => new MissingPrinterActionsExpiry(sp.GetRequiredService<IServiceScopeFactory>(), _fixture.Link, _time));
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });

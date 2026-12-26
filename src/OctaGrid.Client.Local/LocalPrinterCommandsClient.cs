@@ -1,6 +1,7 @@
 using OctaGrid.Application.Services;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
 
 using OctaGrid.Protocol.Printers;
@@ -22,6 +23,9 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
 
     public Task<IReadOnlyList<ConnectorDescriptor>> GetConnectorsAsync(Guid agentId, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, IReadOnlyList<ConnectorDescriptor>>((printers, userId) => printers.GetConnectors(userId, agentId, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<AgentConnectorsResponse>> GetWorkspaceConnectorsAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService, IReadOnlyList<AgentConnectorsResponse>>((printers, userId) => printers.GetWorkspaceConnectors(userId, workspaceId, cancellationToken), cancellationToken);
 
     public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService>((printers, userId) => printers.DeleteFile(userId, printerId, fileName, cancellationToken), cancellationToken);

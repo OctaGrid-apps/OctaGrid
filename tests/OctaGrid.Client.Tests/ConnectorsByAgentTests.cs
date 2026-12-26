@@ -24,7 +24,7 @@ public class ConnectorsByAgentTests
         var newer = Guid.NewGuid();
         var without = Guid.NewGuid();
         var design = new DesignOctaGridClient();
-        var catalog = new ConnectorCatalog(new DesignPrinterCommandsClient(), new AgentDirectory(design, design));
+        var catalog = new ConnectorCatalog(new DesignPrinterCommandsClient(), design);
         catalog.Set(older, [Descriptor("Acme 1.0", ConnectorCapabilities.None)]);
         catalog.Set(newer, [Descriptor("Acme 2.0", ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands)]);
         catalog.Set(without, []);
@@ -57,6 +57,28 @@ SourceArray.Select(name => (
                 cards[name].ConnectorName,
                 cards[name].SupportsConsole,
                 cards[name].SupportsConsoleCommands)));
+    }
+
+    [Fact]
+    public async Task Another_agents_description_does_not_turn_a_saved_setting_into_a_secret()
+    {
+        var catalog = new ConnectorCatalog(new DesignPrinterCommandsClient(), new DesignOctaGridClient());
+        catalog.Set(Guid.NewGuid(), [Descriptor("Acme 2.0", ConnectorCapabilities.None) with { Settings = [new SettingField("token", "Token", Secret: true)] }]);
+        var saved = new Printer
+        {
+            Id = Guid.NewGuid(),
+            Name = "P",
+            ConnectorId = Acme,
+            Settings = new Dictionary<string, string> { ["token"] = "plain" },
+        };
+
+        var sent = await HeadlessUi.Run(() =>
+            new EditPrinterViewModel(
+                new PrinterViewModel(saved), Guid.NewGuid(), new DesignPrinterCommandsClient(), catalog, agentId: Guid.NewGuid()).Item.ToPrinter());
+
+        Assert.Equal(Acme, sent.ConnectorId);
+        Assert.Equal(saved.Settings, sent.Settings);
+        Assert.Empty(sent.Secrets);
     }
 
     private static ConnectorDescriptor Descriptor(string name, ConnectorCapabilities capabilities) =>
