@@ -19,6 +19,13 @@ public partial class FileThumbnail : UserControl
     /// <summary>The longest side of a picture that is decoded at all, well above the 512 px slicers write.</summary>
     internal const int MaxSourceSide = 4096;
 
+    /// <summary>How many pictures all tiles together decode at once: one of the largest size takes 64 MB while it is scaled.</summary>
+    internal const int MaxDecodes = 4;
+
+    /// <summary>A decode holds one of these; tests take them to hold decodes back.</summary>
+    internal static readonly SemaphoreSlim DecodeSlots = new(MaxDecodes);
+
+    private CancellationTokenSource? _decoding;
     private bool _isAttached;
     private PixelSize _sourceSize;
 
@@ -68,6 +75,9 @@ public partial class FileThumbnail : UserControl
     /// <summary>The full-size picture, while the preview is open; null otherwise. Set it only through <see cref="ShowPreview" />.</summary>
     [GeneratedDirectProperty]
     public partial Bitmap? Preview { get; private set; }
+
+    /// <summary>The last picture asked for is shown, could not be read or is no longer wanted; for tests.</summary>
+    internal Task Decoding { get; private set; } = Task.CompletedTask;
 
     /// <summary>
     /// The pixels a picture of <paramref name="source" /> size needs to look sharp in <paramref name="box" /> (device
@@ -164,22 +174,61 @@ public partial class FileThumbnail : UserControl
             }
         }
 
+        if (replace)
+        {
+            // The old picture is of another file, so it does not stay while the new one is decoded.
+            Release();
+        }
+
+        _decoding?.Cancel();
+        _decoding = new CancellationTokenSource();
+        Decoding = DecodeAsync(bytes, Bounds.Size, Stretch, scaling, _decoding.Token);
+    }
+
+    // On another thread: a list that shows many pictures at once would stop the UI while it decodes them.
+    private async Task DecodeAsync(byte[] bytes, Size box, Stretch stretch, double scaling, CancellationToken cancellationToken)
+    {
+        Bitmap? picture = null;
+        var sourceSize = default(PixelSize);
         try
         {
-            if (!IsWithinLimits(bytes))
-            {
-                Release();
-                return;
-            }
-
-            ShowPicture(DecodeScaled(bytes, Bounds.Size, scaling));
-            HasImage = true;
+            (picture, sourceSize) = await Task.Run(
+                async () =>
+                {
+                    // A picture no longer wanted leaves the queue here without being decoded.
+                    await DecodeSlots.WaitAsync(cancellationToken);
+                    try
+                    {
+                        return DecodeScaled(bytes, box, stretch, scaling);
+                    }
+                    finally
+                    {
+                        DecodeSlots.Release();
+                    }
+                },
+                cancellationToken);
         }
         catch (Exception)
         {
             // A picture the printer sent that cannot be read is the same to the user as no picture.
-            Release();
         }
+
+        // Back on the UI thread, where the tile may show another file by now, or have left the screen.
+        if (cancellationToken.IsCancellationRequested)
+        {
+            picture?.Dispose();
+            return;
+        }
+
+        if (picture is null)
+        {
+            Release();
+            return;
+        }
+
+        _sourceSize = sourceSize;
+        ShowPicture(picture);
+        HasImage = true;
     }
 
     // Reads only the picture's header: a small file can decode to gigabytes of pixels. The preview needs no check of its
@@ -191,20 +240,26 @@ public partial class FileThumbnail : UserControl
         return codec is not null && codec.Info is { Width: > 0 and <= MaxSourceSide, Height: > 0 and <= MaxSourceSide };
     }
 
-    private Bitmap DecodeScaled(byte[] bytes, Size box, double scaling)
+    // Null when the picture has too many pixels to be decoded.
+    private static (Bitmap? Picture, PixelSize SourceSize) DecodeScaled(byte[] bytes, Size box, Stretch stretch, double scaling)
     {
+        if (!IsWithinLimits(bytes))
+        {
+            return default;
+        }
+
         using var stream = new MemoryStream(bytes);
         var full = new Bitmap(stream);
-        _sourceSize = full.PixelSize;
-        var size = SizeToDecode(full.PixelSize, box, Stretch, scaling);
-        if (size == full.PixelSize)
+        var source = full.PixelSize;
+        var size = SizeToDecode(source, box, stretch, scaling);
+        if (size == source)
         {
-            return full;
+            return (full, source);
         }
 
         using (full)
         {
-            return full.CreateScaledBitmap(size, BitmapInterpolationMode.HighQuality);
+            return (full.CreateScaledBitmap(size, BitmapInterpolationMode.HighQuality), source);
         }
     }
 
@@ -229,6 +284,8 @@ public partial class FileThumbnail : UserControl
 
     private void Release()
     {
+        _decoding?.Cancel();
+        _decoding = null;
         ShowPreview(null);
         ShowPicture(null);
         HasImage = false;

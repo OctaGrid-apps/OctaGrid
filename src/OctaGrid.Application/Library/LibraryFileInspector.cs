@@ -1,3 +1,4 @@
+using OctaGrid.Application.PrintHistory;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
@@ -18,6 +19,9 @@ internal static class LibraryFileInspector
     private const int MaxPlates = 100;
     private const int MaxFilamentsPerPlate = 32;
     private const int MaxFilamentTypeLength = 32;
+
+    // What slicers write. The client shows the thumbnail at this size when the user points at it.
+    private const int MaxThumbnailSide = 512;
 
     /// <exception cref="ValidationException">The content is not what the name says it is.</exception>
     public static async Task<InspectedFile> InspectAsync(StagedFile staged, string name, CancellationToken cancellationToken)
@@ -75,8 +79,14 @@ internal static class LibraryFileInspector
     // Only a picture the client can show is kept.
     private static InspectedFile Inspected(LibraryFileKind kind, LibraryDetails details, byte[]? picture)
     {
-        var contentType = ContentTypeOf(picture);
-        return new InspectedFile(kind, details, contentType is null ? null : picture, contentType);
+        if (picture is null || ContentTypeOf(picture) is not { } contentType)
+        {
+            return new InspectedFile(kind, details, null, null);
+        }
+
+        return PrintPictureEncoder.Encode(picture, MaxThumbnailSide) is { } encoded && encoded.Data.Length < picture.Length
+            ? new InspectedFile(kind, details, encoded.Data, EncodedPicture.ContentType)
+            : new InspectedFile(kind, details, picture, contentType);
     }
 
     private static string Cut(string value, int maxLength) => value[..Math.Min(value.Length, maxLength)];
@@ -92,7 +102,7 @@ internal static class LibraryFileInspector
         }
     }
 
-    private static string? ContentTypeOf(byte[]? picture) => picture switch
+    private static string? ContentTypeOf(byte[] picture) => picture switch
     {
         [0x89, 0x50, 0x4E, 0x47, ..] => "image/png",
         [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",

@@ -338,6 +338,27 @@ public class PrintHistoryViewModelTests
         });
 
     [Fact]
+    public async Task Pictures_load_a_few_at_a_time_and_one_that_prints_share_is_read_once()
+    {
+        _history.PictureAnswers = new TaskCompletionSource<PrintThumbnail>();
+        _history.Add(2, pictureId: Guid.NewGuid());
+        for (var i = 0; i < 7; i++)
+        {
+            _history.Add(1, pictureId: Guid.NewGuid());
+        }
+
+        var page = await Loaded();
+
+        Assert.Equal(6, _history.PictureReads);
+
+        _history.PictureAnswers.SetResult(new PrintThumbnail("image/webp", [1, 2, 3]));
+        await page.PicturesLoading;
+
+        Assert.Equal(8, _history.PictureReads);
+        Assert.All(page.Jobs, job => Assert.Equal([1, 2, 3], job.PictureData));
+    }
+
+    [Fact]
     public async Task Pictures_load_after_the_rows_and_a_removed_one_keeps_the_placeholder()
     {
         var shown = Guid.NewGuid();
@@ -522,6 +543,7 @@ public class PrintHistoryViewModelTests
 
     internal sealed class FakeHistory : IPrintHistoryClient
     {
+        private int _pictureReads;
         private readonly List<PrintJobResponse> _jobs = [];
         private Task _answers = Task.CompletedTask;
         private int _running;
@@ -548,7 +570,10 @@ public class PrintHistoryViewModelTests
 
         public Exception? StatisticsFails { get; set; }
 
-        public int PictureReads { get; private set; }
+        public int PictureReads => _pictureReads;
+
+        /// <summary>Holds every picture back until it is completed.</summary>
+        public TaskCompletionSource<PrintThumbnail>? PictureAnswers { get; set; }
 
         public bool Idle => _running == 0;
 
@@ -633,7 +658,12 @@ public class PrintHistoryViewModelTests
 
         public Task<PrintThumbnail> GetPictureAsync(Guid pictureId, CancellationToken cancellationToken)
         {
-            PictureReads++;
+            Interlocked.Increment(ref _pictureReads);
+            if (PictureAnswers is { } answers)
+            {
+                return answers.Task.WaitAsync(cancellationToken);
+            }
+
             return Pictures.TryGetValue(pictureId, out var picture)
                 ? Task.FromResult(picture)
                 : Task.FromException<PrintThumbnail>(new NotFoundException("Print picture", pictureId));

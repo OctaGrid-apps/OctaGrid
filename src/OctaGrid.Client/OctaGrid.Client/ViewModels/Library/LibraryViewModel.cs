@@ -619,40 +619,36 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
 
         var cancellation = new CancellationTokenSource();
         _thumbnails = cancellation;
-        ThumbnailsLoading = LoadThumbnailsAsync(Files, cancellation.Token);
+        ThumbnailsLoading = LimitedLoads.RunAsync(
+            Files.Where(r => r.File.HasThumbnail).ToList(),
+            LimitedLoads.Pictures,
+            row => LoadThumbnailAsync(row, cancellation.Token),
+            cancellation.Token);
     }
 
-    private async Task LoadThumbnailsAsync(IReadOnlyList<LibraryFileRowViewModel> rows, CancellationToken cancellationToken)
+    private async Task LoadThumbnailAsync(LibraryFileRowViewModel row, CancellationToken cancellationToken)
     {
-        foreach (var row in rows.Where(r => r.File.HasThumbnail))
+        // A file's content never changes under its id.
+        var key = $"library/{row.File.Id}";
+        try
         {
-            if (cancellationToken.IsCancellationRequested)
+            if (_images.TryGetBytes(key, out var cached) && cached is not null)
             {
-                return;
+                row.ThumbnailData = cached;
             }
-
-            // A file's content never changes under its id.
-            var key = $"library/{row.File.Id}";
-            try
+            else if (await _client.GetThumbnailAsync(row.File.Id, cancellationToken) is { } thumbnail)
             {
-                if (_images.TryGetBytes(key, out var cached) && cached is not null)
-                {
-                    row.ThumbnailData = cached;
-                }
-                else if (await _client.GetThumbnailAsync(row.File.Id, cancellationToken) is { } thumbnail)
-                {
-                    _images.Add(key, thumbnail.Data);
-                    row.ThumbnailData = thumbnail.Data;
-                }
+                _images.Add(key, thumbnail.Data);
+                row.ThumbnailData = thumbnail.Data;
             }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Failed to load the thumbnail of library file {FileId}", row.File.Id);
-            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Another folder or search is shown.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to load the thumbnail of library file {FileId}", row.File.Id);
         }
     }
 

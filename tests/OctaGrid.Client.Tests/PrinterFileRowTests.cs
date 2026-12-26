@@ -134,7 +134,7 @@ public class PrinterFileRowTests
     [Fact]
     public async Task The_thumbnail_shows_a_cube_until_the_picture_arrives_and_then_the_picture()
     {
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var (window, control, row, _, _) = Show();
             var icon = control.GetVisualDescendants().OfType<Avalonia.Controls.PathIcon>().First(i => i.Width == 24);
@@ -143,6 +143,7 @@ public class PrinterFileRowTests
             Assert.False(image.IsEffectivelyVisible);
 
             row.File.ThumbnailData = TinyPng;
+            await control.GetVisualDescendants().OfType<FileThumbnail>().Single().Decoding;
             Dispatcher.UIThread.RunJobs();
 
             Assert.False(icon.IsEffectivelyVisible);
@@ -154,7 +155,7 @@ public class PrinterFileRowTests
     [Fact]
     public async Task The_full_picture_is_decoded_while_the_preview_is_open()
     {
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var item = new PrintMetadataListItem(new PrintMetadata("a.gcode", 1, "PLA", 0.4, 60), TinyPng);
             var control = new PrinterFileRow
@@ -163,6 +164,8 @@ public class PrinterFileRowTests
             };
             var window = new Window { Content = control, Width = 900, Height = 200 };
             window.Show();
+            Dispatcher.UIThread.RunJobs();
+            await control.GetVisualDescendants().OfType<FileThumbnail>().Single().Decoding;
             Dispatcher.UIThread.RunJobs();
 
             var image = control.GetVisualDescendants().OfType<Image>().Single();
@@ -187,12 +190,14 @@ public class PrinterFileRowTests
     [Fact]
     public async Task The_file_dialog_item_uses_the_same_thumbnail()
     {
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var item = new PrintMetadataListItem(new PrintMetadata("a.gcode", 1, "PLA", 0.4, 60), TinyPng);
             var control = new PrintFileListItem { DataContext = item };
             var window = new Window { Content = control, Width = 600, Height = 200 };
             window.Show();
+            Dispatcher.UIThread.RunJobs();
+            await control.GetVisualDescendants().OfType<FileThumbnail>().Single().Decoding;
             Dispatcher.UIThread.RunJobs();
 
             Assert.Single(control.GetVisualDescendants().OfType<FileThumbnail>());

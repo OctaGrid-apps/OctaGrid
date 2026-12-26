@@ -24,6 +24,13 @@ public class FileThumbnailTests
         return window;
     }
 
+    private static async Task<Window> ShowDecodedAsync(FileThumbnail thumbnail)
+    {
+        var window = Show(thumbnail);
+        await thumbnail.Decoding;
+        return window;
+    }
+
     private static bool IsDisposed(Bitmap bitmap)
     {
         try
@@ -40,10 +47,10 @@ public class FileThumbnailTests
     [Fact]
     public async Task Data_on_screen_shows_a_picture()
     {
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var thumbnail = new FileThumbnail { Data = Png };
-            var window = Show(thumbnail);
+            var window = await ShowDecodedAsync(thumbnail);
 
             Assert.True(thumbnail.HasImage);
             Assert.NotNull(thumbnail.Picture);
@@ -61,10 +68,10 @@ public class FileThumbnailTests
         using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         var data = encoded.ToArray();
 
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var thumbnail = new FileThumbnail { Data = data };
-            var window = Show(thumbnail);
+            var window = await ShowDecodedAsync(thumbnail);
 
             Assert.Equal(isShown, thumbnail.HasImage);
             Assert.Equal(isShown, thumbnail.Picture is not null);
@@ -75,13 +82,14 @@ public class FileThumbnailTests
     [Fact]
     public async Task New_data_replaces_the_picture_and_disposes_the_old_one()
     {
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var thumbnail = new FileThumbnail { Data = Png };
-            var window = Show(thumbnail);
+            var window = await ShowDecodedAsync(thumbnail);
             var first = thumbnail.Picture!;
 
             thumbnail.Data = [.. Png];
+            await thumbnail.Decoding;
 
             Assert.NotSame(first, thumbnail.Picture);
             Assert.True(IsDisposed(first), "The replaced picture was not disposed.");
@@ -113,10 +121,10 @@ public class FileThumbnailTests
     [Fact]
     public async Task The_full_picture_is_not_decoded_until_the_preview_opens()
     {
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var thumbnail = new FileThumbnail { Data = Png };
-            var window = Show(thumbnail);
+            var window = await ShowDecodedAsync(thumbnail);
 
             Assert.NotNull(thumbnail.Picture);
             Assert.Null(thumbnail.Preview);
@@ -127,10 +135,10 @@ public class FileThumbnailTests
     [Fact]
     public async Task Pointing_at_the_picture_shows_it_at_full_size()
     {
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var thumbnail = new FileThumbnail { Data = Png, Width = 64, Height = 64 };
-            var window = Show(thumbnail);
+            var window = await ShowDecodedAsync(thumbnail);
             var image = thumbnail.GetVisualDescendants().OfType<Image>().Single();
 
             ToolTip.SetIsOpen(image, true);
@@ -152,10 +160,10 @@ public class FileThumbnailTests
     [Fact]
     public async Task Leaving_the_screen_releases_the_picture()
     {
-        await HeadlessUi.Run(() =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var thumbnail = new FileThumbnail { Data = Png };
-            var window = Show(thumbnail);
+            var window = await ShowDecodedAsync(thumbnail);
             var picture = thumbnail.Picture!;
 
             window.Content = null;
@@ -164,6 +172,63 @@ public class FileThumbnailTests
             Assert.Null(thumbnail.Picture);
             Assert.False(thumbnail.HasImage);
             Assert.True(IsDisposed(picture), "The released picture was not disposed.");
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task The_ui_does_not_wait_for_a_picture_to_be_decoded()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var thumbnail = new FileThumbnail();
+            var window = Show(thumbnail);
+            for (var i = 0; i < FileThumbnail.MaxDecodes; i++)
+            {
+                await FileThumbnail.DecodeSlots.WaitAsync(TestContext.Current.CancellationToken);
+            }
+
+            try
+            {
+                thumbnail.Data = Png;
+
+                Assert.False(thumbnail.HasImage);
+                Assert.False(thumbnail.Decoding.IsCompleted);
+            }
+            finally
+            {
+                FileThumbnail.DecodeSlots.Release(FileThumbnail.MaxDecodes);
+            }
+
+            await thumbnail.Decoding;
+            Assert.True(thumbnail.HasImage);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task A_picture_no_longer_wanted_when_it_is_decoded_is_not_shown()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var thumbnail = new FileThumbnail();
+            var window = Show(thumbnail);
+
+            thumbnail.Data = Png;
+            var replaced = thumbnail.Decoding;
+            thumbnail.Data = null;
+            await replaced;
+
+            Assert.False(thumbnail.HasImage);
+            Assert.Null(thumbnail.Picture);
+
+            thumbnail.Data = Png;
+            var left = thumbnail.Decoding;
+            window.Content = null;
+            await left;
+
+            Assert.False(thumbnail.HasImage);
+            Assert.Null(thumbnail.Picture);
             window.Close();
         });
     }

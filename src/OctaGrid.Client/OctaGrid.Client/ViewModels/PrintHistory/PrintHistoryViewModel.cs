@@ -235,7 +235,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The newest read of the page, also one a filter change or a change notice started; for tests.</summary>
     internal Task Reloading { get; private set; } = Task.CompletedTask;
 
-    /// <summary>The pictures of the rows shown, being read one at a time; for tests.</summary>
+    /// <summary>The pictures of the rows shown, being read; for tests.</summary>
     internal Task PicturesLoading { get; private set; } = Task.CompletedTask;
 
     /// <summary>The history shows one printer's prints only, and its printer can not be changed.</summary>
@@ -732,48 +732,47 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         PicturesLoading = LoadPicturesAsync(replace ? Task.CompletedTask : previous, rows, token);
     }
 
-    // One at a time and in order, after those already asked for.
+    // From the top, after those already asked for.
     private async Task LoadPicturesAsync(Task before, IReadOnlyList<PrintJobRowViewModel> rows, CancellationToken cancellationToken)
     {
         await before;
-        foreach (var row in rows)
+
+        // Prints of the same file share a picture.
+        var pictures = rows
+            .Where(row => row.Job.PictureId is not null && row.PictureData.Length == 0)
+            .GroupBy(row => row.Job.PictureId!.Value)
+            .ToList();
+        await LimitedLoads.RunAsync(pictures, LimitedLoads.Pictures, picture => LoadPictureAsync(picture.Key, picture, cancellationToken), cancellationToken);
+    }
+
+    private async Task LoadPictureAsync(Guid pictureId, IEnumerable<PrintJobRowViewModel> rows, CancellationToken cancellationToken)
+    {
+        // A picture never changes under its id.
+        var key = $"print-picture/{pictureId}";
+        try
         {
-            if (cancellationToken.IsCancellationRequested)
+            if (!_images.TryGetBytes(key, out var data) || data is null)
             {
-                return;
+                data = (await _client.GetPictureAsync(pictureId, cancellationToken)).Data;
+                _images.Add(key, data);
             }
 
-            if (row.Job.PictureId is not { } pictureId || row.PictureData.Length > 0)
+            foreach (var row in rows)
             {
-                continue;
+                row.PictureData = data;
             }
-
-            // A picture never changes under its id.
-            var key = $"print-picture/{pictureId}";
-            try
-            {
-                if (_images.TryGetBytes(key, out var cached) && cached is not null)
-                {
-                    row.PictureData = cached;
-                    continue;
-                }
-
-                var picture = await _client.GetPictureAsync(pictureId, cancellationToken);
-                _images.Add(key, picture.Data);
-                row.PictureData = picture.Data;
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (NotFoundException)
-            {
-                // Removed by retention since the page was read: the row keeps its placeholder.
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Failed to load print picture {PictureId}", pictureId);
-            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The list was read again or closed.
+        }
+        catch (NotFoundException)
+        {
+            // Removed by retention since the page was read: the rows keep their placeholder.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to load print picture {PictureId}", pictureId);
         }
     }
 
