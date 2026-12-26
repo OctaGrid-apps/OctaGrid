@@ -27,13 +27,17 @@ public enum PrinterPageTab
 /// <summary>
 /// The page of one printer, opened from a dashboard card. It shows the card's live <see cref="PrinterStatusWidget" />
 /// and reuses the card's commands, so the card and the page cannot disagree about what a button does. The file list and
-/// the events load when their tab is shown, so opening the page costs no more than the card already did.
+/// the events load when their tab is shown; the temperature history loads when the page opens.
 /// </summary>
 public partial class PrinterPageViewModel : ViewModelBase
 {
     private readonly IAppSettingsStore _appSettings;
     private readonly INotificationService? _notifications;
     private readonly Action _close;
+    private readonly IDisposable? _historyWatch;
+
+    // The history arrives on a thread of its own; the legend is changed on the thread that opened the page.
+    private readonly SynchronizationContext? _uiContext = SynchronizationContext.Current;
     private bool _consoleRequested;
     private bool _eventsRequested;
     private bool _historyRequested;
@@ -66,6 +70,11 @@ public partial class PrinterPageViewModel : ViewModelBase
         Item.PropertyChanged += OnItemPropertyChanged;
         Item.UnseenConditionAppeared += OnUnseenConditionAppeared;
         Card.PropertyChanged += OnCardPropertyChanged;
+        Card.TemperatureHistory.Merged += OnHistoryMerged;
+
+        // History can arrive on another thread after the chart read it and before the line above.
+        TemperatureChart.DescribeHistory();
+
         Files.PropertyChanged += OnFilesPropertyChanged;
         PrinterEvents.PropertyChanged += OnEventsPropertyChanged;
         appSettings.SettingsChanged += OnSettingsChanged;
@@ -80,6 +89,8 @@ public partial class PrinterPageViewModel : ViewModelBase
             PrinterActions.FollowPermissions();
             LoadActions();
         }
+
+        _historyWatch = card.WatchHistory();
     }
 
     /// <summary>The card that owns the printer's telemetry and commands.</summary>
@@ -137,6 +148,26 @@ public partial class PrinterPageViewModel : ViewModelBase
         }
     }
 
+    private void OnHistoryMerged(object? sender, EventArgs e)
+    {
+        if (_uiContext is null)
+        {
+            DescribeHistory();
+        }
+        else
+        {
+            _uiContext.Post(_ => DescribeHistory(), null);
+        }
+    }
+
+    private void DescribeHistory()
+    {
+        if (!_stopped)
+        {
+            TemperatureChart.DescribeHistory();
+        }
+    }
+
     /// <summary>Stops listening for the printer's events. Called when the page is closed, however it was closed.</summary>
     internal void Stop()
     {
@@ -152,6 +183,8 @@ public partial class PrinterPageViewModel : ViewModelBase
         Item.PropertyChanged -= OnItemPropertyChanged;
         Item.UnseenConditionAppeared -= OnUnseenConditionAppeared;
         Card.PropertyChanged -= OnCardPropertyChanged;
+        Card.TemperatureHistory.Merged -= OnHistoryMerged;
+        _historyWatch?.Dispose();
         Files.PropertyChanged -= OnFilesPropertyChanged;
         PrinterEvents.PropertyChanged -= OnEventsPropertyChanged;
         Files.StopLoadingThumbnails();

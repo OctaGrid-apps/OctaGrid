@@ -5,7 +5,7 @@ namespace OctaGrid.Client.Models;
 /// <summary>
 /// The client's copy of a printer's recent temperatures, for the chart on its page. The agent decides what is stored and
 /// when (<see cref="TelemetrySample"/>, on the agent's clock); this copy is filled from the history the agent sends when
-/// the printer starts being watched and from the samples that come with live telemetry, and keeps the last
+/// a chart of the printer is opened and from the samples that come with live telemetry, and keeps the last
 /// <see cref="Capacity"/> of them in time order.
 /// </summary>
 public sealed class TemperatureHistory
@@ -24,6 +24,9 @@ public sealed class TemperatureHistory
 
     /// <summary>Raised after samples were added. It may be raised on any thread.</summary>
     public event EventHandler? Changed;
+
+    /// <summary>Raised after history from the agent was added, which can hold other sensors. It may be raised on any thread.</summary>
+    public event EventHandler? Merged;
 
     /// <summary>The span of time the kept samples can cover.</summary>
     public static TimeSpan Window { get; } = TimeSpan.FromMinutes(20);
@@ -89,6 +92,7 @@ public sealed class TemperatureHistory
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
+        Merged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>The time of the newest kept sample, or null while there is none: where the history the agent sends can carry on from.</summary>
