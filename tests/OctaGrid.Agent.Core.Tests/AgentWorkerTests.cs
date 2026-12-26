@@ -636,6 +636,63 @@ public class AgentWorkerTests
     }
 
     [Fact]
+    public async Task A_change_that_cannot_be_saved_is_still_reported_and_reaches_its_printers()
+    {
+        var (worker, _, sessions, store) = Create(Printer());
+        await worker.PushProfilesAsync(CancellationToken.None);
+        var reported = worker.ConnectorDescriptors;
+        worker.ConnectorsChanged += () => reported = worker.ConnectorDescriptors;
+        store.SaveFails = true;
+
+        await Assert.ThrowsAsync<IOException>(() => worker.SetExtensionEnabledAsync("acme.fake", false, CancellationToken.None));
+
+        Assert.Empty(worker.ConnectorDescriptors);
+        Assert.Empty(reported);
+        Assert.True(Assert.Single(sessions).Disposed);
+    }
+
+    [Fact]
+    public async Task A_printer_that_cannot_start_does_not_hide_why_a_change_failed()
+    {
+        var registry = new ConnectorRegistry()
+            .Add(new FakeConnector("acme.broken", _ => throw new InvalidOperationException("The connector cannot create a session.")))
+            .Add(new FakeConnector("acme.fake", _ => new FakeSession()));
+        var store = new InMemoryStateStore();
+        var worker = new TestWorker(new FakeTelemetry(), () => [Printer("acme.broken")], new ExtensionManager(registry, store));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => worker.PushProfilesAsync(CancellationToken.None));
+
+        Assert.False((await worker.ApproveExtensionAsync("acme.missing", CancellationToken.None)).Success);
+        Assert.False((await worker.UninstallExtensionAsync("acme.missing", CancellationToken.None)).Success);
+        await worker.SetExtensionEnabledAsync("acme.missing", false, CancellationToken.None);
+
+        store.SaveFails = true;
+        await Assert.ThrowsAsync<IOException>(() => worker.SetExtensionEnabledAsync("acme.fake", false, CancellationToken.None));
+        await worker.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Changed_connectors_are_reported_before_the_printers_restart()
+    {
+        IReadOnlyList<ConnectorDescriptor> reported = [];
+        var reportedAtStart = new List<int>();
+        var connector = new FakeConnector("acme.fake", _ =>
+        {
+            reportedAtStart.Add(reported.Count);
+            return new FakeSession();
+        });
+        var worker = new TestWorker(
+            new FakeTelemetry(), () => [Printer()], new ExtensionManager(new ConnectorRegistry().Add(connector), new InMemoryStateStore()));
+        await worker.SetExtensionEnabledAsync("acme.fake", false, CancellationToken.None);
+        await worker.PushProfilesAsync(CancellationToken.None);
+        worker.ConnectorsChanged += () => reported = worker.ConnectorDescriptors;
+
+        await worker.SetExtensionEnabledAsync("acme.fake", true, CancellationToken.None);
+
+        Assert.Equal([1], reportedAtStart);
+        await worker.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Changing_an_unknown_extension_changes_nothing()
     {
         var (worker, _, _, store) = Create();

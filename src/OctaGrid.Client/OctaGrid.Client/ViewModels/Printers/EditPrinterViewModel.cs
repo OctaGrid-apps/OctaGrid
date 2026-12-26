@@ -60,7 +60,14 @@ public partial class EditPrinterViewModel : ViewModelBase, IDialogParticipant<Pr
         _printerCommands = printerCommands;
         _logger = logger ?? NullLogger<EditPrinterViewModel>.Instance;
         // Agents may have different versions of a connector; the printer's own agent is the one that will use the settings.
-        Connectors = connectors?.Connectors.Select(c => connectors.Find(agentId, c.Id) ?? c).ToList() ?? [];
+        // Another agent's description must not decide which saved values are secrets, so without its own the printer's connector
+        // is left out and the form keeps what was saved.
+        Connectors = connectors?.Connectors
+            .Select(c => connectors.Find(agentId, c.Id) ?? c)
+            .Where(c => agentId is null
+                || !string.Equals(c.Id, Item.ConnectorId, StringComparison.OrdinalIgnoreCase)
+                || connectors.Find(agentId, c.Id) is not null)
+            .ToList() ?? [];
         Item.SetConnectors(Connectors);
 
         if (string.IsNullOrWhiteSpace(Item.ConnectorId) && Connectors.Count > 0)

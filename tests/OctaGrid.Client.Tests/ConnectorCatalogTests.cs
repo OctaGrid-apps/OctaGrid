@@ -1,5 +1,4 @@
 using System.Threading.Channels;
-using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.DesignTime;
 using OctaGrid.Client.Services;
@@ -12,6 +11,7 @@ using OctaGrid.Protocol.Printers;
 namespace OctaGrid.Client.Tests;
 
 /// <summary>Each agent has its own connectors; the catalog keeps them per agent and names them for the views.</summary>
+[Collection(UiCollection.Name)]
 public sealed class ConnectorCatalogTests
 {
     private static readonly ConnectorDescriptor Bambu = Connector("octagrid.bambu-mqtt", "Bambu Lab");
@@ -149,12 +149,12 @@ public sealed class ConnectorCatalogTests
     }
 
     [Fact]
-    public void A_change_of_an_agent_that_went_offline_meanwhile_is_still_read()
+    public async Task A_change_of_an_agent_that_went_offline_meanwhile_is_still_read()
     {
         var agentId = Guid.NewGuid();
         var catalog = NewCatalog(new ConnectorsByAgent { Connectors = { [agentId] = [Moonraker] }, Offline = true });
 
-        WeakReferenceMessenger.Default.Send(new AgentConnectorsChangedMessage(agentId));
+        await HeadlessUi.SendAsync(new AgentConnectorsChangedMessage(agentId));
 
         Assert.Equal([Moonraker], catalog.ForAgent(agentId));
     }

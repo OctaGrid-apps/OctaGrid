@@ -431,6 +431,28 @@ public sealed class DeveloperModeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_reload_reports_the_new_version_before_its_printers_start_again()
+    {
+        Build(typeof(DevConnectorA));
+        var (worker, _, _) = NewWorker(new ManualTimeProvider());
+        var reported = "nothing";
+        var reportedAtStart = new ConcurrentQueue<string>();
+        worker.ConnectorsChanged += () => reported = string.Join(", ", worker.ConnectorDescriptors.Select(c => c.DisplayName));
+        worker.TelemetryReported += _ => reportedAtStart.Enqueue(reported);
+        await worker.PushProfilesAsync(CancellationToken.None);
+        await worker.SetDeveloperFolderAsync(DevFolder, CancellationToken.None);
+        await Eventually(() => !reportedAtStart.IsEmpty, "The printer never started.");
+        reportedAtStart.Clear();
+
+        Build(typeof(DevConnectorB));
+        await worker.ReloadDeveloperExtensionsAsync(CancellationToken.None);
+
+        await Eventually(() => !reportedAtStart.IsEmpty, "The session never restarted.");
+        Assert.Equal("Dev Sample B", reportedAtStart.Last());
+        await worker.DisposeAsync();
+    }
+
+    [Fact]
     public async Task A_reload_that_a_printer_breaks_off_still_reports_the_connectors_that_are_left()
     {
         Build(typeof(DevConnectorA));
