@@ -188,13 +188,51 @@ public class BambuUploadTests
     }
 
     [Fact]
-    public async Task The_size_is_that_of_the_file_an_upload_would_replace()
+    public async Task The_file_an_upload_would_replace_is_found()
     {
         _files["/" + Name] = "old"u8.ToArray();
 
-        Assert.Equal(3, await Size(Name));
-        Assert.Null(await Size("other.3mf"));
-        await Assert.ThrowsAsync<ValidationException>(() => Size("../part.3mf"));
+        Assert.Equal((Name, 3), await Find(Name));
+        Assert.Null(await Find("other.3mf"));
+        await Assert.ThrowsAsync<ValidationException>(() => Find("../part.3mf"));
+    }
+
+    [Fact]
+    public async Task A_file_whose_name_differs_only_in_case_is_found_under_its_own_name()
+    {
+        _files["/PART.3MF"] = "old"u8.ToArray();
+
+        Assert.Equal(("PART.3MF", 3), await Find("part.3mf"));
+    }
+
+    [Fact]
+    public async Task A_file_with_exactly_this_name_comes_before_one_that_differs_in_case()
+    {
+        _files["/PART.3MF"] = "other"u8.ToArray();
+        _files["/part.3mf"] = "old"u8.ToArray();
+
+        Assert.Equal(("part.3mf", 3), await Find("part.3mf"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("550 Permission denied.")]
+    [InlineData("226 Transfer done (but failed to open directory).")]
+    public async Task A_real_client_does_not_take_a_refused_read_for_a_missing_file(string? refusedListing)
+    {
+        await using var server = new FakeFtpServer(new byte[5]) { RefusedListing = refusedListing };
+        await using var pool = BambuFtpPool.Create(server.CreateClient);
+        Task<(string Name, long Size)?> FindOnServer() => BambuUpload.FindAsync(
+            pool, client => new BambuFtpCard(client), FakeFtpServer.FileName, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Token);
+
+        if (refusedListing is not null)
+        {
+            await Assert.ThrowsAsync<StorageUnavailableException>(FindOnServer);
+        }
+        else
+        {
+            Assert.Equal((FakeFtpServer.FileName, 5), await FindOnServer());
+        }
     }
 
     [Theory]
@@ -209,11 +247,11 @@ public class BambuUploadTests
             card.HidesSize = !failsLooking;
         };
 
-        await Assert.ThrowsAsync<StorageUnavailableException>(() => Size(Name));
+        await Assert.ThrowsAsync<StorageUnavailableException>(() => Find(Name));
     }
 
-    private Task<long?> Size(string name) =>
-        BambuUpload.SizeAsync(Pool(), card => card, name, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Token);
+    private Task<(string Name, long Size)?> Find(string name) =>
+        BambuUpload.FindAsync(Pool(), card => card, name, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Token);
 
     [Fact]
     public async Task Without_an_access_code_nothing_is_uploaded()
@@ -262,6 +300,11 @@ public class BambuUploadTests
 
         public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) =>
             FailsLooking ? throw new IOException("The connection was closed.") : Task.FromResult(_files.ContainsKey(path));
+
+        public Task<IReadOnlyList<(string Name, long Size)>> ListAsync(CancellationToken cancellationToken) =>
+            FailsLooking
+                ? throw new IOException("The connection was closed.")
+                : Task.FromResult<IReadOnlyList<(string, long)>>([.. _files.Select(f => (f.Key.TrimStart('/'), HidesSize ? -1 : (long)f.Value.Length))]);
 
         public async Task SendAsync(Stream content, string path, CancellationToken cancellationToken)
         {

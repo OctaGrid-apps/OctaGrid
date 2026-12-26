@@ -17,7 +17,14 @@ internal interface IBambuCard
     /// <summary>The size of a file in bytes.</summary>
     Task<long> SizeAsync(string path, CancellationToken cancellationToken);
 
+    /// <summary>Whether the card has the file. False as well when the card refuses to be read.</summary>
     Task<bool> ExistsAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The files in the card's root. Fails when the server says that it could not open the folder. A read that breaks off
+    /// later may look like a shorter listing.
+    /// </summary>
+    Task<IReadOnlyList<(string Name, long Size)>> ListAsync(CancellationToken cancellationToken);
 
     /// <summary>Renames a file. A card may refuse when a file has the new name already.</summary>
     Task RenameAsync(string from, string to, CancellationToken cancellationToken);
@@ -50,6 +57,18 @@ internal sealed class BambuFtpCard : IBambuCard
     public Task<long> SizeAsync(string path, CancellationToken cancellationToken) => _client.GetFileSize(path, -1, cancellationToken);
 
     public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) => _client.FileExists(path, cancellationToken);
+
+    public async Task<IReadOnlyList<(string Name, long Size)>> ListAsync(CancellationToken cancellationToken)
+    {
+        var listing = await _client.GetListing("/", cancellationToken);
+
+        // FluentFTP gives an empty listing when the server refuses one; only the reply tells. vsftpd, which the printers
+        // run, refuses with a success code: "226 Transfer done (but failed to open directory)."
+        var reply = _client.LastReply;
+        return !reply.Success || reply.Message?.Contains("failed to open", StringComparison.OrdinalIgnoreCase) == true
+            ? throw new FtpCommandException(reply.Code, reply.Message)
+            : [.. listing.Where(i => i.Type == FtpObjectType.File).Select(i => (i.Name, i.Size))];
+    }
 
     public Task RenameAsync(string from, string to, CancellationToken cancellationToken) => _client.Rename(from, to, cancellationToken);
 }
@@ -127,10 +146,10 @@ internal static class BambuUpload
         }
     }
 
-    /// <summary>The size of the file an upload of this name would replace; null when the card has none.</summary>
+    /// <summary>The file an upload of this name would replace, as the card names it; null when the card has none.</summary>
     /// <exception cref="ValidationException">The name is not one the printer can take.</exception>
     /// <exception cref="StorageUnavailableException">The card could not be read.</exception>
-    public static async Task<long?> SizeAsync<TClient>(
+    public static async Task<(string Name, long Size)?> FindAsync<TClient>(
         BambuFtpPool<TClient> pool,
         Func<TClient, IBambuCard> card,
         string fileName,
@@ -143,16 +162,18 @@ internal static class BambuUpload
         var path = "/" + fileName;
         try
         {
-            return await pool.RunAsync<long?>(async client =>
+            return await pool.RunAsync<(string Name, long Size)?>(async client =>
             {
                 var sd = card(client);
-                if (!await sd.ExistsAsync(path, cancellationToken))
+                var file = Named(await sd.ListAsync(cancellationToken), fileName);
+
+                // The listing may spell a name with other letters than ASCII differently.
+                if (file is null && await sd.ExistsAsync(path, cancellationToken))
                 {
-                    return null;
+                    file = (fileName, await sd.SizeAsync(path, cancellationToken));
                 }
 
-                var size = await sd.SizeAsync(path, cancellationToken);
-                return size >= 0 ? size : throw new IOException("The printer did not report the file's size.");
+                return file is { Size: < 0 } ? throw new IOException("The printer did not report the file's size.") : file;
             }, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not AppException)
@@ -214,6 +235,23 @@ internal static class BambuUpload
         {
             throw new NotFoundException($"\"{name}\" is not on the printer's SD card.");
         }
+    }
+
+    // The card's file system does not tell names apart that differ only in case.
+    private static (string Name, long Size)? Named(IReadOnlyList<(string Name, long Size)> files, string name)
+    {
+        (string Name, long Size)? found = null;
+        foreach (var file in files.Where(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (string.Equals(file.Name, name, StringComparison.Ordinal))
+            {
+                return file;
+            }
+
+            found ??= file;
+        }
+
+        return found;
     }
 
     private static void Check(string fileName)

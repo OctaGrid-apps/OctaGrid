@@ -828,10 +828,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
-    // Asks the card for the one file. The card also decides whether a name that differs only in case is the same file.
     public async Task<PrintMetadata?> FindFileAsync(string fileName, CancellationToken cancellationToken) =>
-        await BambuUpload.SizeAsync(RequireCardForUpload(), client => new BambuFtpCard(client), fileName, _logger, cancellationToken) is { } size
-            ? new PrintMetadata(fileName, size, null, null, null)
+        await BambuUpload.FindAsync(RequireCardForUpload(), client => new BambuFtpCard(client), fileName, _logger, cancellationToken) is { } file
+            ? new PrintMetadata(file.Name, file.Size, null, null, null)
             : null;
 
     private BambuFtpPool<AsyncFtpClient> RequireCardForUpload()

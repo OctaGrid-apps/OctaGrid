@@ -971,7 +971,23 @@ public class PrinterOrchestrator : IAsyncDisposable
             throw FileExistsException.Named(existing.FileName);
         }
 
-        await files.UploadFileAsync(stream, fileName, cancellationToken);
+        try
+        {
+            await files.UploadFileAsync(stream, fileName, cancellationToken);
+        }
+        finally
+        {
+            // An upload that failed or was cancelled may have replaced the file too.
+            if (_plans.TryGetValue(printerId, out var plan) && string.Equals(plan.FileName, fileName, StringComparison.OrdinalIgnoreCase))
+            {
+                _plans.TryRemove(KeyValuePair.Create(printerId, plan));
+            }
+
+            if (_fileCache is not null)
+            {
+                await _fileCache.ForgetAsync(printerId, fileName);
+            }
+        }
     }
 
     private IFileStorage FileStorage(Guid printerId) =>

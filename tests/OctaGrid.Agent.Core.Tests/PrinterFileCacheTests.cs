@@ -76,6 +76,33 @@ public sealed class PrinterFileCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task Nothing_kept_of_a_replaced_file_comes_back_with_a_listing_that_looks_the_same()
+    {
+        var cache = Cache();
+        await ReadOnceAsync(cache, "a.3mf", thumbnail: Png);
+
+        await cache.ForgetAsync(_printer, "A.3mf");
+        Assert.Null(await cache.GetThumbnailAsync(_printer, "a.3mf", Ct));
+        var listing = await cache.ApplyListingAsync(_printer, [Listed("a.3mf")], Ct);
+
+        Assert.True(Assert.Single(listing).DetailsPending);
+        Assert.Null(await cache.GetThumbnailAsync(_printer, "a.3mf", Ct));
+    }
+
+    [Fact]
+    public async Task A_file_replaced_right_after_a_restart_is_forgotten_and_others_are_kept()
+    {
+        var before = Cache();
+        await before.ApplyListingAsync(_printer, [Listed("a.3mf"), Listed("b.3mf")], Ct);
+        await before.StoreDetailsAsync(_printer, [Read("a.3mf"), Read("b.3mf")], Ct);
+
+        await Cache().ForgetAsync(_printer, "a.3mf");
+        var listing = await Cache().ApplyListingAsync(_printer, [Listed("a.3mf"), Listed("b.3mf")], Ct);
+
+        Assert.Equal([true, false], listing.Select(f => f.DetailsPending));
+    }
+
+    [Fact]
     public async Task A_file_whose_thumbnail_was_not_read_is_asked_for_again()
     {
         // Connectors return null both for a file without a thumbnail and for a failed read.

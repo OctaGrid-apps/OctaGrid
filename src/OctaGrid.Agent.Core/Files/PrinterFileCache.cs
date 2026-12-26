@@ -148,6 +148,36 @@ public sealed class PrinterFileCache
         }
     }
 
+    /// <summary>
+    /// Drops all that is kept of a file because it may have been replaced: the new one can have the same size and time.
+    /// Names that differ only in case count as the same file, as they do on some printers.
+    /// </summary>
+    public async Task ForgetAsync(Guid printerId, string fileName)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var printer = await PrinterAsync(printerId, CancellationToken.None);
+            foreach (var name in printer.Listed.Keys.Where(IsFile).ToList())
+            {
+                printer.Listed.Remove(name);
+            }
+
+            foreach (var entry in printer.Entries.Values.Where(e => IsFile(e.Name)).ToList())
+            {
+                RemoveEntry(printer, entry);
+            }
+
+            await SaveIfChangedAsync(printer, CancellationToken.None);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        bool IsFile(string name) => string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Caches the details of files in the last listing; other files are ignored.</summary>
     public async Task StoreDetailsAsync(
         Guid printerId, IReadOnlyList<PrintMetadata> details, CancellationToken cancellationToken)

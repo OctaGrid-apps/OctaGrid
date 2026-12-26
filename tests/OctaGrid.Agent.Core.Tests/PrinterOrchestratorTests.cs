@@ -605,8 +605,15 @@ public class PrinterOrchestratorTests
         await orchestrator.DisposeAsync();
     }
 
-    private sealed class PlanningSession : IPrinterSession, IPrintControl, IPrintStartOptions
+    private sealed class PlanningSession : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage
     {
+        public Task<IReadOnlyList<PrintMetadata>> ListFilesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<PrintMetadata>>([]);
+
+        public Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteFileAsync(string fileName, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public List<string> Calls { get; } = [];
 
         public PrintStartChoices? Choices { get; private set; }
@@ -712,6 +719,36 @@ public class PrinterOrchestratorTests
     }
 
     [Fact]
+    public async Task A_print_of_a_replaced_file_does_not_keep_the_picture_of_the_old_plan()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "octagrid-file-cache-tests", Guid.NewGuid().ToString("N"));
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(new FakeConnector(Id, _ => new PlanningSession())), new FakeTelemetry(),
+            dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"),
+            fileCache: new PrinterFileCache(root));
+        var profile = Profile();
+        var ct = CancellationToken.None;
+        try
+        {
+            await orchestrator.ApplyProfilesAsync([profile]);
+            await orchestrator.GetPrintStartPlanAsync(profile.PrinterId, "a.gcode.3mf", ct);
+
+            await orchestrator.UploadFileAsync(profile.PrinterId, new MemoryStream(), "A.gcode.3mf", overwrite: true, ct);
+            await orchestrator.StartPrintJobAsync(profile.PrinterId, "a.gcode.3mf", new PrintStartChoices(2), ct);
+
+            Assert.Null(await orchestrator.GetJobPictureAsync(profile.PrinterId, "a", ct));
+        }
+        finally
+        {
+            await orchestrator.DisposeAsync();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_print_started_without_a_plan_keeps_the_files_thumbnail()
     {
         var root = Path.Combine(Path.GetTempPath(), "octagrid-file-cache-tests", Guid.NewGuid().ToString("N"));
@@ -765,6 +802,41 @@ public class PrinterOrchestratorTests
 
             Assert.Equal(["list", "thumb:a.gcode"], sessions.Single().Calls);
             Assert.Equal(first!.Data, second!.Data);
+        }
+        finally
+        {
+            await orchestrator.DisposeAsync();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_print_of_a_replaced_file_does_not_keep_the_old_files_thumbnail(bool uploadFails)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "octagrid-file-cache-tests", Guid.NewGuid().ToString("N"));
+        var session = new FakeSession();
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(new FakeConnector(Id, _ => session)), new FakeTelemetry(),
+            dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"),
+            fileCache: new PrinterFileCache(root));
+        var profile = Profile();
+        var ct = CancellationToken.None;
+        try
+        {
+            await orchestrator.ApplyProfilesAsync([profile]);
+            await orchestrator.GetPrinterFilesAsync(profile.PrinterId, ct);
+            await orchestrator.GetThumbnailAsync(profile.PrinterId, "a.gcode", ct);
+            session.Thumbnail = [7];
+            session.UploadFailure = uploadFails ? new IOException("The connection was closed.") : null;
+
+            var upload = await Record.ExceptionAsync(
+                () => orchestrator.UploadFileAsync(profile.PrinterId, new MemoryStream(), "a.gcode", overwrite: true, ct));
+            Assert.Same(session.UploadFailure, upload);
+            await orchestrator.StartPrintJobAsync(profile.PrinterId, "a.gcode", null, ct);
+
+            Assert.Equal([7], (await orchestrator.GetJobPictureAsync(profile.PrinterId, "a", ct))?.Data);
         }
         finally
         {
