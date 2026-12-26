@@ -42,6 +42,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     private readonly IAppSettingsStore? _settings;
     private readonly TimeProvider _timeProvider;
     private readonly IDisposable? _watch;
+    private readonly PrinterWatcher? _watcher;
     private string? _previousFileName;
 
     // The job and state the thumbnail was last asked for. Asking on every report would read the printer's storage
@@ -104,6 +105,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         RefreshPinnedActions();
 
         // Registered first, so the state that watching returns reaches this card.
+        _watcher = watcher;
         _watch = watcher?.Watch(item.Id);
     }
 
@@ -229,6 +231,9 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     /// <summary>The temperature chart of this printer, for the printer page.</summary>
     internal TemperatureChartViewModel CreateTemperatureChartViewModel(IAppSettingsStore settings) =>
         new(TemperatureHistory, settings, Sensors, _loggerFactory.CreateLogger<TemperatureChartViewModel>());
+
+    /// <summary>Has <see cref="TemperatureHistory"/> filled in, for a chart. The card itself does not draw it.</summary>
+    internal IDisposable? WatchHistory() => _watcher?.Watch(Item.Id, withHistory: true);
 
     /// <summary>The files on this printer, for the file dialog and for the printer page. Loads nothing until asked.</summary>
     internal FilePickerViewModel CreateFilesViewModel() =>

@@ -30,7 +30,7 @@ public class PrinterWatcherTests
         var printer = Guid.NewGuid();
         _client.History = [Sample(0, 200), Sample(1, 201)];
 
-        _watcher.Watch(printer);
+        _watcher.Watch(printer, withHistory: true);
         await _watcher.Synced;
 
         var (PrinterIds, Resume) = Assert.Single(_client.Calls);
@@ -45,16 +45,137 @@ public class PrinterWatcherTests
     {
         var printer = Guid.NewGuid();
         _client.History = [Sample(0, 200)];
-        _watcher.Watch(printer);
+        _watcher.Watch(printer, withHistory: true);
         await _watcher.Synced;
 
-        _watcher.Watch(printer);
+        _watcher.Watch(printer, withHistory: true);
         await _watcher.Synced;
 
         var (PrinterIds, Resume) = _client.Calls[^1];
         Assert.Equal([printer], PrinterIds);
         Assert.Equal(Sample(0, 200).Time, Resume[printer]);
         Assert.Equal(2, _messages.States.Count);
+    }
+
+    [Fact]
+    public async Task A_watch_that_draws_no_history_asks_only_for_the_state()
+    {
+        var printer = Guid.NewGuid();
+
+        _watcher.Watch(printer);
+        await _watcher.Synced;
+
+        Assert.Equal(DateTimeOffset.MaxValue, Assert.Single(_client.Calls).Resume[printer]);
+        Assert.Single(_messages.States);
+    }
+
+    [Fact]
+    public async Task A_chart_opened_later_gets_what_live_samples_did_not_cover()
+    {
+        var printer = Guid.NewGuid();
+        var history = _store.GetOrCreate(printer);
+        _client.History = [Sample(0, 200)];
+        var chart = _watcher.Watch(printer, withHistory: true);
+        await _watcher.Synced;
+        chart.Dispose();
+        await _watcher.Synced;
+
+        // Nothing was watched from second 1 to 9; the dashboard brings live samples from second 10 on.
+        _client.History = [];
+        _watcher.Watch(printer);
+        await _watcher.Synced;
+        history.Add(Sample(10, 210));
+
+        _client.History = [Sample(5, 205), Sample(10, 210)];
+        _watcher.Watch(printer, withHistory: true);
+        await _watcher.Synced;
+
+        Assert.Equal(Sample(0, 200).Time, _client.Calls[^1].Resume[printer]);
+        Assert.Equal([200.0, 205, 210], history.Snapshot().Select(s => Value(s)));
+
+        _watcher.Watch(printer, withHistory: true);
+        await _watcher.Synced;
+        Assert.Equal(Sample(10, 210).Time, _client.Calls[^1].Resume[printer]);
+    }
+
+    [Fact]
+    public async Task A_chart_opened_after_the_agents_clock_stepped_back_asks_from_the_new_time()
+    {
+        var printer = Guid.NewGuid();
+        var history = _store.GetOrCreate(printer);
+        history.Add(Sample(100, 200));
+        var card = _watcher.Watch(printer);
+        await _watcher.Synced;
+        history.Add(Sample(50, 201));
+        card.Dispose();
+        await _watcher.Synced;
+
+        _watcher.Watch(printer, withHistory: true);
+        await _watcher.Synced;
+
+        Assert.Equal(Sample(50, 201).Time, _client.Calls[^1].Resume[printer]);
+    }
+
+    [Fact]
+    public async Task History_that_did_not_arrive_is_asked_for_again()
+    {
+        var printer = Guid.NewGuid();
+        _client.Fail = true;
+        _watcher.Watch(printer, withHistory: true);
+        await _watcher.Synced;
+        _client.Fail = false;
+        _store.GetOrCreate(printer).Add(Sample(10, 210));
+
+        _time.Advance(PrinterWatcher.MinRetryDelay);
+        await _watcher.Synced;
+
+        Assert.Equal(DateTimeOffset.MinValue, _client.Calls[^1].Resume[printer]);
+    }
+
+    [Fact]
+    public async Task The_printer_page_loads_the_history_and_lists_its_sensors()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var printer = Guid.NewGuid();
+        var card = new PrinterDashboardCardViewModel(
+            new PrinterStatusWidget { Id = printer, Name = "A", ConnectorId = "bambu", IsConnectorAvailable = true },
+            new DesignPrinterCommandsClient(),
+            new ByteArrayImageCache(),
+            temperatureHistory: _store.GetOrCreate(printer),
+            watcher: _watcher);
+        await _watcher.Synced;
+        _client.History = [Sample(0, 200)];
+
+        var page = new PrinterPageViewModel(card, () => { }, new InMemorySettingsStore());
+        await _watcher.Synced;
+
+        Assert.Equal(DateTimeOffset.MinValue, _client.Calls[^1].Resume[printer]);
+        Assert.Equal([TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed], page.TemperatureChart.Lines.Select(l => l.Key));
+
+        card.Detach();
+        page.Stop();
+        await _watcher.Synced;
+        Assert.Empty(_client.Calls[^1].PrinterIds);
+    }
+
+    [Fact]
+    public void History_that_arrives_while_the_printer_page_opens_is_listed()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var printer = Guid.NewGuid();
+        var history = _store.GetOrCreate(printer);
+        var card = new PrinterDashboardCardViewModel(
+            new PrinterStatusWidget { Id = printer, Name = "A", ConnectorId = "bambu", IsConnectorAvailable = true },
+            new DesignPrinterCommandsClient(),
+            new ByteArrayImageCache(),
+            temperatureHistory: history);
+
+        // The chart reads the settings right after it took its first copy of the history.
+        var settings = new CallbackSettingsStore(() => history.Merge([Sample(0, 200)]));
+        var page = new PrinterPageViewModel(card, () => { }, settings);
+
+        Assert.Equal([TemperatureSensorIds.Nozzle, TemperatureSensorIds.Bed], page.TemperatureChart.Lines.Select(l => l.Key));
+        page.Stop();
     }
 
     [Fact]
@@ -327,6 +448,22 @@ public class PrinterWatcherTests
 
         public void Handle(AgentConnectorsChanged changed)
         {
+        }
+    }
+
+    private sealed class CallbackSettingsStore : InMemorySettingsStore
+    {
+        private Action? _onFirstRead;
+
+        public CallbackSettingsStore(Action onFirstRead) => _onFirstRead = onFirstRead;
+
+        public override ClientSettings ClientSettings
+        {
+            get
+            {
+                Interlocked.Exchange(ref _onFirstRead, null)?.Invoke();
+                return base.ClientSettings;
+            }
         }
     }
 }

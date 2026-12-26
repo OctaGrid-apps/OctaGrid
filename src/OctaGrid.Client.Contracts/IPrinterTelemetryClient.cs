@@ -16,7 +16,8 @@ public interface IPrinterTelemetryClient
     /// <param name="resume">
     /// Printers the client wants the state of again although it may already show them (something new started showing
     /// them, or the connection was restored), each with the time of the last history sample the client has, to get only
-    /// what came after it; <see cref="DateTimeOffset.MinValue"/> for all of it.
+    /// what came after it; <see cref="DateTimeOffset.MinValue"/> for all of it,
+    /// <see cref="DateTimeOffset.MaxValue"/> for only the state.
     /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <remarks>A printer the user may not view comes back offline instead of failing the call.</remarks>

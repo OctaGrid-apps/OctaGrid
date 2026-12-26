@@ -77,6 +77,14 @@ public partial class TemperatureChartViewModel : ViewModelBase
         }
 
         _sensors = sensors;
+        Rebuild(sensors);
+    }
+
+    /// <summary>Lists the sensors of history that arrived after the chart was opened.</summary>
+    internal void DescribeHistory() => Rebuild(_sensors ?? []);
+
+    private void Rebuild(IReadOnlyList<ChartSensor> sensors)
+    {
         var described = sensors.Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
         var others = History.Snapshot()
             .SelectMany(s => s.Readings)
