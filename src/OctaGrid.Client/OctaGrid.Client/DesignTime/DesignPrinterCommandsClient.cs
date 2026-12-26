@@ -157,6 +157,6 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
                 new Dictionary<string, string> { ["url"] = "192.168.1.102", ["serialNumber"] = "22E8BJ620700748" }),
         ]);
 
-    public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken) =>
+    public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, bool overwrite, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 }

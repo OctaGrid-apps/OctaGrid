@@ -42,7 +42,20 @@ public interface IFileStorage
     /// <summary>Lists the printable files stored on the printer.</summary>
     Task<IReadOnlyList<PrintMetadata>> ListFilesAsync(CancellationToken cancellationToken);
 
-    /// <summary>Uploads a file to the printer.</summary>
+    /// <summary>
+    /// The file on the printer that an upload under this name replaces, or null when there is none. The host asks before an
+    /// upload, to name the file to the user, and after one, for its size. Only the name, as the printer gives it, and the
+    /// size have to be filled in. The default lists all files and compares names exactly.
+    /// Override it when the printer can check a single file, or treats names that differ only in case as the same file.
+    /// </summary>
+    /// <param name="fileName">The name <see cref="UploadFileAsync"/> gives the file.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <exception cref="Models.Exceptions.StorageUnavailableException">The printer could not be read. Never return null for this.</exception>
+    async Task<PrintMetadata?> FindFileAsync(string fileName, CancellationToken cancellationToken) =>
+        (await ListFilesAsync(cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(f => string.Equals(f.FileName, fileName, StringComparison.Ordinal));
+
+    /// <summary>Uploads a file to the printer, over a file of the same name if there is one.</summary>
     Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken);
 
     /// <summary>Deletes a file from the printer.</summary>

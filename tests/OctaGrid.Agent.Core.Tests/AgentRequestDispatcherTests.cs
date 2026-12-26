@@ -935,7 +935,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     public static TheoryData<string, string> RefusedFileNames()
     {
         var cases = new TheoryData<string, string>();
-        foreach (var command in new[] { "start", "plan", "details", "thumbnail", "delete", "download", "store" })
+        foreach (var command in new[] { "start", "plan", "details", "thumbnail", "delete", "download", "find", "store" })
         {
             foreach (var name in new[] { "", "..", "../printer.cfg", "a\\..\\printer.cfg", "a\nb.gcode", new string('a', 1025) })
             {
@@ -962,6 +962,7 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
             "thumbnail" => new GetPrintThumbnailRequest(printerId, name),
             "delete" => new DeletePrinterFileRequest(printerId, name),
             "download" => new DownloadPrinterFileRequest(printerId, name),
+            "find" => new FindPrinterFileRequest(printerId, name),
             "store" => new StorePrinterFileRequest(printerId, await UploadAsync(), name),
             _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
         };
@@ -1016,6 +1017,24 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         var started = await Ask(new BeginUploadRequest(3));
         await Ask(new UploadChunkRequest(started.UploadId, 0, [1, 2, 3]));
         return started.UploadId;
+    }
+
+    [Fact]
+    public async Task A_file_on_the_printer_is_overwritten_only_when_the_request_says_so()
+    {
+        var session = await StartPrinterAsync();
+        Assert.Equal(10, (await Ask(new FindPrinterFileRequest(_printer.PrinterId, "a.gcode"))).File?.FileSize);
+        Assert.Null((await Ask(new FindPrinterFileRequest(_printer.PrinterId, "b.gcode"))).File);
+
+        var refused = await Send(new StorePrinterFileRequest(_printer.PrinterId, await UploadAsync(), "a.gcode"));
+
+        Assert.IsType<FileExistsException>(refused.Error!.ToException());
+        Assert.Empty(session.Stored);
+        Assert.Empty(Directory.GetFiles(_uploadFolder));
+
+        await Ask(new StorePrinterFileRequest(_printer.PrinterId, await UploadAsync(), "a.gcode") { Overwrite = true });
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, session.Stored["a.gcode"]);
     }
 
     [Fact]

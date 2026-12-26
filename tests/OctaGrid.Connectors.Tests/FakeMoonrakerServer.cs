@@ -292,6 +292,15 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
         [JsonRpcMethod("server.files.list")]
         public Task<object> ListAsync() => CommandAsync("server.files.list", Array.Empty<object>());
 
+        [JsonRpcMethod("server.files.get_directory", UseSingleObjectParameterDeserialization = true)]
+        public Task<object> DirectoryAsync(JsonElement folder) => CommandAsync("server.files.get_directory", new
+        {
+            dirs = Array.Empty<object>(),
+            files = folder.GetProperty("path").GetString() == "gcodes"
+                ? new[] { new { filename = "part.gcode", size = 2048 }, new { filename = "notes.txt", size = 12 } }
+                : [],
+        });
+
         [JsonRpcMethod("server.files.delete_file", UseSingleObjectParameterDeserialization = true)]
         public Task<object> DeleteAsync(JsonElement file) => CommandAsync("server.files.delete_file", new { });
 

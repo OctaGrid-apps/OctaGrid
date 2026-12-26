@@ -592,7 +592,7 @@ public class PrinterOrchestratorTests
         await orchestrator.PausePrintJobAsync(profile.PrinterId, ct);
         await orchestrator.ResumePrintJobAsync(profile.PrinterId, ct);
         await orchestrator.StopPrintJobAsync(profile.PrinterId, ct);
-        await orchestrator.UploadFileAsync(profile.PrinterId, new MemoryStream(), "b.gcode", ct);
+        await orchestrator.UploadFileAsync(profile.PrinterId, new MemoryStream(), "b.gcode", overwrite: true, ct);
         await orchestrator.DeleteFileAsync(profile.PrinterId, "c.gcode", ct);
         var files = await orchestrator.GetPrinterFilesAsync(profile.PrinterId, ct);
         var thumbnail = await orchestrator.GetThumbnailAsync(profile.PrinterId, "a.gcode", ct);
@@ -844,8 +844,8 @@ public class PrinterOrchestratorTests
         var ct = CancellationToken.None;
         await orchestrator.ApplyProfilesAsync([withoutFiles]);
 
-        await Assert.ThrowsAsync<NotFoundException>(() => orchestrator.UploadFileAsync(Guid.NewGuid(), new MemoryStream([1]), "a.gcode", ct));
-        await Assert.ThrowsAsync<ValidationException>(() => orchestrator.UploadFileAsync(withoutFiles.PrinterId, new MemoryStream([1]), "a.gcode", ct));
+        await Assert.ThrowsAsync<NotFoundException>(() => orchestrator.UploadFileAsync(Guid.NewGuid(), new MemoryStream([1]), "a.gcode", overwrite: false, ct));
+        await Assert.ThrowsAsync<ValidationException>(() => orchestrator.UploadFileAsync(withoutFiles.PrinterId, new MemoryStream([1]), "a.gcode", overwrite: false, ct));
         await orchestrator.DisposeAsync();
     }
 

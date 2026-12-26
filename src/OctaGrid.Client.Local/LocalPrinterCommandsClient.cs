@@ -124,6 +124,6 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
             (printers, userId) => printers.DiscoverPrinters(userId, workspaceId, agentId, cancellationToken),
             cancellationToken);
 
-    public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken) =>
-        _calls.Run<PrinterCommandsService>((printers, userId) => printers.UploadFile(userId, printerId, stream, fileName, cancellationToken), cancellationToken);
+    public Task UploadFileAsync(Guid printerId, Stream stream, string fileName, bool overwrite, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService>((printers, userId) => printers.UploadFile(userId, printerId, stream, fileName, overwrite, cancellationToken), cancellationToken);
 }

@@ -219,6 +219,12 @@ compared without regard to case; with the default, an empty list, no file is off
 `IPrinterSession` as the Files capability does for any upload, and never
 starts a print.
 
+Before any upload OctaGrid calls `IFileStorage.FindFileAsync` and asks the user when the printer already has the file,
+so `UploadFileAsync` may replace a file of the same name. The default lists all files and compares names exactly. Override
+it when your printer can look up one file, stores an upload under another name, or treats names that differ only in case
+as the same file. Return the file under its name on the printer, which the question shows, and null only when no file
+would be replaced. Throw when the printer could not be read, so that nothing is overwritten unasked.
+
 ## Sending files to the user
 
 A connector that can copy a file from its printer implements `IFileDownload` and declares

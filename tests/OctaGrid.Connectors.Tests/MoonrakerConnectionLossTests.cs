@@ -19,7 +19,7 @@ public class MoonrakerConnectionLossTests
 
     public static TheoryData<string> PrintCommands => ["start", "pause", "resume", "stop"];
 
-    public static TheoryData<string> FileCommands => ["list", "delete"];
+    public static TheoryData<string> FileCommands => ["list", "find", "delete"];
 
     private sealed class Session : ITelemetrySink, IAsyncDisposable
     {
@@ -81,6 +81,7 @@ public class MoonrakerConnectionLossTests
         "resume" => client.ResumePrintAsync(cancellationToken),
         "stop" => client.StopPrintAsync(cancellationToken),
         "list" => client.ListFilesAsync(cancellationToken),
+        "find" => client.FindFileAsync("part.gcode", cancellationToken),
         "delete" => client.DeleteFileAsync("part.gcode", cancellationToken),
         _ => client.SendCommandAsync("G28", cancellationToken),
     };
@@ -93,6 +94,34 @@ public class MoonrakerConnectionLossTests
         Assert.Equal(PrinterSeverity.Error, condition.Severity);
         Assert.NotEmpty(condition.Message);
     }
+
+    // Moonraker trims names, unpacks a .ufp into a .gcode, and keeps files its G-code listing leaves out.
+    [Theory]
+    [InlineData("part.gcode", "part.gcode", 2048L)]
+    [InlineData(" part.gcode ", "part.gcode", 2048L)]
+    [InlineData("part.ufp", "part.gcode", 2048L)]
+    [InlineData("part.UFP", "part.gcode", 2048L)]
+    [InlineData("notes.txt", "notes.txt", 12L)]
+    [InlineData("Part.gcode", null, null)]
+    [InlineData("new.gcode", null, null)]
+    public async Task The_file_an_upload_would_replace_is_found_under_its_name_on_the_printer(string fileName, string? expected, long? size)
+    {
+        await using var server = new FakeMoonrakerServer { Status = PrintingStatus };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var found = await session.Client.FindFileAsync(fileName, Ct);
+
+        Assert.Equal(expected, found?.FileName);
+        Assert.Equal(size, found?.FileSize);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{"files":null}""")]
+    public void An_answer_without_files_is_not_taken_for_a_free_name(string answer) =>
+        Assert.Throws<StorageUnavailableException>(() => MoonrakerClient.FindIn(JsonDocument.Parse(answer).RootElement, "part.gcode"));
 
     [Fact]
     public async Task A_printer_whose_connection_drops_while_printing_is_offline_before_the_next_attempt()

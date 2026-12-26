@@ -310,14 +310,21 @@ public sealed class PrinterCommandsService
         return (await _link.SendAsync(target, new DiscoverPrintersRequest(), cancellationToken)).Printers;
     }
 
-    public async Task UploadFile(Guid userId, Guid printerId, Stream content, string fileName, CancellationToken cancellationToken)
+    public async Task UploadFile(Guid userId, Guid printerId, Stream content, string fileName, bool overwrite, CancellationToken cancellationToken)
     {
         var agentId = await AgentOf(userId, printerId, Permission.ManageFiles, cancellationToken);
         UploadNameValidator.ValidateOrThrow(fileName);
+
+        // The agent checks again when it stores the file. This one spares sending a file that will be refused.
+        if (!overwrite && await FindFileAsync(agentId, printerId, fileName, cancellationToken) is { } existing)
+        {
+            throw FileExistsException.Named(existing.FileName);
+        }
+
         var uploadId = await _link.UploadAsync(agentId, content, cancellationToken);
         try
         {
-            await _link.SendAsync(agentId, new StorePrinterFileRequest(printerId, uploadId, fileName), cancellationToken);
+            await _link.SendAsync(agentId, new StorePrinterFileRequest(printerId, uploadId, fileName) { Overwrite = overwrite }, cancellationToken);
         }
         catch (Exception ex) when (ex is OperationCanceledException or AgentTimeoutException)
         {
@@ -335,6 +342,13 @@ public sealed class PrinterCommandsService
         // The file under this name is no longer a library file sent earlier; a library send records its copy again.
         await _starts.ForgetCopyAsync(printerId, fileName);
     }
+
+    /// <summary>
+    /// The file on a printer that an upload under this name replaces; null when there is none. The caller has checked the user's
+    /// permission and that <paramref name="agentId"/> runs the printer.
+    /// </summary>
+    internal async Task<PrintMetadata?> FindFileAsync(Guid agentId, Guid printerId, string fileName, CancellationToken cancellationToken) =>
+        (await _link.SendAsync(agentId, new FindPrinterFileRequest(printerId, fileName), cancellationToken)).File;
 
     // Also the authorization: it fails unless the user has the permission in the printer's workspace.
     private Task<Guid> AgentOf(Guid userId, Guid printerId, Permission permission, CancellationToken cancellationToken) =>

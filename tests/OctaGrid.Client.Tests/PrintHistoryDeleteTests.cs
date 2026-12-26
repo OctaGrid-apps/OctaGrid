@@ -30,7 +30,7 @@ public class PrintHistoryDeleteTests
     {
         var page = new PrintHistoryViewModel(_history, _state, new ByteArrayImageCache(), permissions: permissions, notifications: _notifications)
         {
-            AskToConfirm = (_, question, _) =>
+            AskToConfirm = (_, question, _, _) =>
             {
                 _questions.Add(question);
                 return Task.FromResult(_confirms);

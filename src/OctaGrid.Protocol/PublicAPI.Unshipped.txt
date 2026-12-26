@@ -496,3 +496,33 @@ override OctaGrid.Protocol.Agents.AgentConnectorsResponse.GetHashCode() -> int
 override OctaGrid.Protocol.Agents.AgentConnectorsResponse.ToString() -> string!
 static OctaGrid.Protocol.Agents.AgentConnectorsResponse.operator !=(OctaGrid.Protocol.Agents.AgentConnectorsResponse? left, OctaGrid.Protocol.Agents.AgentConnectorsResponse? right) -> bool
 static OctaGrid.Protocol.Agents.AgentConnectorsResponse.operator ==(OctaGrid.Protocol.Agents.AgentConnectorsResponse? left, OctaGrid.Protocol.Agents.AgentConnectorsResponse? right) -> bool
+OctaGrid.Protocol.AgentLink.Requests.StorePrinterFileRequest.Overwrite.get -> bool
+OctaGrid.Protocol.AgentLink.Requests.StorePrinterFileRequest.Overwrite.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply
+OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.Deconstruct(out OctaGrid.Extensions.Models.PrintMetadata? File) -> void
+OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.Equals(OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply? other) -> bool
+OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.File.get -> OctaGrid.Extensions.Models.PrintMetadata?
+OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.File.init -> void
+OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.PrinterFileReply(OctaGrid.Extensions.Models.PrintMetadata? File) -> void
+OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest
+OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.Deconstruct(out System.Guid PrinterId, out string! FileName) -> void
+OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.FileName.get -> string!
+OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.FileName.init -> void
+OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.FindPrinterFileRequest(System.Guid PrinterId, string! FileName) -> void
+OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.PrinterId.init -> void
+override OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.<Clone>$() -> OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply!
+override OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest!
+override OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.Equals(OctaGrid.Protocol.AgentLink.AgentReply? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.operator !=(OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply? left, OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply? right) -> bool
+static OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply.operator ==(OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply? left, OctaGrid.Protocol.AgentLink.Replies.PrinterFileReply? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest? left, OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest? left, OctaGrid.Protocol.AgentLink.Requests.FindPrinterFileRequest? right) -> bool

@@ -3,6 +3,7 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.PrintHistory;
 
@@ -35,7 +36,7 @@ public class PrintRepeatTests
                 _steps.Add("start dialog");
                 return Task.FromResult(answer);
             },
-            AskToConfirm = (_, message, confirm) =>
+            AskToConfirm = (_, message, confirm, _) =>
             {
                 _question = (message, confirm);
                 _steps.Add("send question");
@@ -98,6 +99,33 @@ public class PrintRepeatTests
         Assert.Equal(
             ("Voron has a file named \"part.gcode\" that may not be the one printed. Replace it with the library's \"part.gcode\"?", "Replace"),
             _question);
+    }
+
+    [Fact]
+    public async Task A_replacement_the_user_agreed_to_is_not_asked_about_again()
+    {
+        _library.HasFile = true;
+        Plan(PrintRepeatSource.LibraryFile, libraryFileId: LibraryFileId, replaces: true);
+
+        await Page(answer: null).RepeatCommand.ExecuteAsync(Row());
+
+        Assert.Equal(["send question", "start dialog"], _steps);
+        Assert.Single(_library.Sent);
+    }
+
+    [Fact]
+    public async Task A_file_that_appeared_on_the_printer_meanwhile_is_replaced_only_after_another_question()
+    {
+        _library.HasFile = true;
+        Plan(PrintRepeatSource.LibraryFile, libraryFileId: LibraryFileId);
+
+        await Page(answer: null).RepeatCommand.ExecuteAsync(Row());
+
+        Assert.Equal(["send question", "send question", "start dialog"], _steps);
+        Assert.Equal(
+            ("The printer already has a file named \"part.gcode\". Replace it with the library's \"part.gcode\"?", "Replace"),
+            _question);
+        Assert.Single(_library.Sent);
     }
 
     [Fact]
@@ -207,13 +235,21 @@ public class PrintRepeatTests
 
         public Exception? SendFailure { get; set; }
 
+        /// <summary>Refuses a send that may not overwrite.</summary>
+        public bool HasFile { get; set; }
+
         public Action? OnSend { get; set; }
 
-        public Task SendToPrinterAsync(Guid fileId, Guid printerId, CancellationToken cancellationToken)
+        public Task SendToPrinterAsync(Guid fileId, Guid printerId, bool overwrite, CancellationToken cancellationToken)
         {
             if (SendFailure is not null)
             {
                 return Task.FromException(SendFailure);
+            }
+
+            if (HasFile && !overwrite)
+            {
+                return Task.FromException(FileExistsException.Named("part.gcode"));
             }
 
             Sent.Add((fileId, printerId));

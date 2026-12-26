@@ -25,7 +25,6 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
     private readonly IByteArrayImageCache _images;
     private readonly ILibraryClient _client;
     private readonly ConnectorCatalog? _connectors;
-    private readonly IPrinterCommandsClient? _printerCommands;
     private readonly IPrintersClient? _printers;
     private readonly ILogger<LibraryViewModel> _logger;
     private readonly INotificationService _notifications;
@@ -43,13 +42,11 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         INotificationService notifications,
         ILogger<LibraryViewModel>? logger = null,
         IPrintersClient? printers = null,
-        IPrinterCommandsClient? printerCommands = null,
         ConnectorCatalog? connectors = null,
         TimeProvider? time = null)
     {
         _client = client;
         _printers = printers;
-        _printerCommands = printerCommands;
         _connectors = connectors;
         _appState = appState;
         _images = images;
@@ -325,21 +322,23 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
                 return;
             }
 
-            if (await AlreadyOnPrinterAsync(printer.PrinterId, file.Name, cancellationToken)
-                && await this.ShowOverlayDialogAsync(
-                    "Replace file",
-                    new ConfirmViewModel($"{printer.Name} already has a file named \"{file.Name}\". Replace it?", "Replace")) != true)
+            SendStatus = $"Sending \"{file.Name}\" to {printer.Name}…";
+            var sent = await OverwriteConfirmation.SendAsync(
+                _notifications,
+                printer.PrinterId,
+                file.Name,
+                (overwrite, _, token) => _client.SendToPrinterAsync(file.File.Id, printer.PrinterId, overwrite, token),
+                (refusal, token) => OverwriteConfirmation.AskAsync(
+                    this,
+                    "Overwrite file",
+                    new ConfirmViewModel($"{refusal} Overwrite it?", "Overwrite"),
+                    token),
+                cancellationToken);
+            if (!sent)
             {
                 return;
             }
 
-            SendStatus = $"Sending \"{file.Name}\" to {printer.Name}…";
-            await _notifications.RunWithProgressAsync(
-                "File uploading",
-                file.Name,
-                (_, token) => _client.SendToPrinterAsync(file.File.Id, printer.PrinterId, token),
-                printer.PrinterId,
-                cancellationToken);
             _notifications.ShowSuccess("File sent", $"{file.Name} is on {printer.Name}.");
         }
         catch (OperationCanceledException)
@@ -366,26 +365,6 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
             .Select(p => new LibraryPrinterChoice(p.Printer.Id, p.Printer.Name, p.Connector!.DisplayName))
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-    }
-
-    // When the printer's files cannot be listed the send goes ahead without the question, as the upload reports its own failure.
-    private async Task<bool> AlreadyOnPrinterAsync(Guid printerId, string fileName, CancellationToken cancellationToken)
-    {
-        if (_printerCommands is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            var files = await _printerCommands.GetPrinterFilesAsync(printerId, cancellationToken);
-            return files.Any(f => string.Equals(f.FileName, fileName, StringComparison.OrdinalIgnoreCase));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug(ex, "Could not list the files of printer {PrinterId} before sending a file", printerId);
-            return false;
-        }
     }
 
     /// <summary>Moves a file or folder, as the "Move to" dialog and dragging onto a folder both do.</summary>

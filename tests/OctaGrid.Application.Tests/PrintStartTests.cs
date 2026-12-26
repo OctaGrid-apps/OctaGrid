@@ -146,7 +146,7 @@ public sealed class PrintStartTests : IDisposable
         await SendFromLibrary(printer, "part.gcode");
         await using (var context = _fixture.NewContext())
         {
-            await Commands(context).UploadFile(_fixture.UserId, printer, new MemoryStream("G29\n"u8.ToArray()), "part.gcode", Token);
+            await Commands(context).UploadFile(_fixture.UserId, printer, new MemoryStream("G29\n"u8.ToArray()), "part.gcode", overwrite: true, Token);
         }
 
         await Start(printer, "part.gcode", choices: null);
@@ -165,7 +165,7 @@ public sealed class PrintStartTests : IDisposable
         await using (var context = _fixture.NewContext())
         {
             await Assert.ThrowsAsync<AgentTimeoutException>(() => Commands(context).UploadFile(
-                _fixture.UserId, printer, new MemoryStream("G29\n"u8.ToArray()), "part.gcode", Token));
+                _fixture.UserId, printer, new MemoryStream("G29\n"u8.ToArray()), "part.gcode", overwrite: true, Token));
         }
 
         await Start(printer, "part.gcode", choices: null);
@@ -214,7 +214,7 @@ public sealed class PrintStartTests : IDisposable
         var library = _folder.Service(context, printers: Commands(context));
         var root = await library.GetLibrary(_fixture.UserId, _fixture.WorkspaceId, Token);
         var added = await library.AddFile(_fixture.UserId, root.RootFolderId, new MemoryStream("G28\n"u8.ToArray()), fileName, Token);
-        await library.Send(_fixture.UserId, added.Id, printerId, Token);
+        await library.Send(_fixture.UserId, added.Id, printerId, overwrite: true, Token);
         return await context.LibraryFiles.AsNoTracking().SingleAsync(f => f.Id == added.Id, Token);
     }
 

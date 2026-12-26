@@ -127,6 +127,42 @@ internal static class BambuUpload
         }
     }
 
+    /// <summary>The size of the file an upload of this name would replace; null when the card has none.</summary>
+    /// <exception cref="ValidationException">The name is not one the printer can take.</exception>
+    /// <exception cref="StorageUnavailableException">The card could not be read.</exception>
+    public static async Task<long?> SizeAsync<TClient>(
+        BambuFtpPool<TClient> pool,
+        Func<TClient, IBambuCard> card,
+        string fileName,
+        ILogger logger,
+        CancellationToken cancellationToken)
+        where TClient : class
+    {
+        Check(fileName);
+
+        var path = "/" + fileName;
+        try
+        {
+            return await pool.RunAsync<long?>(async client =>
+            {
+                var sd = card(client);
+                if (!await sd.ExistsAsync(path, cancellationToken))
+                {
+                    return null;
+                }
+
+                var size = await sd.SizeAsync(path, cancellationToken);
+                return size >= 0 ? size : throw new IOException("The printer did not report the file's size.");
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not AppException)
+        {
+            logger.LogWarning(ex, "Failed to look for '{FileName}' on the printer's SD card", fileName);
+            throw new StorageUnavailableException(
+                $"OctaGrid could not check whether the printer already has \"{fileName}\". Check that the printer is on, then try again.");
+        }
+    }
+
     /// <exception cref="ValidationException">The name is not a .3mf file in the card's root.</exception>
     /// <exception cref="NotFoundException">The card has no such file.</exception>
     /// <exception cref="StorageUnavailableException">The file could not be deleted.</exception>

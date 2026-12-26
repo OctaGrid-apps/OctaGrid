@@ -47,6 +47,7 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         _logger = logger ?? NullLogger<FilePickerViewModel>.Instance;
         _notifications = notifications;
         _printerId = printerId;
+        AskToOverwrite = ShowOverwriteQuestionAsync;
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
         SelectedSort = FileSortOption.Of(settings?.ClientSettings.FileSortOrder);
 
@@ -535,6 +536,13 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
 
     private bool CanUploadFile() => !IsUploading;
 
+    /// <summary>Asks the user whether to overwrite the file on the printer that the refusal names. Tests replace it.</summary>
+    internal Func<string, CancellationToken, Task<bool>> AskToOverwrite { get; set; }
+
+    private Task<bool> ShowOverwriteQuestionAsync(string refusal, CancellationToken cancellationToken) =>
+        OverwriteConfirmation.AskAsync(
+            this, "Overwrite file", new ConfirmViewModel($"{refusal} Overwrite it?", "Overwrite"), cancellationToken);
+
     /// <summary>Uploads a file whose content is opened here, so that one the computer cannot read is reported to the user like a failed upload.</summary>
     public async Task UploadFileAsync(string fileName, Func<Task<Stream>> openRead)
     {
@@ -579,16 +587,26 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         try
         {
             _logger.LogInformation("Uploading file '{FileName}' to printer {PrinterId}", fileName, _printerId);
-            Task Upload(IProgress<double?> progress, CancellationToken token)
+            Task Upload(bool overwrite, IProgress<double?> progress, CancellationToken token)
             {
+                if (overwrite)
+                {
+                    // The refused upload may have read it. A stream that cannot go back fails here instead of
+                    // overwriting the printer's file with part of the new one.
+                    request.Stream.Position = 0;
+                }
+
                 // Once the agent has it all, the printer still has to take it, which nothing reports: no longer a share.
                 var content = new ProgressReadStream(request.Stream, share => progress.Report(share is >= 1 ? null : share), leaveOpen: true);
-                return _printerCommands.UploadFileAsync(_printerId, content, fileName, token);
+                return _printerCommands.UploadFileAsync(_printerId, content, fileName, overwrite, token);
             }
 
-            await (_notifications is { } notifications
-                ? notifications.RunWithProgressAsync("File uploading", fileName, Upload, _printerId, cancellationToken)
-                : Upload(new Progress<double?>(), cancellationToken));
+            var uploaded = await OverwriteConfirmation.SendAsync(
+                _notifications, _printerId, fileName, Upload, AskToOverwrite, cancellationToken);
+            if (!uploaded)
+            {
+                return;
+            }
         }
         catch (OperationCanceledException)
         {

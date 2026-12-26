@@ -43,6 +43,7 @@ public sealed class AgentRequestDeadlineTests
         { new TestConnectionRequest("acme", new Dictionary<string, string>()), TimeSpan.FromMinutes(1) },
         { new TrustPrinterIdentityRequest(PrinterId, "AB"), TimeSpan.FromMinutes(1) },
         { new ListPrinterFilesRequest(PrinterId), TimeSpan.FromMinutes(5) },
+        { new FindPrinterFileRequest(PrinterId, "a.gcode"), TimeSpan.FromMinutes(5) },
         { new DeletePrinterFileRequest(PrinterId, "a.gcode"), TimeSpan.FromMinutes(5) },
         { new ApplyPrinterProfilesRequest([]), TimeSpan.FromMinutes(5) },
         { new InstallExtensionRequest(Guid.Empty), TimeSpan.FromMinutes(5) },

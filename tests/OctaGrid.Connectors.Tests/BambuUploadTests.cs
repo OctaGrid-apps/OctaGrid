@@ -188,6 +188,34 @@ public class BambuUploadTests
     }
 
     [Fact]
+    public async Task The_size_is_that_of_the_file_an_upload_would_replace()
+    {
+        _files["/" + Name] = "old"u8.ToArray();
+
+        Assert.Equal(3, await Size(Name));
+        Assert.Null(await Size("other.3mf"));
+        await Assert.ThrowsAsync<ValidationException>(() => Size("../part.3mf"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_card_that_cannot_tell_is_not_taken_for_one_without_the_file(bool failsLooking)
+    {
+        _files["/" + Name] = "old"u8.ToArray();
+        _setUp = card =>
+        {
+            card.FailsLooking = failsLooking;
+            card.HidesSize = !failsLooking;
+        };
+
+        await Assert.ThrowsAsync<StorageUnavailableException>(() => Size(Name));
+    }
+
+    private Task<long?> Size(string name) =>
+        BambuUpload.SizeAsync(Pool(), card => card, name, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Token);
+
+    [Fact]
     public async Task Without_an_access_code_nothing_is_uploaded()
     {
         await using var client = new MqttClient(new PrinterProfile(Guid.NewGuid(), BambuLabConnector.Id, new Dictionary<string, string>()));
@@ -216,6 +244,11 @@ public class BambuUploadTests
 
         public bool RefusesDelete { get; set; }
 
+        public bool FailsLooking { get; set; }
+
+        /// <summary>Answers -1 for a size, as the FTP client does when the printer does not report one.</summary>
+        public bool HidesSize { get; set; }
+
         public Task DeleteIfExistsAsync(string path, CancellationToken cancellationToken)
         {
             if (RefusesDelete)
@@ -227,7 +260,8 @@ public class BambuUploadTests
             return Task.CompletedTask;
         }
 
-        public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) => Task.FromResult(_files.ContainsKey(path));
+        public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken) =>
+            FailsLooking ? throw new IOException("The connection was closed.") : Task.FromResult(_files.ContainsKey(path));
 
         public async Task SendAsync(Stream content, string path, CancellationToken cancellationToken)
         {
@@ -245,7 +279,7 @@ public class BambuUploadTests
             }
         }
 
-        public Task<long> SizeAsync(string path, CancellationToken cancellationToken) => Task.FromResult((long)_files[path].Length);
+        public Task<long> SizeAsync(string path, CancellationToken cancellationToken) => Task.FromResult(HidesSize ? -1 : (long)_files[path].Length);
 
         public Task RenameAsync(string from, string to, CancellationToken cancellationToken)
         {

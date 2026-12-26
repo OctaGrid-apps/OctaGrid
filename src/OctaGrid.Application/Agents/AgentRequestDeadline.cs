@@ -41,7 +41,7 @@ public static class AgentRequestDeadline
         SendConsoleCommandRequest or RunConfirmedPrinterActionRequest or RunPrinterActionRequest => Timeout.InfiniteTimeSpan,
         StorePrinterFileRequest or DownloadPrinterFileRequest => FileCopy,
         _ when IsPrintCommand(request) => PrintCommand,
-        ListPrinterFilesRequest or GetPrinterFileDetailsRequest or GetPrintThumbnailRequest or GetPrintStartPlanRequest
+        ListPrinterFilesRequest or FindPrinterFileRequest or GetPrinterFileDetailsRequest or GetPrintThumbnailRequest or GetPrintStartPlanRequest
             or GetPrintJobDetailsRequest or GetPrintJobPictureRequest or DeletePrinterFileRequest
             or ApplyPrinterProfilesRequest or InstallExtensionRequest or ApproveExtensionRequest or UninstallExtensionRequest
             or SetExtensionEnabledRequest or SetDeveloperFolderRequest or ReloadDeveloperExtensionsRequest => LongWork,

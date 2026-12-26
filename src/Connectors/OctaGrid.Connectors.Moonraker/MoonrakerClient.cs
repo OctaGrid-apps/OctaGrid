@@ -501,6 +501,44 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
     }
 
+    // Not the file list: that leaves out files Moonraker does not take for G-code, which an upload replaces all the same.
+    public async Task<PrintMetadata?> FindFileAsync(string fileName, CancellationToken cancellationToken)
+    {
+        var rpc = RequireRpc();
+        var folder = await RunFileCommandAsync(
+            rpc, "server.files.get_directory", new { path = "gcodes" }, "list its files", cancellationToken).ConfigureAwait(false);
+        return FindIn(folder, StoredName(fileName));
+    }
+
+    // Moonraker trims the name of an upload and unpacks a .ufp into a .gcode of the same name.
+    internal static string StoredName(string fileName)
+    {
+        var name = fileName.Trim();
+        return name.EndsWith(".ufp", StringComparison.OrdinalIgnoreCase) ? Path.ChangeExtension(name, ".gcode") : name;
+    }
+
+    internal static PrintMetadata? FindIn(JsonElement folder, string fileName)
+    {
+        if (folder.ValueKind != JsonValueKind.Object
+            || !folder.TryGetProperty("files", out var files)
+            || files.ValueKind != JsonValueKind.Array)
+        {
+            throw new StorageUnavailableException("The printer did not say which files it has. Try again.");
+        }
+
+        foreach (var file in files.EnumerateArray())
+        {
+            if (file.TryGetProperty("filename", out var name)
+                && name.ValueKind == JsonValueKind.String
+                && string.Equals(name.GetString(), fileName, StringComparison.Ordinal))
+            {
+                return new PrintMetadata(fileName, file.TryGetDouble("size", out var size) ? (long)size : 0, null, null, null);
+            }
+        }
+
+        return null;
+    }
+
     public async Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
     {
         var files = _fileClient ?? throw new StorageUnavailableException(MoonrakerAddress.Unusable);

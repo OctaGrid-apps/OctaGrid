@@ -44,6 +44,35 @@ public sealed class LibrarySendTests : IDisposable
     }
 
     [Fact]
+    public async Task Send_NeverTransfersThePrintersFileList()
+    {
+        AcceptUploads(".gcode");
+        var printer = await _fixture.CreatePrinter(agentId: _fixture.AgentId);
+        var file = await AddFile("part.gcode");
+
+        await Send(file.Id, printer.Id);
+
+        Assert.DoesNotContain(_fixture.Link.Sent, s => s.Request is ListPrinterFilesRequest);
+    }
+
+    [Fact]
+    public async Task Send_OverAFileOnThePrinter_IsRefusedBeforeAnythingIsUploadedUnlessTheUserAgreed()
+    {
+        AcceptUploads(".gcode");
+        var printer = await _fixture.CreatePrinter(agentId: _fixture.AgentId);
+        _fixture.Link.Files.Add(new PrintMetadata("part.gcode", 10, null, null, null));
+        var file = await AddFile("part.gcode");
+
+        await Assert.ThrowsAsync<FileExistsException>(() => Send(file.Id, printer.Id));
+
+        Assert.DoesNotContain(_fixture.Link.Sent, s => s.Request is BeginUploadRequest or StorePrinterFileRequest);
+
+        await Send(file.Id, printer.Id, overwrite: true);
+
+        Assert.True(Assert.Single(_fixture.Link.Sent.Select(s => s.Request).OfType<StorePrinterFileRequest>()).Overwrite);
+    }
+
+    [Fact]
     public async Task Send_AFileTheConnectorDoesNotTake_IsRefusedAndNothingIsUploaded()
     {
         AcceptUploads(".3mf");
@@ -107,10 +136,10 @@ public sealed class LibrarySendTests : IDisposable
         return await service.AddFile(_fixture.UserId, library.RootFolderId, new MemoryStream("G28\n"u8.ToArray()), name, Token);
     }
 
-    private async Task<string> Send(Guid fileId, Guid printerId)
+    private async Task<string> Send(Guid fileId, Guid printerId, bool overwrite = false)
     {
         await using var context = _fixture.NewContext();
-        return await Service(context).Send(_fixture.UserId, fileId, printerId, Token);
+        return await Service(context).Send(_fixture.UserId, fileId, printerId, overwrite, Token);
     }
 
     private async Task<PrinterResponse> CreatePrinterInAnotherWorkspace()

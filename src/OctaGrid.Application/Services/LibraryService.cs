@@ -196,8 +196,9 @@ public sealed class LibraryService
     /// The printer belongs to another workspace, has no agent, or its connector does not accept this kind of file.
     /// </exception>
     /// <exception cref="NotFoundException">There is no such file or printer.</exception>
+    /// <exception cref="FileExistsException">The printer has a file of this name and <paramref name="overwrite"/> is false.</exception>
     /// <exception cref="AgentUnavailableException">The printer's agent cannot be reached.</exception>
-    public async Task<string> Send(Guid userId, Guid fileId, Guid printerId, CancellationToken cancellationToken)
+    public async Task<string> Send(Guid userId, Guid fileId, Guid printerId, bool overwrite, CancellationToken cancellationToken)
     {
         var file = await LoadFile(userId, fileId, cancellationToken);
         var printer = await _context.Printers
@@ -221,26 +222,25 @@ public sealed class LibraryService
         }
 
         await using var content = await _store.OpenReadAsync(new LibraryFileKey(file.WorkspaceId, file.Id), cancellationToken);
-        await _printers.UploadFile(userId, printerId, content, file.Name, cancellationToken);
-        var storedSize = await StoredSizeAsync(userId, printerId, file.Name, cancellationToken);
+        await _printers.UploadFile(userId, printerId, content, file.Name, overwrite, cancellationToken);
+        var storedSize = await StoredSizeAsync(agentId, printerId, file.Name, cancellationToken);
         await _starts.RecordCopyAsync(file.Id, printerId, file.Name, storedSize);
         _logger.LogInformation("Sent library file {FileId} to printer {PrinterId} by user {UserId}", file.Id, printerId, userId);
         return file.Name;
     }
 
     // What a later job's file details are compared with: a printer may rewrite a file it receives, so the library
-    // file's size would not match. The file is on the printer already, so a listing that fails or is cancelled only
+    // file's size would not match. The file is on the printer already, so a check that fails or is cancelled only
     // leaves the size unknown.
-    private async Task<long?> StoredSizeAsync(Guid userId, Guid printerId, string fileName, CancellationToken cancellationToken)
+    private async Task<long?> StoredSizeAsync(Guid agentId, Guid printerId, string fileName, CancellationToken cancellationToken)
     {
         try
         {
-            var files = await _printers.GetFiles(userId, printerId, cancellationToken);
-            return files.FirstOrDefault(f => string.Equals(f.FileName, fileName, StringComparison.Ordinal))?.FileSize;
+            return (await _printers.FindFileAsync(agentId, printerId, fileName, cancellationToken))?.FileSize;
         }
         catch (Exception ex) when (ex is AppException or OperationCanceledException)
         {
-            _logger.LogDebug(ex, "Could not list the files of printer {PrinterId} after a library send", printerId);
+            _logger.LogDebug(ex, "Could not read the size of the file on printer {PrinterId} after a library send", printerId);
             return null;
         }
     }

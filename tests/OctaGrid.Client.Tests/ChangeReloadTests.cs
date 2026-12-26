@@ -333,7 +333,7 @@ public class ChangeReloadTests
         {
             _history.Add(2);
             var page = await HistoryPage();
-            page.AskToConfirm = (_, _, _) => Task.FromResult(true);
+            page.AskToConfirm = (_, _, _, _) => Task.FromResult(true);
             var reads = _history.HistoryQueries.Count;
 
             var deleting = page.DeleteJobCommand.ExecuteAsync(page.Jobs[0]);

@@ -138,3 +138,9 @@ OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.AgentTimeoutExceptio
 const OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.Uri = "/errors/agent-timeout" -> string!
 override OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.Title.get -> string!
 override OctaGrid.Extensions.Models.Exceptions.AgentTimeoutException.TypeUri.get -> string!
+OctaGrid.Extensions.Models.Exceptions.FileExistsException
+OctaGrid.Extensions.Models.Exceptions.FileExistsException.FileExistsException(string! detail) -> void
+const OctaGrid.Extensions.Models.Exceptions.FileExistsException.Uri = "/errors/file-exists" -> string!
+override OctaGrid.Extensions.Models.Exceptions.FileExistsException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.FileExistsException.TypeUri.get -> string!
+static OctaGrid.Extensions.Models.Exceptions.FileExistsException.Named(string! fileName) -> OctaGrid.Extensions.Models.Exceptions.FileExistsException!

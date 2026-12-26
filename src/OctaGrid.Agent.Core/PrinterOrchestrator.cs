@@ -949,16 +949,33 @@ public class PrinterOrchestrator : IAsyncDisposable
     }
 
     /// <summary>
+    /// The file on the printer that an upload under this name replaces; null when there is none.
+    /// </summary>
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector has no file storage.</exception>
+    public Task<PrintMetadata?> FindFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
+        FileStorage(printerId).FindFileAsync(fileName, cancellationToken);
+
+    /// <summary>
     /// Sends a file to the printer's storage. Like a start, an upload that cannot be sent fails: the user waits for it,
     /// and silence would read as a file that arrived.
     /// </summary>
     /// <exception cref="NotFoundException">The printer has no running session.</exception>
     /// <exception cref="ValidationException">The printer's connector has no file storage.</exception>
-    public async Task UploadFileAsync(Guid printerId, Stream stream, string fileName, CancellationToken cancellationToken)
+    /// <exception cref="FileExistsException">The printer has the file already and <paramref name="overwrite"/> is false.</exception>
+    public async Task UploadFileAsync(Guid printerId, Stream stream, string fileName, bool overwrite, CancellationToken cancellationToken)
     {
-        await RequireCapability<IFileStorage>(printerId, "fileName", "This printer's connector cannot store files.")
-            .UploadFileAsync(stream, fileName, cancellationToken);
+        var files = FileStorage(printerId);
+        if (!overwrite && await files.FindFileAsync(fileName, cancellationToken) is { } existing)
+        {
+            throw FileExistsException.Named(existing.FileName);
+        }
+
+        await files.UploadFileAsync(stream, fileName, cancellationToken);
     }
+
+    private IFileStorage FileStorage(Guid printerId) =>
+        RequireCapability<IFileStorage>(printerId, "fileName", "This printer's connector cannot store files.");
 
     /// <summary>
     /// Two profiles are the same when they would produce the same session. Settings are compared by

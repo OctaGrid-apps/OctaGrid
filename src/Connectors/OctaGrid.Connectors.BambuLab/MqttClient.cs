@@ -828,26 +828,35 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
-    public async Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
+    // Asks the card for the one file. The card also decides whether a name that differs only in case is the same file.
+    public async Task<PrintMetadata?> FindFileAsync(string fileName, CancellationToken cancellationToken) =>
+        await BambuUpload.SizeAsync(RequireCardForUpload(), client => new BambuFtpCard(client), fileName, _logger, cancellationToken) is { } size
+            ? new PrintMetadata(fileName, size, null, null, null)
+            : null;
+
+    private BambuFtpPool<AsyncFtpClient> RequireCardForUpload()
     {
         if (_ftp is null)
         {
             throw new NotFoundException("The printer's LAN access code is not configured.");
         }
 
-        if (HasNoSdCard)
-        {
-            throw new StorageUnavailableException("This printer has no SD card. Insert one to upload files.");
-        }
+        return HasNoSdCard
+            ? throw new StorageUnavailableException("This printer has no SD card. Insert one to upload files.")
+            : _ftp;
+    }
 
+    public async Task UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
+    {
+        var ftp = RequireCardForUpload();
         var started = Stopwatch.GetTimestamp();
         _logger.LogInformation("Uploading '{FileName}' to Bambu printer {PrinterId}", fileName, PrinterId);
-        await BambuUpload.RunAsync(_ftp, client => new BambuFtpCard(client), content, fileName, _logger, cancellationToken);
+        await BambuUpload.RunAsync(ftp, client => new BambuFtpCard(client), content, fileName, _logger, cancellationToken);
         var written = DateTimeOffset.UtcNow;
         _logger.LogInformation("Uploaded '{FileName}' to Bambu printer {PrinterId} in {ElapsedMs}ms",
             fileName, PrinterId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
 
-        await CheckClockAsync(_ftp, "/" + fileName, written, cancellationToken);
+        await CheckClockAsync(ftp, "/" + fileName, written, cancellationToken);
     }
 
     // Never fails the upload: the file has arrived, and the clock is only worth a warning.
