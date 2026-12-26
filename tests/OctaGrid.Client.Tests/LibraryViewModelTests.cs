@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading.Channels;
 using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Converters;
@@ -69,6 +70,58 @@ public class LibraryViewModelTests
 
         Assert.Empty(page.Folders);
         Assert.Equal("Library / Parts", Assert.Single(page.Files).Location);
+    }
+
+    [Fact]
+    public async Task Thumbnails_load_a_few_at_a_time_from_the_top()
+    {
+        AddFilesWithThumbnails(8);
+        var page = await Loaded();
+        var requests = _library.ThumbnailRequests.Reader;
+
+        Assert.Equal(6, requests.Count);
+        var first = new List<FakeLibrary.ThumbnailRequest>();
+        while (requests.TryRead(out var request))
+        {
+            first.Add(request);
+        }
+
+        Assert.Equal(page.Files.Take(6).Select(f => f.File.Id), first.Select(r => r.FileId));
+
+        first[1].Answer.SetResult(new PrintThumbnail("image/webp", [1, 2, 3]));
+        var seventh = await requests.ReadAsync(Token);
+
+        Assert.Equal([1, 2, 3], page.Files[1].ThumbnailData);
+        Assert.Equal(page.Files[6].File.Id, seventh.FileId);
+
+        first[0].Answer.SetException(new InvalidOperationException());
+        var eighth = await requests.ReadAsync(Token);
+
+        Assert.Equal(page.Files[7].File.Id, eighth.FileId);
+        Assert.Empty(page.Files[0].ThumbnailData);
+    }
+
+    [Fact]
+    public async Task Opening_a_folder_stops_loading_the_thumbnails_of_the_one_left()
+    {
+        AddFilesWithThumbnails(8);
+        _library.AddFolder("Parts");
+        var page = await Loaded();
+        var loading = page.ThumbnailsLoading;
+
+        page.OpenFolderCommand.Execute(page.Folders[0]);
+        await loading;
+
+        Assert.Equal(6, _library.ThumbnailRequests.Reader.Count);
+    }
+
+    private void AddFilesWithThumbnails(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            _library.AddFile($"{i}.gcode");
+            _library.Files[i] = _library.Files[i] with { HasThumbnail = true };
+        }
     }
 
     [Fact]
@@ -467,7 +520,16 @@ public class LibraryViewModelTests
 
         public Task<Stream> OpenFileAsync(Guid fileId, CancellationToken cancellationToken) => Task.FromResult<Stream>(new MemoryStream([1]));
 
-        public Task<PrintThumbnail?> GetThumbnailAsync(Guid fileId, CancellationToken cancellationToken) => Task.FromResult<PrintThumbnail?>(null);
+        public Channel<ThumbnailRequest> ThumbnailRequests { get; } = Channel.CreateUnbounded<ThumbnailRequest>();
+
+        public Task<PrintThumbnail?> GetThumbnailAsync(Guid fileId, CancellationToken cancellationToken)
+        {
+            var request = new ThumbnailRequest(fileId, new TaskCompletionSource<PrintThumbnail?>());
+            ThumbnailRequests.Writer.TryWrite(request);
+            return request.Answer.Task.WaitAsync(cancellationToken);
+        }
+
+        public sealed record ThumbnailRequest(Guid FileId, TaskCompletionSource<PrintThumbnail?> Answer);
 
         public Task<LibraryFolderResponse> CreateFolderAsync(Guid parentFolderId, string name, CancellationToken cancellationToken)
         {

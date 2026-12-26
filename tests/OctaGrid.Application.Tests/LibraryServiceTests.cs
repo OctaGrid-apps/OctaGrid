@@ -10,6 +10,7 @@ using OctaGrid.Data.Events;
 using OctaGrid.Data.Sqlite;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Library;
+using SkiaSharp;
 
 namespace OctaGrid.Application.Tests;
 
@@ -157,6 +158,20 @@ public sealed class LibraryServiceTests : IAsyncLifetime
         Assert.Equal(200, added.MaterialType!.Length);
         var thumbnail = await Run(s => s.GetThumbnail(_userId, added.Id, Token));
         Assert.Equal(Png, thumbnail!.Data);
+    }
+
+    [Fact]
+    public async Task AddFile_keeps_a_large_thumbnail_as_a_smaller_picture()
+    {
+        var picture = TempPictureFolder.Png(1024, 768);
+
+        var added = await Add("cube.3mf", ThreeMf(("3D/3dmodel.model", "<model />"u8.ToArray()), ("Metadata/plate_1.png", picture)));
+
+        var thumbnail = await Run(s => s.GetThumbnail(_userId, added.Id, Token));
+        Assert.Equal("image/webp", thumbnail!.ContentType);
+        Assert.True(thumbnail.Data.Length < picture.Length);
+        using var image = SKBitmap.Decode(thumbnail.Data);
+        Assert.Equal((512, 384), (image.Width, image.Height));
     }
 
     [Fact]

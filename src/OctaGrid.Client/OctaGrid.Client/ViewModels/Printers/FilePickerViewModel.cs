@@ -372,7 +372,11 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
                 await FillDetailsAsync(pending, cancellationToken);
             }
 
-            await LoadThumbnailsAsync(batch.Where(f => f.ThumbnailData is not { Length: > 0 }).ToList(), cancellationToken);
+            await LimitedLoads.RunAsync(
+                batch.Where(f => f.ThumbnailData is not { Length: > 0 }).ToList(),
+                ThumbnailConcurrency,
+                file => TryGetThumbnail(file, cancellationToken),
+                cancellationToken);
 
             // A batch cut short by a pause is asked for again when the fill resumes; what it already got is skipped.
             if (!cancellationToken.IsCancellationRequested)
@@ -456,36 +460,6 @@ public partial class FilePickerViewModel : ViewModelBase, IDialogParticipant<Pri
         _thumbnails?.Cancel();
         _thumbnails?.Dispose();
         _thumbnails = null;
-    }
-
-    // Runs on the UI thread, so each thumbnail is set there; the gate only limits open requests.
-    private async Task LoadThumbnailsAsync(IReadOnlyList<PrintMetadataListItem> items, CancellationToken cancellationToken)
-    {
-        using var gate = new SemaphoreSlim(ThumbnailConcurrency);
-        await Task.WhenAll(items.Select(async item =>
-        {
-            try
-            {
-                await gate.WaitAsync(cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            try
-            {
-                // A cancelled request can pass its slot to a waiter before the waiter sees the cancellation.
-                if (!cancellationToken.IsCancellationRequested)
-                {
-                    await TryGetThumbnail(item, cancellationToken);
-                }
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }));
     }
 
     private async Task TryGetThumbnail(PrintMetadataListItem item, CancellationToken cancellationToken)
