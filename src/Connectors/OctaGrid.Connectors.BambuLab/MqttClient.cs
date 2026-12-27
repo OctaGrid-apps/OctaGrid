@@ -730,20 +730,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 throw new NotFoundException(NotConnectedMessage);
             }
 
-            var message = new MqttApplicationMessageBuilder()
-                .WithTopic(BambuTopics.Request(serial))
-                .WithPayload(command.Json)
-                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce)
-                .Build();
-            try
-            {
-                await client.PublishAsync(message, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
-            {
-                _logger.LogWarning(ex, "Failed to send the {Command} command to Bambu printer {PrinterId}", command.Name, PrinterId);
-                throw BambuCommandReplies.SendFailure(ex, command.UnconfirmedWhenLost);
-            }
+            await SubmitAsync(client, serial, command, cancellationToken).ConfigureAwait(false);
 
             BambuCommandReply? answer;
             try
@@ -776,6 +763,21 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         finally
         {
             _replies.Forget(command);
+        }
+    }
+
+    internal async Task SubmitAsync(IMqttClient client, string serial, BambuCommand command, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await PublishAsync(client, serial, command, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
+        {
+            // The exception itself is not logged: its message can hold values the user typed or lines of a script.
+            _logger.LogWarning("Failed to send the {Command} command to Bambu printer {PrinterId}: {ErrorType} {StackTrace}",
+                command.Name, PrinterId, ex.GetType().FullName, ex.StackTrace);
+            throw BambuCommandReplies.SendFailure(ex, command.UnconfirmedWhenLost);
         }
     }
 
@@ -1127,7 +1129,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
             if (!_productName.Task.IsCompleted)
             {
-                await PublishVersionRequestAsync(client, serial, Payload.GetVersion(), cancellationToken).ConfigureAwait(false);
+                await PublishAsync(client, serial, Payload.GetVersion(), cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is MqttCommunicationException or ObjectDisposedException or OperationCanceledException)
@@ -1155,7 +1157,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                     throw new NotFoundException(NotConnectedMessage);
                 }
 
-                await PublishVersionRequestAsync(client, serial, command, cancellationToken).ConfigureAwait(false);
+                await PublishAsync(client, serial, command, cancellationToken).ConfigureAwait(false);
                 if (!await BambuCommandReplies.WaitForAsync(_productName.Task, reply, VersionTimeout, TimeProvider.System, cancellationToken).ConfigureAwait(false))
                 {
                     _logger.LogWarning("Bambu printer {PrinterId} did not say which model it is within {TimeoutSeconds}s", PrinterId, VersionTimeout.TotalSeconds);
@@ -1175,7 +1177,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         return _productName.Task.IsCompletedSuccessfully ? await _productName.Task.ConfigureAwait(false) : string.Empty;
     }
 
-    private static Task<MqttClientPublishResult> PublishVersionRequestAsync(IMqttClient client, string serial, BambuCommand command, CancellationToken cancellationToken) =>
+    private static Task<MqttClientPublishResult> PublishAsync(IMqttClient client, string serial, BambuCommand command, CancellationToken cancellationToken) =>
         client.PublishAsync(
             new MqttApplicationMessageBuilder()
                 .WithTopic(BambuTopics.Request(serial))

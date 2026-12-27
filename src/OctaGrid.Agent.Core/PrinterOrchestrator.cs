@@ -691,6 +691,9 @@ public class PrinterOrchestrator : IAsyncDisposable
         }
         catch (Exception ex) when (ex is not AppException)
         {
+            // The exception itself is not logged: its message can hold values the user typed or lines of a script.
+            _logger.LogWarning("Action {ActionId} was not confirmed by printer {PrinterId}: {ErrorType} {StackTrace}",
+                action.Id, printerId, ex.GetType().FullName, ex.StackTrace);
             throw new UnconfirmedCommandException("The action may have run. Check the printer before issuing another command.");
         }
 
@@ -790,8 +793,16 @@ public class PrinterOrchestrator : IAsyncDisposable
 
                 await sent;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                // The built-in connectors log the cause of an unconfirmed command themselves.
+                if (ex is not UnconfirmedCommandException)
+                {
+                    // The exception itself is not logged: its message can hold values the user typed or lines of a script.
+                    _logger.LogWarning("Action {ActionId} was only partly confirmed by printer {PrinterId}: {ErrorType} {StackTrace}",
+                        action.Id, printer.Profile.PrinterId, ex.GetType().FullName, ex.StackTrace);
+                }
+
                 throw new UnconfirmedCommandException("Only part of this action was confirmed. Check the printer before issuing another command.");
             }
         }

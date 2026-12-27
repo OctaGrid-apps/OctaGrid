@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
@@ -219,6 +220,26 @@ public class PrinterActionsTests
 
         Assert.False(light.IsOn);
         Assert.Contains(notifications.Errors, e => e.Message == "Light cannot run now: the printer is Busy.");
+    }
+
+    [Fact]
+    public async Task An_unexpected_failure_logs_what_failed_but_not_the_message()
+    {
+        var commands = new PrinterPageTabsTests.FakeCommands { RunFailure = new InvalidOperationException("M587 P\"hunter2\" was refused") };
+        commands.ActionList.Add(Light);
+        using var logs = new ErrorLog();
+        var actions = new PrinterActionsViewModel(Guid.NewGuid(), commands, logger: logs.CreateLogger<PrinterActionsViewModel>())
+        {
+            State = UniversalPrinterState.Idle,
+        };
+        await actions.LoadCommand.ExecuteAsync(null);
+
+        await actions.Actions.Single().ToggleCommand.ExecuteAsync(null);
+
+        var line = Assert.Single(logs.Messages);
+        Assert.Contains(typeof(InvalidOperationException).FullName!, line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PrinterPageTabsTests.FakeCommands), line, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", line, StringComparison.Ordinal);
     }
 
     [Theory]

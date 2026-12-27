@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using OctaGrid.Agent.Core.Connectors;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
@@ -53,12 +54,14 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         UniversalPrinterState state = UniversalPrinterState.Idle,
         List<PrinterActionsOffered>? offered = null,
         IPrinterSession? replacement = null,
-        SettingField? address = null)
+        SettingField? address = null,
+        ILoggerFactory? loggers = null)
     {
         var first = true;
         _orchestrator = new PrinterOrchestrator(
             new ConnectorRegistry().Add(new FakeConnector(ConnectorId, _ => first ? session : replacement ?? session, address is null ? [] : [address])),
             new FakeTelemetry(),
+            loggerFactory: loggers,
             dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"));
         if (offered is not null)
         {
@@ -961,11 +964,53 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         Assert.IsType<ActionUnavailableException>(error);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task A_failed_command_logs_what_failed_but_not_the_message(int failingCommand)
+    {
+        var session = new TwoCommandSession { FailingCommand = failingCommand };
+        session.ChangeActions([Light with { AvailableStates = [UniversalPrinterState.Idle] }]);
+        session.Reply.SetResult();
+        using var logs = new CapturingLoggerFactory();
+        var orchestrator = await Start(session, loggers: logs);
+        var run = await ConfirmAsync(new PrinterActionRun(Light.Id, NoValues, true));
+
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(
+            () => orchestrator.RunActionAsync(_printerId, run, PrinterActionDanger.High, CancellationToken.None));
+
+        var line = Assert.Single(logs.Messages, m => m.Contains(typeof(InvalidOperationException).FullName!, StringComparison.Ordinal));
+        Assert.Contains(_printerId.ToString(), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(TwoCommandSession), line, StringComparison.Ordinal);
+        Assert.DoesNotContain(logs.Messages, m => m.Contains("hunter2", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_later_command_the_connector_reported_as_unconfirmed_is_not_logged_again()
+    {
+        var session = new TwoCommandSession { FailingCommand = 2, Failure = new UnconfirmedCommandException("The printer did not answer.") };
+        session.ChangeActions([Light with { AvailableStates = [UniversalPrinterState.Idle] }]);
+        session.Reply.SetResult();
+        using var logs = new CapturingLoggerFactory();
+        var orchestrator = await Start(session, loggers: logs);
+        var run = await ConfirmAsync(new PrinterActionRun(Light.Id, NoValues, true));
+
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(
+            () => orchestrator.RunActionAsync(_printerId, run, PrinterActionDanger.High, CancellationToken.None));
+
+        Assert.Equal(2, session.Sent);
+        Assert.DoesNotContain(logs.Messages, m => m.Contains(nameof(UnconfirmedCommandException), StringComparison.Ordinal));
+    }
+
     private sealed class TwoCommandSession : TargetSession, IMultiCommandPrinterActions
     {
         public TaskCompletionSource FirstSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Sent { get; private set; }
+
+        public int? FailingCommand { get; init; }
+
+        public Exception Failure { get; init; } = new InvalidOperationException("M587 P\"hunter2\" was refused");
 
         public Action? DuringPreparation { get; set; }
 
@@ -987,7 +1032,18 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         {
             Sent++;
             FirstSent.TrySetResult();
+            if (Sent == FailingCommand)
+            {
+                return FailAsync();
+            }
+
             return Reply.Task.WaitAsync(cancellationToken);
+        }
+
+        private async Task FailAsync()
+        {
+            await Reply.Task;
+            throw Failure;
         }
     }
 

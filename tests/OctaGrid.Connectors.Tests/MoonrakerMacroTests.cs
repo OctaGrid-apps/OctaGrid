@@ -143,14 +143,41 @@ public class MoonrakerMacroTests
     public async Task An_aborted_macro_is_reported_as_unconfirmed_and_never_replayed()
     {
         var printer = new AbortingPrinter();
+        await using var client = Client();
         await WithRpcAsync(printer, async rpc =>
         {
             await Assert.ThrowsAsync<UnconfirmedCommandException>(() =>
-                MoonrakerClient.SubmitActionAsync(rpc, "LOAD_FILAMENT", TestContext.Current.CancellationToken));
+                client.SubmitActionAsync(rpc, "LOAD_FILAMENT", TestContext.Current.CancellationToken));
         });
 
         Assert.Equal("LOAD_FILAMENT", Assert.Single(printer.Received));
     }
+
+    [Theory]
+    [InlineData(false, nameof(RemoteInvocationException))]
+    [InlineData(true, nameof(ObjectDisposedException))]
+    public async Task A_failed_macro_logs_what_failed_but_not_the_message_or_the_command(bool connectionClosed, string errorType)
+    {
+        using var logs = new RecordingLoggers();
+        await using var client = Client(logs);
+        await WithRpcAsync(new AbortingPrinter(), async rpc =>
+        {
+            if (connectionClosed)
+            {
+                rpc.Dispose();
+            }
+
+            await Assert.ThrowsAsync<UnconfirmedCommandException>(() =>
+                client.SubmitActionAsync(rpc, "SET_WIFI PASSWORD=hunter2", TestContext.Current.CancellationToken));
+        });
+
+        var line = Assert.Single(logs.Lines, l => l.Contains(errorType, StringComparison.Ordinal));
+        Assert.Contains(nameof(MoonrakerClient.SubmitActionAsync), line, StringComparison.Ordinal);
+        Assert.DoesNotContain(logs.Lines, l => l.Contains("hunter2", StringComparison.Ordinal) || l.Contains("Macro aborted", StringComparison.Ordinal));
+    }
+
+    private static MoonrakerClient Client(RecordingLoggers? logs = null) => new(
+        new PrinterProfile(Guid.NewGuid(), "moonraker", new Dictionary<string, string> { ["url"] = "10.0.0.5" }), logs);
 
     [Theory]
     [InlineData(true)]

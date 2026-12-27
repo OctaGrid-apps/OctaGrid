@@ -785,34 +785,6 @@ public class PrinterListPageTests
     private static void Deleted(Guid printerId, long version = 1) =>
         WeakReferenceMessenger.Default.Send(new PrinterEntityDelete(new EntityChanged(EntityTypes.Printer, printerId, version, ChangeKind.Deleted, Guid.NewGuid())));
 
-    private sealed class ErrorLog : ILoggerFactory, ILogger
-    {
-        public List<string> Messages { get; } = [];
-
-        public void AddProvider(ILoggerProvider provider)
-        {
-        }
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public void Dispose()
-        {
-        }
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (IsEnabled(logLevel))
-            {
-                Messages.Add($"{formatter(state, exception)} {exception}");
-            }
-        }
-    }
-
     private sealed record Save(Guid PrinterId, bool Enabled, CancellationToken CancellationToken)
     {
         public TaskCompletionSource Done { get; } = new();

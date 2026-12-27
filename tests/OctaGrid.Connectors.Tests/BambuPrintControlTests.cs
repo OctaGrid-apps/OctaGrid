@@ -1,10 +1,13 @@
+using System.Reflection;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using MQTTnet.Exceptions;
 using OctaGrid.Connectors.BambuLab;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.PrintFiles;
 using OctaGrid.Testing;
+using IMqttClient = MQTTnet.IMqttClient;
 
 namespace OctaGrid.Connectors.Tests;
 
@@ -191,6 +194,28 @@ public class BambuPrintControlTests
         Assert.False(BambuCommandReplies.IsSendFailure(aborted, new CancellationToken(canceled: true)));
         Assert.IsType<UnconfirmedCommandException>(BambuCommandReplies.SendFailure(aborted, required: true));
         Assert.IsType<NotFoundException>(BambuCommandReplies.SendFailure(aborted, required: false));
+    }
+
+    [Fact]
+    public async Task A_failed_send_logs_what_failed_but_not_the_message_or_the_command()
+    {
+        using var logs = new RecordingLoggers();
+        await using var client = new MqttClient(
+            new PrinterProfile(Guid.NewGuid(), BambuLabConnector.Id, new Dictionary<string, string>()), logs.CreateLogger<MqttClient>());
+
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => client.SubmitAsync(
+            DispatchProxy.Create<IMqttClient, BrokenMqttClient>(), "serial", Payload.GcodeLines(["M587 P\"hunter2\""]), TestContext.Current.CancellationToken));
+
+        var line = Assert.Single(logs.Lines);
+        Assert.Contains(typeof(MqttCommunicationException).FullName!, line, StringComparison.Ordinal);
+        Assert.Contains(nameof(BrokenMqttClient), line, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", line, StringComparison.Ordinal);
+    }
+
+    public class BrokenMqttClient : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            throw new MqttCommunicationException("Could not send M587 P\"hunter2\"");
     }
 
     [Fact]

@@ -410,20 +410,21 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         await catalog.DispatchAsync(expected, () => SubmitActionAsync(RequireRpc(), command, cancellationToken));
     }
 
-    internal static async Task SubmitActionAsync(JsonRpc rpc, string command, CancellationToken cancellationToken)
+    internal async Task SubmitActionAsync(JsonRpc rpc, string command, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
             await rpc.InvokeWithParameterObjectAsync<JsonElement>("printer.gcode.script", new { script = command }, cancellationToken: cancellationToken);
         }
-        catch (RemoteInvocationException)
+        catch (Exception ex)
         {
-            throw new UnconfirmedCommandException("Klipper rejected or aborted the action. Check the printer for partial execution.");
-        }
-        catch (Exception)
-        {
-            throw new UnconfirmedCommandException("The action may have run. Check the printer before issuing another command.");
+            // The exception itself is not logged: its message can hold values the user typed or lines of a script.
+            _logger.LogWarning("An action was not confirmed by Moonraker printer {PrinterId}: {ErrorType} {StackTrace}",
+                PrinterId, ex.GetType().FullName, ex.StackTrace);
+            throw new UnconfirmedCommandException(ex is RemoteInvocationException
+                ? "Klipper rejected or aborted the action. Check the printer for partial execution."
+                : "The action may have run. Check the printer before issuing another command.");
         }
     }
 
