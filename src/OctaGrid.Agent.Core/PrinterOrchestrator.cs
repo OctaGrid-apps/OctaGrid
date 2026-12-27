@@ -795,9 +795,14 @@ public class PrinterOrchestrator : IAsyncDisposable
             }
             catch (Exception ex)
             {
-                // The exception itself is not logged: its message can hold values the user typed or lines of a script.
-                _logger.LogWarning("Action {ActionId} was only partly confirmed by printer {PrinterId}: {ErrorType} {StackTrace}",
-                    action.Id, printer.Profile.PrinterId, ex.GetType().FullName, ex.StackTrace);
+                // The built-in connectors log the cause of an unconfirmed command themselves.
+                if (ex is not UnconfirmedCommandException)
+                {
+                    // The exception itself is not logged: its message can hold values the user typed or lines of a script.
+                    _logger.LogWarning("Action {ActionId} was only partly confirmed by printer {PrinterId}: {ErrorType} {StackTrace}",
+                        action.Id, printer.Profile.PrinterId, ex.GetType().FullName, ex.StackTrace);
+                }
+
                 throw new UnconfirmedCommandException("Only part of this action was confirmed. Check the printer before issuing another command.");
             }
         }

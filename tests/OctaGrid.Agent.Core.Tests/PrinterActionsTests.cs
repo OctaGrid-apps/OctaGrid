@@ -985,6 +985,23 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         Assert.DoesNotContain(logs.Messages, m => m.Contains("hunter2", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_later_command_the_connector_reported_as_unconfirmed_is_not_logged_again()
+    {
+        var session = new TwoCommandSession { FailingCommand = 2, Failure = new UnconfirmedCommandException("The printer did not answer.") };
+        session.ChangeActions([Light with { AvailableStates = [UniversalPrinterState.Idle] }]);
+        session.Reply.SetResult();
+        using var logs = new CapturingLoggerFactory();
+        var orchestrator = await Start(session, loggers: logs);
+        var run = await ConfirmAsync(new PrinterActionRun(Light.Id, NoValues, true));
+
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(
+            () => orchestrator.RunActionAsync(_printerId, run, PrinterActionDanger.High, CancellationToken.None));
+
+        Assert.Equal(2, session.Sent);
+        Assert.DoesNotContain(logs.Messages, m => m.Contains(nameof(UnconfirmedCommandException), StringComparison.Ordinal));
+    }
+
     private sealed class TwoCommandSession : TargetSession, IMultiCommandPrinterActions
     {
         public TaskCompletionSource FirstSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -992,6 +1009,8 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         public int Sent { get; private set; }
 
         public int? FailingCommand { get; init; }
+
+        public Exception Failure { get; init; } = new InvalidOperationException("M587 P\"hunter2\" was refused");
 
         public Action? DuringPreparation { get; set; }
 
@@ -1024,7 +1043,7 @@ public sealed class PrinterActionsTests : IAsyncDisposable
         private async Task FailAsync()
         {
             await Reply.Task;
-            throw new InvalidOperationException("M587 P\"hunter2\" was refused");
+            throw Failure;
         }
     }
 
