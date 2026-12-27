@@ -679,9 +679,11 @@ public partial class PrinterActionsViewModel : ViewModelBase, IDialogParticipant
         {
             _notifications?.ShowError($"{action.Name} did not run", ex.Message);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _logger.LogError("Failed to run action {ActionId} on printer {PrinterId}", action.Id, _printerId);
+            // The exception itself is not logged: its message can hold values the user typed or lines of a script.
+            _logger.LogError("Failed to run action {ActionId} on printer {PrinterId}: {ErrorType} {StackTrace}",
+                action.Id, _printerId, ex.GetType().FullName, ex.StackTrace);
             _notifications?.ShowError($"{action.Name} did not run", "Something went wrong. Check the printer and try again.");
         }
         finally
