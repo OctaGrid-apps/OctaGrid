@@ -132,6 +132,25 @@ public class BambuPrintControlTests
     }
 
     [Fact]
+    public async Task A_start_is_unconfirmed_when_the_connection_is_lost_but_not_when_only_the_answer_is_missing()
+    {
+        var replies = new BambuCommandReplies();
+        var time = new ManualTimeProvider();
+        var command = Payload.PrintProjectFile(
+            ProjectFileOptions.ForFile("Bambu Lab X1-Carbon", "a.gcode.3mf", 1, new BambuFilamentMapping(true, [0])));
+        Task<BambuCommandReply?> Send() => BambuCommandReplies.WaitAsync(
+            replies.Expect(command), TimeSpan.FromSeconds(10), command.RequiresReply, time, TestContext.Current.CancellationToken, command.UnconfirmedWhenLost);
+
+        var lost = Send();
+        replies.FailAll(new NotFoundException("The printer is not connected."));
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => lost);
+
+        var silent = Send();
+        time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Null(await silent);
+    }
+
+    [Fact]
     public async Task A_connection_lost_while_asking_for_the_model_is_not_a_printer_that_does_not_say_it()
     {
         var replies = new BambuCommandReplies();

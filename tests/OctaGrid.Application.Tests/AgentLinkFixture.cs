@@ -203,6 +203,9 @@ internal sealed class RecordingAgentLink : IAgentLink
     /// <summary>Requests of this type reach the agent, but it does not answer them before their deadline.</summary>
     public Type? TimedOut { get; set; }
 
+    /// <summary>Requests of this type reach the agent, but the printer does not confirm that it took the command.</summary>
+    public Type? Unconfirmed { get; set; }
+
     /// <summary>
     /// The content of the files the agent can download, by name. A download hands them out in pieces of
     /// <see cref="DownloadChunkSize"/> bytes; a file left out is not on the printer.
@@ -260,6 +263,12 @@ internal sealed class RecordingAgentLink : IAgentLink
         if (received.GetType() == TimedOut)
         {
             throw new AgentTimeoutException(agentId, "The agent did not answer in time.");
+        }
+
+        if (received.GetType() == Unconfirmed)
+        {
+            var unconfirmed = AgentError.From(new UnconfirmedCommandException("The printer did not answer."));
+            throw AgentWire.Cross(new AgentReplyEnvelope(envelope.CorrelationId, Reply: null, unconfirmed)).Error!.ToException();
         }
 
         AgentReply reply = received switch

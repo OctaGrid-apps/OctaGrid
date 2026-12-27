@@ -96,7 +96,8 @@ internal static class Payload
             {
                 b["ams_mapping2"] = new JsonArray(mapping.Select(SpoolAddress).ToArray());
             }
-        });
+        }) with
+        { UnconfirmedWhenLost = true };
     }
 
     // A filament's spool by unit and slot. An external holder is a unit of its own, and unit 255 with slot 255 is a

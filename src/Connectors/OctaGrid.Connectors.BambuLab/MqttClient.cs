@@ -710,7 +710,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     /// <summary>
     /// Publishes a command and waits for the printer's answer. A refusal is thrown with the printer's reason. No answer
-    /// in time is uncertain for printer actions. Other commands can rely on subsequent state reports.
+    /// in time is uncertain for printer actions. Other commands can rely on subsequent state reports, but a start whose
+    /// connection is lost is uncertain too.
     /// </summary>
     private async Task SendAsync(BambuCommand command, string action, CancellationToken cancellationToken)
     {
@@ -741,13 +742,14 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             catch (Exception ex) when (BambuCommandReplies.IsSendFailure(ex, cancellationToken))
             {
                 _logger.LogWarning(ex, "Failed to send the {Command} command to Bambu printer {PrinterId}", command.Name, PrinterId);
-                throw BambuCommandReplies.SendFailure(ex, command.RequiresReply);
+                throw BambuCommandReplies.SendFailure(ex, command.UnconfirmedWhenLost);
             }
 
             BambuCommandReply? answer;
             try
             {
-                answer = await BambuCommandReplies.WaitAsync(reply, ReplyTimeout, command.RequiresReply, TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                answer = await BambuCommandReplies.WaitAsync(
+                    reply, ReplyTimeout, command.RequiresReply, TimeProvider.System, cancellationToken, command.UnconfirmedWhenLost).ConfigureAwait(false);
             }
             catch (UnconfirmedCommandException ex)
             {

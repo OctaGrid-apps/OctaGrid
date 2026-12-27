@@ -140,6 +140,32 @@ public sealed class PrintStartTests : IDisposable
     }
 
     [Fact]
+    public async Task A_start_the_printer_did_not_confirm_is_kept_for_the_job()
+    {
+        var printer = await Printer();
+        var file = await SendFromLibrary(printer, "part.gcode");
+        _fixture.Link.Unconfirmed = typeof(StartPrintRequest);
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => Start(printer, "part.gcode", Choices));
+
+        var job = await Report(printer, "part.gcode", 1);
+
+        Assert.True(job.StartedByOctaGrid);
+        Assert.Equal((_fixture.UserId, 2, file.Id), (job.StartedByUserId, job.StartedPlate, job.LibraryFileId));
+    }
+
+    [Fact]
+    public async Task A_start_the_agent_refused_gives_a_later_print_at_the_printer_nothing()
+    {
+        var printer = await Printer();
+        _fixture.Link.Refused = typeof(StartPrintRequest);
+        await Assert.ThrowsAsync<ValidationException>(() => Start(printer, "a.gcode", Choices));
+
+        var job = await Report(printer, "a.gcode", 1);
+
+        Assert.False(job.StartedByOctaGrid);
+    }
+
+    [Fact]
     public async Task A_file_uploaded_directly_over_a_library_copy_is_not_the_library_file()
     {
         var printer = await Printer();
