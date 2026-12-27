@@ -3,7 +3,6 @@ using System.Text.Json;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol;
-using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Agents;
 

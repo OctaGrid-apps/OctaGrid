@@ -233,22 +233,14 @@ public sealed class WireEnumTests
     public void An_unknown_danger_never_becomes_what_a_user_may_run(string maxDanger)
     {
         var run = new PrinterActionRun("purge", new Dictionary<string, string>());
-        AgentRequest[] requests =
-        [
-            new RunPrinterActionRequest(Guid.NewGuid(), run, PrinterActionDanger.Medium),
-            new RunConfirmedPrinterActionRequest(Guid.NewGuid(), run, PrinterActionDanger.Medium),
-        ];
+        AgentRequest request = new RunConfirmedPrinterActionRequest(Guid.NewGuid(), run, PrinterActionDanger.Medium);
+        var node = JsonSerializer.SerializeToNode(request, Json)!;
+        Assert.Equal("Medium", (string?)node["maxDanger"]);
+        Assert.IsType<RunConfirmedPrinterActionRequest>(node.Deserialize<AgentRequest>(Json));
 
-        foreach (var request in requests)
-        {
-            var node = JsonSerializer.SerializeToNode(request, Json)!;
-            Assert.Equal("Medium", (string?)node["maxDanger"]);
-            Assert.Equal(request.GetType(), node.Deserialize<AgentRequest>(Json)!.GetType());
+        node["maxDanger"] = JsonNode.Parse(maxDanger);
 
-            node["maxDanger"] = JsonNode.Parse(maxDanger);
-
-            Assert.Throws<JsonException>(() => node.Deserialize<AgentRequest>(Json));
-        }
+        Assert.Throws<JsonException>(() => node.Deserialize<AgentRequest>(Json));
     }
 
     [Fact]

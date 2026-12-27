@@ -125,13 +125,6 @@ internal static class AgentMessageSamples
         {
             RequestedBy = "Local user",
         },
-        new RunPrinterActionRequest(
-            PrinterId,
-            new PrinterActionRun("bed", new Dictionary<string, string> { ["temperature"] = "60" }),
-            PrinterActionDanger.Medium)
-        {
-            RequestedBy = "Local user",
-        },
     ];
 
     public static IReadOnlyList<AgentReply> Replies { get; } =

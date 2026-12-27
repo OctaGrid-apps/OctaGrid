@@ -3,7 +3,6 @@ using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Local;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.AgentLink;
-using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
 

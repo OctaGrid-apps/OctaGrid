@@ -1,4 +1,3 @@
-using FluentFTP;
 using OctaGrid.Connectors.BambuLab;
 
 namespace OctaGrid.Connectors.Tests;

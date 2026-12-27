@@ -59,9 +59,6 @@ public sealed class ExtensionManager
     /// <summary>The installed connectors, for the orchestrator that creates sessions from them.</summary>
     public ConnectorRegistry Registry => _registry;
 
-    /// <summary>Raised after an extension is enabled, disabled, installed, approved or removed.</summary>
-    public event Action? Changed;
-
     /// <summary>
     /// True when the user agreed to run this version of the extension. Upper and lower case differ in a version
     /// (SemVer 2.0), but not in an id.
@@ -119,8 +116,6 @@ public sealed class ExtensionManager
                 _folders[result.Id] = result.Folder;
             }
         }
-
-        Changed?.Invoke();
     }
 
     /// <summary>
@@ -157,8 +152,6 @@ public sealed class ExtensionManager
             _folders[id] = folder;
         }
 
-        Changed?.Invoke();
-
         return inspected.State switch
         {
             ExtensionState.NeedsApproval => ExtensionInstallResult.Ok(id, $"Installed {name}. Review it to turn it on."),
@@ -186,7 +179,6 @@ public sealed class ExtensionManager
             if (loaded is not { State: ExtensionState.Loaded, Connector: { } connector })
             {
                 _notLoaded[id] = loaded;
-                Changed?.Invoke();
                 return ExtensionInstallResult.Fail(loaded.Message ?? "The extension could not be loaded.", id);
             }
 
@@ -197,7 +189,6 @@ public sealed class ExtensionManager
             catch (ArgumentException ex)
             {
                 _notLoaded[id] = loaded with { State = ExtensionState.Failed, Message = ex.Message, Connector = null };
-                Changed?.Invoke();
                 return ExtensionInstallResult.Fail(ex.Message, id);
             }
 
@@ -207,7 +198,6 @@ public sealed class ExtensionManager
             _store.SaveTrusted(_trusted);
         }
 
-        Changed?.Invoke();
         return ExtensionInstallResult.Ok(id, $"{pending.Manifest.Name} is turned on.");
     }
 
@@ -269,7 +259,6 @@ public sealed class ExtensionManager
             }
         }
 
-        Changed?.Invoke();
         return ExtensionInstallResult.Ok(id, message);
     }
 
@@ -378,8 +367,6 @@ public sealed class ExtensionManager
 
             _reloading.Clear();
         }
-
-        Changed?.Invoke();
     }
 
     /// <summary>All installed extensions, ordered by name.</summary>
@@ -434,7 +421,6 @@ public sealed class ExtensionManager
         }
 
         var canonicalId = connector.Descriptor.Id;
-        bool changed;
         lock (_gate)
         {
             if (_removed.Contains(canonicalId))
@@ -442,16 +428,10 @@ public sealed class ExtensionManager
                 return false;
             }
 
-            changed = enabled ? _disabled.Remove(canonicalId) : _disabled.Add(canonicalId);
-            if (changed)
+            if (enabled ? _disabled.Remove(canonicalId) : _disabled.Add(canonicalId))
             {
                 _store.SaveDisabled(_disabled.ToList());
             }
-        }
-
-        if (changed)
-        {
-            Changed?.Invoke();
         }
 
         return true;

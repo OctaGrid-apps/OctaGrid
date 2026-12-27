@@ -34,9 +34,8 @@ longer uses.
 
 Capture the displayed `ConfirmationRevision` before opening a dialog. Keep it in `PrinterActionRun.ConfirmedRevision`
 with the chosen arguments and toggle state until execution. Never reconstruct a missing revision from a fresh list.
-The nullable fields allow older messages to decode. The application sends only `actions.run-confirmed`, so a
-version 1 peer that knows only `actions.run` cannot ignore the precondition. Never downgrade or retry.
-Both request handlers enforce the check. A missing or unsupported fingerprint requires a refresh or an update.
+The nullable fields let a message without a revision decode, and the agent then refuses the run. Never retry a
+run automatically. A missing or unsupported fingerprint requires a refresh or an update.
 On `ActionChangedException`, refresh and require a new decision. On uncertain delivery, check the printer first.
 
 The agent hashes a v1 JSON array with SHA-256, encoded as `v1:` and 64 uppercase hexadecimal digits.

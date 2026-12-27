@@ -12,7 +12,6 @@ using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol;
-using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Printers;
 

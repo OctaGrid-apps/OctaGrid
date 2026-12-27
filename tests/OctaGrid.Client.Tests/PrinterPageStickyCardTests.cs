@@ -12,7 +12,6 @@ using OctaGrid.Client.ViewModels;
 using OctaGrid.Client.Views;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Permissions;
-using OctaGrid.Protocol.Workspaces;
 
 namespace OctaGrid.Client.Tests;
 

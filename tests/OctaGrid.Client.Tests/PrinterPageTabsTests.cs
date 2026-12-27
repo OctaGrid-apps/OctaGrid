@@ -5,8 +5,8 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
-using OctaGrid.Protocol.Agents;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Printers;
 
