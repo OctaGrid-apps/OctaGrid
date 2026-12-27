@@ -35,6 +35,7 @@ public class PrintHistoryDeleteTests
                 _questions.Add(question);
                 return Task.FromResult(_confirms);
             },
+            IsStatisticsExpanded = true,
         };
         await page.LoadDataCommand.ExecuteAsync(null);
         await page.Reloading;

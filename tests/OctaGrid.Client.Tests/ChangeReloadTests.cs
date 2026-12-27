@@ -366,7 +366,7 @@ public class ChangeReloadTests
 
     private async Task<PrintHistoryViewModel> HistoryPage()
     {
-        var page = new PrintHistoryViewModel(_history, _state, new ByteArrayImageCache(), printers: _printers, time: _time);
+        var page = new PrintHistoryViewModel(_history, _state, new ByteArrayImageCache(), printers: _printers, time: _time) { IsStatisticsExpanded = true };
         await page.LoadDataCommand.ExecuteAsync(null);
         return page;
     }

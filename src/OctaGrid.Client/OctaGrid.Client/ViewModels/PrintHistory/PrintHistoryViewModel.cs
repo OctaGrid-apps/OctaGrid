@@ -17,8 +17,8 @@ namespace OctaGrid.Client.ViewModels;
 
 /// <summary>
 /// The Print history page: what the workspace's prints add up to over a time range, and the prints themselves, newest
-/// first, a page at a time as the list is scrolled. Both follow the same filters, and both are read again when a print
-/// job changes.
+/// first, a page at a time as the list is scrolled. Both follow the same filters, and the prints are read again when a
+/// print job changes. The statistics are read only while their section is open, or to list the materials to filter by.
 /// </summary>
 public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 {
@@ -43,6 +43,8 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     private int _printerLists;
     private bool _printerListFailed;
     private bool _quiet;
+    private int _statisticsLoads;
+    private bool _statisticsStale = true;
     private bool _stopped;
     private Guid? _workspaceId;
 
@@ -102,7 +104,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     public partial PrinterHistoryFilter SelectedPrinter { get; set; } = PrinterHistoryFilter.Any;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(MaterialChoices))]
+    [NotifyPropertyChangedFor(nameof(MaterialChoices), nameof(MaterialPlaceholder))]
     public partial IReadOnlyList<MaterialHistoryFilter> Materials { get; private set; } = [MaterialHistoryFilter.Any];
 
     [ObservableProperty]
@@ -110,6 +112,10 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     public partial MaterialHistoryFilter SelectedMaterial { get; set; } = MaterialHistoryFilter.Any;
 
     // Statistics
+
+    /// <summary>The statistics section is open. They are read when it is opened, if they changed since the last read.</summary>
+    [ObservableProperty]
+    public partial bool IsStatisticsExpanded { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatistics))]
@@ -161,6 +167,9 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The materials to search in the material filter; none chosen means all materials.</summary>
     public IReadOnlyList<MaterialHistoryFilter> MaterialChoices => [.. Materials.Where(m => m.Material is not null)];
 
+    public string MaterialPlaceholder =>
+        IsStatisticsLoading && MaterialChoices.Count == 0 ? "Loading materials…" : MaterialHistoryFilter.Any.Label;
+
     /// <summary>The material chosen in the searchable filter, or null for all materials.</summary>
     public MaterialHistoryFilter? SearchedMaterial
     {
@@ -169,7 +178,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasStatistics))]
+    [NotifyPropertyChangedFor(nameof(HasStatistics), nameof(MaterialPlaceholder))]
     public partial bool IsStatisticsLoading { get; private set; }
 
     [ObservableProperty]
@@ -235,6 +244,9 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The newest read of the page, also one a filter change or a change notice started; for tests.</summary>
     internal Task Reloading { get; private set; } = Task.CompletedTask;
 
+    /// <summary>The newest read of the statistics; for tests.</summary>
+    internal Task StatisticsReading { get; private set; } = Task.CompletedTask;
+
     /// <summary>The pictures of the rows shown, being read; for tests.</summary>
     internal Task PicturesLoading { get; private set; } = Task.CompletedTask;
 
@@ -263,6 +275,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         _printerReload.Stop();
         // A read under way would otherwise go on to read the pictures of its rows.
         _loads++;
+        _statisticsLoads++;
         _pictures?.Cancel();
     }
 
@@ -316,19 +329,56 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 
     partial void OnSelectedRangeChanged(PrintHistoryRange value) => FiltersChanged();
 
-    partial void OnSelectedOutcomeChanged(OutcomeHistoryFilter value) => FiltersChanged();
+    // The statistics count every outcome, so they stay as they are.
+    partial void OnSelectedOutcomeChanged(OutcomeHistoryFilter value) => FiltersChanged(changesStatistics: false);
 
     partial void OnSelectedPrinterChanged(PrinterHistoryFilter value) => FiltersChanged();
 
-    partial void OnSelectedMaterialChanged(MaterialHistoryFilter value) => FiltersChanged();
+    partial void OnSelectedMaterialChanged(MaterialHistoryFilter value)
+    {
+        FiltersChanged();
+        // While one was chosen the other materials were not read again, so they can be those of earlier filters.
+        if (value.Material is null && !_quiet)
+        {
+            LoadMaterialsCommand.Execute(null);
+        }
+    }
 
-    private void FiltersChanged()
+    partial void OnIsStatisticsExpandedChanged(bool value)
+    {
+        if (value)
+        {
+            _ = ReadStatisticsAsync(keepShown: false, CancellationToken.None);
+        }
+    }
+
+    /// <summary>Reads the materials to filter by, which come with the statistics, when that filter is opened.</summary>
+    // Concurrent, so that a read of the last workspace does not hold up this one's; calls for the same read share it.
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task LoadMaterials()
+    {
+        // With a material chosen the statistics are of that one only, and list no others.
+        if (SelectedMaterial.Material is not null)
+        {
+            return;
+        }
+
+        // Only the call that starts a read reports its failure, so it is reported once.
+        var starts = _statisticsStale;
+        await ReadStatisticsAsync(keepShown: false, CancellationToken.None);
+        if (starts && StatisticsError is { } error && !IsStatisticsExpanded && !_stopped)
+        {
+            _notifications?.ShowError("Materials not loaded", error);
+        }
+    }
+
+    private void FiltersChanged(bool changesStatistics = true)
     {
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyMessage));
         if (_loads > 0 && !_quiet)
         {
-            _ = ReloadForFiltersAsync();
+            _ = ReloadForFiltersAsync(changesStatistics);
         }
     }
 
@@ -345,11 +395,11 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
-    private async Task ReloadForFiltersAsync()
+    private async Task ReloadForFiltersAsync(bool changesStatistics)
     {
         try
         {
-            await ReloadAsync(CancellationToken.None);
+            await ReloadAsync(CancellationToken.None, changesStatistics: changesStatistics);
         }
         catch (Exception ex)
         {
@@ -408,15 +458,15 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 
     private bool CanLoadMore() => HasMore && !IsLoadingMore;
 
-    private Task ReloadAsync(CancellationToken cancellationToken, bool keepShown = false, bool withPrinters = true)
+    private Task ReloadAsync(CancellationToken cancellationToken, bool keepShown = false, bool withPrinters = true, bool changesStatistics = true)
     {
-        var reload = ReadPageAsync(keepShown, withPrinters, cancellationToken);
+        var reload = ReadPageAsync(keepShown, withPrinters, changesStatistics, cancellationToken);
         Reloading = reload;
         return reload;
     }
 
     // Only the newest load is shown: a filter change and a change notice can ask at the same time.
-    private async Task ReadPageAsync(bool keepShown, bool withPrinters, CancellationToken cancellationToken)
+    private async Task ReadPageAsync(bool keepShown, bool withPrinters, bool changesStatistics, CancellationToken cancellationToken)
     {
         // A delete that was running when the page stopped still asks for a read.
         if (_stopped || _appState.SelectedWorkspace is not { } workspace)
@@ -435,8 +485,13 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             _workspaceId = workspace.Id;
             keepShown = false;
             withPrinters = true;
+            changesStatistics = true;
             _loaded = false;
             ClearJobs();
+            // A read still under way is of the other workspace.
+            _statisticsLoads++;
+            IsStatisticsLoading = false;
+            StatisticsError = null;
             Totals = null;
         }
 
@@ -445,9 +500,8 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         var load = ++_loads;
         var shown = Jobs.Count;
         IsLoading = !keepShown;
-        IsStatisticsLoading = Totals is null || !keepShown;
+        _statisticsStale |= changesStatistics;
         ErrorMessage = null;
-        StatisticsError = null;
         LoadMoreError = null;
         if (!keepShown)
         {
@@ -456,7 +510,7 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
 
         var printers = withPrinters ? LoadPrintersAsync(workspace.Id, cancellationToken) : Task.CompletedTask;
         await Task.WhenAll(
-            LoadStatisticsAsync(workspace.Id, load, cancellationToken),
+            IsStatisticsExpanded ? ReadStatisticsAsync(keepShown, cancellationToken) : Task.CompletedTask,
             LoadFirstPageAsync(workspace.Id, load, keepShown ? Math.Clamp(shown, GetPrintHistoryQuery.DefaultLimit, GetPrintHistoryQuery.MaxLimit) : GetPrintHistoryQuery.DefaultLimit, keepShown, cancellationToken),
             printers);
         if (load == _loads)
@@ -466,12 +520,28 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
+    // Reads the statistics unless what is shown, or being read, is still what the filters ask for.
+    private Task ReadStatisticsAsync(bool keepShown, CancellationToken cancellationToken)
+    {
+        if (_statisticsStale && !_stopped && _workspaceId is { } workspaceId)
+        {
+            _statisticsStale = false;
+            // After a failed read the totals can still be those of the filters before it.
+            IsStatisticsLoading |= Totals is null || !keepShown || HasStatisticsError;
+            StatisticsError = null;
+            StatisticsReading = LoadStatisticsAsync(workspaceId, ++_statisticsLoads, cancellationToken);
+        }
+
+        return StatisticsReading;
+    }
+
     private async Task LoadStatisticsAsync(Guid workspaceId, int load, CancellationToken cancellationToken)
     {
         try
         {
-            var statistics = await _client.GetStatisticsAsync(workspaceId, StatisticsQuery(), cancellationToken);
-            if (load != _loads)
+            var query = StatisticsQuery();
+            var statistics = await _client.GetStatisticsAsync(workspaceId, query, cancellationToken);
+            if (load != _statisticsLoads)
             {
                 return;
             }
@@ -479,8 +549,9 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             Totals = new PrintTotalsViewModel(string.Empty, statistics.Totals);
             PrinterTotals = MostPrintsFirst(statistics.Printers.Select(p => new PrintTotalsViewModel(p.PrinterName, p.Totals, printerId: p.PrinterId)));
             MaterialTotals = MostPrintsFirst(statistics.Materials.Select(m => new PrintTotalsViewModel(m.MaterialType ?? "Not known", m.Totals, material: m.MaterialType)));
-            // A material filter narrows the statistics to that material, so the other materials stay choosable.
-            if (SelectedMaterial.Material is null)
+            // A material filter narrows the statistics to that material, so the other materials stay choosable. It can
+            // have changed since the read started.
+            if (query.MaterialTypes is null && SelectedMaterial.Material is null)
             {
                 SetMaterials(statistics.Materials.Select(m => m.MaterialType).OfType<string>());
             }
@@ -488,18 +559,20 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
         catch (OperationCanceledException)
         {
             _logger.LogDebug("Reading the print statistics was cancelled");
+            _statisticsStale |= load == _statisticsLoads;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to read the print statistics of workspace {WorkspaceId}", workspaceId);
-            if (load == _loads)
+            if (load == _statisticsLoads)
             {
+                _statisticsStale = true;
                 StatisticsError = ex is AppException ? ex.Message : "The statistics could not be loaded.";
             }
         }
         finally
         {
-            if (load == _loads)
+            if (load == _statisticsLoads)
             {
                 IsStatisticsLoading = false;
             }
