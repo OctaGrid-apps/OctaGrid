@@ -614,6 +614,27 @@ public class PrintHistoryViewModelTests
         });
 
     [Fact]
+    public async Task A_late_read_of_the_last_workspace_does_not_report_the_failure_of_this_one_again() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var notifications = new PrinterPageTabsTests.RecordingNotifications();
+            var page = new PrintHistoryViewModel(_history, _state, new ByteArrayImageCache(), notifications: notifications);
+            await page.LoadDataCommand.ExecuteAsync(null);
+            var late = _history.HoldAnswers();
+            var old = page.LoadMaterialsCommand.ExecuteAsync(null);
+            _history.HoldAnswers().SetResult();
+            _state.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Other" };
+            await page.LoadDataCommand.ExecuteAsync(null);
+            _history.StatisticsFails = new InvalidOperationException("boom");
+            await page.LoadMaterialsCommand.ExecuteAsync(null);
+
+            late.SetResult();
+            await old;
+
+            Assert.Single(notifications.Errors);
+        });
+
+    [Fact]
     public async Task Materials_that_could_not_be_read_say_so_while_the_statistics_are_closed()
     {
         var notifications = new PrinterPageTabsTests.RecordingNotifications();

@@ -94,8 +94,14 @@ public partial class PrintHistoryPanel : UserControl
         }
     }
 
+    // After a failed read what is searched for can be missing from the materials listed. An empty search that has
+    // materials reads them as it opens.
     private Task LoadMissingMaterialsAsync() =>
-        DataContext is PrintHistoryViewModel { MaterialChoices.Count: 0 } ? LoadMaterialsAsync() : Task.CompletedTask;
+        DataContext is PrintHistoryViewModel history
+        && (history.MaterialChoices.Count == 0
+            || (history.HasStatisticsError && !MaterialSearch.IsDropDownOpen && !string.IsNullOrEmpty(MaterialSearch.Text)))
+            ? LoadMaterialsAsync()
+            : Task.CompletedTask;
 
     private async Task LoadMaterialsAsync()
     {

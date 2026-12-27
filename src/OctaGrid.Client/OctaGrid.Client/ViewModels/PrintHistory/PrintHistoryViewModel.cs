@@ -363,10 +363,13 @@ public partial class PrintHistoryViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
-        // Only the call that starts a read reports its failure, so it is reported once.
+        // Only the call that starts a read reports its failure, and only while no newer read replaced it, so it is
+        // reported once.
         var starts = _statisticsStale;
-        await ReadStatisticsAsync(keepShown: false, CancellationToken.None);
-        if (starts && StatisticsError is { } error && !IsStatisticsExpanded && !_stopped)
+        var reading = ReadStatisticsAsync(keepShown: false, CancellationToken.None);
+        var load = _statisticsLoads;
+        await reading;
+        if (starts && load == _statisticsLoads && StatisticsError is { } error && !IsStatisticsExpanded && !_stopped)
         {
             _notifications?.ShowError("Materials not loaded", error);
         }
