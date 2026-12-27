@@ -104,6 +104,7 @@
 
                 <ItemsControl
                     Grid.Row="1"
+                    HorizontalAlignment="Center"
                     IsVisible="{Binding HasPrinters}"
                     ItemsSource="{Binding Printers}">
                     <ItemsControl.ItemsPanel>

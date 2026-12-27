@@ -722,6 +722,39 @@ public class PrinterListPageTests
         });
     }
 
+    [Fact]
+    public async Task The_cards_are_centered_and_a_partial_last_row_keeps_its_columns()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _client.Add("Voron");
+            _client.Add("Prusa");
+            _client.Add("Bambu");
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            var window = Show(vm);
+
+            AssertCentered(window, vm.Printers);
+            window.Close();
+        });
+    }
+
+    /// <summary>Expects three cards in a window that fits two columns.</summary>
+    internal static void AssertCentered(Window window, object items)
+    {
+        var list = window.GetVisualDescendants().OfType<ItemsControl>().Single(c => ReferenceEquals(c.ItemsSource, items));
+        var page = list.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("page"));
+        var cards = Enumerable.Range(0, 3)
+            .Select(i => list.ContainerFromIndex(i)!)
+            .Select(c => new Rect(c.TranslatePoint(default, page)!.Value, c.Bounds.Size))
+            .ToList();
+
+        Assert.Equal(cards[0].Y, cards[1].Y);
+        Assert.True(cards[2].Y > cards[0].Y);
+        Assert.Equal(cards[0].X, page.Bounds.Width - cards[1].Right, tolerance: 1);
+        Assert.Equal(cards[0].X, cards[2].X);
+    }
+
     private PrinterListViewModel Page(WorkspacePermissions? permissions = null) => new(
         _client,
         new PrinterPageTabsTests.RecordingNotifications(),
