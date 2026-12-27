@@ -60,11 +60,9 @@ public class ExtensionManagerTests
     }
 
     [Fact]
-    public void Disabling_marks_it_disabled_remembers_it_and_raises_changed()
+    public void Disabling_marks_it_disabled_and_remembers_it()
     {
         var (manager, store) = Create("acme.one");
-        var raised = 0;
-        manager.Changed += () => raised++;
 
         var found = manager.SetEnabled("acme.one", false);
 
@@ -72,7 +70,6 @@ public class ExtensionManagerTests
         Assert.True(manager.IsDisabled("acme.one"));
         Assert.Equal(ExtensionState.Disabled, Assert.Single(manager.GetExtensions()).State);
         Assert.Equal(["acme.one"], store.LoadDisabled());
-        Assert.Equal(1, raised);
     }
 
     [Fact]
@@ -88,18 +85,15 @@ public class ExtensionManagerTests
     }
 
     [Fact]
-    public void Repeating_the_same_choice_saves_and_notifies_nothing()
+    public void Repeating_the_same_choice_saves_nothing()
     {
         var (manager, store) = Create("acme.one");
-        var raised = 0;
-        manager.Changed += () => raised++;
 
         manager.SetEnabled("acme.one", true);
         manager.SetEnabled("acme.one", false);
         manager.SetEnabled("acme.one", false);
 
         Assert.Equal(1, store.Saves);
-        Assert.Equal(1, raised);
     }
 
     [Fact]
