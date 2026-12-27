@@ -31,6 +31,7 @@ public class PrintHistoryViewModelTests
     private async Task<PrintHistoryViewModel> Loaded()
     {
         var page = Page();
+        page.IsStatisticsExpanded = true;
         await page.LoadDataCommand.ExecuteAsync(null);
         return page;
     }
@@ -469,6 +470,204 @@ public class PrintHistoryViewModelTests
             Assert.Null(page.SearchedMaterial);
         });
 
+    [Fact]
+    public async Task Closed_statistics_are_read_only_when_opened_and_again_only_after_a_change() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _history.Add(1);
+            var page = Page();
+            await page.LoadDataCommand.ExecuteAsync(null);
+            page.SelectedRange = page.Ranges.Single(r => r.Span == TimeSpan.FromDays(7));
+            await Settled(page);
+            Assert.Empty(_history.StatisticsQueries);
+
+            page.IsStatisticsExpanded = true;
+            await Settled(page);
+            Assert.True(page.HasStatistics);
+            Assert.Equal(Now.AddDays(-7), Assert.Single(_history.StatisticsQueries).From);
+
+            page.IsStatisticsExpanded = false;
+            page.IsStatisticsExpanded = true;
+            await Settled(page);
+            Assert.Single(_history.StatisticsQueries);
+
+            page.IsStatisticsExpanded = false;
+            _history.Add(1);
+            WeakReferenceMessenger.Default.Send(new PrintJobEntityChanged(Changed(WorkspaceId)));
+            await Settled(page);
+            Assert.Single(_history.StatisticsQueries);
+
+            page.IsStatisticsExpanded = true;
+            await Settled(page);
+            Assert.Equal(2, _history.StatisticsQueries.Count);
+            Assert.Equal(2, page.Totals?.Prints);
+        });
+
+    [Fact]
+    public async Task An_outcome_does_not_read_the_open_statistics_again() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var page = await Loaded();
+
+            page.SelectedOutcome = page.Outcomes.Single(o => o.Outcome == PrintOutcome.Failed);
+            await Settled(page);
+
+            Assert.Equal(2, _history.HistoryQueries.Count);
+            Assert.Single(_history.StatisticsQueries);
+            Assert.True(page.HasStatistics);
+        });
+
+    [Fact]
+    public async Task Statistics_that_failed_are_read_again_when_opened_again() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _history.StatisticsFails = new InvalidOperationException("boom");
+            var page = await Loaded();
+            Assert.True(page.HasStatisticsError);
+
+            _history.StatisticsFails = null;
+            page.IsStatisticsExpanded = false;
+            page.IsStatisticsExpanded = true;
+            await Settled(page);
+
+            Assert.True(page.HasStatistics);
+        });
+
+    [Fact]
+    public async Task Trying_again_after_a_filter_failed_does_not_show_the_totals_from_before_it() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var page = await Loaded();
+            _history.StatisticsFails = new InvalidOperationException("boom");
+            page.SelectedRange = page.Ranges.Single(r => r.Span is null);
+            await Settled(page);
+            Assert.True(page.HasStatisticsError);
+
+            _history.StatisticsFails = null;
+            var answer = _history.HoldAnswers();
+            var loading = page.LoadDataCommand.ExecuteAsync(null);
+
+            Assert.False(page.HasStatistics);
+            answer.SetResult();
+            await loading;
+            Assert.True(page.HasStatistics);
+        });
+
+    [Fact]
+    public async Task The_materials_to_filter_by_are_read_with_the_statistics_closed_and_stay_when_one_is_chosen() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _history.Materials = ["PETG", "PLA"];
+            var page = Page();
+            await page.LoadDataCommand.ExecuteAsync(null);
+            Assert.Empty(page.MaterialChoices);
+
+            await page.LoadMaterialsCommand.ExecuteAsync(null);
+            Assert.Equal(["PETG", "PLA"], page.MaterialChoices.Select(m => m.Material));
+
+            page.SearchedMaterial = page.MaterialChoices[1];
+            await Settled(page);
+            await page.LoadMaterialsCommand.ExecuteAsync(null);
+
+            Assert.Equal(["PETG", "PLA"], page.MaterialChoices.Select(m => m.Material));
+            Assert.Single(_history.StatisticsQueries);
+        });
+
+    [Fact]
+    public async Task Clearing_the_material_reads_the_materials_of_the_other_filters_chosen_meanwhile() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _history.Materials = ["PLA"];
+            var page = Page();
+            await page.LoadDataCommand.ExecuteAsync(null);
+            await page.LoadMaterialsCommand.ExecuteAsync(null);
+            page.SearchedMaterial = page.MaterialChoices[0];
+            _history.Materials = ["PLA", "TPU"];
+            page.SelectedRange = page.Ranges.Single(r => r.Span is null);
+            await Settled(page);
+
+            page.SearchedMaterial = null;
+            await Settled(page);
+
+            Assert.Equal(["PLA", "TPU"], page.MaterialChoices.Select(m => m.Material));
+        });
+
+    [Fact]
+    public async Task Materials_are_read_for_a_new_workspace_while_those_of_the_last_one_are_still_awaited() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _history.Materials = ["PLA"];
+            var page = Page();
+            await page.LoadDataCommand.ExecuteAsync(null);
+            var late = _history.HoldAnswers();
+            var old = page.LoadMaterialsCommand.ExecuteAsync(null);
+            _history.HoldAnswers().SetResult();
+            _state.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Other" };
+            await page.LoadDataCommand.ExecuteAsync(null);
+
+            Assert.True(page.LoadMaterialsCommand.CanExecute(null));
+            await page.LoadMaterialsCommand.ExecuteAsync(null);
+
+            Assert.Equal(["PLA"], page.MaterialChoices.Select(m => m.Material));
+            late.SetResult();
+            await old;
+        });
+
+    [Fact]
+    public async Task A_late_read_of_the_last_workspace_does_not_report_the_failure_of_this_one_again() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var notifications = new PrinterPageTabsTests.RecordingNotifications();
+            var page = new PrintHistoryViewModel(_history, _state, new ByteArrayImageCache(), notifications: notifications);
+            await page.LoadDataCommand.ExecuteAsync(null);
+            var late = _history.HoldAnswers();
+            var old = page.LoadMaterialsCommand.ExecuteAsync(null);
+            _history.HoldAnswers().SetResult();
+            _state.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Other" };
+            await page.LoadDataCommand.ExecuteAsync(null);
+            _history.StatisticsFails = new InvalidOperationException("boom");
+            await page.LoadMaterialsCommand.ExecuteAsync(null);
+
+            late.SetResult();
+            await old;
+
+            Assert.Single(notifications.Errors);
+        });
+
+    [Fact]
+    public async Task Materials_that_could_not_be_read_say_so_while_the_statistics_are_closed()
+    {
+        var notifications = new PrinterPageTabsTests.RecordingNotifications();
+        var page = new PrintHistoryViewModel(_history, _state, new ByteArrayImageCache(), notifications: notifications);
+        await page.LoadDataCommand.ExecuteAsync(null);
+        _history.StatisticsFails = new InvalidOperationException("boom");
+
+        await page.LoadMaterialsCommand.ExecuteAsync(null);
+
+        Assert.Equal("Materials not loaded", Assert.Single(notifications.Errors).Title);
+    }
+
+    [Fact]
+    public async Task Statistics_of_another_workspace_that_arrive_late_are_not_shown() =>
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _history.Materials = ["PLA"];
+            var page = Page();
+            await page.LoadDataCommand.ExecuteAsync(null);
+            var answer = _history.HoldAnswers();
+            var reading = page.LoadMaterialsCommand.ExecuteAsync(null);
+            Assert.Equal("Loading materials…", page.MaterialPlaceholder);
+
+            _state.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Other" };
+            var loading = page.LoadDataCommand.ExecuteAsync(null);
+            answer.SetResult();
+            await Task.WhenAll(reading, loading);
+
+            Assert.Empty(page.MaterialChoices);
+            Assert.Null(page.Totals);
+            Assert.False(page.IsStatisticsLoading);
+        });
+
     private static PrintTotals Ended(int completed) => new(completed, 0, 0, 0, TimeSpan.Zero, 0, 0, 0, 1);
 
     [Theory]
@@ -637,7 +836,9 @@ public class PrintHistoryViewModelTests
             _running++;
             try
             {
+                var answers = _answers;
                 await Task.Yield();
+                await answers;
                 StatisticsQueries.Add(query);
                 if (StatisticsFails is { } failure)
                 {

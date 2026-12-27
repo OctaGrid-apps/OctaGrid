@@ -25,6 +25,10 @@ public partial class PrintHistoryPanel : UserControl
         AddHandler(GotFocusEvent, OnSearchFocused, handledEventsToo: true);
         AddHandler(LostFocusEvent, OnSearchLeft, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnSearchClicked, handledEventsToo: true);
+        MaterialSearch.GotFocus += OnMaterialSearchFocused;
+        MaterialSearch.PropertyChanged += OnMaterialSearchChanged;
+        MaterialSearch.AddHandler(PointerPressedEvent, OnMaterialSearchPressed, RoutingStrategies.Tunnel);
+        MaterialSearch.AddHandler(KeyDownEvent, OnMaterialSearchKeyDown, RoutingStrategies.Tunnel);
         foreach (var box in this.GetLogicalDescendants().OfType<AutoCompleteBox>().Where(IsSearch))
         {
             box.ItemFilter = (search, item) => Matches(box, search, item);
@@ -53,6 +57,64 @@ public partial class PrintHistoryPanel : UserControl
         if (Search(e.Source) is { } box && string.IsNullOrEmpty(box.Text) && !box.IsDropDownOpen)
         {
             box.IsDropDownOpen = true;
+        }
+    }
+
+    // An empty search never gets to open, so entering it is what first reads the materials.
+    private async void OnMaterialSearchFocused(object? sender, FocusChangedEventArgs e) => await LoadMaterialsAsync();
+
+    // The materials listed can be out of date by the time the search is opened again. Typing also opens the list, and
+    // DropDownOpening is raised for each letter: neither may repeat a read that fails.
+    private async void OnMaterialSearchChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == AutoCompleteBox.IsDropDownOpenProperty
+            && e.GetNewValue<bool>()
+            && string.IsNullOrEmpty(MaterialSearch.Text)
+            && DataContext is PrintHistoryViewModel { MaterialChoices.Count: > 0 })
+        {
+            await LoadMaterialsAsync();
+        }
+    }
+
+    // An empty search that kept the focus, as after a failed read, gets neither event above. A press that brings the
+    // focus is seen here before it does, so it does not read twice.
+    private async void OnMaterialSearchPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (MaterialSearch.IsKeyboardFocusWithin)
+        {
+            await LoadMissingMaterialsAsync();
+        }
+    }
+
+    private async void OnMaterialSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Down or Key.F4)
+        {
+            await LoadMissingMaterialsAsync();
+        }
+    }
+
+    // After a failed read what is searched for can be missing from the materials listed. An empty search that has
+    // materials reads them as it opens.
+    private Task LoadMissingMaterialsAsync() =>
+        DataContext is PrintHistoryViewModel history
+        && (history.MaterialChoices.Count == 0
+            || (history.HasStatisticsError && !MaterialSearch.IsDropDownOpen && !string.IsNullOrEmpty(MaterialSearch.Text)))
+            ? LoadMaterialsAsync()
+            : Task.CompletedTask;
+
+    private async Task LoadMaterialsAsync()
+    {
+        if (DataContext is not PrintHistoryViewModel history)
+        {
+            return;
+        }
+
+        var wasEmpty = history.MaterialChoices.Count == 0;
+        await history.LoadMaterialsCommand.ExecuteAsync(null);
+        if (wasEmpty && history.MaterialChoices.Count > 0 && MaterialSearch.IsKeyboardFocusWithin)
+        {
+            MaterialSearch.IsDropDownOpen = true;
         }
     }
 
