@@ -175,5 +175,18 @@ Merge into App.axaml:
     <Thickness x:Key="Margin.ToolbarDivider">4,0</Thickness>
     <Thickness x:Key="Margin.DialogInset">24</Thickness>
     <!--  gap between an overlay dialog and the window edge  -->
+    <!--  Toast: the theme draws the severity icon and the close button over the corners of the content  -->
+    <Thickness x:Key="Margin.ToastIcon">16,16,0,0</Thickness>
+    <!--  centres the 16px icon on the first line of the title  -->
+    <Thickness x:Key="Margin.ToastTitle">44,0,48,0</Thickness>
+    <!--  clears the icon (16 + 16 + Gap.IconLabel) and the close button (38 with a margin of 5 on each side)  -->
+    <Thickness x:Key="Margin.ToastBody">0,12</Thickness>
+    <Thickness x:Key="Margin.ToastMessage">16,0,4,0</Thickness>
+    <!--  with Padding.ScrollGutter, 16 on both sides and the scroll bar outside the text  -->
+    <Thickness x:Key="Margin.ToastActions">16,0</Thickness>
+    <Thickness x:Key="Margin.ToastBar">-1,0,-1,-1</Thickness>
+    <!--  draws the bar over the border, from edge to edge  -->
+    <x:Double x:Key="Height.ToastMessage">200</x:Double>
+    <!--  ten lines of a message: a longer one scrolls inside the toast  -->
 
 </ResourceDictionary>

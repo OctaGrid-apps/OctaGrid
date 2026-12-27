@@ -17,6 +17,8 @@ public class NotificationService : INotificationService
 {
     private static readonly TimeSpan DisplayTime = TimeSpan.FromSeconds(5);
 
+    private const int MaxMessages = 5;
+
     private static readonly TimeSpan CountdownStep = TimeSpan.FromMilliseconds(50);
 
     private readonly ILogger<NotificationService> _logger;
@@ -56,44 +58,35 @@ public class NotificationService : INotificationService
         var overlayLayer = OverlayLayer.GetOverlayLayer(topLevel);
         if (overlayLayer is null)
         {
-            _manager = new WindowNotificationManager(topLevel) { Position = NotificationPosition.TopRight };
+            _manager = new WindowNotificationManager(topLevel) { Position = NotificationPosition.BottomRight, MaxItems = int.MaxValue };
             _logger.LogDebug("WindowNotificationManager attached to TopLevel");
             return;
         }
 
         // No background and no hit testing of its own: only the toasts take input, the page below keeps working.
-        var manager = new WindowNotificationManager { Position = NotificationPosition.TopRight, ZIndex = int.MaxValue, Background = null };
+        var manager = new WindowNotificationManager { Position = NotificationPosition.BottomRight, MaxItems = int.MaxValue, ZIndex = int.MaxValue, Background = null };
 
         // The overlay layer is a Canvas: it does not stretch its children, so follow the window size by hand.
-        void Resize()
-        {
-            manager.Width = topLevel.Bounds.Width;
-            manager.Height = topLevel.Bounds.Height;
-        }
-
         // A title bar drawn in the client area covers the top of the overlay layer, with the window's buttons in it.
         // TODO(BeardVis): confirm WindowDecorationMargin is the title bar's height under the drawn title bar on Windows and zero with system decorations (Linux) and without a Window (WASM).
-        void KeepBelowTitleBar()
+        void FillBelowTitleBar()
         {
             var top = topLevel is Window window ? window.WindowDecorationMargin.Top : 0;
             manager.Margin = new Thickness(0, top, 0, 0);
+            manager.Width = topLevel.Bounds.Width;
+            manager.Height = Math.Max(0, topLevel.Bounds.Height - top);
         }
 
         void OnPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
         {
-            if (e.Property == Visual.BoundsProperty)
+            if (e.Property == Visual.BoundsProperty || e.Property == Window.WindowDecorationMarginProperty)
             {
-                Resize();
-            }
-            else if (e.Property == Window.WindowDecorationMarginProperty)
-            {
-                KeepBelowTitleBar();
+                FillBelowTitleBar();
             }
         }
 
         topLevel.PropertyChanged += OnPropertyChanged;
-        Resize();
-        KeepBelowTitleBar();
+        FillBelowTitleBar();
 
         overlayLayer.Children.Add(manager);
         _manager = manager;
@@ -177,7 +170,11 @@ public class NotificationService : INotificationService
             return;
         }
 
-        Dispatcher.UIThread.Post(() => ShowCard(new ToastContent(title, message, type) { IsCountingDown = true, Fraction = 1 }, DisplayTime));
+        // An error waits for the user: one that closes by itself is lost to whoever was not looking.
+        var closesByItself = type != NotificationType.Error;
+        Dispatcher.UIThread.Post(() => ShowCard(
+            new ToastContent(title, message, type) { IsCountingDown = closesByItself, Fraction = 1 },
+            closesByItself ? DisplayTime : null));
     }
 
     // The manager closes a toast on a timer that cannot be paused, so the toast is shown without an expiry and
@@ -190,9 +187,11 @@ public class NotificationService : INotificationService
         }
 
         manager.Show(content, content.Type, TimeSpan.Zero);
+        CloseOldestMessage(manager);
 
         // Before the manager's template is applied its toasts are never shown, so there is no card to time.
         var card = manager.GetVisualDescendants().OfType<NotificationCard>().FirstOrDefault(c => ReferenceEquals(c.Content, content));
+        card?.Classes.Add("toast");
         if (card is not null && content.IsTracking)
         {
             card.Classes.Add("progress");
@@ -204,6 +203,18 @@ public class NotificationService : INotificationService
         }
 
         return card;
+    }
+
+    // The manager's own MaxItems also counts the toasts of running tasks, and closing one of those cancels its task.
+    private static void CloseOldestMessage(WindowNotificationManager manager)
+    {
+        var messages = manager.GetVisualDescendants().OfType<NotificationCard>()
+            .Where(c => !c.IsClosing && c.Content is ToastContent { IsTracking: false })
+            .ToList();
+        if (messages.Count > MaxMessages)
+        {
+            messages[0].Close();
+        }
     }
 
     private sealed class ToastProgress : IProgress<double?>
