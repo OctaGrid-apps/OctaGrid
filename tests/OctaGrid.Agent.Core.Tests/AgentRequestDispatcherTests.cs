@@ -426,12 +426,12 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_legacy_request_without_confirmation_cannot_bypass_the_revision_check()
+    public async Task A_run_without_a_confirmed_revision_is_refused()
     {
         var session = await StartPrinterWithUserActionAsync();
         var run = new PrinterActionRun(UserPrinterActionRules.ActionIdOf(Preheat.Id), new Dictionary<string, string> { ["bed"] = "70" });
 
-        var answer = await Send(new RunPrinterActionRequest(_printer.PrinterId, run, PrinterActionDanger.High));
+        var answer = await Send(new RunConfirmedPrinterActionRequest(_printer.PrinterId, run, PrinterActionDanger.High));
 
         Assert.Equal(ActionChangedException.Uri, answer.Error?.TypeUri);
         Assert.Empty(session.Calls);

@@ -38,7 +38,7 @@ public static class AgentRequestDeadline
     /// </returns>
     public static TimeSpan For(AgentRequest request) => request switch
     {
-        SendConsoleCommandRequest or RunConfirmedPrinterActionRequest or RunPrinterActionRequest => Timeout.InfiniteTimeSpan,
+        SendConsoleCommandRequest or RunConfirmedPrinterActionRequest => Timeout.InfiniteTimeSpan,
         StorePrinterFileRequest or DownloadPrinterFileRequest => FileCopy,
         _ when IsPrintCommand(request) => PrintCommand,
         ListPrinterFilesRequest or FindPrinterFileRequest or GetPrinterFileDetailsRequest or GetPrintThumbnailRequest or GetPrintStartPlanRequest
