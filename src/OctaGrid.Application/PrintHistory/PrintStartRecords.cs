@@ -8,6 +8,14 @@ using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Application.PrintHistory;
 
+/// <summary>A start recorded before it is sent.</summary>
+/// <param name="Start">The start.</param>
+/// <param name="Replaced">
+/// The start it took the place of, as it was. No job had taken that one, but its print may have begun, as when the printer
+/// did not confirm it.
+/// </param>
+public sealed record RecordedStart(PrintStart Start, PrintStart? Replaced);
+
 /// <summary>
 /// Keeps what OctaGrid started on each printer (<see cref="PrintStart"/>) and which library files it sent there
 /// (<see cref="LibraryFileCopy"/>), for the job the start begins. Best effort: they only add to the history, so a
@@ -32,14 +40,16 @@ public sealed class PrintStartRecords
     /// Records a start before it is sent, because the printer may report the print before the command returns.
     /// </summary>
     /// <returns>The start, to <see cref="ForgetStartAsync"/> if it could not be sent; null when it was not recorded.</returns>
-    public async Task<PrintStart?> RecordStartAsync(
+    public async Task<RecordedStart?> RecordStartAsync(
         Guid userId, Guid printerId, string fileName, PrintStartChoices? choices, CancellationToken cancellationToken)
     {
         try
         {
-            return await SaveAsync(
+            PrintStart? replaced = null;
+            var recorded = await SaveAsync(
                 async () =>
                 {
+                    replaced = null;
                     var workspaceId = await _context.Printers
                         .Where(p => p.Id == printerId)
                         .Select(p => p.WorkspaceId)
@@ -56,12 +66,14 @@ public sealed class PrintStartRecords
                     }
                     else
                     {
+                        replaced = (PrintStart)_context.Entry(start).CurrentValues.ToObject();
                         start.Replace(userId, fileName, choices, copy, now);
                     }
 
                     return start;
                 },
                 cancellationToken);
+            return new RecordedStart(recorded, replaced);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -70,14 +82,43 @@ public sealed class PrintStartRecords
         }
     }
 
-    /// <summary>Forgets a start that could not be sent, unless a newer one replaced it.</summary>
-    public async Task ForgetStartAsync(PrintStart start)
+    /// <summary>
+    /// Forgets a start that could not be sent and brings back the one it replaced, unless a newer start replaced it or the
+    /// printer began a job since.
+    /// </summary>
+    public async Task ForgetStartAsync(RecordedStart recorded)
     {
+        var (start, replaced) = recorded;
         try
         {
-            await _context.PrintStarts
-                .Where(s => s.Id == start.Id && s.RequestedAt == start.RequestedAt)
-                .ExecuteDeleteAsync(CancellationToken.None);
+            var own = _context.PrintStarts.Where(s => s.Id == start.Id && s.RequestedAt == start.RequestedAt);
+            if (replaced is not null)
+            {
+                // shortcut: of two starts sent at once that both fail, the earlier one comes back when it failed first. Keep a
+                // row for each start if that ever matters.
+                // The version moves on as in any save, so a job being saved with the failed start does not take it.
+                await own
+                    .Where(s => !_context.PrintJobs.Any(j => j.PrinterId == s.PrinterId && j.CreatedAt >= start.RequestedAt))
+                    .ExecuteUpdateAsync(
+                        set => set
+                            .SetProperty(s => s.UserId, replaced.UserId)
+                            .SetProperty(s => s.FileName, replaced.FileName)
+                            .SetProperty(s => s.Plate, replaced.Plate)
+                            .SetProperty(s => s.Options, replaced.Options)
+                            // The file may have been deleted since, which clears the id in a saved start.
+                            .SetProperty(
+                                s => s.LibraryFileId,
+                                s => _context.LibraryFiles.Where(f => f.Id == replaced.LibraryFileId).Select(f => (Guid?)f.Id).FirstOrDefault())
+                            .SetProperty(s => s.LibraryFileSha256, replaced.LibraryFileSha256)
+                            .SetProperty(s => s.LibraryFileSize, replaced.LibraryFileSize)
+                            .SetProperty(s => s.RequestedAt, replaced.RequestedAt)
+                            .SetProperty(s => s.UpdatedAt, _time.GetUtcNow())
+                            .SetProperty(s => s.Version, s => s.Version + 1),
+                        CancellationToken.None);
+            }
+
+            // Deletes nothing when the replaced start is back: its request time is its own.
+            await own.ExecuteDeleteAsync(CancellationToken.None);
         }
         catch (Exception ex)
         {

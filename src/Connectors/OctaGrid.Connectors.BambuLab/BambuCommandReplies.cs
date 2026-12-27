@@ -37,11 +37,15 @@ internal sealed class BambuCommandReplies
     /// <param name="required">Whether it is an error when the printer does not answer.</param>
     /// <param name="time">The clock.</param>
     /// <param name="cancellationToken">Stops waiting.</param>
+    /// <param name="unconfirmedWhenLost">Whether the caller has to know that the command may have run when the connection ends first, also when no answer is required.</param>
     /// <returns>The answer, or null when there was none in time and it is not required.</returns>
-    /// <exception cref="UnconfirmedCommandException">The answer is required, and there was none in time or the connection ended first.</exception>
-    /// <exception cref="NotFoundException">The connection ended first and the answer is not required.</exception>
+    /// <exception cref="UnconfirmedCommandException">
+    /// A required answer did not come in time, or the connection ended first and <paramref name="required"/> or
+    /// <paramref name="unconfirmedWhenLost"/> is set.
+    /// </exception>
+    /// <exception cref="NotFoundException">The connection ended first and neither is set.</exception>
     public static async Task<BambuCommandReply?> WaitAsync(
-        Task<BambuCommandReply> reply, TimeSpan timeout, bool required, TimeProvider time, CancellationToken cancellationToken)
+        Task<BambuCommandReply> reply, TimeSpan timeout, bool required, TimeProvider time, CancellationToken cancellationToken, bool unconfirmedWhenLost = false)
     {
         try
         {
@@ -54,7 +58,7 @@ internal sealed class BambuCommandReplies
                     $"The printer did not answer within {timeout.TotalSeconds:0} seconds, so it may or may not run. Check the printer before you try again.")
                 : null;
         }
-        catch (NotFoundException) when (required)
+        catch (NotFoundException) when (required || unconfirmedWhenLost)
         {
             throw new UnconfirmedCommandException(ConnectionLostMessage);
         }

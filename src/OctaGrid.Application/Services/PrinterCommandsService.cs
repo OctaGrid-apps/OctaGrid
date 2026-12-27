@@ -215,8 +215,8 @@ public sealed class PrinterCommandsService
         {
             await _link.SendAsync(agentId, new StartPrintRequest(printerId, fileName) { Choices = choices }, cancellationToken);
         }
-        // A cancelled send may already have reached the printer; a start that never began expires with its window.
-        catch (Exception ex) when (start is not null && ex is not OperationCanceledException)
+        // A cancelled or unconfirmed send may already have reached the printer; a start that never began expires with its window.
+        catch (Exception ex) when (start is not null && ex is not (OperationCanceledException or UnconfirmedCommandException))
         {
             await _starts.ForgetStartAsync(start);
             throw;

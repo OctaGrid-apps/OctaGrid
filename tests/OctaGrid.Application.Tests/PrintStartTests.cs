@@ -140,6 +140,176 @@ public sealed class PrintStartTests : IDisposable
     }
 
     [Fact]
+    public async Task A_start_the_printer_did_not_confirm_is_kept_for_the_job()
+    {
+        var printer = await Printer();
+        var file = await SendFromLibrary(printer, "part.gcode");
+        _fixture.Link.Unconfirmed = typeof(StartPrintRequest);
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => Start(printer, "part.gcode", Choices));
+
+        var job = await Report(printer, "part.gcode", 1);
+
+        Assert.True(job.StartedByOctaGrid);
+        Assert.Equal((_fixture.UserId, 2, file.Id), (job.StartedByUserId, job.StartedPlate, job.LibraryFileId));
+    }
+
+    [Fact]
+    public async Task A_start_the_agent_refused_gives_a_later_print_at_the_printer_nothing()
+    {
+        var printer = await Printer();
+        _fixture.Link.Refused = typeof(StartPrintRequest);
+        await Assert.ThrowsAsync<ValidationException>(() => Start(printer, "a.gcode", Choices));
+
+        var job = await Report(printer, "a.gcode", 1);
+
+        Assert.False(job.StartedByOctaGrid);
+    }
+
+    [Theory]
+    [InlineData("part.gcode", false)]
+    [InlineData("part.gcode", true)]
+    [InlineData("other.gcode", false)]
+    public async Task A_failed_start_leaves_an_earlier_unconfirmed_one_for_its_job(string secondFile, bool withoutSession)
+    {
+        var printer = await Printer();
+        var file = await SendFromLibrary(printer, "part.gcode");
+        _fixture.Link.Unconfirmed = typeof(StartPrintRequest);
+        await Assert.ThrowsAsync<UnconfirmedCommandException>(() => Start(printer, "part.gcode", Choices));
+        _fixture.Link.Unconfirmed = null;
+
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _fixture.Link.WithoutSession = withoutSession ? typeof(StartPrintRequest) : null;
+        _fixture.Link.Refused = withoutSession ? null : typeof(StartPrintRequest);
+        var failure = await Record.ExceptionAsync(() => Start(printer, secondFile, new PrintStartChoices(Plate: 1)));
+        Assert.IsType(withoutSession ? typeof(NotFoundException) : typeof(ValidationException), failure);
+
+        // Earlier than the second start, beyond the clock tolerance: only the first one's own time fits.
+        var job = await Report(printer, "part.gcode", -4);
+
+        Assert.True(job.StartedByOctaGrid);
+        Assert.Equal((_fixture.UserId, 2, file.Id, file.Sha256), (job.StartedByUserId, job.StartedPlate, job.LibraryFileId, job.LibraryFileSha256));
+        Assert.Equal(Choices.Options, job.StartOptions);
+    }
+
+    [Fact]
+    public async Task A_failed_start_brings_back_an_earlier_one_on_a_printer_with_older_jobs()
+    {
+        var printer = await Printer();
+
+        // Jobs are saved with the clock starts are recorded with, so the old one is older than both starts.
+        await using (var context = _fixture.NewContext(time: _time))
+        {
+            await new PrinterStateService(context).RecordStateChange(
+                _fixture.AgentId,
+                new PrinterStateChanged(printer, UniversalPrinterState.Idle, UniversalPrinterState.Printing, "old.gcode", _time.GetUtcNow()),
+                new PrintStartMatch(),
+                Token);
+            Assert.Single(await context.PrintJobs.ToListAsync(Token));
+        }
+
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await Start(printer, "a.gcode", Choices);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        _fixture.Link.Refused = typeof(StartPrintRequest);
+        await Assert.ThrowsAsync<ValidationException>(() => Start(printer, "b.gcode", choices: null));
+
+        await using var read = _fixture.NewContext();
+        Assert.Equal("a.gcode", (await read.PrintStarts.SingleAsync(Token)).FileName);
+    }
+
+    [Fact]
+    public async Task A_failed_start_does_not_bring_back_an_earlier_one_over_a_newer_start()
+    {
+        var printer = await Printer();
+        await Start(printer, "a.gcode", Choices);
+        await using var context = _fixture.NewContext();
+        var starts = new PrintStartRecords(context, _time);
+        var failed = await starts.RecordStartAsync(_fixture.UserId, printer, "a.gcode", choices: null, Token);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await Start(printer, "b.gcode", new PrintStartChoices(Plate: 3));
+
+        await starts.ForgetStartAsync(failed!);
+
+        Assert.Equal(3, (await Report(printer, "b.gcode", 1)).StartedPlate);
+    }
+
+    [Fact]
+    public async Task A_failed_start_does_not_bring_back_an_earlier_one_once_a_job_took_the_record()
+    {
+        var printer = await Printer();
+        await Start(printer, "a.gcode", Choices);
+        await using var context = _fixture.NewContext();
+        var starts = new PrintStartRecords(context, _time);
+        var failed = await starts.RecordStartAsync(_fixture.UserId, printer, "a.gcode", choices: null, Token);
+        await Report(printer, "a.gcode", 1);
+
+        await starts.ForgetStartAsync(failed!);
+
+        await Report(printer, "a.gcode", 2, UniversalPrinterState.Completed);
+        Assert.False((await Report(printer, "a.gcode", 3)).StartedByOctaGrid);
+    }
+
+    [Fact]
+    public async Task A_failed_start_does_not_bring_back_an_earlier_one_whose_print_was_reported_meanwhile()
+    {
+        var printer = await Printer();
+        await Start(printer, "a.gcode", Choices);
+        await using var context = _fixture.NewContext();
+        var starts = new PrintStartRecords(context, _time);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var failed = await starts.RecordStartAsync(_fixture.UserId, printer, "b.gcode", choices: null, Token);
+        await Report(printer, "a.gcode", 1);
+
+        await starts.ForgetStartAsync(failed!);
+
+        await Report(printer, "a.gcode", 2, UniversalPrinterState.Completed);
+        Assert.False((await Report(printer, "a.gcode", 3)).StartedByOctaGrid);
+        await using var read = _fixture.NewContext();
+        Assert.Empty(await read.PrintStarts.ToListAsync(Token));
+    }
+
+    [Fact]
+    public async Task A_failed_start_brings_back_an_earlier_one_whose_library_file_was_deleted_meanwhile()
+    {
+        var printer = await Printer();
+        var file = await SendFromLibrary(printer, "part.gcode");
+        await Start(printer, "part.gcode", Choices);
+        await using var context = _fixture.NewContext();
+        var starts = new PrintStartRecords(context, _time);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var failed = await starts.RecordStartAsync(_fixture.UserId, printer, "other.gcode", choices: null, Token);
+        await using (var other = _fixture.NewContext())
+        {
+            await other.LibraryFiles.Where(f => f.Id == file.Id).ExecuteDeleteAsync(Token);
+        }
+
+        await starts.ForgetStartAsync(failed!);
+
+        var job = await Report(printer, "part.gcode", 1);
+        Assert.Equal(2, job.StartedPlate);
+        Assert.Null(job.LibraryFileId);
+        Assert.Equal(file.Sha256, job.LibraryFileSha256);
+    }
+
+    [Fact]
+    public async Task Overlapping_starts_that_both_fail_leave_nothing_when_the_later_one_fails_first()
+    {
+        var printer = await Printer();
+        await using var firstContext = _fixture.NewContext();
+        await using var secondContext = _fixture.NewContext();
+        var firstStarts = new PrintStartRecords(firstContext, _time);
+        var secondStarts = new PrintStartRecords(secondContext, _time);
+        var first = await firstStarts.RecordStartAsync(_fixture.UserId, printer, "a.gcode", Choices, Token);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var second = await secondStarts.RecordStartAsync(_fixture.UserId, printer, "a.gcode", choices: null, Token);
+
+        await secondStarts.ForgetStartAsync(second!);
+        await firstStarts.ForgetStartAsync(first!);
+
+        Assert.False((await Report(printer, "a.gcode", 1)).StartedByOctaGrid);
+    }
+
+    [Fact]
     public async Task A_file_uploaded_directly_over_a_library_copy_is_not_the_library_file()
     {
         var printer = await Printer();
