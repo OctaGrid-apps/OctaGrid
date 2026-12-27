@@ -1,4 +1,3 @@
-using OctaGrid.Application.Agents;
 using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
 using OctaGrid.Data;

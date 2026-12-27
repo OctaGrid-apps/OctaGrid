@@ -4,7 +4,6 @@ using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.AgentLink.Requests;
-using OctaGrid.Protocol.Printers;
 using OctaGrid.Testing;
 
 namespace OctaGrid.Application.Tests;

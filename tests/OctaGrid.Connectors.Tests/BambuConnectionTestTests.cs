@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
 using OctaGrid.Connectors.BambuLab;
-using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Connectors.Tests;

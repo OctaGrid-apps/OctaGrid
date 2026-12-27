@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.PrintHistory;
 using OctaGrid.Application.Services;
-using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;

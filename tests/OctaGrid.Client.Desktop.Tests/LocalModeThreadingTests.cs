@@ -16,8 +16,8 @@ using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Messaging;
-using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Printers;
+using OctaGrid.Protocol.PrintHistory;
 
 namespace OctaGrid.Client.Desktop.Tests;
 

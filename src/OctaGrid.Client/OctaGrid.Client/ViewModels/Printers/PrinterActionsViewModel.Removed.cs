@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models.Exceptions;
-using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
 

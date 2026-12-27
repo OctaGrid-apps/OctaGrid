@@ -1,9 +1,8 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using OctaGrid.Application.Validation;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models;
-using OctaGrid.Application.Services;
-using OctaGrid.Application.Validation;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Printers;
 
