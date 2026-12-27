@@ -30,7 +30,7 @@ public sealed class ExtensionInstaller
 
     public ExtensionInstaller(string root, ILogger? logger = null)
     {
-        _root = Path.GetFullPath(root);
+        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         _logger = logger ?? NullLogger.Instance;
     }
 
@@ -136,11 +136,42 @@ public sealed class ExtensionInstaller
     }
 
     /// <summary>
-    /// Removes an installed extension folder. Files of an extension that is loaded are locked on Windows, so such a
-    /// folder is only marked and deleted by <see cref="RemoveMarkedFolders"/> the next time the host starts.
+    /// Removes an installed extension: its folder and those of its other versions, which would be found at the next start
+    /// otherwise. Files of an extension that is loaded are locked on Windows, so such a folder is only marked and deleted
+    /// by <see cref="RemoveMarkedFolders"/> the next time the host starts.
     /// </summary>
-    /// <returns>True when the folder is gone; false when it was marked for removal.</returns>
+    /// <param name="folder">The folder of the version in use.</param>
+    /// <param name="isLoaded">Whether the version in <paramref name="folder"/> is loaded.</param>
+    /// <returns>True when <paramref name="folder"/> is gone; false when it was marked for removal.</returns>
     public bool Remove(string folder, bool isLoaded)
+    {
+        foreach (var other in FindOtherVersions(folder))
+        {
+            RemoveFolder(other, isLoaded: false);
+        }
+
+        return RemoveFolder(folder, isLoaded);
+    }
+
+    private List<string> FindOtherVersions(string folder)
+    {
+        var current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var parent = Path.GetDirectoryName(current);
+
+        // An extension copied straight into the extensions folder has other extensions next to it, not other versions.
+        if (parent is null || string.Equals(parent, _root, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(parent))
+        {
+            return [];
+        }
+
+        // Versions that differ only in case are different versions, with their own folders where the file system allows it.
+        return Directory.EnumerateDirectories(parent)
+            .Where(d => !string.Equals(d, current, StringComparison.Ordinal)
+                && File.Exists(Path.Combine(d, ExtensionManifest.FileName)))
+            .ToList();
+    }
+
+    private bool RemoveFolder(string folder, bool isLoaded)
     {
         if (!isLoaded && TryDelete(folder))
         {

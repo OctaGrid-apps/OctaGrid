@@ -443,6 +443,95 @@ public sealed class ExtensionInstallTests : IDisposable
     }
 
     [Fact]
+    public void Removing_an_upgraded_extension_that_is_running_removes_its_older_versions_too()
+    {
+        var (first, store) = Create();
+        first.Install(Package("old", Manifest("1.0.0")));
+        first.Install(Package("new", Manifest("1.1.0")));
+        first.Approve(TrustSampleConnector.Id);
+
+        var result = first.Uninstall(TrustSampleConnector.Id);
+
+        Assert.True(result.Success, result.Message);
+        Assert.False(Directory.Exists(Path.Combine(Root, TrustSampleConnector.Id, "1.0.0")));
+        Assert.True(File.Exists(Path.Combine(Root, TrustSampleConnector.Id, "1.1.0", ExtensionInstaller.RemoveMarker)));
+        AssertNothingIsInstalledAfterRestart(store);
+    }
+
+    [Fact]
+    public void Removing_a_running_extension_removes_a_newer_version_that_waits_for_a_restart()
+    {
+        var (first, store) = Create();
+        first.Install(Package("old", Manifest("1.0.0")));
+        first.Approve(TrustSampleConnector.Id);
+        first.Install(Package("new", Manifest("1.1.0")));
+
+        var result = first.Uninstall(TrustSampleConnector.Id);
+
+        Assert.True(result.Success, result.Message);
+        Assert.False(Directory.Exists(Path.Combine(Root, TrustSampleConnector.Id, "1.1.0")));
+        Assert.True(File.Exists(Path.Combine(Root, TrustSampleConnector.Id, "1.0.0", ExtensionInstaller.RemoveMarker)));
+        AssertNothingIsInstalledAfterRestart(store);
+    }
+
+    [Fact]
+    public void Removing_an_extension_that_never_ran_deletes_all_its_versions()
+    {
+        var (manager, _) = Create();
+        manager.Install(Package("old", Manifest("1.0.0")));
+        manager.Install(Package("new", Manifest("1.1.0")));
+
+        var result = manager.Uninstall(TrustSampleConnector.Id);
+
+        Assert.True(result.Success, result.Message);
+        Assert.False(Directory.Exists(Path.Combine(Root, TrustSampleConnector.Id)));
+    }
+
+    [Fact]
+    public void Removing_an_extension_whose_files_are_already_gone_takes_it_off_the_list()
+    {
+        var (manager, _) = Create();
+        manager.Install(Package("sample"));
+        Directory.Delete(Path.Combine(Root, TrustSampleConnector.Id), recursive: true);
+
+        var result = manager.Uninstall(TrustSampleConnector.Id);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Empty(manager.GetExtensions());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Removing_an_extension_copied_into_the_extensions_folder_keeps_its_neighbours(bool rootEndsWithSeparator)
+    {
+        var copied = Path.Combine(Root, "my-connector");
+        var neighbour = Path.Combine(Root, "other-connector");
+        Directory.CreateDirectory(copied);
+        Directory.CreateDirectory(neighbour);
+        File.WriteAllText(Path.Combine(copied, ExtensionManifest.FileName), Manifest());
+        File.WriteAllText(Path.Combine(neighbour, ExtensionManifest.FileName), Manifest().Replace(TrustSampleConnector.Id, "acme.other"));
+        var root = rootEndsWithSeparator ? Root + Path.DirectorySeparatorChar : Root;
+        var manager = new ExtensionManager(new ConnectorRegistry(), new InMemoryStateStore(), new ExtensionLoader(Host), root);
+        manager.LoadInstalledExtensions();
+
+        var result = manager.Uninstall(TrustSampleConnector.Id);
+
+        Assert.True(result.Success, result.Message);
+        Assert.False(Directory.Exists(copied));
+        Assert.True(File.Exists(Path.Combine(neighbour, ExtensionManifest.FileName)));
+        Assert.Equal("acme.other", Assert.Single(manager.GetExtensions()).Id);
+    }
+
+    // The files of the version that ran stay locked in this process, so the restart may not delete its marked folder yet.
+    private void AssertNothingIsInstalledAfterRestart(InMemoryStateStore store)
+    {
+        var (restarted, _) = Create(store);
+        restarted.LoadInstalledExtensions();
+        Assert.Empty(restarted.GetExtensions());
+    }
+
+    [Fact]
     public void Built_in_extensions_cannot_be_removed()
     {
         var registry = new ConnectorRegistry().Add(new FakeConnector("acme.builtin", _ => new MinimalSession()));

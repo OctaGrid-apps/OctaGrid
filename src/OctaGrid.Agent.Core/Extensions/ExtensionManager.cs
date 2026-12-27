@@ -212,8 +212,8 @@ public sealed class ExtensionManager
     }
 
     /// <summary>
-    /// Removes an installed extension and forgets that the user trusted it. An extension that is running is turned
-    /// off now and its files are deleted the next time OctaGrid starts.
+    /// Removes every installed version of an extension and forgets that the user trusted it. An extension that is running is
+    /// turned off now and its files are deleted the next time OctaGrid starts.
     /// </summary>
     public ExtensionInstallResult Uninstall(string id)
     {

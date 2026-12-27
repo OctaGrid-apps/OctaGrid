@@ -107,7 +107,7 @@ permissions and asks whether to trust it. Only then is its code loaded, and it w
 The approval is saved for that exact version, upper and lower case included: installing another version asks again.
 Extensions that are already approved load at start. Built-in extensions need no approval.
 
-**Remove** deletes an installed extension and forgets the approval. An extension that is running has its files locked on
+**Remove** deletes every installed version of an extension and forgets the approval. An extension that is running has its files locked on
 Windows, so it is turned off at once and its folder is marked and deleted the next time OctaGrid starts. Built-in
 extensions cannot be removed, only turned off. To install a newer version of a running extension, install it and
 restart OctaGrid.
