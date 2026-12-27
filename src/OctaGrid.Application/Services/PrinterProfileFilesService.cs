@@ -191,8 +191,8 @@ public sealed class PrinterProfileFilesService
     /// </summary>
     /// <exception cref="ForbiddenException">The user may not manage printers, or a profile holds actions and the user may
     /// not send commands.</exception>
-    /// <exception cref="ValidationException">A name is taken or given twice, a profile does not suit its connector, the
-    /// workspace has several agents and none was chosen, or secrets cannot be checked.</exception>
+    /// <exception cref="ValidationException">A profile does not suit its connector, the workspace has several agents and
+    /// none was chosen, or secrets cannot be checked.</exception>
     /// <exception cref="AgentUnavailableException">The agent cannot be reached to describe its connectors.</exception>
     public async Task<IReadOnlyList<PrinterResponse>> Import(Guid userId, Guid workspaceId, ImportPrinterProfilesRequest request, CancellationToken cancellationToken)
     {
@@ -228,40 +228,21 @@ public sealed class PrinterProfileFilesService
             ? null
             : await _connectors.GetAsync(agent.Id, cancellationToken);
 
-        var existing = (await _context.Printers
-                .AsNoTracking()
-                .Where(p => p.WorkspaceId == workspaceId)
-                .Select(p => p.Name)
-                .ToListAsync(cancellationToken))
-            .Select(n => n.Trim())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        var problems = new Problems();
-        for (var i = 0; i < request.Printers.Count; i++)
+        if (connectors is not null)
         {
-            var entry = request.Printers[i];
-            var name = entry.Name.Trim();
-            if (existing.Contains(name))
+            var problems = new Problems();
+            for (var i = 0; i < request.Printers.Count; i++)
             {
-                problems.Add(i, $"'{name}': a printer with this name is already in the workspace.");
-            }
-            else if (!named.Add(name))
-            {
-                problems.Add(i, $"'{name}': two printers have this name.");
-            }
-
-            if (connectors is not null)
-            {
+                var entry = request.Printers[i];
                 var connector = connectors.FirstOrDefault(c => string.Equals(c.Id, entry.ConnectorId, StringComparison.OrdinalIgnoreCase));
-                foreach (var problem in ConnectorProblems(entry, name, connector))
+                foreach (var problem in ConnectorProblems(entry, entry.Name.Trim(), connector))
                 {
                     problems.Add(i, problem);
                 }
             }
-        }
 
-        problems.ThrowIfAny();
+            problems.ThrowIfAny();
+        }
 
         var printers = new List<(Printer Printer, PrinterSecrets Secrets)>(request.Printers.Count);
         foreach (var entry in request.Printers)

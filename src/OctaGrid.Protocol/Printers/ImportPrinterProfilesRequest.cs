@@ -1,8 +1,8 @@
 namespace OctaGrid.Protocol.Printers;
 
 /// <summary>
-/// Creates printers from profiles, all of them or none. Each name must be new in the workspace, and each profile must
-/// suit its connector as the agent describes it.
+/// Creates printers from profiles, all of them or none. Each profile must suit its connector as the agent describes
+/// it. A name may already be in use.
 /// </summary>
 /// <param name="Printers">The printers to create; at least one.</param>
 /// <param name="AgentId">

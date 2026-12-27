@@ -16,7 +16,7 @@
             <StackPanel Classes="form">
                 <TextBlock
                     Classes="body secondary"
-                    Text="Choose the printers to add. Names already in use get a new one, and what the file does not hold is asked for here."
+                    Text="Choose the printers to add. What the file does not hold is asked for here."
                     TextWrapping="Wrap" />
                 <TextBlock
                     Classes="small secondary"
@@ -101,8 +101,8 @@
                                             <TextBox AutomationProperties.Name="Name" Text="{Binding Name}" />
                                             <TextBlock
                                                 Classes="caption secondary"
-                                                IsVisible="{Binding IsRenamed}"
-                                                Text="The name in the file is already in use, so a new one is suggested."
+                                                IsVisible="{Binding IsNameInUse}"
+                                                Text="A printer with this name already exists. You can still import this one, or change its name."
                                                 TextWrapping="Wrap" />
                                             <TextBlock
                                                 Classes="caption"
