@@ -1058,6 +1058,23 @@ public class PrinterOrchestrator : IAsyncDisposable
             return;
         }
 
+        // Nor must a connector that fails to create or set up its session.
+        try
+        {
+            StartSession(profile, connector);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Cannot start printer {PrinterId}: connector '{ConnectorId}' failed to start its session",
+                profile.PrinterId, profile.ConnectorId);
+
+            // After a failed restart, clients would otherwise keep the state of the previous session.
+            _telemetry.Send(new PrinterTelemetry(profile.PrinterId));
+        }
+    }
+
+    private void StartSession(PrinterProfile profile, IConnector connector)
+    {
         _logger.LogInformation("Starting session for printer {PrinterId} ({ConnectorId})",
             profile.PrinterId, connector.Descriptor.Id);
 
@@ -1065,16 +1082,14 @@ public class PrinterOrchestrator : IAsyncDisposable
             _loggerFactory.CreateLogger($"Connector.{connector.Descriptor.Id}"),
             ConnectorContext.FolderOf(_dataRoot, connector.Descriptor.Id, profile.PrinterId));
 
-        var session = connector.CreateSession(profile, context);
+        // Read before the session runs: a failure later would leave it running without anyone to stop it.
+        var targetKeys = ActionConfirmation.TargetKeys(connector.Descriptor.Settings);
+
+        // An extension's nullable annotations are not enforced.
+        var session = connector.CreateSession(profile, context)
+            ?? throw new InvalidOperationException("The connector returned no session.");
 
         var state = new LastState();
-
-        // Before the session runs, so its first lines are not lost.
-        if (_console is not null && session is IConsoleOutput consoleOutput)
-        {
-            consoleOutput.SetConsoleSink(new SessionConsoleSink(_console.CreateSink(profile.PrinterId), state));
-        }
-
         var cts = new CancellationTokenSource();
         var actions = session as IPrinterActions;
         var sink = new StateKeepingSink(_telemetry, state, () => ReportActions(profile.PrinterId, actions, state, cameOnline: true, cts.Token));
@@ -1084,7 +1099,23 @@ public class PrinterOrchestrator : IAsyncDisposable
             ActionsChanged?.Invoke(new PrinterActionsChanged(profile.PrinterId));
             ReportActions(profile.PrinterId, actions, state, cameOnline: false, cts.Token);
         }
-        actions?.ActionsChanged += onActionsChanged;
+
+        try
+        {
+            // Before the session runs, so its first lines are not lost.
+            if (_console is not null && session is IConsoleOutput consoleOutput)
+            {
+                consoleOutput.SetConsoleSink(new SessionConsoleSink(_console.CreateSink(profile.PrinterId), state));
+            }
+
+            actions?.ActionsChanged += onActionsChanged;
+        }
+        catch
+        {
+            state.Abandon();
+            _ = Task.Run(() => DisposeSessionAsync(profile.PrinterId, session));
+            throw;
+        }
 
         // Until the connector reports, clients would otherwise keep the previous session's state (or none).
         // The connector replaces this with Offline if its attempt fails.
@@ -1108,7 +1139,6 @@ public class PrinterOrchestrator : IAsyncDisposable
         });
 
         var snapshot = profile with { Settings = new Dictionary<string, string>(profile.Settings) };
-        var targetKeys = ActionConfirmation.TargetKeys(connector.Descriptor.Settings);
         _sessions[profile.PrinterId] = new RunningPrinter(snapshot, targetKeys, session, cts, cts.Token, task, state, () =>
         {
             actions?.ActionsChanged -= onActionsChanged;
@@ -1249,16 +1279,21 @@ public class PrinterOrchestrator : IAsyncDisposable
             _logger.LogDebug(ex, "Printer session {PrinterId} faulted while stopping", printerId);
         }
 
+        await DisposeSessionAsync(printerId, session.Session);
+
+        session.Cts.Dispose();
+        _logger.LogInformation("Stopped session for printer {PrinterId}", printerId);
+    }
+
+    private async Task DisposeSessionAsync(Guid printerId, IPrinterSession session)
+    {
         try
         {
-            await session.Session.DisposeAsync();
+            await session.DisposeAsync();
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not clean up the session for printer {PrinterId}", printerId);
         }
-
-        session.Cts.Dispose();
-        _logger.LogInformation("Stopped session for printer {PrinterId}", printerId);
     }
 }

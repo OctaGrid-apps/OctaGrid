@@ -453,14 +453,16 @@ public sealed class DeveloperModeTests : IDisposable
     }
 
     [Fact]
-    public async Task A_reload_that_a_printer_breaks_off_still_reports_the_connectors_that_are_left()
+    public async Task A_reload_that_the_printers_break_off_still_reports_the_connectors_that_are_left()
     {
         Build(typeof(DevConnectorA));
-        var broken = new FakeConnector("acme.broken", _ => throw new InvalidOperationException("The connector cannot create a session."));
+        var connector = new FakeConnector("acme.fake", _ => new FakeSession());
         var printers = new List<PrinterProfile>();
-        var worker = new TestWorker(new FakeTelemetry(), () => printers, NewManager(new ConnectorRegistry().Add(broken)), timeProvider: new ManualTimeProvider());
+        var worker = new TestWorker(new FakeTelemetry(), () => printers, NewManager(new ConnectorRegistry().Add(connector)), timeProvider: new ManualTimeProvider());
         await worker.SetDeveloperFolderAsync(DevFolder, CancellationToken.None);
-        printers.Add(new PrinterProfile(Guid.NewGuid(), "acme.broken", new Dictionary<string, string>()));
+        // The agent refuses a set that names a printer twice.
+        var printer = new PrinterProfile(Guid.NewGuid(), "acme.fake", new Dictionary<string, string>());
+        printers.AddRange([printer, printer]);
         await Record.ExceptionAsync(() => worker.PushProfilesAsync(CancellationToken.None));
         var reported = worker.ConnectorDescriptors;
         Assert.Equal(2, reported.Count);
@@ -469,7 +471,7 @@ public sealed class DeveloperModeTests : IDisposable
         Assert.NotNull(await Record.ExceptionAsync(() => worker.ReloadDeveloperExtensionsAsync(CancellationToken.None)));
 
         Assert.Equal(worker.ConnectorDescriptors.Select(c => c.Id), reported.Select(c => c.Id));
-        Assert.Equal("acme.broken", Assert.Single(reported).Id);
+        Assert.Equal("acme.fake", Assert.Single(reported).Id);
         await worker.DisposeAsync();
     }
 

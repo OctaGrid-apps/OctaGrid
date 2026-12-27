@@ -135,6 +135,27 @@ public class PrinterOrchestratorTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
+    /// <summary>A session that fails while the host connects its console, before it runs.</summary>
+    private sealed class FailingSetupSession : IPrinterSession, IConsoleOutput
+    {
+        private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Disposed => _disposed.Task;
+
+        public void SetConsoleSink(IConsoleSink sink) => throw new InvalidOperationException("broken extension");
+
+        public Task RunAsync(ITelemetrySink telemetry, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<ConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(ConnectionTestResult.Ok());
+
+        public ValueTask DisposeAsync()
+        {
+            _disposed.TrySetResult();
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>A session that reports a console and writes one line as soon as it runs.</summary>
     private sealed class ConsoleSession : IPrinterSession, IConsoleOutput
     {
@@ -577,6 +598,70 @@ public class PrinterOrchestratorTests
         await orchestrator.ApplyProfilesAsync([Profile(connectorId: "acme.missing"), good]);
 
         Assert.Same(good, Assert.Single(connector.Created));
+        await orchestrator.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_connector_that_creates_no_session_does_not_stop_the_others(bool returnsNull)
+    {
+        var broken = new FakeConnector("acme.broken",
+            _ => returnsNull ? null! : throw new InvalidOperationException("broken extension"));
+        var session = new FakeSession();
+        var telemetry = new FakeTelemetry();
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(broken).Add(new FakeConnector(Id, _ => session)), telemetry,
+            dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"));
+        var bad = Profile(connectorId: "acme.broken");
+
+        await orchestrator.ApplyProfilesAsync([bad, Profile()]);
+
+        await session.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(0, orchestrator.ActiveSessionCount("acme.broken"));
+        Assert.Equal(UniversalPrinterState.Offline, telemetry.Sent.Last(t => t.PrinterId == bad.PrinterId).State);
+        await orchestrator.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_printer_whose_session_cannot_be_created_again_is_shown_offline_until_it_can()
+    {
+        var fails = false;
+        var connector = new FakeConnector(Id, _ => fails ? throw new InvalidOperationException("broken extension") : new FakeSession());
+        var telemetry = new FakeTelemetry();
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(connector), telemetry, dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"));
+        var id = Guid.NewGuid();
+        await orchestrator.ApplyProfilesAsync([Profile(id, url: "10.0.0.1")]);
+
+        fails = true;
+        await orchestrator.ApplyProfilesAsync([Profile(id, url: "10.0.0.2")]);
+
+        Assert.Equal(UniversalPrinterState.Offline, telemetry.Sent[^1].State);
+        Assert.Equal(0, orchestrator.ActiveSessionCount(Id));
+
+        fails = false;
+        await orchestrator.ApplyProfilesAsync([Profile(id, url: "10.0.0.2")]);
+
+        Assert.Equal(UniversalPrinterState.Connecting, telemetry.Sent[^1].State);
+        Assert.Equal(1, orchestrator.ActiveSessionCount(Id));
+        await orchestrator.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_session_that_fails_before_it_runs_is_disposed_and_does_not_stop_the_others()
+    {
+        var failing = new FailingSetupSession();
+        var session = new FakeSession();
+        var orchestrator = new PrinterOrchestrator(
+            new ConnectorRegistry().Add(new FakeConnector("acme.broken", _ => failing)).Add(new FakeConnector(Id, _ => session)),
+            new FakeTelemetry(), dataRoot: Path.Combine(Path.GetTempPath(), "octagrid-tests"), console: new Events.PrinterConsoleLog());
+
+        await orchestrator.ApplyProfilesAsync([Profile(connectorId: "acme.broken"), Profile()]);
+
+        await session.Started.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await failing.Disposed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(0, orchestrator.ActiveSessionCount("acme.broken"));
         await orchestrator.DisposeAsync();
     }
 
