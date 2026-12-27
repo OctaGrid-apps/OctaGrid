@@ -183,7 +183,7 @@ public class ToastTests
             notifications.ShowError("Failed", "The print could not be started.");
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            var card = CardsIn(window).Single();
+            var card = OpenedCardIn(window);
 
             clock.Advance(TimeSpan.FromHours(1));
             Dispatcher.UIThread.RunJobs();
@@ -368,10 +368,20 @@ public class ToastTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        var card = window.GetVisualDescendants().OfType<NotificationCard>().Single();
+        return (window, OpenedCardIn(window));
+    }
+
+    /// <summary>
+    /// The only toast, at the place where the layout puts it. The theme's opening animation moves a toast in real time, and
+    /// a simulated pointer event renders a frame before it hits, so a click could miss a point measured before that frame.
+    /// </summary>
+    private static NotificationCard OpenedCardIn(Window window)
+    {
+        var card = CardsIn(window).Single();
+        card.RenderTransform = null;
         window.MouseMove(AwayFromToasts);
         Dispatcher.UIThread.RunJobs();
-        return (window, card);
+        return card;
     }
 
     private static IEnumerable<NotificationCard> CardsIn(Window window) =>
