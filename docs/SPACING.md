@@ -76,6 +76,10 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Padding.Tile` | 12 | stat tiles inside a card (temperatures) |
 | `Padding.Badge` | 8,2 | status pills |
 | `Margin.DialogInset` | 24 | space between an overlay dialog and the window edge |
+| `Margin.ToastTitle` | 44,0,48,0 | a toast's title, between the severity icon and the close button that the theme draws in the corners |
+| `Margin.ToastMessage`, `Margin.ToastActions` | 16,0,4,0 / 16,0 | the message (with `Padding.ScrollGutter`) and the buttons under it, as wide as the toast |
+| `Margin.ToastBar` | -1,0,-1,-1 | draws the bar over the toast's border, from edge to edge |
+| `Height.ToastMessage` | 200 | a longer toast message scrolls |
 
 ### Radius and control heights
 

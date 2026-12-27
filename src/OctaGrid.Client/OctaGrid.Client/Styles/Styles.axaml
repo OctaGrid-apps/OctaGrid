@@ -460,41 +460,68 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
 
     <!--
         Toasts. They sit on an opaque surface so the page behind does not show through the text (NotificationService
-        keeps them below a title bar drawn in the window's client area). The bar under the text is a countdown to the toast's closing, or the
-        progress of the task it follows; the countdown carries nothing a screen reader needs, so it is left out of the
-        automation tree. A toast that follows a task has Cancel and no close button: both would do the same.
+        keeps them below a title bar drawn in the window's client area). The theme's template puts its severity icon,
+        the content and the close button side by side. Here the content fills the whole toast and leaves room for the
+        other two in its title row, so the message, the buttons and the bar can use the full width. The bar is a
+        countdown to the toast's closing, or the progress of the task it follows, and covers the bottom border, which
+        stays because an indeterminate bar draws no track and an error, which waits for the user, has no bar; the countdown carries nothing a screen reader needs, so it is left out of the automation tree. A toast
+        that follows a task has Cancel and no close button: both would do the same.
+        NotificationService adds the "toast" class: values in the theme's template outrank a style whose selector has
+        no class or state.
     -->
     <Style Selector="NotificationCard">
         <Setter Property="Background" Value="{DynamicResource OverlayDialogBackground}" />
         <Setter Property="BorderBrush" Value="{DynamicResource OverlayDialogBorderBrush}" />
     </Style>
 
+    <Style Selector="NotificationCard.toast /template/ Border#CardBorder &gt; Border">
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <Style Selector="NotificationCard.toast /template/ Path#SeverityIcon">
+        <Setter Property="Margin" Value="{DynamicResource Margin.ToastIcon}" />
+    </Style>
+
+    <Style Selector="NotificationCard.toast /template/ Button#CloseButton">
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
     <Style Selector="NotificationCard.progress /template/ Button#CloseButton">
         <Setter Property="IsVisible" Value="False" />
     </Style>
 
-    <Style Selector="NotificationCard /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="NotificationCard.toast /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Grid.Column" Value="0" />
+        <Setter Property="Grid.ColumnSpan" Value="3" />
+        <Setter Property="Margin" Value="0" />
         <Setter Property="ContentTemplate">
             <DataTemplate x:DataType="services:ToastContent">
-                <StackPanel Classes="gap-2">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
-                        <StackPanel VerticalAlignment="Center" Classes="gap-0_5">
-                            <TextBlock Classes="lead" Text="{Binding Title}" />
+                <StackPanel>
+                    <StackPanel Margin="{DynamicResource Margin.ToastBody}" Classes="gap-2">
+                        <TextBlock
+                            Margin="{DynamicResource Margin.ToastTitle}"
+                            Classes="lead"
+                            Text="{Binding Title}"
+                            TextWrapping="Wrap" />
+                        <ScrollViewer
+                            MaxHeight="{DynamicResource Height.ToastMessage}"
+                            Margin="{DynamicResource Margin.ToastMessage}"
+                            Padding="{DynamicResource Padding.ScrollGutter}"
+                            IsVisible="{Binding HasMessage}">
                             <TextBlock
-                                Classes="small secondary"
-                                IsVisible="{Binding HasMessage}"
+                                Classes="body"
                                 Text="{Binding Message}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap" />
-                        </StackPanel>
+                                TextWrapping="Wrap" />
+                        </ScrollViewer>
                         <Button
-                            Grid.Column="1"
-                            VerticalAlignment="Center"
-                            Classes="toast-cancel"
+                            Margin="{DynamicResource Margin.ToastActions}"
+                            HorizontalAlignment="Right"
+                            Classes="small"
                             Command="{Binding CancelCommand}"
                             Content="Cancel"
                             IsVisible="{Binding IsCancellable}" />
-                    </Grid>
+                    </StackPanel>
                     <ProgressBar
                         AutomationProperties.AccessibilityView="Raw"
                         Classes="toast"
@@ -515,15 +542,18 @@ DynamicResource is used on purpose: swapping the token dictionary at runtime
         </Setter>
     </Style>
 
-    <Style Selector="Button.toast-cancel">
-        <Setter Property="Padding" Value="{DynamicResource Padding.ButtonSm}" />
-        <Setter Property="MinHeight" Value="{DynamicResource ControlHeightSm}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
+    <!--  The theme puts a vertical margin on plain text in a notification, which would stretch the button  -->
+    <Style Selector="NotificationCard.toast Button.small TextBlock">
+        <Setter Property="Margin" Value="0" />
     </Style>
 
     <Style Selector="ProgressBar.toast">
         <Setter Property="MinHeight" Value="{DynamicResource Space1}" />
+        <Setter Property="Margin" Value="{DynamicResource Margin.ToastBar}" />
+    </Style>
+
+    <Style Selector="ProgressBar.toast /template/ Border#ProgressBarTrack">
+        <Setter Property="VerticalAlignment" Value="Bottom" />
     </Style>
 
     <Style Selector="TextBox.search">

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -87,9 +88,207 @@ public class ToastTests
     }
 
     [Fact]
+    public async Task A_long_title_and_message_are_shown_in_full_on_several_lines()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var title = string.Join(' ', Enumerable.Repeat("title", 20));
+            var message = string.Join(' ', Enumerable.Repeat("message", 20));
+            var (window, card) = ShowToast(new ManualClock(), title, message);
+
+            foreach (var text in new[] { title, message })
+            {
+                var lines = TextOf(card, text).TextLayout.TextLines;
+                Assert.True(lines.Count > 1);
+                Assert.DoesNotContain(lines, line => line.HasCollapsed || line.HasOverflowed);
+            }
+
+            var scroll = card.GetVisualDescendants().OfType<ScrollViewer>().Single();
+            Assert.True(scroll.Extent.Height <= scroll.Viewport.Height);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task A_message_too_tall_for_a_toast_scrolls_and_leaves_the_toast_inside_the_window()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, card) = ShowToast(new ManualClock(), "Failed", string.Join(' ', Enumerable.Repeat("message", 1000)));
+
+            var scroll = card.GetVisualDescendants().OfType<ScrollViewer>().Single();
+            Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+            Assert.True(LayoutBoundsIn(card, window).Bottom < window.Height);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task The_severity_icon_title_and_close_button_share_the_top_row_above_the_message()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, card) = ShowToast(new ManualClock());
+            var icon = BoundsIn(card.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "SeverityIcon"), card);
+            var close = BoundsIn(CloseButtonOf(card), card);
+            var title = BoundsIn(TextOf(card, "Saved"), card);
+            var message = BoundsIn(TextOf(card, "The printer was saved."), card);
+
+            Assert.Equal(title.Center.Y, icon.Center.Y, 1.0);
+            Assert.Equal(title.Center.Y, close.Center.Y, 1.0);
+            Assert.True(icon.Right <= title.Left);
+            Assert.True(title.Right <= close.Left);
+            Assert.True(message.Top >= title.Bottom);
+            Assert.Equal(icon.Left, message.Left, 1.0);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task The_bar_spans_the_toast_and_covers_its_bottom_edge()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, card) = ShowToast(new ManualClock());
+            var bar = BoundsIn(card.GetVisualDescendants().OfType<ProgressBar>().Single(b => b.IsVisible), card);
+
+            Assert.Equal(new Rect(0, card.Bounds.Height - bar.Height, card.Bounds.Width, bar.Height), bar);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task The_close_button_closes_the_toast_when_clicked()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, card) = ShowToast(new ManualClock());
+            var center = CenterOf(CloseButtonOf(card), window);
+
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+
+            Assert.True(card.IsClosing);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task An_error_toast_has_no_countdown_and_stays_until_it_is_closed()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var clock = new ManualClock();
+            var (window, notifications) = Attach(clock);
+            notifications.ShowError("Failed", "The print could not be started.");
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var card = CardsIn(window).Single();
+
+            clock.Advance(TimeSpan.FromHours(1));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(card.IsClosing);
+            Assert.DoesNotContain(card.GetVisualDescendants().OfType<ProgressBar>(), b => b.IsVisible);
+            Assert.True(card.Bounds.Height - BoundsIn(TextOf(card, "The print could not be started."), card).Bottom >= 12);
+
+            var center = CenterOf(CloseButtonOf(card), window);
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+            Assert.True(card.IsClosing);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task A_toast_appears_in_the_bottom_right_corner()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, card) = ShowToast(new ManualClock());
+
+            var bounds = LayoutBoundsIn(card, window);
+            Assert.InRange(window.Width - bounds.Right, 0, 24);
+            Assert.InRange(window.Height - bounds.Bottom, 0, 24);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task A_title_bar_drawn_in_the_window_does_not_push_toasts_over_the_bottom_edge()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, card) = ShowToast(new ManualClock());
+            var bottom = LayoutBoundsIn(card, window).Bottom;
+
+            // The headless platform draws no title bar, and only the platform can set its height.
+            typeof(Window).GetProperty(nameof(Window.WindowDecorationMargin))!.GetSetMethod(nonPublic: true)!
+                .Invoke(window, [new Thickness(0, 30, 0, 0)]);
+            window.UpdateLayout();
+
+            Assert.Equal(new Thickness(0, 30, 0, 0), window.WindowDecorationMargin);
+            Assert.Equal(bottom, LayoutBoundsIn(card, window).Bottom);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task The_newest_toast_is_in_view_when_the_toasts_do_not_fit_the_window()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, notifications) = Attach(new ManualClock());
+            for (var i = 0; i < 5; i++)
+            {
+                notifications.ShowError($"Failed {i}", string.Join(' ', Enumerable.Repeat("message", 1000)));
+            }
+
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var newest = LayoutBoundsIn(CardsIn(window).Single(c => ((ToastContent)c.Content!).Title == "Failed 4"), window);
+            Assert.True(newest.Top >= 0);
+            Assert.True(newest.Bottom <= window.Height);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task A_sixth_message_closes_the_oldest_message_and_never_the_toast_of_a_running_task()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var (window, notifications) = Attach(new ManualClock());
+            var finish = new TaskCompletionSource();
+            var token = CancellationToken.None;
+            var running = notifications.RunWithProgressAsync("Saving", null, (_, t) =>
+            {
+                token = t;
+                return finish.Task;
+            });
+            Dispatcher.UIThread.RunJobs();
+
+            for (var i = 0; i < 6; i++)
+            {
+                notifications.ShowError($"Failed {i}", "message");
+            }
+
+            Dispatcher.UIThread.RunJobs();
+
+            var closing = Assert.Single(CardsIn(window), c => c.IsClosing);
+            Assert.Equal("Failed 0", ((ToastContent)closing.Content!).Title);
+            Assert.False(token.IsCancellationRequested);
+
+            finish.SetResult();
+            await running;
+            window.Close();
+        });
+    }
+
+    [Fact]
     public async Task A_progress_toast_follows_the_work_and_closes_when_it_ends()
     {
-        await HeadlessUi.Run(async () =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var (window, notifications) = Attach(new ManualClock());
             var report = new TaskCompletionSource<IProgress<double?>>();
@@ -106,8 +305,12 @@ public class ToastTests
             var card = window.GetVisualDescendants().OfType<NotificationCard>().Single();
             var bar = card.GetVisualDescendants().OfType<ProgressBar>().Single(b => b.IsVisible);
             Assert.True(bar.IsIndeterminate);
+            Assert.Equal(1, card.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "CardBorder").BorderThickness.Bottom);
             Assert.False(card.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CloseButton").IsVisible);
             Assert.True(card.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Cancel")).IsVisible);
+            var cancel = BoundsIn(card.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Cancel")), card);
+            Assert.True(cancel.Top >= BoundsIn(TextOf(card, "report.gcode"), card).Bottom);
+            Assert.InRange(cancel.Height, 28, 36);
             Assert.Equal(255, ((ISolidColorBrush)card.Background!).Color.A);
 
             (await report.Task).Report(0.25);
@@ -126,7 +329,7 @@ public class ToastTests
     [Fact]
     public async Task Cancelling_a_progress_toast_cancels_the_work_and_reaches_the_caller()
     {
-        await HeadlessUi.Run(async () =>
+        await HeadlessUi.RunAsync(async () =>
         {
             var (window, notifications) = Attach(new ManualClock());
             var running = notifications.RunWithProgressAsync("Saving", null, (_, token) => Task.Delay(Timeout.Infinite, token));
@@ -153,7 +356,7 @@ public class ToastTests
         return (window, notifications);
     }
 
-    private static (Window Window, NotificationCard Card) ShowToast(TimeProvider clock)
+    private static (Window Window, NotificationCard Card) ShowToast(TimeProvider clock, string title = "Saved", string message = "The printer was saved.")
     {
         var window = new Window { Content = new Border(), Width = 800, Height = 600 };
         window.Show();
@@ -161,7 +364,7 @@ public class ToastTests
         notifications.Attach(window);
         Dispatcher.UIThread.RunJobs();
 
-        notifications.ShowInfo("Saved", "The printer was saved.");
+        notifications.ShowInfo(title, message);
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
@@ -170,6 +373,24 @@ public class ToastTests
         Dispatcher.UIThread.RunJobs();
         return (window, card);
     }
+
+    private static IEnumerable<NotificationCard> CardsIn(Window window) =>
+        window.GetVisualDescendants().OfType<NotificationCard>();
+
+    private static TextBlock TextOf(NotificationCard card, string text) =>
+        card.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == text);
+
+    private static Button CloseButtonOf(NotificationCard card) =>
+        card.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CloseButton");
+
+    private static Rect BoundsIn(Visual visual, Visual relativeTo) =>
+        new(visual.TranslatePoint(default, relativeTo) ?? throw new InvalidOperationException("The visual is not in the toast."), visual.Bounds.Size);
+
+    /// <summary>Where the layout puts a visual, whatever its opening animation shows at the moment.</summary>
+    private static Rect LayoutBoundsIn(Visual visual, Visual relativeTo) =>
+        new(
+            visual.GetSelfAndVisualAncestors().TakeWhile(v => v != relativeTo).Aggregate(default(Point), (sum, v) => sum + v.Bounds.Position),
+            visual.Bounds.Size);
 
     private static Point CenterOf(Visual visual, Visual relativeTo) =>
         visual.TranslatePoint(new Point(visual.Bounds.Width / 2, visual.Bounds.Height / 2), relativeTo)

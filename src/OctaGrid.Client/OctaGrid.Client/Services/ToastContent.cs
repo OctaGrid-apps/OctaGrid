@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace OctaGrid.Client.Services;
 
-/// <summary>What a toast shows: its text, and either a countdown to its closing or the progress of a task.</summary>
+/// <summary>What a toast shows: its text, and a countdown to its closing, the progress of a task, or neither when it waits for the user.</summary>
 public sealed partial class ToastContent : ObservableObject
 {
     public ToastContent(string title, string? message, NotificationType type)
