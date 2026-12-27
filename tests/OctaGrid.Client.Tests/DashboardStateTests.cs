@@ -249,6 +249,23 @@ public class DashboardStateTests
     });
 
     [Fact]
+    public Task The_cards_are_centered_and_a_partial_last_row_keeps_its_columns() => HeadlessUi.RunAsync(() =>
+    {
+        var settings = new InMemorySettingsStore();
+        var state = new ApplicationState(settings) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Lab" } };
+        var printers = new DashboardFilterTests.FakePrintersClient(("A", "bambu"), ("B", "bambu"), ("C", "bambu"));
+        var page = new DashboardsViewModel(
+            new DesignOctaGridClient(), printers, state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
+        var window = new Window { Content = new DashboardsView { DataContext = page }, Width = 1000, Height = 700 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        PrinterListPageTests.AssertCentered(window, page.Printers);
+        window.Close();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task A_workspace_that_cannot_be_loaded_shows_why_instead_of_the_one_before() => HeadlessUi.RunAsync(async () =>
     {
         var settings = new InMemorySettingsStore();
