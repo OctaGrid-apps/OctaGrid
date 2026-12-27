@@ -652,14 +652,15 @@ public class AgentWorkerTests
     }
 
     [Fact]
-    public async Task A_printer_that_cannot_start_does_not_hide_why_a_change_failed()
+    public async Task Printers_that_cannot_be_applied_do_not_hide_why_a_change_failed()
     {
-        var registry = new ConnectorRegistry()
-            .Add(new FakeConnector("acme.broken", _ => throw new InvalidOperationException("The connector cannot create a session.")))
-            .Add(new FakeConnector("acme.fake", _ => new FakeSession()));
+        var registry = new ConnectorRegistry().Add(new FakeConnector("acme.fake", _ => new FakeSession()));
         var store = new InMemoryStateStore();
-        var worker = new TestWorker(new FakeTelemetry(), () => [Printer("acme.broken")], new ExtensionManager(registry, store));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => worker.PushProfilesAsync(CancellationToken.None));
+        // The agent refuses a set that names a printer twice. Not a printer of the extension that is disabled below,
+        // because those are left out of the set.
+        var printer = Printer("acme.other");
+        var worker = new TestWorker(new FakeTelemetry(), () => [printer, printer], new ExtensionManager(registry, store));
+        await Assert.ThrowsAsync<ArgumentException>(() => worker.PushProfilesAsync(CancellationToken.None));
 
         Assert.False((await worker.ApproveExtensionAsync("acme.missing", CancellationToken.None)).Success);
         Assert.False((await worker.UninstallExtensionAsync("acme.missing", CancellationToken.None)).Success);
