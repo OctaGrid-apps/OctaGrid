@@ -19,15 +19,17 @@ public sealed record ImportAgentChoice(Guid Id, string Name)
 public partial class ImportPrinterRowViewModel : ObservableObject
 {
     private readonly PrinterProfileEntry _entry;
+    private readonly IReadOnlySet<string> _existingNames;
     private readonly Dictionary<string, string> _givenSecrets;
 
-    public ImportPrinterRowViewModel(PrinterProfileEntry entry, ConnectorDescriptor? connector, string suggestedName)
+    /// <param name="existingNames">The trimmed names of the printers already in the workspace, compared ignoring case.</param>
+    public ImportPrinterRowViewModel(PrinterProfileEntry entry, ConnectorDescriptor? connector, IReadOnlySet<string> existingNames)
     {
         _entry = entry;
+        _existingNames = existingNames;
         ConnectorName = connector?.DisplayName ?? entry.ConnectorId;
         IsConnectorAvailable = connector is not null;
-        Name = suggestedName;
-        IsRenamed = !string.Equals(suggestedName, entry.Name, StringComparison.Ordinal);
+        Name = entry.Name;
 
         _givenSecrets = (entry.Secrets ?? new Dictionary<string, string>())
             .Where(kv => !string.IsNullOrEmpty(kv.Value))
@@ -51,8 +53,8 @@ public partial class ImportPrinterRowViewModel : ObservableObject
 
     public bool IsConnectorAvailable { get; }
 
-    /// <summary>True when the name in the file was taken and another one is suggested.</summary>
-    public bool IsRenamed { get; }
+    /// <summary>True when a printer in the workspace has this name. The user is told, and may import it anyway.</summary>
+    public bool IsNameInUse => _existingNames.Contains(Name?.Trim() ?? string.Empty);
 
     /// <summary>The connector's settings, and the secrets the file does not hold.</summary>
     public IReadOnlyList<SettingFieldViewModel> Fields { get; }
@@ -70,6 +72,7 @@ public partial class ImportPrinterRowViewModel : ObservableObject
     public partial bool IsSelected { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNameInUse))]
     public partial string Name { get; set; }
 
     [ObservableProperty]
@@ -114,8 +117,8 @@ public partial class ImportPrinterRowViewModel : ObservableObject
 }
 
 /// <summary>
-/// Shows the printers of a profile file and lets the user choose the agent, which printers to import, rename those whose
-/// name is taken and fill in what the file lacks. The backend checks everything again when they are imported.
+/// Shows the printers of a profile file and lets the user choose the agent, which printers to import, change their
+/// names and fill in what the file lacks. The backend checks everything again when they are imported.
 /// </summary>
 public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant<ImportPrinterProfilesRequest>, IDismissibleDialog
 {
@@ -211,14 +214,11 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
     private List<ImportPrinterRowViewModel> BuildRows(Guid? agentId)
     {
         var connectors = _connectorsOf(agentId);
-        var taken = new HashSet<string>(_existingNames, StringComparer.OrdinalIgnoreCase);
         var rows = _file.Printers
             .Select(entry =>
             {
                 var connector = connectors.FirstOrDefault(c => string.Equals(c.Id, entry.ConnectorId, StringComparison.OrdinalIgnoreCase));
-                var name = FreeName(entry.Name.Trim(), taken);
-                taken.Add(name);
-                return new ImportPrinterRowViewModel(entry, connector, name);
+                return new ImportPrinterRowViewModel(entry, connector, _existingNames);
             })
             .ToList();
         foreach (var row in rows)
@@ -233,24 +233,6 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
         }
 
         return rows;
-    }
-
-    /// <summary>The first of "name", "name (2)", "name (3)", ... that is not taken.</summary>
-    internal static string FreeName(string name, IReadOnlySet<string> taken)
-    {
-        if (!taken.Contains(name))
-        {
-            return name;
-        }
-
-        for (var n = 2; ; n++)
-        {
-            var candidate = $"{name} ({n})";
-            if (!taken.Contains(candidate))
-            {
-                return candidate;
-            }
-        }
     }
 
     private bool CanConfirm() => Printers.Any(p => p.IsSelected);
@@ -281,20 +263,12 @@ public partial class ImportPrintersViewModel : ViewModelBase, IDialogParticipant
         .. Printers.SelectMany(p => new object?[] { p.IsSelected, p.Name }.Concat(p.Fields.SelectMany(f => new object?[] { f.Key, f.Value }))),
     ];
 
-    private bool Validate(IReadOnlyList<ImportPrinterRowViewModel> chosen)
+    private static bool Validate(IReadOnlyList<ImportPrinterRowViewModel> chosen)
     {
         var valid = true;
-        var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var printer in chosen)
         {
-            var name = printer.Name?.Trim() ?? string.Empty;
-            printer.NameError = name switch
-            {
-                "" => "Enter a name.",
-                _ when _existingNames.Contains(name) => "A printer with this name is already in the workspace.",
-                _ when !named.Add(name) => "Another printer you import has this name.",
-                _ => null,
-            };
+            printer.NameError = string.IsNullOrWhiteSpace(printer.Name) ? "Enter a name." : null;
 
             valid &= printer.NameError is null;
             valid &= printer.ValidateFields();

@@ -275,23 +275,23 @@ public sealed class PrinterProfileFilesServiceTests : IDisposable
     [Theory]
     [InlineData("Printer")]
     [InlineData(" printer ")]
-    public async Task Import_refuses_a_name_already_in_the_workspace_and_creates_nothing(string name)
+    public async Task Import_keeps_a_name_already_in_the_workspace(string name)
     {
         await CreatePrinter("Printer");
 
-        var thrown = await Assert.ThrowsAsync<ValidationException>(() => Import(Entry(name), Entry("Other")));
+        var created = await Import(Entry(name), Entry("Other"));
 
-        Assert.Contains("already in the workspace", thrown.Message);
-        Assert.Equal(1, await PrinterCount());
+        Assert.Equal([name.Trim(), "Other"], created.Select(p => p.Name));
+        Assert.Equal(3, await PrinterCount());
     }
 
     [Fact]
-    public async Task Import_refuses_two_printers_with_the_same_name()
+    public async Task Import_creates_two_printers_with_the_same_name()
     {
-        var thrown = await Assert.ThrowsAsync<ValidationException>(() => Import(Entry("Same"), Entry("same")));
+        var created = await Import(Entry("Same"), Entry("Same"));
 
-        Assert.Contains("two printers have this name", thrown.Message);
-        Assert.Equal(0, await PrinterCount());
+        Assert.Equal(["Same", "Same"], created.Select(p => p.Name));
+        Assert.Equal(2, await PrinterCount());
     }
 
     [Fact]

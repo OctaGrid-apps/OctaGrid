@@ -21,8 +21,8 @@ public interface IPrintersClient
     Task<IReadOnlyList<PrinterResponse>> GetPrintersListAsync(Guid workspaceId, GetPrintersQuery query, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Creates printers from profiles, all of them or none. Each name must be new in the workspace, and each profile must
-    /// suit its connector.
+    /// Creates printers from profiles, all of them or none. Each profile must suit its connector. A name may already be
+    /// in use.
     /// </summary>
     Task<IReadOnlyList<PrinterResponse>> ImportPrinterProfilesAsync(Guid workspaceId, ImportPrinterProfilesRequest request, CancellationToken cancellationToken);
 

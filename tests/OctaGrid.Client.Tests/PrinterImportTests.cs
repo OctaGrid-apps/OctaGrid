@@ -8,7 +8,7 @@ using OctaGrid.Protocol.Workspaces;
 
 namespace OctaGrid.Client.Tests;
 
-/// <summary>The import dialog: the agent it uses, which printers it offers, the names it suggests and what it asks for.</summary>
+/// <summary>The import dialog: the agent it uses, which printers it offers, the names it shows and what it asks for.</summary>
 public class PrinterImportTests
 {
     private static readonly ConnectorDescriptor Bambu = new(
@@ -42,12 +42,27 @@ public class PrinterImportTests
         new(new PrinterProfilesFile(PrinterProfilesFile.FormatName, PrinterProfilesFile.CurrentVersion, DateTimeOffset.UnixEpoch, entries), existing, agents, connectors);
 
     [Fact]
-    public void A_taken_name_gets_the_first_free_number_also_against_the_other_imported_printers()
+    public void Names_stay_as_in_the_file_and_the_ones_in_use_are_pointed_out()
     {
-        var dialog = Dialog(["X1C", "X1C (2)"], Entry("X1C"), Entry("x1c"), Entry("P1S"));
+        var dialog = Dialog(["X1C"], Entry("X1C"), Entry("x1c"), Entry("P1S"));
 
-        Assert.Equal(["X1C (3)", "x1c (4)", "P1S"], dialog.Printers.Select(p => p.Name));
-        Assert.Equal([true, true, false], dialog.Printers.Select(p => p.IsRenamed));
+        Assert.Equal(["X1C", "x1c", "P1S"], dialog.Printers.Select(p => p.Name));
+        Assert.Equal([true, true, false], dialog.Printers.Select(p => p.IsNameInUse));
+    }
+
+    [Fact]
+    public void The_note_about_a_name_in_use_follows_what_is_typed()
+    {
+        var row = Dialog(["X1C"], Entry("P1S")).Printers.Single();
+        var changed = new List<string?>();
+        row.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        row.Name = " x1c ";
+        Assert.True(row.IsNameInUse);
+        Assert.Contains(nameof(row.IsNameInUse), changed);
+
+        row.Name = "X1C left";
+        Assert.False(row.IsNameInUse);
     }
 
     [Fact]
@@ -114,7 +129,7 @@ public class PrinterImportTests
         // A valid choice closes the dialog, which needs a window; an invalid one returns before that.
         dialog.ConfirmCommand.Execute(null);
 
-        Assert.Equal("A printer with this name is already in the workspace.", dialog.Printers[0].NameError);
+        Assert.Null(dialog.Printers[0].NameError);
         Assert.Equal("Enter a name.", dialog.Printers[1].NameError);
         Assert.All(dialog.Printers, p => Assert.Equal("This field is required.", p.Fields.Single(f => f.Key == "apiKey").Error));
     }
