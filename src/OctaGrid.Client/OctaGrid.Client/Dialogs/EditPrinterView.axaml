@@ -111,7 +111,7 @@
                 <TextBlock
                     Classes="small secondary"
                     IsVisible="{Binding !Item.Fields.Count}"
-                    Text="This connector is not available. Its saved settings are kept; turn it on under Settings &gt; Extensions to change them."
+                    Text="This connector is not available. Its saved settings are kept; turn its extension on under Settings &gt; Extensions to change them."
                     TextWrapping="Wrap" />
 
                 <ItemsControl ItemsSource="{Binding Item.Fields}">

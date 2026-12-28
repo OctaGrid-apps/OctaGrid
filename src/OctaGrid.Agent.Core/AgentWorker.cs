@@ -446,7 +446,7 @@ public class AgentWorker : IAsyncDisposable
         if (_extensions.IsDisabled(connectorId))
         {
             _logger.LogWarning("Connection test failed: connector '{ConnectorId}' is disabled", connectorId);
-            return ConnectionTestResult.Fail($"Connector '{connectorId}' is disabled. Enable it under Settings > Extensions.");
+            return ConnectionTestResult.Fail($"The extension for connector '{connectorId}' is disabled. Enable it under Settings > Extensions.");
         }
 
         if (!_extensions.TryGetConnector(connectorId, out var connector))
