@@ -24,10 +24,9 @@ namespace OctaGrid.Client.Services;
 /// {
 ///     public async Task ShowMyDialog()
 ///     {
-///         var result = await this.ShowOverlayDialogAsync<string>(
-///             "My Dialog",
-///             "Dialog content",
-///             DialogCommands.OkCancel);
+///         var name = await this.ShowOverlayDialogAsync(
+///             "New folder",
+///             new TextPromptViewModel("Folder name", "Create"));
 ///     }
 /// }
 /// ]]>

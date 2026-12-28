@@ -171,10 +171,9 @@ public static class DialogHelper
 
         public Task<T?> ShowOverlayDialogAsync<T>(
             string? title,
-            IDialogParticipant<T>? content,
-            params DialogCommand[] dialogCommands)
+            IDialogParticipant<T>? content)
         {
-            return context.ShowOverlayDialogAsyncPrivate<T>(title, content, dialogCommands);
+            return context.ShowOverlayDialogAsyncPrivate<T>(title, content);
         }
 
         /// <summary>
@@ -182,22 +181,19 @@ public static class DialogHelper
         /// </summary>
         /// <param name="title">The title of the dialog</param>
         /// <param name="content">The content to show</param>
-        /// <param name="dialogCommands">The <see cref="DialogCommands"/> to show built in commands</param>
         /// <typeparam name="T">The expected return type</typeparam>
         /// <returns>the dialog result</returns>
         /// <exception cref="InvalidOperationException">If either the Toplevel or the Overlayer wasn't found</exception>
         public Task<T?> ShowOverlayDialogAsync<T>(
             string title,
-            object? content,
-            params DialogCommand[] dialogCommands)
+            object? content)
         {
-            return context.ShowOverlayDialogAsyncPrivate<T>(title, content, dialogCommands);
+            return context.ShowOverlayDialogAsyncPrivate<T>(title, content);
         }
 
         private async Task<T?> ShowOverlayDialogAsyncPrivate<T>(
             string? title,
-            object? content,
-            params DialogCommand[] dialogCommands)
+            object? content)
         {
             var tcs = new TaskCompletionSource<object?>();
 
@@ -206,8 +202,7 @@ public static class DialogHelper
             var overlayDialog = new OverlayDialog(tcs)
             {
                 Content = content,
-                Header = title,
-                DialogCommands = dialogCommands
+                Header = title
             };
 
             // Get the owner window. If it is null, throw an exception

@@ -5,7 +5,7 @@
     xmlns:converters="using:Avalonia.Data.Converters">
     <Design.PreviewWith>
         <Border Width="400" Height="400">
-            <controls:OverlayDialog DialogCommands="{x:Static controls:DialogCommands.OkCancel}" Header="Test">
+            <controls:OverlayDialog Header="Test">
                 <ComboBox ItemsSource="Hello World" />
             </controls:OverlayDialog>
         </Border>
@@ -47,7 +47,7 @@
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
                         Classes="card">
-                        <Grid RowDefinitions="Auto, *, Auto" RowSpacing="{DynamicResource Gap.Form}">
+                        <Grid RowDefinitions="Auto, *" RowSpacing="{DynamicResource Gap.Form}">
                             <ContentPresenter
                                 Content="{TemplateBinding Header}"
                                 ContentTemplate="{TemplateBinding HeaderTemplate}"
@@ -62,25 +62,6 @@
                                 Background="Transparent"
                                 Content="{TemplateBinding Content}"
                                 ContentTemplate="{TemplateBinding ContentTemplate}" />
-
-                            <ItemsControl
-                                Grid.Row="2"
-                                HorizontalAlignment="Center"
-                                ItemsSource="{TemplateBinding DialogCommands}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" Orientation="Horizontal" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="controls:DialogCommand">
-                                        <Button
-                                            Command="{Binding Command, TargetNullValue={x:Null}}"
-                                            CommandParameter="{Binding DialogResult}"
-                                            Content="{Binding Caption}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
                         </Grid>
                     </Border>
                 </controls:DialogHost>
