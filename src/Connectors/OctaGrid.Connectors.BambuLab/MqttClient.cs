@@ -546,10 +546,11 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 ? ReconnectDelay
                 : TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxReconnectDelay.Ticks));
 
-            _logger.LogDebug("Reconnecting to Bambu printer {PrinterId} in {DelaySeconds}s", PrinterId, delay.TotalSeconds);
+            var wait = RetryWait(delay, IsAnnounced(host, savedHost));
+            _logger.LogDebug("Reconnecting to Bambu printer {PrinterId} in {DelaySeconds}s", PrinterId, wait.TotalSeconds);
             try
             {
-                if (await _retryNow.WaitAsync(delay, cancellationToken).ConfigureAwait(false))
+                if (await _retryNow.WaitAsync(wait, cancellationToken).ConfigureAwait(false))
                 {
                     host = _retryHost ?? host;
                     delay = ReconnectDelay;
@@ -1297,6 +1298,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     /// </summary>
     internal static string NextHost(string failedHost, string savedHost, string? announced) =>
         IsAnnounced(failedHost, savedHost) || announced is null ? savedHost : announced;
+
+    // An address not tried since the saved one failed needs no backoff; the saved address still gets it, which bounds
+    // the attempts when the announcement is wrong.
+    internal static TimeSpan RetryWait(TimeSpan backoff, bool tryingAnnounced) => tryingAnnounced ? ReconnectDelay : backoff;
 
     /// <summary>
     /// What to report after a failed attempt. Attempts alternate between the saved and the announced address, so the

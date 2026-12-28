@@ -292,6 +292,14 @@ public class BambuDiscoveryTests
         Assert.Equal(expected, MqttClient.NextHost(failed, "192.168.1.102", announced));
     }
 
+    [Theory]
+    [InlineData(20, true, 5)]
+    [InlineData(20, false, 20)]
+    public void An_announced_address_is_tried_without_waiting_out_the_backoff(int backoff, bool tryingAnnounced, int expected)
+    {
+        Assert.Equal(TimeSpan.FromSeconds(expected), MqttClient.RetryWait(TimeSpan.FromSeconds(backoff), tryingAnnounced));
+    }
+
     [Fact]
     public void A_host_at_an_announced_address_is_the_printer_only_if_its_certificate_names_the_serial()
     {
