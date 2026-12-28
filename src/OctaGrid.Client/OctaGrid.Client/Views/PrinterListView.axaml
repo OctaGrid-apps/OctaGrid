@@ -160,6 +160,22 @@
                                                 </MenuFlyout>
                                             </Button.Flyout>
                                         </Button>
+                                        <Button
+                                            VerticalAlignment="Top"
+                                            AutomationProperties.Name="Printer address changed"
+                                            BorderBrush="Transparent"
+                                            Classes="icon"
+                                            Command="{Binding $parent[ContentPage].DataContext.ShowAddressChangeCommand}"
+                                            CommandParameter="{Binding}"
+                                            DockPanel.Dock="Right"
+                                            IsVisible="{Binding LiveState.SuggestedAddress, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                                            ToolTip.Tip="Printer address changed">
+                                            <iconify:IconifyPathIcon
+                                                Width="12"
+                                                Height="12"
+                                                Foreground="{DynamicResource Severity.Warning.Foreground}"
+                                                Icon="{x:Static iconify:Fluent.Info20Regular}" />
+                                        </Button>
                                         <StackPanel>
                                             <TextBlock Classes="subtitle" Text="{Binding Name}" />
                                             <Panel>

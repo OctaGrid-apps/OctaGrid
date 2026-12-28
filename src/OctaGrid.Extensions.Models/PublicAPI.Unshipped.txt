@@ -121,6 +121,8 @@ override OctaGrid.Extensions.Models.Exceptions.ActionChangedException.TypeUri.ge
 static OctaGrid.Extensions.Models.PrinterActionRules.IsConfirmationRevision(string? revision) -> bool
 OctaGrid.Extensions.Models.PrinterCondition.IdentityToTrust.get -> string?
 OctaGrid.Extensions.Models.PrinterCondition.IdentityToTrust.init -> void
+OctaGrid.Extensions.Models.PrinterCondition.SuggestedAddress.get -> string?
+OctaGrid.Extensions.Models.PrinterCondition.SuggestedAddress.init -> void
 OctaGrid.Extensions.Models.SettingFieldType.Unknown = 5 -> OctaGrid.Extensions.Models.SettingFieldType
 OctaGrid.Extensions.Models.WireEnumConverter<TEnum>
 OctaGrid.Extensions.Models.WireEnumConverter<TEnum>.WireEnumConverter() -> void

@@ -25,8 +25,8 @@ public sealed class PrinterTelemetrySanitizer
     /// <list type="bullet">
     /// <item>Conditions: at most <see cref="PrinterTelemetryLimits.MaxConditions"/> (the most serious kept), each with a
     /// trimmed, length-limited code and message, one per code; entries without text are dropped, and
-    /// <see cref="PrinterCondition.Since"/> is cleared, because only the host sets it. An identity to trust that is too
-    /// long or has control characters becomes null.</item>
+    /// <see cref="PrinterCondition.Since"/> is cleared, because only the host sets it. An identity to trust or a suggested
+    /// address that is too long or has control characters becomes null.</item>
     /// <item>Tools: entries without an id, with an id that is too long, or repeating an earlier id or index are dropped,
     /// as is a negative index; at most <see cref="PrinterTelemetryLimits.MaxTools"/>.</item>
     /// <item>Temperatures: entries without an id, with an id that is too long, or repeating an earlier id are dropped;
@@ -128,6 +128,7 @@ public sealed class PrinterTelemetrySanitizer
                 Message = Limit(condition.Message.Trim(), Limits.MaxMessageLength),
                 Since = null,
                 IdentityToTrust = IsUsableIdentity(condition.IdentityToTrust) ? condition.IdentityToTrust : null,
+                SuggestedAddress = IsUsableIdentity(condition.SuggestedAddress) ? condition.SuggestedAddress : null,
             });
             if (cleaned.Count == Limits.MaxConditions)
             {
@@ -152,6 +153,7 @@ public sealed class PrinterTelemetrySanitizer
             if (!IsUsable(condition)
                 || condition.Since is not null
                 || !IsUsableIdentity(condition.IdentityToTrust)
+                || !IsUsableIdentity(condition.SuggestedAddress)
                 || !IsTidy(condition.Code, Limits.MaxCodeLength)
                 || !IsTidy(condition.Message, Limits.MaxMessageLength))
             {

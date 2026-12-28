@@ -300,6 +300,17 @@ public class BambuDiscoveryTests
         Assert.Equal(TimeSpan.FromSeconds(expected), MqttClient.RetryWait(TimeSpan.FromSeconds(backoff), tryingAnnounced));
     }
 
+    [Theory]
+    [InlineData(8883, "192.168.1.109")]
+    [InlineData(9000, "192.168.1.109:9000")]
+    public void A_session_at_an_announced_address_suggests_it_with_a_custom_port_kept(int port, string expected)
+    {
+        var condition = MqttClient.AddressChange("192.168.1.109", port, "192.168.1.101");
+
+        Assert.Equal(expected, condition.SuggestedAddress);
+        Assert.Equal(OctaGrid.Extensions.Models.PrinterSeverity.Info, condition.Severity);
+    }
+
     [Fact]
     public void A_host_at_an_announced_address_is_the_printer_only_if_its_certificate_names_the_serial()
     {

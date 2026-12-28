@@ -15,6 +15,9 @@ public partial class ConfirmViewModel(string message, string confirmText, string
 
     public string ConfirmText => confirmText;
 
+    /// <summary>False for an empty confirm text: the dialog only informs, and has the cancel button alone.</summary>
+    public bool HasConfirm => confirmText.Length > 0;
+
     public string CancelText => cancelText;
 
     public string? Warning => warning;

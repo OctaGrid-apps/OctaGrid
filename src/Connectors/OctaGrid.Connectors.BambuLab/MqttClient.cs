@@ -54,6 +54,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private long _lastPushAll;
     private volatile string? _serial;
 
+    // Set while the session is at an announced address, and added to every report of it.
+    private volatile PrinterCondition? _addressChange;
+
     // Where the printer answered last: its saved address, or the one it announced after it got a new one.
     private volatile string? _host;
 
@@ -526,6 +529,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                     host, port, PrinterId, failure);
             }
 
+            _addressChange = null;
             if (!established)
             {
                 host = NextHost(host, savedHost);
@@ -1086,9 +1090,20 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
+    internal static PrinterCondition AddressChange(string host, int port, string savedHost) =>
+        new("connection.address_changed", PrinterSeverity.Info, $"The printer was found at {host}, but its saved address is {savedHost}.")
+        {
+            SuggestedAddress = port == DefaultPort ? host : $"{host}:{port}"
+        };
+
     // A certificate that waits for the user is why there is no connection, so it replaces the reason of the attempt.
     private PrinterTelemetry WithCertificates(PrinterTelemetry report)
     {
+        if (_addressChange is { } change)
+        {
+            report = report with { Conditions = [.. report.Conditions, change] };
+        }
+
         var waiting = _certificates.Conditions;
         return waiting.Count == 0
             ? report
@@ -1238,6 +1253,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         _host = host;
         if (announced)
         {
+            _addressChange = AddressChange(host, port, _savedHost!);
             _logger.LogWarning(
                 "Bambu printer {PrinterId} answered at {Host}, the address it announced, instead of its saved address {SavedHost}; update the printer's address to keep it",
                 PrinterId, host, _savedHost);

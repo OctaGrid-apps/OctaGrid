@@ -32,7 +32,10 @@ public static class PrinterDisplay
     /// </summary>
     public static string Address(ConnectorDescriptor? connector, IReadOnlyDictionary<string, string> settings)
     {
-        var key = connector?.Settings.FirstOrDefault(s => s.Type == SettingFieldType.Url && !s.Secret)?.Key ?? "url";
-        return settings.TryGetValue(key, out var value) ? value : string.Empty;
+        return settings.TryGetValue(AddressKey(connector), out var value) ? value : string.Empty;
     }
+
+    /// <summary>The key of the setting that <see cref="Address"/> shows.</summary>
+    public static string AddressKey(ConnectorDescriptor? connector) =>
+        connector?.Settings.FirstOrDefault(s => s.Type == SettingFieldType.Url && !s.Secret)?.Key ?? "url";
 }

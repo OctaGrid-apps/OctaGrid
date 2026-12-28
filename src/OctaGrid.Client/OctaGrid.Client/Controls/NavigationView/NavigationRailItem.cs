@@ -60,10 +60,20 @@ public partial class NavigationRailItem : AvaloniaObject
     public partial Type? PageType { get; set; }
 
     /// <summary>
-    /// Displays the small blue notification dot in the top-right of the icon.
+    /// Displays the small notification dot in the top-right of the icon; see <see cref="WarningBadgeHint"/> for its colour.
     /// </summary>
     [GeneratedStyledProperty]
     public partial bool ShowBadge { get; set; }
+
+    /// <summary>
+    /// Makes the badge a warning one, and says what it means in the item's tooltip while it shows.
+    /// </summary>
+    [GeneratedStyledProperty]
+    public partial string? WarningBadgeHint { get; set; }
+
+    /// <summary>The item's tooltip: its header, with <see cref="WarningBadgeHint"/> while the badge shows.</summary>
+    [GeneratedDirectProperty]
+    public partial object? ToolTipText { get; private set; }
 
     /// <summary>
     /// The data context given to the page when it is created from <see cref="PageType"/>. The owner of
@@ -110,6 +120,10 @@ public partial class NavigationRailItem : AvaloniaObject
         else if (change.Property == HeaderProperty || change.Property == IconProperty || change.Property == PageTypeProperty)
         {
             UpdateEffectiveValues();
+        }
+        else if (change.Property == ShowBadgeProperty || change.Property == WarningBadgeHintProperty)
+        {
+            UpdateToolTip();
         }
     }
 
@@ -229,5 +243,9 @@ public partial class NavigationRailItem : AvaloniaObject
 
         EffectiveHeader = header;
         EffectiveIcon = ResolveIcon(icon);
+        UpdateToolTip();
     }
+
+    private void UpdateToolTip() =>
+        ToolTipText = ShowBadge && WarningBadgeHint is { } hint ? $"{EffectiveHeader} - {hint}" : EffectiveHeader;
 }

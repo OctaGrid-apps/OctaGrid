@@ -27,4 +27,11 @@ public record PrinterCondition(string Code, PrinterSeverity Severity, string Mes
     /// <c>IPrinterIdentityTrust</c>.
     /// </summary>
     public string? IdentityToTrust { get; init; }
+
+    /// <summary>
+    /// The value the printer's address setting should have, when the connector reached the printer somewhere else than the
+    /// saved address and has proved that it is the same printer; otherwise null. The app offers to save exactly this value.
+    /// At most 128 characters; the host drops a longer one.
+    /// </summary>
+    public string? SuggestedAddress { get; init; }
 }
