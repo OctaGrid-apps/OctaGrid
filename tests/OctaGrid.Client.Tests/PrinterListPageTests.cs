@@ -859,7 +859,7 @@ public class PrinterListPageTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task No_address_dialog_opens_when_the_workspace_or_the_connector_changed_meanwhile(bool switchesWorkspace)
+    public async Task No_address_dialog_opens_when_the_workspace_or_the_printer_changed_meanwhile(bool switchesWorkspace)
     {
         await HeadlessUi.RunAsync(async () =>
         {
@@ -875,7 +875,7 @@ public class PrinterListPageTests
             if (!switchesWorkspace)
             {
                 // The row still shows the old connector: its change notification has not arrived.
-                _client.Change(printer, p => p with { ConnectorId = Other.Id });
+                _client.Change(printer, p => p with { Settings = new Dictionary<string, string> { ["serialNumber"] = "S2" }, Version = 2 });
             }
 
             var running = vm.ShowAddressChangeCommand.ExecuteAsync(row);
@@ -888,6 +888,42 @@ public class PrinterListPageTests
             await running;
 
             Assert.False(shown);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, "192.168.1.109")]
+    [InlineData(true, "192.168.1.101")]
+    public async Task The_edit_dialog_gets_the_found_address_only_while_the_printer_is_unchanged(bool changes, string expected)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _catalog.Set(Agent, [Acme with { Settings = [new SettingField("url", "Address", SettingFieldType.Url)] }, Other]);
+            var printer = _client.Add("H2S", enabled: true, agentId: Agent);
+            _client.Change(printer, p => p with { Settings = new Dictionary<string, string> { ["url"] = "192.168.1.101" }, SecretKeys = ["apiKey"] });
+            var vm = Page(As(Permission.View, Permission.ManagePrinters));
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            await WatchedAsync();
+            ReportAddress(printer, "192.168.1.109");
+            vm.ShowAddressDialog = _ =>
+            {
+                if (changes)
+                {
+                    _client.Change(printer, p => p with { Version = 2 });
+                }
+
+                return Task.FromResult(true);
+            };
+            string? entered = null;
+            vm.ShowEditDialog = editor =>
+            {
+                entered = editor.Item.Fields.Single(f => f.Key == "url").Value;
+                return Task.CompletedTask;
+            };
+
+            await vm.ShowAddressChangeCommand.ExecuteAsync(Row(vm, printer));
+
+            Assert.Equal(expected, entered);
         });
     }
 

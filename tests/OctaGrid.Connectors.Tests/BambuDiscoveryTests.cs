@@ -311,6 +311,18 @@ public class BambuDiscoveryTests
         Assert.Equal(OctaGrid.Extensions.Models.PrinterSeverity.Info, condition.Severity);
     }
 
+    [Theory]
+    [InlineData(OctaGrid.Extensions.Models.UniversalPrinterState.Idle, 1)]
+    [InlineData(OctaGrid.Extensions.Models.UniversalPrinterState.Offline, 0)]
+    public void An_offline_report_does_not_suggest_an_address(OctaGrid.Extensions.Models.UniversalPrinterState state, int expected)
+    {
+        var report = new OctaGrid.Extensions.Models.PrinterTelemetry(Guid.NewGuid()) { State = state };
+
+        var sent = MqttClient.WithAddressChange(report, MqttClient.AddressChange("192.168.1.109", 8883, "192.168.1.101"));
+
+        Assert.Equal(expected, sent.Conditions.Count);
+    }
+
     [Fact]
     public void A_host_at_an_announced_address_is_the_printer_only_if_its_certificate_names_the_serial()
     {

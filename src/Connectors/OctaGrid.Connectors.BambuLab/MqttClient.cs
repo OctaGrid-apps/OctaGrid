@@ -1096,13 +1096,14 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             SuggestedAddress = port == DefaultPort ? host : $"{host}:{port}"
         };
 
+    internal static PrinterTelemetry WithAddressChange(PrinterTelemetry report, PrinterCondition? change) =>
+        // Offline reports are resent when certificates change, and an outage has no address to suggest.
+        change is null || report.State == UniversalPrinterState.Offline ? report : report with { Conditions = [.. report.Conditions, change] };
+
     // A certificate that waits for the user is why there is no connection, so it replaces the reason of the attempt.
     private PrinterTelemetry WithCertificates(PrinterTelemetry report)
     {
-        if (_addressChange is { } change)
-        {
-            report = report with { Conditions = [.. report.Conditions, change] };
-        }
+        report = WithAddressChange(report, _addressChange);
 
         var waiting = _certificates.Conditions;
         return waiting.Count == 0

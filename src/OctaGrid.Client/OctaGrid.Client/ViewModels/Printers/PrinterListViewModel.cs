@@ -299,8 +299,8 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
         var workspaceId = _appState.GetWorkspaceId();
         var saved = await _printersClient.GetPrinterAsync(workspaceId, printer.Id, cancellationToken);
-        // The finding belongs to the connector and agent the row showed.
-        if (_workspaceId != workspaceId || saved.AgentId != printer.Saved?.AgentId || saved.ConnectorId != printer.ConnectorId)
+        // The finding belongs to the configuration the row showed.
+        if (_workspaceId != workspaceId || saved.Version != printer.Version)
         {
             return;
         }
@@ -354,6 +354,13 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         set;
     }
 
+    /// <summary>Shows the dialog that edits a printer. Replaced in tests, where no one closes a dialog.</summary>
+    internal Func<EditPrinterViewModel, Task> ShowEditDialog
+    {
+        get => field ??= async editor => await this.ShowOverlayDialogAsync("Edit printer", editor);
+        set;
+    }
+
     private async Task ShowEditDialogAsync(PrinterListItem printer, string? newAddress, CancellationToken cancellationToken)
     {
         var workspaceId = _appState.GetWorkspaceId();
@@ -376,7 +383,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             Printers.ToList(), Permissions, saved.AgentId, _watcher, SaveAsync);
 
         // Set after the dialog took note of the saved values, so closing it asks about the unsaved address.
-        if (newAddress is not null)
+        if (newAddress is not null && saved.Version == printer.Version)
         {
             var key = PrinterDisplay.AddressKey(_connectors?.Find(saved.AgentId, saved.ConnectorId));
             if (printerViewModel.Item.Fields.FirstOrDefault(f => f.Key == key) is { } field)
@@ -385,7 +392,7 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             }
         }
 
-        await this.ShowOverlayDialogAsync("Edit printer", printerViewModel);
+        await ShowEditDialog(printerViewModel);
 
         async Task SaveAsync(Printer result, CancellationToken cancellationToken)
         {
