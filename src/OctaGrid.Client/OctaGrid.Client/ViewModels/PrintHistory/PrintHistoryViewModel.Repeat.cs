@@ -21,7 +21,7 @@ public partial class PrintHistoryViewModel
     public bool CanRepeat => _repeat is not null;
 
     /// <summary>
-    /// Asks the user how to start the file, in the start dialog; null when they cancel. Tests replace it, because a
+    /// Shows the start dialog, which starts the file with what the user chooses; null when they cancel. Tests replace it, because a
     /// headless test has no one to answer a dialog.
     /// </summary>
     internal Func<PrintStartViewModel, Task<PrintStartChoices?>> AskToStart { get; set; }
@@ -87,28 +87,14 @@ public partial class PrintHistoryViewModel
             }
 
             var warning = plan.Source == PrintRepeatSource.ChangedOnPrinter ? ChangedOnPrinterWarning : null;
-            var start = new PrintStartViewModel(printerId, printerName, fileName, repeat.PrinterCommands, previous: plan.Choices, warning: warning);
-            PrintStartChoices? choices;
-            using (cancellationToken.Register(start.LoadCommand.Cancel))
-            {
-                try
-                {
-                    choices = await AskToStart(start);
-                }
-                finally
-                {
-                    start.LoadCommand.Cancel();
-                }
-            }
-
-            if (choices is null)
+            var start = new PrintStartViewModel(printerId, printerName, fileName, repeat.PrinterCommands, previous: plan.Choices, warning: warning, watcher: repeat.Watcher);
+            if (await start.AskAsync(AskToStart, cancellationToken) is not { } choices)
             {
                 _logger.LogInformation("User cancelled repeating print job {JobId}", row.Job.Id);
                 return;
             }
 
-            _logger.LogInformation("User repeating print job {JobId} on printer {PrinterId}, plate {Plate}", row.Job.Id, printerId, choices.Plate);
-            await repeat.PrinterCommands.StartPrintJobAsync(printerId, fileName, choices, cancellationToken);
+            _logger.LogInformation("User repeated print job {JobId} on printer {PrinterId}, plate {Plate}", row.Job.Id, printerId, choices.Plate);
             repeat.Notifications.ShowSuccess("Print started", $"{fileName} is starting on {printerName}.");
         }
         catch (OperationCanceledException)

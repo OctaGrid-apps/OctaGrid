@@ -56,7 +56,8 @@ internal static class AgentMessageSamples
         {
             Choices = new PrintStartChoices(2, new Dictionary<string, string> { ["timelapse"] = "true" })
             {
-                ShownFilaments = [new PlateFilament("PLA", "FFFFFF", "AMS A1") { Warning = "The colour does not match." }],
+                ShownFilaments = [new PlateFilament("PLA", "FFFFFF", "AMS A1") { Warning = "The colour does not match.", Number = 2, ToolId = "extruder0", SpoolId = "ams:0", SpoolColor = "161616" }],
+                Spools = new Dictionary<int, SpoolChoice> { [2] = new("ams:3", "PLA", "FF0000") },
             },
         },
         new GetPrintStartPlanRequest(PrinterId, "benchy.gcode.3mf"),
@@ -193,9 +194,9 @@ internal static class AgentMessageSamples
             "benchy.gcode.3mf",
             [
                 new PrintPlate(1, "Benchy", 3600, 12.5, [new PlateFilament("PLA", "FFFFFF", "AMS A1")], new PrintThumbnail("image/png", [1, 2])),
-                new PrintPlate(2, Filaments: [new PlateFilament("PETG", "000000")], Problem: "No loaded spool matches PETG #000000."),
+                new PrintPlate(2, Filaments: [new PlateFilament("PETG", "000000")], Problem: "No loaded spool matches PETG #000000.") { NeedsSpools = true },
             ],
-            [new SettingField("timelapse", "Timelapse", SettingFieldType.Boolean, Required: false, DefaultValue: "false")])),
+            [new SettingField("timelapse", "Timelapse", SettingFieldType.Boolean, Required: false, DefaultValue: "false")]) { SpoolNotice = "OctaGrid cannot print from an AMS HT yet." }),
     ];
 
     public static IReadOnlyList<AgentNotification> Notifications { get; } =
@@ -214,6 +215,11 @@ internal static class AgentMessageSamples
                 new TemperatureSensor("extruder1", TemperatureRole.Nozzle, null) { Target = 0, ToolId = "extruder1" },
                 new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, 60.1),
                 new TemperatureSensor("temperature_sensor mcu_temp", TemperatureRole.Board, 41.2) { Name = "MCU" },
+            ],
+            Spools =
+            [
+                new PrinterSpool("ams:0", "PLA", "FFFFFF") { Label = "AMS A1", ToolIds = ["extruder"] },
+                new PrinterSpool("holder:254", "PETG") { Label = "External spool", IsExternal = true },
             ],
             Conditions = [new PrinterCondition("filament.low", PrinterSeverity.Warning, "Filament is running low") { Since = At, IdentityToTrust = "AB12" }],
             PrintStatus = new PrintStatus

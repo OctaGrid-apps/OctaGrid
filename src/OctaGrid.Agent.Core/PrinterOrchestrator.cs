@@ -879,16 +879,21 @@ public class PrinterOrchestrator : IAsyncDisposable
     /// <summary>
     /// Starts a file. The user's <paramref name="choices"/> go to a connector that offers start choices; any other
     /// starts the file as it always does. Unlike the other print commands, a start that cannot be sent fails: the user
-    /// just confirmed it, and silence would read as a print that started.
+    /// just confirmed it, and silence would read as a print that started. So does a start with chosen spools that the
+    /// session cannot apply: it would print from others.
     /// </summary>
     /// <exception cref="NotFoundException">The printer has no running session.</exception>
-    /// <exception cref="ValidationException">The printer's connector cannot start prints.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot start prints, or not from chosen spools.</exception>
     public async Task StartPrintJobAsync(Guid printerId, string fileName, PrintStartChoices? choices, CancellationToken cancellationToken)
     {
         var session = PrintSession(printerId);
         if (choices is not null && session is IPrintStartOptions options)
         {
             await options.StartPrintAsync(fileName, choices, cancellationToken);
+        }
+        else if (choices?.Spools is not null)
+        {
+            throw new ValidationException("spools", "This printer's connection cannot print from chosen spools. Nothing was started.");
         }
         else
         {

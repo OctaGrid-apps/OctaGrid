@@ -58,7 +58,8 @@ internal sealed class BambuExtruders
             ToolId = ToolId(e.Key),
         })];
 
-    private static string ToolId(int id) => $"extruder{id}";
+    /// <summary>The id of the tool for an extruder, by the printer's number for it.</summary>
+    public static string ToolId(int id) => $"extruder{id}";
 
     private static bool TryGetInt(JsonElement element, string name, out long value)
     {

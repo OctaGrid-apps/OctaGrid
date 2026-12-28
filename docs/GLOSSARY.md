@@ -21,6 +21,8 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Printer action | Something a printer can do on request (a light, power, a Klipper macro), listed by its connector per printer and run by id, never as G-code. Each declares its danger and the printer states it may run in. | `PrinterActionDescriptor`, `IPrinterActions` |
 | Telemetry | The live snapshot of a printer (state, temperatures, progress), streamed only for printers someone shows. | `PrinterTelemetry` |
 | Tool | A head with a nozzle of its own, on a printer that has several (IDEX, toolchanger, dual extruder). Not a spool slot: an AMS or MMU feeds one tool. Klipper's "toolhead" is the whole motion system, not this. | `PrinterTool`, `PrinterTelemetry.Tools` |
+| Spool | A loaded filament spool a printer reports, with a stable id, type and colour, the tools it can feed, and whether it is an external one that bypasses the feeder. | `PrinterSpool`, `PrinterTelemetry.Spools` |
+| Chosen spools | The spool the user picked for each filament of a plate, with the type and colour they saw. Left out when they changed none: the connector then matches the spools itself. | `SpoolChoice`, `PrintStartChoices.Spools` |
 | Temperature sensor | One temperature a printer reports: a heater (with a target) or a plain sensor, with a stable id and a role (nozzle, bed, chamber, board, ...). | `TemperatureSensor`, `TemperatureRole`, `PrinterTelemetry.Temperatures` |
 | Reading | One sensor's value in a telemetry history sample, keyed by the sensor's id. | `TelemetryReading` |
 | Status | The last printer state the backend kept, from state changes, so it is known without telemetry. | `PrinterStatus`, `PrinterResponse.State` |

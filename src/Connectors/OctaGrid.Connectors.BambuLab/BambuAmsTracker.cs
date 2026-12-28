@@ -1,12 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
+using OctaGrid.Extensions.Models;
 using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
 
 /// <summary>A loaded spool the printer can feed from.</summary>
 /// <param name="TrayId">The global tray id the start command maps filaments to: AMS unit × 4 + slot.</param>
-/// <param name="Type">The filament type set for the spool, such as "PLA".</param>
+/// <param name="Type">The filament type set for the spool, such as "PLA"; empty for an AMS tray without one.</param>
 /// <param name="Color">The colour as six upper-case hex digits (RRGGBB), or empty when none is set.</param>
 internal sealed record BambuTray(int TrayId, string Type, string Color)
 {
@@ -54,6 +55,33 @@ internal sealed record BambuLoadedFilaments(IReadOnlyList<BambuTray> AmsTrays, B
     /// should start.
     /// </summary>
     public bool Known { get; init; }
+
+    /// <summary>Whether the spool is on an external holder, not in an AMS.</summary>
+    public bool IsExternal(BambuTray spool) => spool == ExternalSpool || NozzleSpools.Contains(spool);
+
+    /// <summary>What telemetry and the start dialog name the spool by.</summary>
+    public string SpoolId(BambuTray spool) =>
+        string.Create(CultureInfo.InvariantCulture, $"{(IsExternal(spool) ? "holder" : "ams")}:{spool.TrayId}");
+
+    /// <summary>Every loaded spool, the AMS trays first.</summary>
+    public IEnumerable<BambuTray> All() =>
+        ExternalSpool is { } external ? AmsTrays.Append(external) : AmsTrays.Concat(NozzleSpools);
+
+    /// <summary>The spools as telemetry lists them; null while the reports have not described them.</summary>
+    public IReadOnlyList<PrinterSpool>? ToSpools() =>
+        !Known ? null
+        : [.. All().Select(s => new PrinterSpool(SpoolId(s), s.Type, s.Color.Length > 0 ? s.Color : null)
+        {
+            Label = BambuFilamentMatcher.Label(s, this),
+            IsExternal = IsExternal(s),
+            ToolIds = !HasSeveralExternalHolders ? null : s.Nozzle is { } nozzle ? [BambuExtruders.ToolId(nozzle)] : [],
+        })];
+
+    /// <summary>Whether <paramref name="other"/> says the same, comparing the spools by value.</summary>
+    public bool SameAs(BambuLoadedFilaments other) =>
+        this with { AmsTrays = other.AmsTrays, NozzleSpools = other.NozzleSpools } == other
+        && AmsTrays.SequenceEqual(other.AmsTrays)
+        && NozzleSpools.SequenceEqual(other.NozzleSpools);
 }
 
 /// <summary>
@@ -96,19 +124,22 @@ internal sealed class BambuAmsTracker
     /// <summary>What is loaded now.</summary>
     public BambuLoadedFilaments Loaded { get; private set; } = BambuLoadedFilaments.None;
 
-    /// <summary>Applies the "print" object of a report.</summary>
-    public void Apply(JsonElement print)
+    /// <summary>
+    /// Applies the "print" object of a report. Returns true if what is loaded changed; full reports repeat every spool.
+    /// </summary>
+    public bool Apply(JsonElement print)
     {
         var changed = false;
         if (print.TryGetProperty("ams", out var ams) && ams.ValueKind == JsonValueKind.Object)
         {
+            var hasTrayBits = TryGetBits(ams, "tray_exist_bits", out var trayBits);
             if (ams.TryGetProperty("ams", out var units) && units.ValueKind == JsonValueKind.Array)
             {
                 changed |= !_known;
                 _known = true;
                 foreach (var unit in units.EnumerateArray())
                 {
-                    changed |= ApplyUnit(unit);
+                    changed |= ApplyUnit(unit, trayBits);
                 }
             }
 
@@ -129,7 +160,7 @@ internal sealed class BambuAmsTracker
                 }
             }
 
-            if (TryGetBits(ams, "tray_exist_bits", out var trayBits))
+            if (hasTrayBits)
             {
                 foreach (var (unitId, slots) in _units.Where(u => u.Key < 16))
                 {
@@ -177,10 +208,19 @@ internal sealed class BambuAmsTracker
             }
         }
 
-        if (changed)
+        if (!changed)
         {
-            Loaded = Snapshot();
+            return false;
         }
+
+        var next = Snapshot();
+        if (next.SameAs(Loaded))
+        {
+            return false;
+        }
+
+        Loaded = next;
+        return true;
     }
 
     private bool ApplyHolder(JsonElement holder)
@@ -219,7 +259,7 @@ internal sealed class BambuAmsTracker
         }
     }
 
-    private bool ApplyUnit(JsonElement unit)
+    private bool ApplyUnit(JsonElement unit, ulong trayBits)
     {
         if (unit.ValueKind != JsonValueKind.Object || !TryGetInt(unit, "id", out var unitId) || unitId < 0)
         {
@@ -256,6 +296,11 @@ internal sealed class BambuAmsTracker
                 if (spool is { } loaded)
                 {
                     slots[slot] = loaded;
+                }
+                else if (unitId < 16 && (trayBits & (1UL << (unitId * 4 + slot))) != 0)
+                {
+                    // The same report says that a spool is there, so only its type is not set. Any colour is a leftover.
+                    slots[slot] = (string.Empty, string.Empty);
                 }
                 else
                 {

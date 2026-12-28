@@ -193,6 +193,24 @@ left out is gone, and a sensor whose value is not known yet is listed with `Curr
   id (or tool index) that came earlier, turns values that are not finite numbers into `null`, and clears a `ToolId` that
   names no tool.
 
+**Loaded spools are what the start dialog offers.** `PrinterTelemetry.Spools` lists each loaded `PrinterSpool`, with
+an empty `Type` when a spool is there but its type is not set. Leave it `null` while the spools are unknown; an empty list means that none is loaded. Every
+snapshot carries the complete list. `ToolIds` names the tools a spool can feed: `null` for any tool, empty for none.
+
+- To let users choose, a session that implements `IPrintStartOptions` gives each `PlateFilament` of its plan a `Number`,
+  the `SpoolId` it would print from and, on a printer with several tools, its `ToolId`. OctaGrid lists every loaded spool for
+  each filament. It lets the user choose those that can feed the tool, and an external one only for the single filament of its
+  tool; the others say why they cannot be used. A spool of another type, or without one, can be chosen too, and the dialog
+  warns about it: slicers and printers name the same material differently. Never match such a spool without being asked.
+- Report the matched spool's colour as `SpoolColor`, and leave a colour that differs out of `Warning`: the dialog shows both.
+- A plate whose only `Problem` is a missing spool sets `NeedsSpools`. The user can then load one while the dialog is open,
+  choose it and start. Without it the `Problem` blocks the plate until the file is read again.
+- `PrintStartChoices.Spools` is `null` when the user changed nothing. Otherwise the connector must print from exactly those
+  spools. Check each again just before the start, because it can have been changed since: when its type or colour differs
+  from the choice, or it cannot feed the filament, throw a `ValidationException` and send nothing.
+- OctaGrid keeps at most 64 spools, and drops those whose `Type` is `null` and those with an id that is missing, repeated or over 64
+  characters.
+
 **Problems are conditions, not messages.** `PrinterTelemetry.Conditions` lists everything that is wrong with the printer
 *right now*, each as a `PrinterCondition` with a stable `Code` (such as `connection.failed`), a `Severity` and a short
 `Message`. Every snapshot carries the complete set, so a problem that is over is simply left out; there is nothing to

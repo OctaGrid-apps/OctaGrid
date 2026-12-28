@@ -309,16 +309,19 @@ public class PrinterPageTabsTests
             PlanSource?.Invoke(cancellationToken)
             ?? (PlanFailure is { } failure ? Task.FromException<PrintStartPlan?>(failure) : Task.FromResult(Plan));
 
-        public Task StartPrintJobAsync(Guid printerId, string fileName, PrintStartChoices? choices, CancellationToken cancellationToken)
+        /// <summary>What the answer to a start waits for, so that a test can do something meanwhile.</summary>
+        public Task StartGate { get; set; } = Task.CompletedTask;
+
+        public async Task StartPrintJobAsync(Guid printerId, string fileName, PrintStartChoices? choices, CancellationToken cancellationToken)
         {
-            if (StartFailure is not null)
+            await StartGate;
+            if (StartFailure is { } failure)
             {
-                return Task.FromException(StartFailure);
+                throw failure;
             }
 
             Started.Add(fileName);
             StartChoices.Add(choices);
-            return Task.CompletedTask;
         }
 
         /// <summary>Answers thumbnail requests; null means no file has a thumbnail.</summary>
@@ -429,6 +432,10 @@ public class PrinterPageTabsTests
         public ToastContent? FindProgress(object subject) => null;
     }
 
+    /// <summary>What the start dialog does once the user confirms: it sends the start and closes unless that was refused.</summary>
+    internal static async Task<PrintStartChoices?> ConfirmAsync(PrintStartViewModel start, PrintStartChoices choices) =>
+        await start.SubmitAsync(choices) ? choices : null;
+
     internal static (PrinterPageViewModel Page, FakeCommands Commands, PrinterStatusWidget Item) Create(
         ConnectorCapabilities capabilities = ConnectorCapabilities.None,
         INotificationService? notifications = null,
@@ -442,7 +449,7 @@ public class PrinterPageTabsTests
         var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), permissions: permissions, connectors: commands.Catalog(), notifications: notifications)
         {
             // No one answers a dialog in a headless test: the user confirms with the defaults.
-            AskToStart = _ => Task.FromResult<PrintStartChoices?>(new PrintStartChoices()),
+            AskToStart = start => ConfirmAsync(start, new PrintStartChoices()),
         };
 
         // The card reads the actions too, for its pinned ones; the tests count what the page reads.
@@ -456,7 +463,7 @@ public class PrinterPageTabsTests
         var (page, commands, _) = Create();
         commands.Files.Add(File("benchy.gcode.3mf"));
         var choices = new PrintStartChoices(2);
-        page.Card.AskToStart = _ => Task.FromResult<PrintStartChoices?>(choices);
+        page.Card.AskToStart = start => ConfirmAsync(start, choices);
         page.SelectedTabIndex = (int)PrinterPageTab.Files;
 
         await page.FileRows[0].PrintCommand.ExecuteAsync(null);
@@ -526,17 +533,17 @@ public class PrinterPageTabsTests
     }
 
     [Fact]
-    public async Task A_print_the_printer_refuses_is_reported_to_the_user_and_does_not_escape_from_the_button()
+    public async Task A_start_that_was_not_confirmed_is_reported_to_the_user_and_does_not_escape_from_the_button()
     {
         var notifications = new RecordingNotifications();
         var (page, commands, _) = Create(notifications: notifications);
         commands.Files.Add(File("benchy.gcode"));
-        commands.StartFailure = new ValidationException("print", "The printer is busy.");
+        commands.StartFailure = new UnconfirmedCommandException("The printer did not answer.");
         page.SelectedTabIndex = (int)PrinterPageTab.Files;
 
         await page.FileRows[0].PrintCommand.ExecuteAsync(null);
 
-        Assert.Equal([("The print could not be started", "The printer is busy.")], notifications.Errors);
+        Assert.Equal([("The print could not be started", "The printer did not answer.")], notifications.Errors);
         Assert.Equal((int)PrinterPageTab.Files, page.SelectedTabIndex);
     }
 

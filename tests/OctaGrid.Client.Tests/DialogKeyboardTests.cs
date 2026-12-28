@@ -56,6 +56,153 @@ public class DialogKeyboardTests
     });
 
     [Fact]
+    public Task The_start_dialog_lists_every_loaded_spool_and_enables_only_the_ones_that_fit() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var commands = new PrinterPageTabsTests.FakeCommands { Plan = DesignPrinterCommandsClient.DesignPlan("benchy.gcode.3mf") };
+        var start = new PrintStartViewModel(Guid.NewGuid(), "X1C", "benchy.gcode.3mf", commands);
+        var answer = page.Participant.ShowOverlayDialogAsync<PrintStartChoices>("Start print", start);
+        await start.LoadCommand.ExecuteAsync(null);
+        start.ShowSpools(DesignPrinterCommandsClient.DesignSpools);
+        Page.Settle();
+
+        page.Dialogs.Single().UpdateLayout();
+        var list = page.Dialogs.Single().GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.ItemsSource is IReadOnlyList<SpoolOption>);
+        var filament = start.SelectedPlate!.Filaments[0];
+        Assert.Equal("ams:0", (list.SelectedItem as SpoolOption)?.Id);
+
+        list.IsDropDownOpen = true;
+        Page.Settle();
+        Assert.Equal([true, true, true, false], Enumerable.Range(0, list.ItemCount).Select(i => list.ContainerFromIndex(i)!.IsEnabled));
+        page.Press(Key.Escape);
+        Assert.False(answer.IsCompleted);
+
+        list.SelectedIndex = 2;
+        Assert.Equal("ams:2", filament.SelectedSpool?.Id);
+
+        // A new list keeps the choice, and a spool that is gone leaves the list without one.
+        start.ShowSpools([.. DesignPrinterCommandsClient.DesignSpools, new PrinterSpool("ams:3", "PLA")]);
+        Page.Settle();
+        Assert.Equal("ams:2", (list.SelectedItem as SpoolOption)?.Id);
+        start.ShowSpools([DesignPrinterCommandsClient.DesignSpools[0]]);
+        Page.Settle();
+        Assert.Null(list.SelectedItem);
+        Assert.True(filament.IsSpoolGone);
+
+        page.Press(Key.Escape);
+        Assert.Null(await answer);
+    });
+
+    [Fact]
+    public Task Scrolling_over_a_spool_list_does_not_change_the_spool() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var commands = new PrinterPageTabsTests.FakeCommands { Plan = DesignPrinterCommandsClient.DesignPlan("benchy.gcode.3mf") };
+        var start = new PrintStartViewModel(Guid.NewGuid(), "X1C", "benchy.gcode.3mf", commands);
+        _ = page.Participant.ShowOverlayDialogAsync<PrintStartChoices>("Start print", start);
+        await start.LoadCommand.ExecuteAsync(null);
+        start.ShowSpools([.. DesignPrinterCommandsClient.DesignSpools.Where(s => s is { Type: "PLA", IsExternal: false })]);
+        Page.Settle();
+        page.Dialogs.Single().UpdateLayout();
+        var list = page.Dialogs.Single().GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.ItemsSource is IReadOnlyList<SpoolOption>);
+        list.Focus();
+
+        page.Scroll(list, new Vector(0, -1));
+
+        Assert.Equal("ams:0", start.SelectedPlate!.Filaments[0].SelectedSpool?.Id);
+        Assert.False(start.SelectedPlate.Filaments[0].IsChosen);
+    });
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("The printer is busy.")]
+    public Task The_start_dialog_can_be_closed_while_a_start_is_sent_and_the_caller_still_learns_how_it_went(string? refusal) => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var printer = new TaskCompletionSource();
+        var commands = new PrinterPageTabsTests.FakeCommands { StartGate = printer.Task };
+        if (refusal is not null)
+        {
+            commands.StartFailure = new ValidationException("print", refusal);
+        }
+
+        var start = new PrintStartViewModel(Guid.NewGuid(), "X1C", "a.gcode", commands);
+        var asked = start.AskAsync(s => page.Participant.ShowOverlayDialogAsync<PrintStartChoices>("Start print", s), CancellationToken.None);
+        Page.Settle();
+        start.IsPlateClear = true;
+        var sent = start.StartCommand.ExecuteAsync(null);
+        Page.Settle();
+        Assert.Contains(page.Dialogs.Single().GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text?.StartsWith("Starting the print", StringComparison.Ordinal) == true);
+        Assert.Contains(page.Dialogs.Single().GetVisualDescendants().OfType<ProgressBar>(), p => p is { IsEffectivelyVisible: true, Bounds: { Width: > 0, Height: > 0 } });
+
+        page.Press(Key.Escape);
+        Assert.Empty(page.Dialogs);
+        Assert.False(asked.IsCompleted);
+
+        printer.SetResult();
+        await sent;
+        if (refusal is null)
+        {
+            Assert.NotNull(await asked);
+            Assert.Single(commands.Started);
+        }
+        else
+        {
+            Assert.Equal(refusal, (await Assert.ThrowsAsync<ValidationException>(() => asked)).Message);
+        }
+    });
+
+    [Fact]
+    public Task The_start_dialog_stays_open_when_the_start_is_refused_and_closes_when_it_is_taken() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var commands = new PrinterPageTabsTests.FakeCommands { StartFailure = new ValidationException("print", "The printer is busy.") };
+        var start = new PrintStartViewModel(Guid.NewGuid(), "X1C", "a.gcode", commands);
+        var answer = page.Participant.ShowOverlayDialogAsync<PrintStartChoices>("Start print", start);
+        Page.Settle();
+        start.IsPlateClear = true;
+
+        await start.StartCommand.ExecuteAsync(null);
+        Page.Settle();
+        Assert.False(answer.IsCompleted);
+        Assert.Equal("The printer is busy.", start.StartError);
+
+        commands.StartFailure = null;
+        await start.StartCommand.ExecuteAsync(null);
+        Page.Settle();
+        Assert.NotNull(await answer);
+        Assert.Empty(page.Dialogs);
+    });
+
+    [Fact]
+    public Task A_refusal_is_in_view_when_the_start_dialog_is_taller_than_the_window() => HeadlessUi.RunAsync(async () =>
+    {
+        using var page = new Page();
+        var plan = DesignPrinterCommandsClient.DesignPlan("benchy.gcode.3mf");
+        var commands = new PrinterPageTabsTests.FakeCommands
+        {
+            Plan = plan with { Options = [.. Enumerable.Range(0, 30).Select(i => plan.Options[0] with { Key = $"option{i}" })] },
+            StartFailure = new ValidationException("print", "The printer is busy."),
+        };
+        var start = new PrintStartViewModel(Guid.NewGuid(), "X1C", "benchy.gcode.3mf", commands);
+        _ = page.Participant.ShowOverlayDialogAsync<PrintStartChoices>("Start print", start);
+        await start.LoadCommand.ExecuteAsync(null);
+
+        await start.SubmitAsync(start.Choices(), TestContext.Current.CancellationToken);
+        Page.Settle();
+        page.Dialogs.Single().UpdateLayout();
+
+        var error = page.Dialogs.Single().GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsEffectivelyVisible && t.Text == "The printer is busy.");
+        var again = page.Dialogs.Single().GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Content is "Read the file again");
+        foreach (var shown in new Control[] { error, again })
+        {
+            Assert.All(
+                shown.GetVisualAncestors().OfType<Control>().Where(c => c is ScrollViewer or Window),
+                c => Assert.True(new Rect(c.Bounds.Size).Contains(new Rect(shown.TranslatePoint(default, c)!.Value, shown.Bounds.Size))));
+        }
+    });
+
+    [Fact]
     public Task Esc_does_not_close_the_safety_disclaimer_and_enter_does_not_accept_it() => HeadlessUi.RunAsync(() =>
     {
         using var page = new Page();
@@ -986,6 +1133,14 @@ public class DialogKeyboardTests
         public List<OverlayDialog> Dialogs => _window.GetVisualDescendants().OfType<OverlayDialog>().ToList();
 
         public static void Settle() => Dispatcher.UIThread.RunJobs();
+
+        public void Scroll(Control over, Vector delta)
+        {
+            var center = over.TranslatePoint(new Point(over.Bounds.Width / 2, over.Bounds.Height / 2), _window)!.Value;
+            _window.MouseMove(center);
+            _window.MouseWheel(center, delta);
+            Settle();
+        }
 
         public void Hold(Key key)
         {

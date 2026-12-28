@@ -1,1 +1,55 @@
 #nullable enable
+OctaGrid.Extensions.Models.PlateFilament.Number.get -> int?
+OctaGrid.Extensions.Models.PlateFilament.Number.init -> void
+OctaGrid.Extensions.Models.PlateFilament.SpoolColor.get -> string?
+OctaGrid.Extensions.Models.PlateFilament.SpoolColor.init -> void
+OctaGrid.Extensions.Models.PlateFilament.SpoolId.get -> string?
+OctaGrid.Extensions.Models.PlateFilament.SpoolId.init -> void
+OctaGrid.Extensions.Models.PlateFilament.ToolId.get -> string?
+OctaGrid.Extensions.Models.PlateFilament.ToolId.init -> void
+OctaGrid.Extensions.Models.PrintStartChoices.Spools.get -> System.Collections.Generic.IReadOnlyDictionary<int, OctaGrid.Extensions.Models.SpoolChoice!>?
+OctaGrid.Extensions.Models.PrintStartChoices.Spools.init -> void
+OctaGrid.Extensions.Models.PrintStartPlan.SpoolNotice.get -> string?
+OctaGrid.Extensions.Models.PrintStartPlan.SpoolNotice.init -> void
+OctaGrid.Extensions.Models.PrinterSpool
+OctaGrid.Extensions.Models.PrinterSpool.<Clone>$() -> OctaGrid.Extensions.Models.PrinterSpool!
+OctaGrid.Extensions.Models.PrinterSpool.Color.get -> string?
+OctaGrid.Extensions.Models.PrinterSpool.Color.init -> void
+OctaGrid.Extensions.Models.PrinterSpool.Deconstruct(out string! Id, out string! Type, out string? Color) -> void
+OctaGrid.Extensions.Models.PrinterSpool.Equals(OctaGrid.Extensions.Models.PrinterSpool? other) -> bool
+OctaGrid.Extensions.Models.PrinterSpool.Id.get -> string!
+OctaGrid.Extensions.Models.PrinterSpool.Id.init -> void
+OctaGrid.Extensions.Models.PrinterSpool.IsExternal.get -> bool
+OctaGrid.Extensions.Models.PrinterSpool.IsExternal.init -> void
+OctaGrid.Extensions.Models.PrinterSpool.Label.get -> string?
+OctaGrid.Extensions.Models.PrinterSpool.Label.init -> void
+OctaGrid.Extensions.Models.PrinterSpool.PrinterSpool(string! Id, string! Type, string? Color = null) -> void
+OctaGrid.Extensions.Models.PrinterSpool.ToolIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+OctaGrid.Extensions.Models.PrinterSpool.ToolIds.init -> void
+OctaGrid.Extensions.Models.PrinterSpool.Type.get -> string!
+OctaGrid.Extensions.Models.PrinterSpool.Type.init -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.Spools.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.PrinterSpool!>?
+OctaGrid.Extensions.Models.PrinterTelemetry.Spools.init -> void
+OctaGrid.Extensions.Models.SpoolChoice
+OctaGrid.Extensions.Models.SpoolChoice.<Clone>$() -> OctaGrid.Extensions.Models.SpoolChoice!
+OctaGrid.Extensions.Models.SpoolChoice.Color.get -> string?
+OctaGrid.Extensions.Models.SpoolChoice.Color.init -> void
+OctaGrid.Extensions.Models.SpoolChoice.Deconstruct(out string! SpoolId, out string! Type, out string? Color) -> void
+OctaGrid.Extensions.Models.SpoolChoice.Equals(OctaGrid.Extensions.Models.SpoolChoice? other) -> bool
+OctaGrid.Extensions.Models.SpoolChoice.SpoolChoice(string! SpoolId, string! Type, string? Color = null) -> void
+OctaGrid.Extensions.Models.SpoolChoice.SpoolId.get -> string!
+OctaGrid.Extensions.Models.SpoolChoice.SpoolId.init -> void
+OctaGrid.Extensions.Models.SpoolChoice.Type.get -> string!
+OctaGrid.Extensions.Models.SpoolChoice.Type.init -> void
+override OctaGrid.Extensions.Models.PrinterSpool.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrinterSpool.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrinterSpool.ToString() -> string!
+override OctaGrid.Extensions.Models.SpoolChoice.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.SpoolChoice.GetHashCode() -> int
+override OctaGrid.Extensions.Models.SpoolChoice.ToString() -> string!
+static OctaGrid.Extensions.Models.PrinterSpool.operator !=(OctaGrid.Extensions.Models.PrinterSpool? left, OctaGrid.Extensions.Models.PrinterSpool? right) -> bool
+static OctaGrid.Extensions.Models.PrinterSpool.operator ==(OctaGrid.Extensions.Models.PrinterSpool? left, OctaGrid.Extensions.Models.PrinterSpool? right) -> bool
+static OctaGrid.Extensions.Models.SpoolChoice.operator !=(OctaGrid.Extensions.Models.SpoolChoice? left, OctaGrid.Extensions.Models.SpoolChoice? right) -> bool
+static OctaGrid.Extensions.Models.SpoolChoice.operator ==(OctaGrid.Extensions.Models.SpoolChoice? left, OctaGrid.Extensions.Models.SpoolChoice? right) -> bool
+OctaGrid.Extensions.Models.PrintPlate.NeedsSpools.get -> bool
+OctaGrid.Extensions.Models.PrintPlate.NeedsSpools.init -> void

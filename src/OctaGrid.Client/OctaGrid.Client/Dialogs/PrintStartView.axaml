@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="OctaGrid.Client.Dialogs.PrintStartView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -29,14 +29,14 @@
                     <TextBlock
                         Classes="caption"
                         Foreground="{DynamicResource SystemErrorTextColor}"
-                        IsVisible="{Binding !CanStart}"
-                        Text="Cannot start now" />
+                        IsVisible="{Binding HasStatus}"
+                        Text="{Binding Status}" />
                 </StackPanel>
             </Grid>
         </DataTemplate>
     </UserControl.DataTemplates>
 
-    <Grid RowDefinitions="*,Auto" RowSpacing="{DynamicResource Gap.Form}">
+    <Grid RowDefinitions="*,Auto,Auto" RowSpacing="{DynamicResource Gap.Form}">
         <!--  Scrolls when the window is too short for the plates and options; the buttons below stay in view.  -->
         <ScrollViewer Padding="{DynamicResource Padding.ScrollGutter}" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Classes="form">
@@ -71,7 +71,10 @@
                 </StackPanel>
 
                 <!--  Plate: a choice when there are several, otherwise the only one  -->
-                <StackPanel IsVisible="{Binding IsReady}" Spacing="{DynamicResource Gap.Form}">
+                <StackPanel
+                    IsEnabled="{Binding !IsStarting}"
+                    IsVisible="{Binding IsReady}"
+                    Spacing="{DynamicResource Gap.Form}">
                     <ListBox
                         AutomationProperties.Name="Plate"
                         IsVisible="{Binding HasPlateChoice}"
@@ -80,43 +83,97 @@
                     <ContentControl Content="{Binding SelectedPlate}" IsVisible="{Binding !HasPlateChoice}" />
 
                     <StackPanel IsVisible="{Binding SelectedPlate, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="{DynamicResource Gap.KeyValue}">
-                        <TextBlock Classes="small secondary" Text="Filament" />
+                        <Grid ColumnDefinitions="2*,3*" ColumnSpacing="{DynamicResource Gap.IconLabel}">
+                            <TextBlock Classes="small secondary" Text="The file needs" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Classes="small secondary"
+                                IsVisible="{Binding SelectedPlate.CanStart, FallbackValue=False}"
+                                Text="Prints from" />
+                        </Grid>
                         <ItemsControl ItemsSource="{Binding SelectedPlate.Filaments}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <StackPanel Spacing="{DynamicResource Gap.KeyValue}" />
+                                    <StackPanel Spacing="{DynamicResource Gap.IconLabel}" />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:PlateFilamentViewModel">
-                                    <StackPanel Spacing="{DynamicResource Gap.KeyValue}">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
-                                            <Border
-                                                Width="{DynamicResource Space4}"
-                                                Height="{DynamicResource Space4}"
-                                                VerticalAlignment="Center"
-                                                Background="{Binding ColorHex}"
-                                                BorderBrush="{DynamicResource SubtleBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="{DynamicResource RadiusFull}"
-                                                IsVisible="{Binding HasColor}" />
+                                    <StackPanel Spacing="{DynamicResource Gap.FormField}">
+                                        <Grid ColumnDefinitions="2*,3*" ColumnSpacing="{DynamicResource Gap.IconLabel}">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                                <Border
+                                                    Width="{DynamicResource Space4}"
+                                                    Height="{DynamicResource Space4}"
+                                                    VerticalAlignment="Center"
+                                                    Background="{Binding ColorHex}"
+                                                    BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="{DynamicResource RadiusFull}"
+                                                    IsVisible="{Binding HasColor}" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    Classes="body"
+                                                    Text="{Binding Name}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTip.Tip="{Binding Name}" />
+                                            </Grid>
+                                            <!--  Lists every loaded spool: one that cannot be used says why instead of being left out  -->
+                                            <controls:SpoolBox
+                                                Grid.Column="1"
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Spool for {0}'}"
+                                                IsVisible="{Binding ShowsSpoolList}"
+                                                ItemsSource="{Binding SpoolOptions}"
+                                                PlaceholderText="{Binding Source}"
+                                                SelectedItem="{Binding SelectedSpool}">
+                                                <controls:SpoolBox.Styles>
+                                                    <Style x:DataType="vm:SpoolOption" Selector="ComboBoxItem">
+                                                        <Setter Property="IsEnabled" Value="{Binding IsUsable}" />
+                                                    </Style>
+                                                </controls:SpoolBox.Styles>
+                                                <controls:SpoolBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:SpoolOption">
+                                                        <Grid
+                                                            ColumnDefinitions="Auto,Auto,*"
+                                                            ColumnSpacing="{DynamicResource Gap.Inline}"
+                                                            RowDefinitions="Auto,Auto">
+                                                            <Border
+                                                                Width="{DynamicResource Space4}"
+                                                                Height="{DynamicResource Space4}"
+                                                                VerticalAlignment="Center"
+                                                                Background="{Binding ColorHex}"
+                                                                BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="{DynamicResource RadiusFull}" />
+                                                            <TextBlock
+                                                                Grid.Column="1"
+                                                                VerticalAlignment="Center"
+                                                                Classes="body"
+                                                                Text="{Binding Label}" />
+                                                            <TextBlock
+                                                                Grid.Column="2"
+                                                                VerticalAlignment="Center"
+                                                                Classes="small secondary"
+                                                                Text="{Binding Material}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock
+                                                                Grid.Row="1"
+                                                                Grid.Column="1"
+                                                                Grid.ColumnSpan="2"
+                                                                Classes="caption"
+                                                                IsVisible="{Binding !IsUsable}"
+                                                                Text="{Binding Reason}" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </controls:SpoolBox.ItemTemplate>
+                                            </controls:SpoolBox>
                                             <TextBlock
                                                 Grid.Column="1"
                                                 VerticalAlignment="Center"
-                                                Classes="small"
-                                                Text="{Binding Name}" />
-                                            <TextBlock
-                                                Grid.Column="2"
-                                                VerticalAlignment="Center"
-                                                Classes="small secondary"
-                                                IsVisible="{Binding IsMatched}"
-                                                Text="{Binding Source}" />
-                                            <TextBlock
-                                                Grid.Column="2"
-                                                VerticalAlignment="Center"
-                                                Classes="small"
-                                                Foreground="{DynamicResource SystemErrorTextColor}"
-                                                IsVisible="{Binding !IsMatched}"
+                                                Classes="body"
+                                                IsVisible="{Binding ShowsSource}"
                                                 Text="{Binding Source}" />
                                         </Grid>
                                         <TextBlock
@@ -125,15 +182,82 @@
                                             IsVisible="{Binding HasWarning}"
                                             Text="{Binding Warning}"
                                             TextWrapping="Wrap" />
+                                        <TextBlock
+                                            AutomationProperties.LiveSetting="Polite"
+                                            Classes="small"
+                                            Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                            IsVisible="{Binding HasCaution}"
+                                            Text="{Binding Caution}"
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Classes="small secondary"
+                                            IsVisible="{Binding IsShared}"
+                                            Text="{Binding SharedNote}"
+                                            TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <StackPanel IsVisible="{Binding SelectedPlate.HasLoadHelp, FallbackValue=False}" Spacing="{DynamicResource Gap.Inline}">
+                            <StackPanel IsVisible="{Binding SelectedPlate.HasLoadedSpools, FallbackValue=False}" Spacing="{DynamicResource Gap.KeyValue}">
+                                <TextBlock Classes="small secondary" Text="Loaded on the printer" />
+                                <ItemsControl ItemsSource="{Binding SelectedPlate.LoadedSpools}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SpoolOption">
+                                            <Border
+                                                Padding="{DynamicResource Padding.Badge}"
+                                                BorderBrush="{DynamicResource SubtleBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="{DynamicResource RadiusMd}">
+                                                <StackPanel Classes="inline">
+                                                    <Border
+                                                        Width="{DynamicResource Space4}"
+                                                        Height="{DynamicResource Space4}"
+                                                        VerticalAlignment="Center"
+                                                        Background="{Binding ColorHex}"
+                                                        BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="{DynamicResource RadiusFull}" />
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        Classes="small"
+                                                        Text="{Binding Label}" />
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        Classes="small secondary"
+                                                        Text="{Binding Material}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <TextBlock
+                                Classes="small"
+                                Foreground="{DynamicResource SystemErrorTextColor}"
+                                Text="{Binding SelectedPlate.LoadHelp}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel IsVisible="{Binding SelectedPlate.HasProblem, FallbackValue=False}" Spacing="{DynamicResource Gap.Inline}">
+                            <TextBlock
+                                Classes="small"
+                                Foreground="{DynamicResource SystemErrorTextColor}"
+                                Text="{Binding SelectedPlate.Problem}"
+                                TextWrapping="Wrap" />
+                            <Button
+                                HorizontalAlignment="Left"
+                                Command="{Binding LoadCommand}"
+                                Content="Read the file again" />
+                        </StackPanel>
                         <TextBlock
-                            Classes="small"
-                            Foreground="{DynamicResource SystemErrorTextColor}"
-                            IsVisible="{Binding !SelectedPlate.CanStart, FallbackValue=False}"
-                            Text="{Binding SelectedPlate.Problem}"
+                            Classes="small secondary"
+                            IsVisible="{Binding HasSpoolNotice}"
+                            Text="{Binding SpoolNotice}"
                             TextWrapping="Wrap" />
                     </StackPanel>
 
@@ -204,15 +328,44 @@
             </StackPanel>
         </ScrollViewer>
 
+        <!--  Outside the scrolling part, so they are seen however long the content is  -->
         <StackPanel
             Grid.Row="1"
+            IsVisible="{Binding HasStartError}"
+            Spacing="{DynamicResource Gap.Inline}">
+            <TextBlock
+                AutomationProperties.LiveSetting="Assertive"
+                Classes="body"
+                Foreground="{DynamicResource SystemErrorTextColor}"
+                Text="{Binding StartError}"
+                TextWrapping="Wrap" />
+            <Button
+                HorizontalAlignment="Left"
+                Command="{Binding LoadCommand}"
+                Content="Read the file again" />
+        </StackPanel>
+
+        <StackPanel
+            Grid.Row="1"
+            IsVisible="{Binding IsStarting}"
+            Spacing="{DynamicResource Gap.Inline}">
+            <TextBlock
+                AutomationProperties.LiveSetting="Polite"
+                Classes="small secondary"
+                Text="Starting the print… You can close this dialog: the start goes on, and you will be told if it fails."
+                TextWrapping="Wrap" />
+            <ProgressBar IsIndeterminate="True" />
+        </StackPanel>
+        <StackPanel
+            Grid.Row="2"
             HorizontalAlignment="Right"
             Classes="inline">
-            <Button Command="{Binding CancelCommand}" Content="Cancel" />
+            <Button Command="{Binding CancelCommand}" Content="{Binding CancelText}" />
             <Button
                 Classes="primary"
                 Command="{Binding StartCommand}"
                 Content="Start print" />
         </StackPanel>
     </Grid>
+
 </UserControl>
