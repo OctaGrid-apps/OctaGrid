@@ -12,7 +12,11 @@ public sealed partial class WatchedPrinterState : ObservableObject, IDisposable
 
     public WatchedPrinterState(Guid printerId, PrinterWatcher? watcher)
     {
-        WeakReferenceMessenger.Default.Register<PrinterTelemetryData, Guid>(this, printerId, (_, message) => State = message.Value.State);
+        WeakReferenceMessenger.Default.Register<PrinterTelemetryData, Guid>(this, printerId, (_, message) =>
+        {
+            State = message.Value.State;
+            SuggestedAddress = message.Value.Conditions.FirstOrDefault(c => c.SuggestedAddress is not null)?.SuggestedAddress;
+        });
 
         // Registered first, so the state that watching returns reaches this object.
         _watch = watcher?.Watch(printerId);
@@ -20,6 +24,10 @@ public sealed partial class WatchedPrinterState : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial UniversalPrinterState State { get; private set; } = UniversalPrinterState.Connecting;
+
+    /// <summary>The address the printer was found at instead of its saved one, or null.</summary>
+    [ObservableProperty]
+    public partial string? SuggestedAddress { get; private set; }
 
     public void Dispose()
     {

@@ -210,6 +210,11 @@ While the state is `Offline`, a condition that is missing from a snapshot counts
 that cannot reach the printer cannot know that a problem went away. The "resolved" event is recorded once the printer
 reports again without it.
 
+**A printer at a new address.** A connector that reaches a printer somewhere else than its saved address, and has proved
+it is the same printer, can report a condition with `SuggestedAddress` set (at most 128 characters; a longer one is
+dropped) for as long as it is connected there. The app marks the printer on the Printers page and offers to save exactly
+that value to the connector's first non-secret `Url` setting.
+
 ## Receiving files from the library
 
 Files in the user's library can be sent to a printer ("Send to printer" on the Library page). A connector that can store

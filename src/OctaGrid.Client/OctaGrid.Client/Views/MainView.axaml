@@ -35,7 +35,9 @@
             Header="Printers"
             Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
             PageDataContext="{Binding PrintersPage}"
-            PageType="{x:Type views:PrinterListView}" />
+            PageType="{x:Type views:PrinterListView}"
+            ShowBadge="{Binding PrintersPage.HasAddressChanges}"
+            WarningBadgeHint="Printer address changed" />
 
         <controls:NavigationRailItem
             Header="History"

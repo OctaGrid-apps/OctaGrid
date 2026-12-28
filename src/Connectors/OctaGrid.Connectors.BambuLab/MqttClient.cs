@@ -54,6 +54,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private long _lastPushAll;
     private volatile string? _serial;
 
+    // Set while the session is at an announced address, and added to every report of it.
+    private volatile PrinterCondition? _addressChange;
+
     // Where the printer answered last: its saved address, or the one it announced after it got a new one.
     private volatile string? _host;
 
@@ -526,6 +529,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                     host, port, PrinterId, failure);
             }
 
+            _addressChange = null;
             if (!established)
             {
                 host = NextHost(host, savedHost);
@@ -546,10 +550,11 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 ? ReconnectDelay
                 : TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxReconnectDelay.Ticks));
 
-            _logger.LogDebug("Reconnecting to Bambu printer {PrinterId} in {DelaySeconds}s", PrinterId, delay.TotalSeconds);
+            var wait = RetryWait(delay, IsAnnounced(host, savedHost));
+            _logger.LogDebug("Reconnecting to Bambu printer {PrinterId} in {DelaySeconds}s", PrinterId, wait.TotalSeconds);
             try
             {
-                if (await _retryNow.WaitAsync(delay, cancellationToken).ConfigureAwait(false))
+                if (await _retryNow.WaitAsync(wait, cancellationToken).ConfigureAwait(false))
                 {
                     host = _retryHost ?? host;
                     delay = ReconnectDelay;
@@ -1085,9 +1090,21 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         }
     }
 
+    internal static PrinterCondition AddressChange(string host, int port, string savedHost) =>
+        new("connection.address_changed", PrinterSeverity.Info, $"The printer was found at {host}, but its saved address is {savedHost}.")
+        {
+            SuggestedAddress = port == DefaultPort ? host : $"{host}:{port}"
+        };
+
+    internal static PrinterTelemetry WithAddressChange(PrinterTelemetry report, PrinterCondition? change) =>
+        // Offline reports are resent when certificates change, and an outage has no address to suggest.
+        change is null || report.State == UniversalPrinterState.Offline ? report : report with { Conditions = [.. report.Conditions, change] };
+
     // A certificate that waits for the user is why there is no connection, so it replaces the reason of the attempt.
     private PrinterTelemetry WithCertificates(PrinterTelemetry report)
     {
+        report = WithAddressChange(report, _addressChange);
+
         var waiting = _certificates.Conditions;
         return waiting.Count == 0
             ? report
@@ -1237,6 +1254,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         _host = host;
         if (announced)
         {
+            _addressChange = AddressChange(host, port, _savedHost!);
             _logger.LogWarning(
                 "Bambu printer {PrinterId} answered at {Host}, the address it announced, instead of its saved address {SavedHost}; update the printer's address to keep it",
                 PrinterId, host, _savedHost);
@@ -1297,6 +1315,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     /// </summary>
     internal static string NextHost(string failedHost, string savedHost, string? announced) =>
         IsAnnounced(failedHost, savedHost) || announced is null ? savedHost : announced;
+
+    // An address not tried since the saved one failed needs no backoff; the saved address still gets it, which bounds
+    // the attempts when the announcement is wrong.
+    internal static TimeSpan RetryWait(TimeSpan backoff, bool tryingAnnounced) => tryingAnnounced ? ReconnectDelay : backoff;
 
     /// <summary>
     /// What to report after a failed attempt. Attempts alternate between the saved and the announced address, so the

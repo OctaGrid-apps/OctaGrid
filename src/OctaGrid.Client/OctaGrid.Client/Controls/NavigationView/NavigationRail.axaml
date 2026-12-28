@@ -1,4 +1,4 @@
-<Styles
+﻿<Styles
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:OctaGrid.Client.Controls"
@@ -104,7 +104,8 @@
                             Margin="0,-2,-4,0"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
-                            Fill="{DynamicResource NavigationRailAccentBrush}"
+                            Classes="rail-badge"
+                            Classes.warning="{Binding WarningBadgeHint, Converter={x:Static ObjectConverters.IsNotNull}}"
                             IsVisible="{Binding ShowBadge}" />
                     </Grid>
 
@@ -145,7 +146,15 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
         <Setter Property="IsVisible" Value="{Binding IsVisible}" />
-        <Setter Property="ToolTip.Tip" Value="{Binding EffectiveHeader}" />
+        <Setter Property="ToolTip.Tip" Value="{Binding ToolTipText}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTipText}" />
+    </Style>
+
+    <Style Selector="Ellipse.rail-badge">
+        <Setter Property="Fill" Value="{DynamicResource NavigationRailAccentBrush}" />
+    </Style>
+    <Style Selector="Ellipse.rail-badge.warning">
+        <Setter Property="Fill" Value="{DynamicResource Severity.Warning.Foreground}" />
     </Style>
 
     <!--  Hover state  -->

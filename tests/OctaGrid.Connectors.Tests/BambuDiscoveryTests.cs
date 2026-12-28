@@ -292,6 +292,37 @@ public class BambuDiscoveryTests
         Assert.Equal(expected, MqttClient.NextHost(failed, "192.168.1.102", announced));
     }
 
+    [Theory]
+    [InlineData(20, true, 5)]
+    [InlineData(20, false, 20)]
+    public void An_announced_address_is_tried_without_waiting_out_the_backoff(int backoff, bool tryingAnnounced, int expected)
+    {
+        Assert.Equal(TimeSpan.FromSeconds(expected), MqttClient.RetryWait(TimeSpan.FromSeconds(backoff), tryingAnnounced));
+    }
+
+    [Theory]
+    [InlineData(8883, "192.168.1.109")]
+    [InlineData(9000, "192.168.1.109:9000")]
+    public void A_session_at_an_announced_address_suggests_it_with_a_custom_port_kept(int port, string expected)
+    {
+        var condition = MqttClient.AddressChange("192.168.1.109", port, "192.168.1.101");
+
+        Assert.Equal(expected, condition.SuggestedAddress);
+        Assert.Equal(OctaGrid.Extensions.Models.PrinterSeverity.Info, condition.Severity);
+    }
+
+    [Theory]
+    [InlineData(OctaGrid.Extensions.Models.UniversalPrinterState.Idle, 1)]
+    [InlineData(OctaGrid.Extensions.Models.UniversalPrinterState.Offline, 0)]
+    public void An_offline_report_does_not_suggest_an_address(OctaGrid.Extensions.Models.UniversalPrinterState state, int expected)
+    {
+        var report = new OctaGrid.Extensions.Models.PrinterTelemetry(Guid.NewGuid()) { State = state };
+
+        var sent = MqttClient.WithAddressChange(report, MqttClient.AddressChange("192.168.1.109", 8883, "192.168.1.101"));
+
+        Assert.Equal(expected, sent.Conditions.Count);
+    }
+
     [Fact]
     public void A_host_at_an_announced_address_is_the_printer_only_if_its_certificate_names_the_serial()
     {

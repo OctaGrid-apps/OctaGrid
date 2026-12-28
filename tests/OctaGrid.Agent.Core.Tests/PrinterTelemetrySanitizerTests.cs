@@ -31,6 +31,18 @@ public class PrinterTelemetrySanitizerTests
         Assert.Equal(conditions, sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = conditions }).Conditions);
     }
 
+    [Theory]
+    [InlineData("192.168.1.109", true)]
+    [InlineData("192.168.1.109\n", false)]
+    public void A_suggested_address_is_kept_only_when_it_is_usable(string address, bool kept)
+    {
+        var condition = Condition("connection.address_changed", "Moved") with { SuggestedAddress = address };
+
+        var cleaned = Assert.Single(new PrinterTelemetrySanitizer().Sanitize(new PrinterTelemetry(Printer) { Conditions = [condition] }).Conditions);
+
+        Assert.Equal(kept ? address : null, cleaned.SuggestedAddress);
+    }
+
     [Fact]
     public void Conditions_are_trimmed_cut_and_deduplicated_keeping_the_most_serious()
     {

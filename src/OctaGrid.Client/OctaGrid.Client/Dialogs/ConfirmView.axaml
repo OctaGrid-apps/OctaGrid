@@ -41,7 +41,8 @@
                 Classes="primary"
                 Classes.danger="{Binding HasWarning}"
                 Command="{Binding ConfirmCommand}"
-                Content="{Binding ConfirmText}" />
+                Content="{Binding ConfirmText}"
+                IsVisible="{Binding HasConfirm}" />
         </StackPanel>
     </Grid>
 </UserControl>

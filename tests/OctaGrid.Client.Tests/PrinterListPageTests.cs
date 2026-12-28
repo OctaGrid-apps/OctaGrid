@@ -755,6 +755,190 @@ public class PrinterListPageTests
         Assert.Equal(cards[0].X, cards[2].X);
     }
 
+    [Fact]
+    public async Task The_page_knows_of_an_address_change_until_the_printer_stops_reporting_it()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("H2S", enabled: true, agentId: Agent);
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            await WatchedAsync();
+            Assert.False(vm.HasAddressChanges);
+
+            ReportAddress(printer, "192.168.1.109");
+            Assert.True(vm.HasAddressChanges);
+
+            Report(printer, UniversalPrinterState.Offline);
+            Assert.False(vm.HasAddressChanges);
+        });
+    }
+
+    [Theory]
+    [InlineData(true, true, "Update address", "Not now")]
+    [InlineData(true, false, "Edit printer", "Not now")]
+    [InlineData(false, false, "", "Close")]
+    public async Task The_address_dialog_offers_what_the_user_may_do(bool mayManage, bool mayExport, string confirm, string cancel)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("H2S", enabled: true, agentId: Agent);
+            _client.Change(printer, p => p with { Settings = new Dictionary<string, string> { ["url"] = "192.168.1.101" }, SecretKeys = ["apiKey"] });
+            Permission[] granted = [Permission.View, .. mayManage ? [Permission.ManagePrinters] : Array.Empty<Permission>(),
+                .. mayExport ? [Permission.ExportPrinterSecrets] : Array.Empty<Permission>()];
+            var vm = Page(As(granted));
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            await WatchedAsync();
+            ReportAddress(printer, "192.168.1.109");
+            ConfirmViewModel? shown = null;
+            vm.ShowAddressDialog = dialog =>
+            {
+                shown = dialog;
+                return Task.FromResult(false);
+            };
+
+            await vm.ShowAddressChangeCommand.ExecuteAsync(Row(vm, printer));
+
+            Assert.NotNull(shown);
+            Assert.Contains("H2S is saved with the address 192.168.1.101, but OctaGrid found it at 192.168.1.109.", shown.Message);
+            Assert.Equal(confirm, shown.ConfirmText);
+            Assert.Equal(cancel, shown.CancelText);
+            Assert.Null(_client.Updated);
+        });
+    }
+
+    [Fact]
+    public async Task Updating_the_address_changes_only_the_address_and_keeps_the_saved_secrets()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("H2S", enabled: true, agentId: Agent);
+            _client.Change(printer, p => p with
+            {
+                Settings = new Dictionary<string, string> { ["url"] = "192.168.1.101", ["serialNumber"] = "S1" },
+                SecretKeys = ["apiKey"],
+                Version = 7,
+            });
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            await WatchedAsync();
+            ReportAddress(printer, "192.168.1.109");
+            vm.ShowAddressDialog = _ => Task.FromResult(true);
+
+            await vm.ShowAddressChangeCommand.ExecuteAsync(Row(vm, printer));
+
+            var request = Assert.IsType<UpdatePrinterRequest>(_client.Updated);
+            Assert.Equal("192.168.1.109", request.Settings!["url"]);
+            Assert.Equal("S1", request.Settings["serialNumber"]);
+            Assert.Null(request.Secrets);
+            Assert.Equal(7, request.Version);
+            Assert.True(request.Enabled);
+        });
+    }
+
+    [Fact]
+    public async Task No_address_dialog_opens_once_the_found_address_is_saved()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("H2S", enabled: true, agentId: Agent);
+            _client.Change(printer, p => p with { Settings = new Dictionary<string, string> { ["url"] = "192.168.1.109" } });
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            await WatchedAsync();
+            ReportAddress(printer, "192.168.1.109");
+            var shown = false;
+            vm.ShowAddressDialog = _ => Task.FromResult(shown = true);
+
+            await vm.ShowAddressChangeCommand.ExecuteAsync(Row(vm, printer));
+
+            Assert.False(shown);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task No_address_dialog_opens_when_the_workspace_or_the_printer_changed_meanwhile(bool switchesWorkspace)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var printer = _client.Add("H2S", enabled: true, agentId: Agent);
+            var vm = Page();
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            await WatchedAsync();
+            ReportAddress(printer, "192.168.1.109");
+            var row = Row(vm, printer);
+            var shown = false;
+            vm.ShowAddressDialog = _ => Task.FromResult(shown = true);
+            var read = _client.HoldNextRead();
+            if (!switchesWorkspace)
+            {
+                // The row still shows the old connector: its change notification has not arrived.
+                _client.Change(printer, p => p with { Settings = new Dictionary<string, string> { ["serialNumber"] = "S2" }, Version = 2 });
+            }
+
+            var running = vm.ShowAddressChangeCommand.ExecuteAsync(row);
+            if (switchesWorkspace)
+            {
+                _appState.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Home" };
+            }
+
+            read.SetResult();
+            await running;
+
+            Assert.False(shown);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, "192.168.1.109")]
+    [InlineData(true, "192.168.1.101")]
+    public async Task The_edit_dialog_gets_the_found_address_only_while_the_printer_is_unchanged(bool changes, string expected)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            _catalog.Set(Agent, [Acme with { Settings = [new SettingField("url", "Address", SettingFieldType.Url)] }, Other]);
+            var printer = _client.Add("H2S", enabled: true, agentId: Agent);
+            _client.Change(printer, p => p with { Settings = new Dictionary<string, string> { ["url"] = "192.168.1.101" }, SecretKeys = ["apiKey"] });
+            var vm = Page(As(Permission.View, Permission.ManagePrinters));
+            await vm.LoadDataCommand.ExecuteAsync(null);
+            await WatchedAsync();
+            ReportAddress(printer, "192.168.1.109");
+            vm.ShowAddressDialog = _ =>
+            {
+                if (changes)
+                {
+                    _client.Change(printer, p => p with { Version = 2 });
+                }
+
+                return Task.FromResult(true);
+            };
+            string? entered = null;
+            vm.ShowEditDialog = editor =>
+            {
+                entered = editor.Item.Fields.Single(f => f.Key == "url").Value;
+                return Task.CompletedTask;
+            };
+
+            await vm.ShowAddressChangeCommand.ExecuteAsync(Row(vm, printer));
+
+            Assert.Equal(expected, entered);
+        });
+    }
+
+    private static void ReportAddress(Guid printerId, string address)
+    {
+        new MessageHandler().Handle(
+            new PrinterTelemetry(printerId)
+            {
+                State = UniversalPrinterState.Idle,
+                Conditions = [new PrinterCondition("connection.address_changed", PrinterSeverity.Info, "Moved.") { SuggestedAddress = address }],
+            },
+            sample: null);
+        Dispatcher.UIThread.RunJobs();
+    }
+
     private PrinterListViewModel Page(WorkspacePermissions? permissions = null) => new(
         _client,
         new PrinterPageTabsTests.RecordingNotifications(),
@@ -911,7 +1095,13 @@ public class PrinterListPageTests
 
         public Task<PrinterResponse> UpdateIdentityAsync(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<PrinterResponse> UpdatePrinterAsync(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public UpdatePrinterRequest? Updated { get; private set; }
+
+        public Task<PrinterResponse> UpdatePrinterAsync(Guid printerId, UpdatePrinterRequest request, CancellationToken cancellationToken)
+        {
+            Updated = request;
+            return Task.FromResult(_printers.Single(p => p.Id == printerId));
+        }
     }
 
     // Read only after the watcher's call has ended, so nothing here is shared between threads at the same time.

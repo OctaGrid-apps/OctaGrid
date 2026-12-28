@@ -182,6 +182,12 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
             _isLibraryAvailable = await _libraryClient.IsAvailableAsync(cancellationToken);
             OnPropertyChanged(nameof(IsLibraryVisible));
 
+            // Watches the printers from the start, for the dot on "Printers". A failure is logged by the page itself.
+            if (AppStateService.SelectedWorkspace is not null)
+            {
+                _ = PrintersPage.LoadDataCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
             // The designer has no overlay layer to show the dialog in, and nobody to answer it.
             if (!Avalonia.Controls.Design.IsDesignMode && !_appSettings.ClientSettings.IsSafetyDisclaimerAccepted)
             {

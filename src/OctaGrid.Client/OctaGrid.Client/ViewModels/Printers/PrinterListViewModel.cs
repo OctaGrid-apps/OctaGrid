@@ -102,6 +102,9 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
 
     private void UpdatePrinterCount() => PrinterCount = Printers.Count;
 
+    /// <summary>True when a printer was found somewhere else than its saved address.</summary>
+    public bool HasAddressChanges => Printers.Any(row => row.LiveState?.SuggestedAddress is not null);
+
     private PrinterListItem ToListItem(PrinterResponse printer)
     {
         var item = printer.ToPrinterListItem(_connectors?.Find(printer.AgentId, printer.ConnectorId));
@@ -125,6 +128,13 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         // What another agent or connector reported says nothing about the printer now.
         watched?.State.Dispose();
         var state = new WatchedPrinterState(printer.Id, _watcher);
+        state.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WatchedPrinterState.SuggestedAddress))
+            {
+                OnPropertyChanged(nameof(HasAddressChanges));
+            }
+        };
         _watched[printer.Id] = new WatchedPrinter(printer.AgentId, printer.ConnectorId, state);
         return state;
     }
@@ -138,6 +148,8 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
             watched.State.Dispose();
             _watched.Remove(printerId);
         }
+
+        OnPropertyChanged(nameof(HasAddressChanges));
     }
 
     private void RefreshConnectors()
@@ -273,7 +285,83 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
     }
 
     [RelayCommand]
-    private async Task EditPrinter(PrinterListItem printer, CancellationToken cancellationToken)
+    private Task EditPrinter(PrinterListItem printer, CancellationToken cancellationToken) =>
+        ShowEditDialogAsync(printer, newAddress: null, cancellationToken);
+
+    /// <summary>Explains that a printer was found at a new address, and saves that address if the user asks to.</summary>
+    [RelayCommand]
+    private async Task ShowAddressChange(PrinterListItem printer, CancellationToken cancellationToken)
+    {
+        if (printer.LiveState?.SuggestedAddress is not { } found)
+        {
+            return;
+        }
+
+        var workspaceId = _appState.GetWorkspaceId();
+        var saved = await _printersClient.GetPrinterAsync(workspaceId, printer.Id, cancellationToken);
+        // The finding belongs to the configuration the row showed.
+        if (_workspaceId != workspaceId || saved.Version != printer.Version)
+        {
+            return;
+        }
+
+        var connector = _connectors?.Find(saved.AgentId, saved.ConnectorId);
+        // The session reports the old finding until it restarts with the saved address.
+        if (PrinterDisplay.Address(connector, saved.Settings) == found)
+        {
+            return;
+        }
+
+        var canUpdate = Permissions.CanManagePrinters && connector is not null;
+        // Changing where saved secrets are sent takes entering them again, for a user who may not read them.
+        var mustEdit = !Permissions.CanExportPrinterSecrets && saved.SecretKeys is { Count: > 0 };
+
+        var dialog = new ConfirmViewModel(
+            $"{saved.Name} is saved with the address {PrinterDisplay.Address(connector, saved.Settings)}, but OctaGrid found it at {found}.\n\n"
+                + "It's connected now. Until you update the saved address, connecting can take longer.",
+            !canUpdate ? string.Empty : mustEdit ? "Edit printer" : "Update address",
+            cancelText: canUpdate ? "Not now" : "Close");
+        if (!await ShowAddressDialog(dialog) || !canUpdate || _workspaceId != workspaceId)
+        {
+            return;
+        }
+
+        if (mustEdit)
+        {
+            await ShowEditDialogAsync(printer, found, cancellationToken);
+            return;
+        }
+
+        _logger.LogInformation("Updating the address of printer {PrinterId} ('{PrinterName}')", saved.Id, saved.Name);
+        var settings = new Dictionary<string, string>([.. saved.Settings]) { [PrinterDisplay.AddressKey(connector)] = found };
+        try
+        {
+            _ = await _printersClient.UpdatePrinterAsync(
+                saved.Id, new UpdatePrinterRequest(saved.Name, saved.ConnectorId, settings, null, saved.Version, saved.Enabled), cancellationToken);
+            _notification.ShowSuccess(saved.Name, "Address updated.");
+        }
+        catch (ConflictException)
+        {
+            await ReloadRowAsync(saved.Id);
+            throw;
+        }
+    }
+
+    /// <summary>Shows the dialog about a changed address. Replaced in tests, where no one closes a dialog.</summary>
+    internal Func<ConfirmViewModel, Task<bool>> ShowAddressDialog
+    {
+        get => field ??= async dialog => await this.ShowOverlayDialogAsync("Printer address changed", dialog) == true;
+        set;
+    }
+
+    /// <summary>Shows the dialog that edits a printer. Replaced in tests, where no one closes a dialog.</summary>
+    internal Func<EditPrinterViewModel, Task> ShowEditDialog
+    {
+        get => field ??= async editor => await this.ShowOverlayDialogAsync("Edit printer", editor);
+        set;
+    }
+
+    private async Task ShowEditDialogAsync(PrinterListItem printer, string? newAddress, CancellationToken cancellationToken)
     {
         var workspaceId = _appState.GetWorkspaceId();
         // The rows do not know which secrets are saved.
@@ -294,7 +382,17 @@ public partial class PrinterListViewModel : ViewModelBase, IDialogParticipant
         }), workspaceId, _printerCommands, _connectors, _loggerFactory.CreateLogger<EditPrinterViewModel>(),
             Printers.ToList(), Permissions, saved.AgentId, _watcher, SaveAsync);
 
-        await this.ShowOverlayDialogAsync("Edit printer", printerViewModel);
+        // Set after the dialog took note of the saved values, so closing it asks about the unsaved address.
+        if (newAddress is not null && saved.Version == printer.Version)
+        {
+            var key = PrinterDisplay.AddressKey(_connectors?.Find(saved.AgentId, saved.ConnectorId));
+            if (printerViewModel.Item.Fields.FirstOrDefault(f => f.Key == key) is { } field)
+            {
+                field.Value = newAddress;
+            }
+        }
+
+        await ShowEditDialog(printerViewModel);
 
         async Task SaveAsync(Printer result, CancellationToken cancellationToken)
         {
