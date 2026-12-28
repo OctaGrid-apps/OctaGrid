@@ -85,13 +85,13 @@
                                     <TextBox
                                         VerticalAlignment="Center"
                                         IsVisible="{Binding IsEditing}"
+                                        KeyDown="OnNameBoxKeyDown"
                                         Loaded="OnNameBoxLoaded"
                                         MaxLength="100"
                                         PlaceholderText="Dashboard name"
                                         PropertyChanged="OnNameBoxPropertyChanged"
                                         Text="{Binding EditName}">
                                         <TextBox.KeyBindings>
-                                            <KeyBinding Command="{Binding SaveCommand}" Gesture="Enter" />
                                             <KeyBinding Command="{Binding CancelEditCommand}" Gesture="Escape" />
                                         </TextBox.KeyBindings>
                                     </TextBox>

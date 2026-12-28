@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using OctaGrid.Client.Controls.Dialogs;
 using OctaGrid.Client.ViewModels;
 
 namespace OctaGrid.Client.Dialogs;
@@ -16,6 +18,18 @@ public partial class ManageDashboardsView : UserControl
 
     private void OnNameBoxLoaded(object? sender, RoutedEventArgs e) => StartNaming(sender);
 
+    // Not a KeyBinding: those run before the key event, so a repeat that the dialog ignores would still save.
+    private void OnNameBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e is { Key: Key.Enter, KeyModifiers: KeyModifiers.None }
+            && sender is TextBox { DataContext: DashboardItemViewModel item }
+            && item.SaveCommand.CanExecute(null))
+        {
+            e.Handled = true;
+            item.SaveCommand.Execute(null);
+        }
+    }
+
     private void OnNameBoxPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
         if (e.Property == IsVisibleProperty)
@@ -29,6 +43,12 @@ public partial class ManageDashboardsView : UserControl
     {
         if (sender is TextBox { IsEffectivelyVisible: true } box)
         {
+            // Enter on the Rename button opens the box, and its repeats would save the name.
+            if (TopLevel.GetTopLevel(box) is { } topLevel)
+            {
+                OverlayDialog.IgnoreHeldKeys(topLevel);
+            }
+
             box.Focus();
             box.SelectAll();
         }

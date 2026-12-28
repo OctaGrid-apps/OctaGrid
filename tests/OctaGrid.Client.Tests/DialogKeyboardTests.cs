@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Messaging;
@@ -813,6 +816,116 @@ public class DialogKeyboardTests
 
         Assert.False(dashboards.Items[0].IsEditing);
         Assert.False(answer.IsCompleted);
+        return Task.CompletedTask;
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_focus_returns_to_the_button_whose_menu_opened_the_dialog(bool fromSubmenu) => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var choice = new MenuItem { Header = "Delete" };
+        choice.Click += (_, _) => _ = page.Participant.ShowOverlayDialogAsync("Delete file", new ConfirmViewModel("Delete it?", "Delete"));
+        var entry = fromSubmenu ? new MenuItem { Header = "More", Items = { choice } } : choice;
+        page.Opener.Flyout = new MenuFlyout { Items = { entry } };
+
+        page.Press(Key.Enter);
+        entry.Focus();
+        if (fromSubmenu)
+        {
+            page.Press(Key.Right);
+            choice.Focus();
+        }
+
+        Assert.Same(choice, page.Focused);
+        page.Press(Key.Enter);
+        Assert.Single(page.Dialogs);
+
+        page.Press(Key.Escape);
+        Assert.Empty(page.Dialogs);
+        Assert.Same(page.Opener, page.Focused);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task The_focus_returns_to_the_control_whose_context_menu_opened_the_dialog() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var choice = new MenuItem { Header = "Delete" };
+        choice.Click += (_, _) => _ = page.Participant.ShowOverlayDialogAsync("Delete file", new ConfirmViewModel("Delete it?", "Delete"));
+        var menu = new ContextMenu { Items = { choice } };
+        ((StackPanel)page.Opener.Parent!).ContextMenu = menu;
+
+        menu.Open(page.Opener.Parent as Control);
+        Page.Settle();
+        choice.Focus();
+        page.Press(Key.Enter);
+        Assert.Single(page.Dialogs);
+
+        page.Press(Key.Escape);
+        Assert.Empty(page.Dialogs);
+        Assert.Same(page.Opener, page.Focused);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task The_focus_returns_to_the_menu_button_of_a_right_clicked_row_and_not_to_its_first_button() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var choice = new MenuItem { Header = "Delete" };
+        choice.Click += (_, _) => _ = page.Participant.ShowOverlayDialogAsync("Delete file", new ConfirmViewModel("Delete it?", "Delete"));
+        var more = new Button { Content = "More", Flyout = new MenuFlyout { Items = { choice } } };
+        var row = new Border
+        {
+            Background = Brushes.Transparent,
+            Height = 60,
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Button { Content = "Print" }, more } },
+        };
+        RowActions.SetMenuButton(row, more);
+        ((StackPanel)page.Opener.Parent!).Children.Add(row);
+        Page.Settle();
+
+        var window = (Window)TopLevel.GetTopLevel(row)!;
+        var point = row.TranslatePoint(new Point(row.Bounds.Width - 20, 30), window)!.Value;
+        window.MouseDown(point, MouseButton.Right);
+        window.MouseUp(point, MouseButton.Right);
+        Page.Settle();
+        Assert.True(more.Flyout.IsOpen);
+
+        choice.Focus();
+        page.Press(Key.Enter);
+        Assert.Single(page.Dialogs);
+
+        page.Press(Key.Escape);
+        Assert.Empty(page.Dialogs);
+        Assert.Same(more, page.Focused);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_held_enter_on_rename_does_not_save_the_name_but_a_new_press_does() => HeadlessUi.RunAsync(() =>
+    {
+        using var page = new Page();
+        var dashboards = new ManageDashboardsViewModel(
+            new DesignOctaGridClient(), Guid.NewGuid(), [new DashboardResponse(Guid.NewGuid(), "Main", DashboardType.List, true, 1)]);
+        _ = page.Participant.ShowOverlayDialogAsync("Manage dashboards", dashboards);
+        Page.Settle();
+        var row = dashboards.Items[0];
+        page.Dialogs[0].GetVisualDescendants().OfType<Button>().Single(b => b.Command == row.RenameCommand).Focus();
+        var saves = 0;
+        row.SaveCommand.PropertyChanged += (_, e) => saves += e.PropertyName == nameof(row.SaveCommand.ExecutionTask) ? 1 : 0;
+
+        page.Hold(Key.Enter);
+        Assert.IsType<TextBox>(page.Focused);
+        page.Hold(Key.Enter);
+        page.Hold(Key.Enter);
+        Assert.Equal(0, saves);
+        Assert.True(row.IsEditing);
+
+        page.Release(Key.Enter);
+        page.Press(Key.Enter);
+        Assert.NotEqual(0, saves);
         return Task.CompletedTask;
     });
 

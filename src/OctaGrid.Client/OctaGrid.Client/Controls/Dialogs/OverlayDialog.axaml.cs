@@ -17,8 +17,7 @@ namespace OctaGrid.Client.Controls.Dialogs;
 /// This control provides:
 /// - An optional semi-transparent overlay background (black with 50% opacity by default)
 /// - A header area (inherited from HeaderedContentControl)
-/// - Dialog command buttons (OK, Cancel, Yes/No, etc.)
-/// - Keyboard shortcuts (Enter = default button, Escape = cancel button, or <see cref="IDismissibleDialog"/> content)
+/// - Esc to dismiss <see cref="IDismissibleDialog"/> content
 /// - The keyboard focus while it is open, given back when it closes
 ///
 /// It works with the TaskCompletionSource to support await/async dialog patterns,
@@ -77,16 +76,6 @@ public partial class OverlayDialog : HeaderedContentControl
     }
 
     /// <summary>
-    /// Gets or sets the array of dialog commands that appear as buttons.
-    ///
-    /// Each command in this array typically renders as a button in the dialog's
-    /// footer. The command's Caption becomes the button text, and clicking it
-    /// executes the command, which may close the dialog with a specific result.
-    /// </summary>
-    [GeneratedStyledProperty]
-    public partial DialogCommand[] DialogCommands { get; set; }
-
-    /// <summary>
     /// Gets or sets the brush used to draw the overlay background.
     ///
     /// This fills the area behind the dialog content, dimming the main UI
@@ -101,13 +90,9 @@ public partial class OverlayDialog : HeaderedContentControl
     /// <summary>
     /// Closes the dialog and returns the specified result to the awaiter.
     ///
-    /// When the user clicks a button (or presses Enter/Escape), this method is called
-    /// to complete the dialog's associated task with the given result value.
-    ///
-    /// Example: Clicking "Cancel" might call Close(DialogResult.Cancel).
     /// Closing a dialog that is already closed does nothing.
     /// </summary>
-    /// <param name="result">The value to return when the dialog completes (e.g., DialogResult.OK)</param>
+    /// <param name="result">The value to return when the dialog completes</param>
     public void Close(object? result)
     {
         _tcs.TrySetResult(result);
@@ -126,7 +111,7 @@ public partial class OverlayDialog : HeaderedContentControl
 
         _previousFocus = IsFocusNowhere(_topLevel)
             ? PendingFocus(_topLevel)
-            : _topLevel.FocusManager?.GetFocusedElement() as InputElement;
+            : OutsidePopups(_topLevel.FocusManager?.GetFocusedElement() as InputElement);
 
         IgnoreHeldKeys(_topLevel);
         _topLevel.AddHandler(KeyDownEvent, OnTopLevelPreviewKeyDown, RoutingStrategies.Tunnel);
@@ -214,7 +199,11 @@ public partial class OverlayDialog : HeaderedContentControl
         }
     }
 
-    private static void IgnoreHeldKeys(TopLevel window)
+    /// <summary>
+    /// Ignores the keys that are held now until they are released, because their repeats were not meant for what takes
+    /// the focus next.
+    /// </summary>
+    internal static void IgnoreHeldKeys(TopLevel window)
     {
         if (window.GetValue(HeldKeysProperty) is { } keys)
         {
@@ -225,6 +214,27 @@ public partial class OverlayDialog : HeaderedContentControl
     private static InputElement? PendingFocus(TopLevel window) =>
         window.GetValue(PendingFocusProperty) is { } pending && pending.TryGetTarget(out var element) ? element : null;
 
+    // A menu item is gone once its menu closes, so the focus has to return to the control that opened the menu.
+    private static InputElement? OutsidePopups(InputElement? focused)
+    {
+        var result = focused;
+        for (StyledElement? element = focused; element is not null; element = element.Parent)
+        {
+            if (element is Popup popup)
+            {
+                var owner = popup.PlacementTarget ?? popup.Parent as Control;
+
+                // A right-clicked row shows the menu of its button at the pointer, so the popup knows only the row.
+                result = (owner is null ? null : RowActions.GetMenuButton(owner) ?? owner) ?? result;
+            }
+        }
+
+        // The owner of a context menu can be a panel around the control that had the focus.
+        return result is { Focusable: false }
+            ? FocusManager.FindFirstFocusableElement(result) as InputElement ?? result
+            : result;
+    }
+
     // Shows the focus ring only to a user who is already navigating with the keyboard.
     private static NavigationMethod MethodFor(InputElement? previous) =>
         previous is not null && previous.Classes.Contains(":focus-visible") ? NavigationMethod.Tab : NavigationMethod.Unspecified;
@@ -232,7 +242,7 @@ public partial class OverlayDialog : HeaderedContentControl
     private void FocusContent()
     {
         // A dialog that Esc cannot dismiss needs a deliberate answer, so none of its buttons is one key press away.
-        var first = Content is IDismissibleDialog || DialogCommands is { Length: > 0 }
+        var first = Content is IDismissibleDialog
             ? FocusManager.FindFirstFocusableElement(this) as InputElement
             : null;
         (first ?? this).Focus(MethodFor(_previousFocus));
@@ -265,41 +275,18 @@ public partial class OverlayDialog : HeaderedContentControl
     // Runs after the focused control, so one that uses the key itself, such as an open dropdown, keeps it.
     private void OnTopLevelKeyDown(object? sender, KeyEventArgs e)
     {
-        if (!IsTopmost || e.KeyModifiers != KeyModifiers.None)
+        if (IsTopmost && e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None })
         {
-            return;
-        }
-
-        switch (e.Key)
-        {
-            case Key.Escape:
-                // Handled before the dialog closes: the one beneath it is topmost from then on and gets this event too.
-                e.Handled = true;
-                Dismiss();
-                break;
-
-            case Key.Enter when DialogCommands?.SingleOrDefault(x => x.IsDefault) is { } command:
-                e.Handled = true;
-                command.Execute(null);
-                break;
+            // Handled before the dialog closes: the one beneath it is topmost from then on and gets this event too.
+            e.Handled = true;
+            Dismiss();
         }
     }
 
     private async void Dismiss()
     {
         // Until the content's view is shown, the content cannot find the dialog to close.
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        if (Content is not IDismissibleDialog content)
-        {
-            DialogCommands?.SingleOrDefault(x => x.IsCancel)?.Execute(null);
-            return;
-        }
-
-        if (!content.CanDismiss)
+        if (!IsLoaded || Content is not IDismissibleDialog { CanDismiss: true } content)
         {
             return;
         }
@@ -351,37 +338,13 @@ public partial class OverlayDialog : HeaderedContentControl
     private static bool IsFocusNowhere(TopLevel topLevel) =>
         topLevel.FocusManager?.GetFocusedElement() is not { } focused || focused == topLevel;
 
-    /// <summary>
-    /// Responds to changes in any Avalonia property, especially DialogCommands.
-    ///
-    /// When the DialogCommands property is set (e.g., when the dialog is initialized),
-    /// this method wires up internal command executors so that each DialogCommand
-    /// can close the dialog with the appropriate result when clicked.
-    ///
-    /// Without this wiring, the command buttons would appear but not actually close
-    /// the dialog — the internal executor links the command execution to the Close() method.
-    /// </summary>
-    /// <param name="change">Contains details about which property changed and its old/new values</param>
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    {
-        base.OnPropertyChanged(change);
-
-        // Add internal command executors to the dialog commands. Otherwise, the buttons won't work.
-        if (change.Property == DialogCommandsProperty)
-        {
-            foreach (var command in DialogCommands)
-            {
-                command.InternalCommandExecutor = Close;
-            }
-        }
-    }
-
     private sealed class HeldKeys
     {
         public HashSet<Key> Down { get; } = [];
 
         /// <summary>
-        /// Keys that were down when a dialog opened or closed. Their repeats were not meant for what has the focus now.
+        /// Keys that were down when a dialog opened or closed, or when a name box opened in one. Their repeats were not
+        /// meant for what has the focus now.
         /// </summary>
         public HashSet<Key> Ignored { get; } = [];
     }
