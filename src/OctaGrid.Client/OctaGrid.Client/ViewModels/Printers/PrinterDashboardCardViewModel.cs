@@ -242,6 +242,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     private void HandlePrinterTelemetry(object recipient, PrinterTelemetryData message)
     {
         Item.ShowTemperatures(MainTemperatures.Of(message.Value));
+        Item.ShowFilaments(message.Value.FilamentUnits);
 
         var sensors = ChartSensor.From(message.Value);
         if (!sensors.SequenceEqual(Sensors))

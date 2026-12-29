@@ -35,6 +35,9 @@ public sealed class PrinterTelemetrySanitizer
     /// <item>Spools: entries without an id or a type, with one that is too long, or repeating an earlier id are dropped, but
     /// an empty type stays: it is not set; a colour that is not six hex digits becomes null; at most <see cref="PrinterTelemetryLimits.MaxSpools"/>. Null stays
     /// null: the spools are not known.</item>
+    /// <item>Filament units: entries without a name or slot list are dropped, as are slots that are null or have a
+    /// number below 1; names and types are length-limited and a colour that is not six hex digits becomes null; at most
+    /// <see cref="PrinterTelemetryLimits.MaxFilamentUnits"/> units of <see cref="PrinterTelemetryLimits.MaxSlotsPerUnit"/> slots.</item>
     /// </list>
     /// All lists are always copied into lists of the host's own, so a connector that changes its lists after sending
     /// cannot change what was sent. Returns the same instance only when the spools are not known
@@ -48,7 +51,8 @@ public sealed class PrinterTelemetrySanitizer
         var hasTools = telemetry.Tools is not { Count: 0 };
         var hasTemperatures = telemetry.Temperatures is not { Count: 0 };
         var hasSpools = telemetry.Spools is not null;
-        if (!hasConditions && !hasTools && !hasTemperatures && !hasSpools)
+        var hasFilaments = telemetry.FilamentUnits is not { Count: 0 };
+        if (!hasConditions && !hasTools && !hasTemperatures && !hasSpools && !hasFilaments)
         {
             return telemetry;
         }
@@ -59,7 +63,15 @@ public sealed class PrinterTelemetrySanitizer
         var tools = hasTools ? CleanTools(telemetry.Tools) : [];
         var temperatures = hasTemperatures ? CleanTemperatures(telemetry.Temperatures, tools) : [];
         var spools = hasSpools ? CleanSpools(telemetry.Spools!) : null;
-        return telemetry with { Conditions = conditions, Tools = tools, Temperatures = temperatures, Spools = spools };
+        var filaments = hasFilaments ? CleanFilaments(telemetry.FilamentUnits) : [];
+        return telemetry with
+        {
+            Conditions = conditions,
+            Tools = tools,
+            Temperatures = temperatures,
+            Spools = spools,
+            FilamentUnits = filaments
+        };
     }
 
     // The type is dropped rather than cut, as the id is: a start sends both back, and the connector compares them.
@@ -88,6 +100,22 @@ public sealed class PrinterTelemetrySanitizer
 
         return [.. cleaned];
     }
+
+    private FilamentUnit[] CleanFilaments(IReadOnlyList<FilamentUnit>? units) =>
+    [
+        .. (units ?? [])
+            .Where(u => u?.Slots is not null && !string.IsNullOrWhiteSpace(u.Name))
+            .Take(Limits.MaxFilamentUnits)
+            .Select(u => new FilamentUnit(
+                CleanName(u.Name)!,
+                [
+                    .. u.Slots.Where(s => s is { Number: > 0 }).Take(Limits.MaxSlotsPerUnit).Select(s => s with
+                    {
+                        Type = CleanName(s.Type),
+                        Color = s.Color is { Length: 6 } color && color.All(char.IsAsciiHexDigit) ? color : null,
+                    }),
+                ])),
+    ];
 
     private PrinterTool[] CleanTools(IReadOnlyList<PrinterTool>? tools)
     {

@@ -369,4 +369,108 @@ public class BambuSpoolTests
         Assert.True(BambuFilamentMatcher.IsAsShown(shown, Describe(H2DRecoloured, plate), fileOnly: true));
         Assert.False(BambuFilamentMatcher.IsAsShown(shown, Describe(H2DIdle, Plate(Filament(1, "PLA", nozzle: 1))), fileOnly: true));
     }
+
+    private static IReadOnlyList<FilamentUnit> Units(params string[] reports)
+    {
+        var mapper = new BambuReportMapper(Guid.NewGuid());
+        foreach (var report in reports)
+        {
+            mapper.Apply(Print(report));
+        }
+
+        return mapper.Snapshot().FilamentUnits;
+    }
+
+    [Fact]
+    public void No_filament_units_are_listed_before_a_report_describes_them()
+    {
+        Assert.Empty(Units());
+    }
+
+    [Fact]
+    public void Each_unit_lists_every_slot_and_marks_the_empty_ones()
+    {
+        var units = Units(H2SLoaded);
+
+        Assert.Equal(["AMS A", "External spool"], units.Select(u => u.Name));
+        Assert.Equal([1, 2, 3, 4], units[0].Slots.Select(s => s.Number));
+        Assert.Equal([true, false, true, false], units[0].Slots.Select(s => s.HasSpool));
+        Assert.Equal(["PETG", null, "PETG", null], units[0].Slots.Select(s => s.Type));
+        Assert.Equal(["161616", null, "FFFFFF", null], units[0].Slots.Select(s => s.Color));
+    }
+
+    [Fact]
+    public void A_printer_with_two_nozzles_names_each_units_nozzle_and_lists_both_holders()
+    {
+        var units = Units(H2DIdle);
+
+        Assert.Equal(["AMS A (right nozzle)", "External spool (left)", "External spool (right)"], units.Select(u => u.Name));
+        Assert.Null(Assert.Single(units[2].Slots).Color);
+    }
+
+    [Fact]
+    public void Several_AMS_units_are_listed_in_order()
+    {
+        const string two = """
+            {"ams": {"ams": [{"id": "1", "tray": [{"id": "0", "tray_type": "ABS", "tray_color": "000000FF"}]}, {"id": "0", "tray": [{"id": "3", "tray_type": "PLA", "tray_color": "FF0000FF"}]}], "ams_exist_bits": "3", "tray_exist_bits": "18"}}
+            """;
+
+        var units = Units(two);
+
+        Assert.Equal(["AMS A", "AMS B"], units.Select(u => u.Name));
+        Assert.Equal("PLA", units[0].Slots[3].Type);
+        Assert.Equal("ABS", units[1].Slots[0].Type);
+    }
+
+    [Fact]
+    public void A_spool_whose_type_was_cleared_keeps_its_slot_occupied()
+    {
+        var slot = Units(H2SCleared)[0].Slots[0];
+
+        Assert.Equal(new FilamentSlot(1, HasSpool: true), slot);
+    }
+
+    [Theory]
+    [InlineData("""{"id": "0"}""")]
+    [InlineData("""{"id": "0", "state": 0}""")]
+    [InlineData("""{"id": "0", "state": 10}""")]
+    public void An_AMS_HT_slot_is_listed_and_empties_when_its_spool_is_taken_out(string emptied)
+    {
+        const string loaded = """
+            {"ams": {"ams": [{"id": "128", "tray": [{"id": "0", "tray_type": "PA-CF", "tray_color": "112233FF", "state": 11}]}]}}
+            """;
+        var mapper = new BambuReportMapper(Guid.NewGuid());
+        mapper.Apply(Print(loaded));
+        var unit = Assert.Single(mapper.Snapshot().FilamentUnits);
+        Assert.Equal("AMS HT A", unit.Name);
+        Assert.Equal("PA-CF", Assert.Single(unit.Slots).Type);
+
+        var changed = mapper.Apply(Print("""{"ams": {"ams": [{"id": "128", "tray": [TRAY]}]}}""".Replace("TRAY", emptied)));
+
+        Assert.True(changed);
+        Assert.False(Assert.Single(mapper.Snapshot().FilamentUnits[0].Slots).HasSpool);
+    }
+
+    [Fact]
+    public void An_AMS_HT_spool_whose_type_was_cleared_keeps_its_slot_occupied()
+    {
+        var units = Units("""{"ams": {"ams": [{"id": "128", "tray": [{"id": "0", "tray_type": "", "tray_color": "FFFFFF00", "state": 27}]}]}}""");
+
+        Assert.Equal(new FilamentSlot(1, HasSpool: true), Assert.Single(Assert.Single(units).Slots));
+    }
+
+    [Fact]
+    public void An_AMS_HT_is_no_longer_shown_after_a_report_without_any_unit_and_returns_when_it_is_listed_again()
+    {
+        const string attached = """{"ams": {"ams": [{"id": "128", "tray": [{"id": "0", "tray_type": "PLA", "state": 11}]}]}}""";
+        const string none = """{"ams": {"ams": [], "ams_exist_bits": "0"}}""";
+
+        Assert.Empty(Units(attached, none));
+        Assert.Equal("AMS HT A", Assert.Single(Units(attached, none, attached)).Name);
+
+        var tracker = new BambuAmsTracker();
+        tracker.Apply(Print(attached));
+        tracker.Apply(Print(none));
+        Assert.True(tracker.Loaded.HasAmsHt);
+    }
 }

@@ -53,3 +53,37 @@ static OctaGrid.Extensions.Models.SpoolChoice.operator !=(OctaGrid.Extensions.Mo
 static OctaGrid.Extensions.Models.SpoolChoice.operator ==(OctaGrid.Extensions.Models.SpoolChoice? left, OctaGrid.Extensions.Models.SpoolChoice? right) -> bool
 OctaGrid.Extensions.Models.PrintPlate.NeedsSpools.get -> bool
 OctaGrid.Extensions.Models.PrintPlate.NeedsSpools.init -> void
+OctaGrid.Extensions.Models.FilamentSlot
+OctaGrid.Extensions.Models.FilamentSlot.<Clone>$() -> OctaGrid.Extensions.Models.FilamentSlot!
+OctaGrid.Extensions.Models.FilamentSlot.Color.get -> string?
+OctaGrid.Extensions.Models.FilamentSlot.Color.init -> void
+OctaGrid.Extensions.Models.FilamentSlot.Deconstruct(out int Number, out bool HasSpool) -> void
+OctaGrid.Extensions.Models.FilamentSlot.Equals(OctaGrid.Extensions.Models.FilamentSlot? other) -> bool
+OctaGrid.Extensions.Models.FilamentSlot.FilamentSlot(int Number, bool HasSpool) -> void
+OctaGrid.Extensions.Models.FilamentSlot.HasSpool.get -> bool
+OctaGrid.Extensions.Models.FilamentSlot.HasSpool.init -> void
+OctaGrid.Extensions.Models.FilamentSlot.Number.get -> int
+OctaGrid.Extensions.Models.FilamentSlot.Number.init -> void
+OctaGrid.Extensions.Models.FilamentSlot.Type.get -> string?
+OctaGrid.Extensions.Models.FilamentSlot.Type.init -> void
+OctaGrid.Extensions.Models.FilamentUnit
+OctaGrid.Extensions.Models.FilamentUnit.<Clone>$() -> OctaGrid.Extensions.Models.FilamentUnit!
+OctaGrid.Extensions.Models.FilamentUnit.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.FilamentSlot!>! Slots) -> void
+OctaGrid.Extensions.Models.FilamentUnit.Equals(OctaGrid.Extensions.Models.FilamentUnit? other) -> bool
+OctaGrid.Extensions.Models.FilamentUnit.FilamentUnit(string! Name, System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.FilamentSlot!>! Slots) -> void
+OctaGrid.Extensions.Models.FilamentUnit.Name.get -> string!
+OctaGrid.Extensions.Models.FilamentUnit.Name.init -> void
+OctaGrid.Extensions.Models.FilamentUnit.Slots.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.FilamentSlot!>!
+OctaGrid.Extensions.Models.FilamentUnit.Slots.init -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.FilamentUnits.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.FilamentUnit!>!
+OctaGrid.Extensions.Models.PrinterTelemetry.FilamentUnits.init -> void
+override OctaGrid.Extensions.Models.FilamentSlot.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.FilamentSlot.GetHashCode() -> int
+override OctaGrid.Extensions.Models.FilamentSlot.ToString() -> string!
+override OctaGrid.Extensions.Models.FilamentUnit.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.FilamentUnit.GetHashCode() -> int
+override OctaGrid.Extensions.Models.FilamentUnit.ToString() -> string!
+static OctaGrid.Extensions.Models.FilamentSlot.operator !=(OctaGrid.Extensions.Models.FilamentSlot? left, OctaGrid.Extensions.Models.FilamentSlot? right) -> bool
+static OctaGrid.Extensions.Models.FilamentSlot.operator ==(OctaGrid.Extensions.Models.FilamentSlot? left, OctaGrid.Extensions.Models.FilamentSlot? right) -> bool
+static OctaGrid.Extensions.Models.FilamentUnit.operator !=(OctaGrid.Extensions.Models.FilamentUnit? left, OctaGrid.Extensions.Models.FilamentUnit? right) -> bool
+static OctaGrid.Extensions.Models.FilamentUnit.operator ==(OctaGrid.Extensions.Models.FilamentUnit? left, OctaGrid.Extensions.Models.FilamentUnit? right) -> bool

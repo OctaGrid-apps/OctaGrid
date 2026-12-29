@@ -96,8 +96,8 @@ internal sealed class BambuAmsTracker
     private const int ExternalTrayId = 254;
 
     // AMS HT units report ids from 128 with one slot each. How the start command addresses them is not known yet,
-    // so their spools are not offered for matching; they are only counted, so the AMS is never turned off as if
-    // there were none.
+    // so their spools are shown but not offered for matching; the units are counted, so the AMS is never turned off
+    // as if there were none.
     private const int FirstHtUnitId = 128;
 
     // The external holders of a printer with two nozzles, by the id the report and the start command use.
@@ -109,8 +109,12 @@ internal sealed class BambuAmsTracker
     private readonly SortedDictionary<int, SortedDictionary<int, (string Type, string Color)>> _units = [];
 
     // Kept for the session: no report is known to say an AMS HT was detached.
-    private readonly SortedSet<int> _htUnits = [];
+    private readonly SortedDictionary<int, (string Type, string Color)?> _htUnits = [];
     private (string Type, string Color)? _external;
+
+    // HT units a report without any unit no longer showed. They stay counted above, so that only what is displayed
+    // changes, not how a print starts.
+    private readonly HashSet<int> _hiddenHtUnits = [];
 
     // By holder id. Used once a report has listed several holders.
     private readonly SortedDictionary<int, (string Type, string Color)> _holders = [];
@@ -140,6 +144,11 @@ internal sealed class BambuAmsTracker
                 foreach (var unit in units.EnumerateArray())
                 {
                     changed |= ApplyUnit(unit, trayBits);
+                }
+
+                if (units.GetArrayLength() == 0 && TryGetBits(ams, "ams_exist_bits", out var present) && present == 0)
+                {
+                    _hiddenHtUnits.UnionWith(_htUnits.Keys);
                 }
             }
 
@@ -223,6 +232,48 @@ internal sealed class BambuAmsTracker
         return true;
     }
 
+    /// <summary>Every slot of every unit and external holder, the empty ones included, for the telemetry.</summary>
+    public IReadOnlyList<FilamentUnit> Units()
+    {
+        var units = new List<FilamentUnit>();
+        foreach (var (unitId, slots) in _units)
+        {
+            var side = _severalHolders && _nozzleOfUnit.TryGetValue(unitId, out var nozzle)
+                ? nozzle == 0 ? " (right nozzle)" : " (left nozzle)"
+                : string.Empty;
+            units.Add(new FilamentUnit(
+                $"AMS {Letter(unitId)}{side}",
+                [.. Enumerable.Range(0, 4).Select(s => Slot(s + 1, slots.TryGetValue(s, out var spool) ? spool : null))]));
+        }
+
+        units.AddRange(_htUnits.Where(u => !_hiddenHtUnits.Contains(u.Key)).Select(u => new FilamentUnit($"AMS HT {Letter(u.Key - FirstHtUnitId)}", [Slot(1, u.Value)])));
+
+        if (_severalHolders)
+        {
+            units.Add(Holder("External spool (left)", LeftHolderId));
+            units.Add(Holder("External spool (right)", RightHolderId));
+        }
+        else if (_holdersKnown)
+        {
+            units.Add(new FilamentUnit("External spool", [Slot(1, _external)]));
+        }
+
+        return units;
+
+        FilamentUnit Holder(string name, int id) =>
+            new(name, [Slot(1, _holders.TryGetValue(id, out var spool) ? spool : null)]);
+
+        static string Letter(int index) =>
+            index is >= 0 and < 26 ? ((char)('A' + index)).ToString() : index.ToString(CultureInfo.InvariantCulture);
+
+        static FilamentSlot Slot(int number, (string Type, string Color)? spool) =>
+            new(number, spool is not null)
+            {
+                Type = spool?.Type is { Length: > 0 } type ? type : null,
+                Color = spool?.Color is { Length: > 0 } color ? color : null,
+            };
+    }
+
     private bool ApplyHolder(JsonElement holder)
     {
         if (holder.ValueKind != JsonValueKind.Object || !TryGetInt(holder, "id", out var id) || id is not (LeftHolderId or RightHolderId)
@@ -268,7 +319,7 @@ internal sealed class BambuAmsTracker
 
         if (unitId >= FirstHtUnitId)
         {
-            return _htUnits.Add(unitId);
+            return ApplyHtUnit(unit, unitId);
         }
 
         if (!_units.TryGetValue(unitId, out var slots))
@@ -317,6 +368,30 @@ internal sealed class BambuAmsTracker
         return true;
     }
 
+    // An HT unit has one slot. No existence bit is known for it, so its tray alone says when it was emptied.
+    private bool ApplyHtUnit(JsonElement unit, int unitId)
+    {
+        var added = _htUnits.TryAdd(unitId, null);
+        _hiddenHtUnits.Remove(unitId);
+        if (unit.TryGetProperty("tray", out var trays) && trays.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var tray in trays.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.Object))
+            {
+                if (TryReadSpool(tray, out var spool))
+                {
+                    _htUnits[unitId] = spool ?? (HoldsSpool(tray) ? (string.Empty, string.Empty) : null);
+                }
+                else if (tray.EnumerateObject().Count() == 1 || IsEmptyState(tray))
+                {
+                    _htUnits[unitId] = null;
+                }
+            }
+        }
+
+        // The loaded spools leave HT units out, so only a new unit changes them.
+        return added;
+    }
+
     private BambuLoadedFilaments Snapshot()
     {
         var trays = _units
@@ -338,6 +413,12 @@ internal sealed class BambuAmsTracker
             Known = _known,
         };
     }
+
+    // Without a type, AMS trays have been recorded in state 0 when empty and 10 after their spool was taken out.
+    private static bool IsEmptyState(JsonElement tray) => TryGetInt(tray, "state", out var state) && state is 0 or 10;
+
+    // AMS trays have been recorded in state 11 with a spool loaded and 27 after its type was cleared.
+    private static bool HoldsSpool(JsonElement tray) => TryGetInt(tray, "state", out var state) && state is 11 or 27;
 
     // True when the tray says what it holds: a spool, or null for none (an empty type).
     private static bool TryReadSpool(JsonElement tray, out (string Type, string Color)? spool)

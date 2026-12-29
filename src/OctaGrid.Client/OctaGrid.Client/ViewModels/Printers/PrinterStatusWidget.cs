@@ -336,6 +336,22 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The spool units and holders with their slots; empty when the printer reports none.</summary>
+    public IReadOnlyList<FilamentUnit> FilamentUnits { get; private set; } = [];
+
+    public bool HasFilamentUnits => FilamentUnits.Count > 0;
+
+    /// <summary>Keeps the list when nothing in it changed, so the page does not rebuild it on every report.</summary>
+    public void ShowFilaments(IReadOnlyList<FilamentUnit> units)
+    {
+        if (!units.SequenceEqual(FilamentUnits))
+        {
+            FilamentUnits = units;
+            OnPropertyChanged(nameof(FilamentUnits));
+            OnPropertyChanged(nameof(HasFilamentUnits));
+        }
+    }
+
     /// <summary>
     /// The nozzles in tool order, then the bed. A printer that has not reported yet shows an empty hotend and bed, so the
     /// card keeps its shape while it loads.
