@@ -234,4 +234,64 @@ public class PrinterTelemetrySanitizerTests
         Assert.Empty(cleaned.Tools);
         Assert.Empty(cleaned.Temperatures);
     }
+
+    [Fact]
+    public void A_spool_the_connector_adds_to_an_empty_list_after_sending_does_not_change_what_was_sent()
+    {
+        var spools = new List<PrinterSpool>();
+        var sent = new PrinterTelemetrySanitizer().Sanitize(new PrinterTelemetry(Printer) { Spools = spools });
+
+        spools.Add(new PrinterSpool("ams:0", "PLA"));
+
+        Assert.Empty(sent.Spools!);
+    }
+
+    [Fact]
+    public void Spools_that_cannot_be_used_or_repeat_an_id_are_dropped_and_the_rest_is_cleaned()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxSpools: 3, MaxIdLength: 8, MaxNameLength: 5));
+        List<string> tools = ["extruder", "a tool id too long"];
+
+        var cleaned = sanitizer.Sanitize(new PrinterTelemetry(Printer)
+        {
+            Spools =
+            [
+                null!,
+                new PrinterSpool("", "PLA"),
+                new PrinterSpool("too long id", "PLA"),
+                new PrinterSpool("no type", null!),
+                new PrinterSpool("a", "PLA", "FFFFFF") { Label = " AMS A1 ", ToolIds = tools },
+                new PrinterSpool("a", "PETG"),
+                new PrinterSpool("b", "PLA", "red"),
+                new PrinterSpool("c", "PLA") { ToolIds = [] },
+                new PrinterSpool("d", "PLA"),
+            ]
+        }).Spools!;
+        tools.Clear();
+
+        Assert.Equal(["a", "b", "c"], cleaned.Select(s => s.Id));
+        Assert.Equal(["FFFFFF", null, null], cleaned.Select(s => s.Color));
+        Assert.Equal("AMS…", cleaned[0].Label![..3] + cleaned[0].Label![^1]);
+        Assert.Equal(["extruder"], cleaned[0].ToolIds);
+        Assert.Null(cleaned[1].ToolIds);
+        Assert.Empty(cleaned[2].ToolIds!);
+    }
+
+    [Fact]
+    public void A_spool_whose_type_is_not_set_is_kept()
+    {
+        var spool = new PrinterSpool("ams:0", string.Empty);
+
+        Assert.Equal([spool], new PrinterTelemetrySanitizer().Sanitize(new PrinterTelemetry(Printer) { Spools = [spool] }).Spools!);
+    }
+
+    [Fact]
+    public void Unknown_spools_stay_unknown_and_none_stays_none()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer();
+        var condition = new PrinterCondition("a", PrinterSeverity.Info, "b");
+
+        Assert.Null(sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = [condition] }).Spools);
+        Assert.Empty(sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = [condition], Spools = [] }).Spools!);
+    }
 }

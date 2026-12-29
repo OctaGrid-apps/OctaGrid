@@ -1,17 +1,27 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using OctaGrid.Client.Converters;
 using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.ViewModels;
 
 /// <summary>A plate of a file in the start dialog.</summary>
-public sealed class PrintPlateViewModel
+public sealed class PrintPlateViewModel : ObservableObject
 {
     public PrintPlateViewModel(PrintPlate plate)
     {
         Plate = plate;
-        Filaments = (plate.Filaments ?? []).Select(f => new PlateFilamentViewModel(f)).ToList();
+        Filaments = (plate.Filaments ?? []).Select(f => new PlateFilamentViewModel(f, CanStart)).ToList();
+        foreach (var filament in Filaments)
+        {
+            filament.SpoolChosen += (_, _) => Refresh();
+        }
+
+        Refresh();
     }
+
+    /// <summary>Raised when what the plate prints from, or whether it can start, may have changed.</summary>
+    public event EventHandler? SpoolsChanged;
 
     public PrintPlate Plate { get; }
 
@@ -45,29 +55,112 @@ public sealed class PrintPlateViewModel
 
     public IReadOnlyList<PlateFilamentViewModel> Filaments { get; }
 
-    public string? Problem => Plate.Problem;
+    /// <summary>
+    /// Why the plate cannot start; null when it can. Once the loaded spools are listed, each filament without one says so
+    /// itself, as they are now.
+    /// </summary>
+    public string? Problem => Plate.NeedsSpools && Filaments.Any(f => f.HasSpoolOptions) ? null : Plate.Problem;
 
-    public bool CanStart => Plate.Problem is null;
-}
+    public bool HasProblem => Problem is not null;
 
-/// <summary>A filament of a plate and the spool it would print from.</summary>
-public sealed class PlateFilamentViewModel(PlateFilament filament)
-{
-    /// <summary>The type, with the colour when known: "PLA #FFFFFF".</summary>
-    public string Name => filament.Color is { Length: > 0 } color ? $"{filament.Type} #{color}" : filament.Type;
+    /// <summary>What to load when a filament has no spool of its type; null when each has one to choose.</summary>
+    public string? LoadHelp
+    {
+        get
+        {
+            var unmatched = Filaments
+                .Where(f => f is { NeedsSpool: true, HasMatchingSpool: false } && (f.HasSpoolOptions || f.IsSpoolMissing))
+                .ToList();
+            var missing = unmatched
+                .Select(f => f.Filament.Type)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return missing.Count == 0 ? null
+                : $"Load {string.Join(" and ", missing)}, or "
+                    + (unmatched.All(f => f.HasUsableSpool) ? "choose another loaded spool." : "set the type of a loaded spool on the printer.")
+                    + " This page updates by itself.";
+        }
+    }
 
-    /// <summary>The colour as a brush value ("#RRGGBB"), or null when unknown.</summary>
-    public string? ColorHex => filament.Color is { Length: 6 } color ? $"#{color}" : null;
+    public bool HasLoadHelp => CanStart && LoadHelp is not null;
 
-    public bool HasColor => ColorHex is not null;
+    /// <summary>What the printer has loaded, shown with <see cref="LoadHelp"/> so nobody has to open a list to see it.</summary>
+    public IReadOnlyList<SpoolOption> LoadedSpools => Filaments.FirstOrDefault(f => f.HasSpoolOptions)?.SpoolOptions ?? [];
 
-    /// <summary>Where the printer feeds it from, or that nothing loaded matches.</summary>
-    public string Source => filament.Source ?? "No matching spool";
+    public bool HasLoadedSpools => LoadedSpools.Count > 0;
 
-    public bool IsMatched => filament.Source is not null;
+    /// <summary>Whether the plate can start, once every filament has a spool (<see cref="HasSpools"/>).</summary>
+    public bool CanStart => Plate.Problem is null || Plate.NeedsSpools;
 
-    /// <summary>What the user should know before starting, such as a spool of another colour; null when nothing.</summary>
-    public string? Warning => filament.Warning;
+    /// <summary>What keeps the plate from starting, in a few words for the list of plates; null when nothing does.</summary>
+    public string? Status => !CanStart ? "Cannot start now" : !HasSpools ? "Needs a spool" : null;
 
-    public bool HasWarning => filament.Warning is not null;
+    public bool HasStatus => Status is not null;
+
+    /// <summary>Whether every filament has a spool, or the connector chooses them all.</summary>
+    public bool HasSpools => Filaments.All(f => !f.NeedsSpool);
+
+    /// <summary>Shows what the printer has loaded now.</summary>
+    internal void ShowSpools(IReadOnlyList<PrinterSpool> spools)
+    {
+        var filaments = Plate.Filaments ?? [];
+        foreach (var filament in Filaments)
+        {
+            filament.ShowSpools(SpoolOption.For(filament.Filament, filaments, spools), spools);
+        }
+
+        Refresh();
+    }
+
+    /// <summary>
+    /// The spools to start with, by filament number; null when the user changed none, so the connector matches them as the
+    /// plan showed.
+    /// </summary>
+    internal IReadOnlyDictionary<int, SpoolChoice>? ChosenSpools() =>
+        Filaments.Any(f => f.IsChosen)
+            ? Filaments
+                .Where(f => f is { Filament.Number: not null, SelectedSpool: not null })
+                .ToDictionary(
+                    f => f.Filament.Number!.Value,
+                    f => new SpoolChoice(f.SelectedSpool!.Id, f.SelectedSpool.Type, f.SelectedSpool.Color))
+            : null;
+
+    /// <summary>
+    /// Chooses the spools again that the user chose before the file was read again, for the filaments it still asks for in
+    /// the same way.
+    /// </summary>
+    internal void Restore(PrintPlateViewModel previous)
+    {
+        if (previous.ChosenSpools() is not { } spools)
+        {
+            return;
+        }
+
+        // Without a list, a plan that names a spool would take it again once it is listed.
+        foreach (var filament in Filaments.Where(f => f.Filament.Number is not null && (f.HasSpoolOptions || f.Filament.SpoolId is not null)))
+        {
+            var now = filament.Filament;
+            var isSame = previous.Plate.Filaments?.Any(f => (f.Number, f.Type, f.Color, f.ToolId) == (now.Number, now.Type, now.Color, now.ToolId)) == true;
+            filament.Restore(isSame ? spools.GetValueOrDefault(now.Number!.Value) : null);
+        }
+
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        // A start names a spool for every filament or for none.
+        var isChosen = Filaments.Any(f => f.IsChosen);
+        foreach (var filament in Filaments)
+        {
+            var sharing = filament.SelectedSpool is { } spool
+                ? Filaments.Where(f => f != filament && f.SelectedSpool?.Id == spool.Id).Select(f => f.Name).ToList()
+                : [];
+            filament.Refresh(isChosen || Plate.NeedsSpools, sharing);
+        }
+
+        // The status, the problem and whether every filament has a spool can all have changed.
+        OnPropertyChanged(string.Empty);
+        SpoolsChanged?.Invoke(this, EventArgs.Empty);
+    }
 }

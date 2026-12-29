@@ -591,15 +591,22 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                     FilamentWeightGrams: plate.WeightGrams,
                     Filaments: BambuFilamentMatcher.Describe(plate, loaded, matched ? mapping : null),
                     Thumbnail: BambuSliceInfo.PlatePicture(plate, pictures),
-                    Problem: matched ? null : problem);
+                    Problem: matched ? null : problem)
+                {
+                    NeedsSpools = !matched && BambuFilamentMatcher.CanChooseSpools(productName, plate, loaded),
+                };
             })
             .ToList();
-        return new PrintStartPlan(name, described, BambuStartOptions.Fields);
+        return new PrintStartPlan(name, described, BambuStartOptions.Fields)
+        {
+            SpoolNotice = loaded.HasAmsHt ? "OctaGrid cannot print from an AMS HT yet, so its spool is not listed." : null,
+        };
     }
 
     /// <summary>
-    /// Prints a plate of a .3mf from the storage's root. Each of the plate's filaments needs a loaded spool of the same
-    /// type; otherwise, or when the choices do not fit the file, nothing is sent and the reason is thrown.
+    /// Prints a plate of a .3mf from the storage's root, from the spools the user chose or else the ones that match best.
+    /// Without chosen spools each of the plate's filaments needs a loaded spool of the same type. When that or a choice does
+    /// not fit, nothing is sent and the reason is thrown.
     /// </summary>
     public async Task StartPrintAsync(string fileName, PrintStartChoices choices, CancellationToken cancellationToken)
     {
@@ -614,16 +621,22 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 ? plates[0]
                 : throw new ValidationException("plate", $"The file has {plates.Count} plates. Choose the one to print.");
 
-        if (!BambuFilamentMatcher.TryMatch(productName, plate, loaded, out var filaments, out var problem))
+        BambuFilamentMapping filaments;
+        string problem;
+        var mapped = choices.Spools is { } chosen
+            ? BambuFilamentMatcher.TryApply(productName, plate, loaded, chosen, out filaments, out problem)
+            : BambuFilamentMatcher.TryMatch(productName, plate, loaded, out filaments, out problem);
+        if (!mapped)
         {
             throw new ValidationException("fileName", problem);
         }
 
         // The spools are matched again here, so one changed while the dialog was open could print from a spool the user
-        // was never shown.
-        if (choices.ShownFilaments is { } shown && !shown.SequenceEqual(BambuFilamentMatcher.Describe(plate, loaded, filaments)))
+        // was never shown. Chosen spools were compared with what the user saw above, which leaves the file's own filaments.
+        if (choices.ShownFilaments is { } shown
+            && !BambuFilamentMatcher.IsAsShown(shown, BambuFilamentMatcher.Describe(plate, loaded, filaments), choices.Spools is not null))
         {
-            throw new ValidationException("fileName", "The file or the loaded spools changed while the print was set up. Start it again to see which spools it uses now.");
+            throw new ValidationException("fileName", "The file or the loaded spools changed while the print was set up. Read the file again to see which spools it uses now.");
         }
 
         if (!BambuStartOptions.TryApply(ProjectFileOptions.ForFile(productName, name, plate.Index, filaments), choices.Options, out var options, out var optionProblem))
@@ -673,7 +686,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             : [];
         if (plates.Count == 0)
         {
-            throw new ValidationException("fileName", "The file has no sliced plate. Slice it in Bambu Studio and export the sliced file.");
+            throw new ValidationException("fileName", "The file has no sliced plate. Slice it and export the sliced file.");
         }
 
         // Taken after the read, which can be long enough for a spool to be changed.

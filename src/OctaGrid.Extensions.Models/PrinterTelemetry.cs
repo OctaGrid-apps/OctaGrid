@@ -38,4 +38,11 @@ public record PrinterTelemetry(Guid PrinterId)
     /// host drops duplicates and entries it cannot use, and keeps the first 64.
     /// </summary>
     public IReadOnlyList<TemperatureSensor> Temperatures { get; init; } = [];
+
+    /// <summary>
+    /// Every spool that is loaded. Null while the connector does not know, or never reports, what is loaded; empty when
+    /// nothing is. Each snapshot holds the complete set, so a spool that is left out was removed. Ids are unique; the
+    /// host drops duplicates and entries it cannot use, and keeps the first 64.
+    /// </summary>
+    public IReadOnlyList<PrinterSpool>? Spools { get; init; }
 }

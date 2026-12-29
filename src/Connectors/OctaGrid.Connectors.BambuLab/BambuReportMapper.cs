@@ -54,7 +54,7 @@ internal sealed class BambuReportMapper
         set => _conditions.ClockOffset = value;
     }
 
-    /// <summary>The spools loaded in the AMS and on the external holder. Not part of the telemetry.</summary>
+    /// <summary>The spools loaded in the AMS and on the external holder.</summary>
     public BambuLoadedFilaments LoadedFilaments => _ams.Loaded;
 
     /// <summary>Applies the "print" object of a report. Returns true if anything visible changed.</summary>
@@ -62,8 +62,7 @@ internal sealed class BambuReportMapper
     {
         var t = _telemetry;
         var p = t.PrintStatus;
-        var changed = false;
-        _ams.Apply(print);
+        var changed = _ams.Apply(print);
 
         if (print.TryGetProperty("sdcard", out var sdCard) && sdCard.ValueKind is JsonValueKind.True or JsonValueKind.False)
         {
@@ -200,6 +199,7 @@ internal sealed class BambuReportMapper
         _telemetry with
         {
             PrintStatus = _telemetry.PrintStatus with { },
+            Spools = _ams.Loaded.ToSpools(),
             Tools = _extruders.HasSeveral ? _extruders.Tools() : [],
             Temperatures = _extruders.HasSeveral
                 ? [.. _extruders.Sensors(), .. new[] { _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]

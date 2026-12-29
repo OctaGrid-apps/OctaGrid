@@ -30,11 +30,11 @@ public class PrintRepeatTests
     private PrintHistoryViewModel Page(PrintStartChoices? answer, bool sendFromLibrary = true) =>
         new(_history, new ApplicationState(new InMemorySettingsStore(new ClientSettings())), new ByteArrayImageCache(), repeat: new PrintRepeatServices(_commands, _library, _notifications))
         {
-            AskToStart = start =>
+            AskToStart = async start =>
             {
                 _dialog = start;
                 _steps.Add("start dialog");
-                return Task.FromResult(answer);
+                return answer is not null && await start.SubmitAsync(answer) ? answer : null;
             },
             AskToConfirm = (_, message, confirm, _) =>
             {

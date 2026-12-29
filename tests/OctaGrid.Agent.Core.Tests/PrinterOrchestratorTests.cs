@@ -743,6 +743,20 @@ public class PrinterOrchestratorTests
     }
 
     [Fact]
+    public async Task Chosen_spools_a_session_cannot_apply_start_nothing()
+    {
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var choices = new PrintStartChoices { Spools = new Dictionary<int, SpoolChoice> { [1] = new("ams:0", "PLA") } };
+
+        await Assert.ThrowsAsync<ValidationException>(() => orchestrator.StartPrintJobAsync(profile.PrinterId, "a.gcode", choices, CancellationToken.None));
+
+        Assert.Empty(sessions.Single().Calls);
+        await orchestrator.DisposeAsync();
+    }
+
+    [Fact]
     public async Task A_started_print_keeps_the_picture_of_the_plate_the_user_chose()
     {
         var root = Path.Combine(Path.GetTempPath(), "octagrid-file-cache-tests", Guid.NewGuid().ToString("N"));

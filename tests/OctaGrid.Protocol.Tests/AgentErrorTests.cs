@@ -36,6 +36,7 @@ public sealed class AgentErrorTests
         nameof(ForbiddenException) => new ForbiddenException("This action needs permission to send commands to the printer."),
         nameof(ActionUnavailableException) => new ActionUnavailableException("Light cannot run while the printer is Printing."),
         nameof(ActionChangedException) => new ActionChangedException("The action changed. Review it again."),
+        nameof(StorageUnavailableException) => new StorageUnavailableException("This printer has no SD card."),
         nameof(UnconfirmedCommandException) => new UnconfirmedCommandException("The printer did not answer."),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
@@ -46,6 +47,7 @@ public sealed class AgentErrorTests
     [InlineData(nameof(ForbiddenException))]
     [InlineData(nameof(ActionUnavailableException))]
     [InlineData(nameof(ActionChangedException))]
+    [InlineData(nameof(StorageUnavailableException))]
     [InlineData(nameof(UnconfirmedCommandException))]
     public void A_known_kind_of_error_comes_back_as_its_own_type_with_its_message(string type)
     {

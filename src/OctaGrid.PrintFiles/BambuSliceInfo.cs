@@ -27,7 +27,11 @@ public sealed record BambuPlate(
     int Index,
     IReadOnlyList<BambuPlateFilament> Filaments,
     double? EstimatedTimeSeconds = null,
-    double? WeightGrams = null);
+    double? WeightGrams = null)
+{
+    /// <summary>The code of the printer model the plate was sliced for, such as "O1D" for an H2D; null when the file does not say.</summary>
+    public string? PrinterModelId { get; init; }
+}
 
 /// <summary>What a whole sliced file prints, over all its plates. A value is null when the file does not record it.</summary>
 /// <param name="MaterialType">The filament types, for example "PLA, PETG".</param>
@@ -162,7 +166,10 @@ public static class BambuSliceInfo
                     })
                     .ToList(),
                 ParseDouble(Metadata(p.Plate, "prediction")),
-                ParseDouble(Metadata(p.Plate, "weight"))))
+                ParseDouble(Metadata(p.Plate, "weight")))
+            {
+                PrinterModelId = Metadata(p.Plate, "printer_model_id")?.Trim() is { Length: > 0 } model ? model : null,
+            })
             .ToList();
 
     // The extruder of each filament of the project, both counted from 1. The project settings have a list of their own,

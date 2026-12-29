@@ -561,7 +561,7 @@ public class BambuPrintControlTests
         """;
 
     [Fact]
-    public void A_spool_of_the_right_type_in_a_near_colour_prints_with_a_warning()
+    public void A_spool_of_the_right_type_in_a_near_colour_prints_and_its_colour_is_told()
     {
         var plate = Plate(new BambuPlateFilament(1, "PETG", "000000"));
         var loaded = Loaded(H2SReport);
@@ -570,7 +570,7 @@ public class BambuPrintControlTests
 
         Assert.Equal([1], mapping.AmsMapping);
         Assert.Equal(
-            [new PlateFilament("PETG", "000000", "AMS A2") { Warning = "The colour does not match: AMS A2 is #161616, the file asks for #000000." }],
+            [new PlateFilament("PETG", "000000", "AMS A2") { Number = 1, SpoolId = "ams:1", SpoolColor = "161616" }],
             BambuFilamentMatcher.Describe(plate, loaded, mapping));
     }
 
@@ -954,7 +954,7 @@ public class BambuPrintControlTests
 
         var filaments = BambuFilamentMatcher.Describe(plate, loaded, mapping);
 
-        Assert.Equal([new PlateFilament("PLA", "FF0000", "AMS A4"), new PlateFilament("PETG", "000000", "AMS A3")], filaments);
+        Assert.Equal([new PlateFilament("PLA", "FF0000", "AMS A4") { Number = 1, SpoolId = "ams:3", SpoolColor = "FF0000" }, new PlateFilament("PETG", "000000", "AMS A3") { Number = 3, SpoolId = "ams:2", SpoolColor = "000000" }], filaments);
     }
 
     [Fact]

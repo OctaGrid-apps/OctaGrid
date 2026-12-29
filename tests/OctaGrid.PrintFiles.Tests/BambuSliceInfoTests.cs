@@ -39,6 +39,15 @@ public class BambuSliceInfoTests
         </config>
         """;
 
+    [Fact]
+    public void A_plate_names_the_printer_model_it_was_sliced_for()
+    {
+        Assert.Equal("O1D", Assert.Single(BambuSliceInfo.ReadPlates(Encoding.UTF8.GetBytes(TwoNozzlePlate))).PrinterModelId);
+
+        var withoutModel = TwoNozzlePlate.Replace("printer_model_id", "other", StringComparison.Ordinal);
+        Assert.Null(Assert.Single(BambuSliceInfo.ReadPlates(Encoding.UTF8.GetBytes(withoutModel))).PrinterModelId);
+    }
+
     private static IEnumerable<int?> Nozzles(string sliceInfo, string? projectSettings) =>
         Assert.Single(BambuSliceInfo.ReadPlates(Encoding.UTF8.GetBytes(sliceInfo), projectSettings is null ? null : Encoding.UTF8.GetBytes(projectSettings)))
             .Filaments.Select(f => f.Nozzle);

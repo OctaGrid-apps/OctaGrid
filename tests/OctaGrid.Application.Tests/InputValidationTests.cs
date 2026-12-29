@@ -140,6 +140,20 @@ public sealed class InputValidationTests : IDisposable
         await Assert.ThrowsAsync<ValidationException>(() => service.RunAction(_fixture.UserId, printer.Id, new PrinterActionRun("light", null!), CancellationToken.None));
         await Assert.ThrowsAsync<ValidationException>(() => service.StartPrint(
             _fixture.UserId, printer.Id, "a.gcode", new PrintStartChoices(1, new Dictionary<string, string> { ["timelapse"] = null! }), CancellationToken.None));
+        foreach (var filament in new[] { new PlateFilament("PLA") { SpoolId = new string('a', 5000) }, new PlateFilament("PLA") { ToolId = new string('a', 5000) } })
+        {
+            await Assert.ThrowsAsync<ValidationException>(() => service.StartPrint(
+                _fixture.UserId, printer.Id, "a.gcode", new PrintStartChoices { ShownFilaments = [filament] }, CancellationToken.None));
+        }
+
+        foreach (var (number, spool) in new (int, SpoolChoice?)[]
+                 {
+                     (0, new("ams:0", "PLA")), (1001, new("ams:0", "PLA")), (1, null), (1, new("", "PLA")), (1, new(new string('a', 65), "PLA")), (1, new("ams:0", null!)),
+                 })
+        {
+            await Assert.ThrowsAsync<ValidationException>(() => service.StartPrint(
+                _fixture.UserId, printer.Id, "a.gcode", new PrintStartChoices { Spools = new Dictionary<int, SpoolChoice> { [number] = spool! } }, CancellationToken.None));
+        }
 
         Assert.Empty(_fixture.Link.Sent);
     }

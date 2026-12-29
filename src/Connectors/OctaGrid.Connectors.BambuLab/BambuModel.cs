@@ -10,6 +10,29 @@ internal static class BambuModel
     // take ftp:///<name>, the file where FTP put it. The same split is used by the Home Assistant integration.
     private static readonly string[] SdCardModels = ["Bambu Lab X1", "Bambu Lab P1", "Bambu Lab A1"];
 
+    // The code a sliced file names its model by, the name the printer reports, and the models that print each other's
+    // files, all as in Bambu Studio's resources/printers. The X1 Carbon reports its name with a hyphen.
+    private static readonly (string Id, string ProductName, string SharesFilesAs)[] Models =
+    [
+        ("BL-P001", "Bambu Lab X1-Carbon", "X1"),
+        ("BL-P002", "Bambu Lab X1", "X1"),
+        ("C13", "Bambu Lab X1E", "X1"),
+        ("C11", "Bambu Lab P1P", "X1"),
+        ("C12", "Bambu Lab P1S", "X1"),
+        ("N1", "Bambu Lab A1 mini", "A1 mini"),
+        ("N2S", "Bambu Lab A1", "A1"),
+        ("N9", "Bambu Lab A2L", "A2L"),
+        ("N7", "Bambu Lab P2S", "P2S"),
+        ("N11", "Bambu Lab P3C", "P3C"),
+        ("N6", "Bambu Lab X2D", "X2D"),
+        ("O1S", "Bambu Lab H2S", "H2S"),
+        ("O1D", "Bambu Lab H2D", "H2D"),
+        ("O1E", "Bambu Lab H2D Pro", "H2D"),
+        ("O1C", "Bambu Lab H2C", "H2C"),
+        ("O1C2", "Bambu Lab H2C", "H2C"),
+        ("N10", "Bambu Lab H3C", "H3C"),
+    ];
+
     /// <summary>
     /// Whether OctaGrid knows how the model named maps filaments to its two nozzles. Only the H2D's start was recorded;
     /// another model may need more in the command.
@@ -59,6 +82,19 @@ internal static class BambuModel
     /// </summary>
     public static bool NamesExternalSpool(string productName) =>
         !PrintsFromSdCard(productName) || string.Equals(productName, "Bambu Lab X1-Carbon", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Why a file sliced for the model with the code <paramref name="modelId"/> cannot print on the printer named, or null
+    /// when it can or either model is not known.
+    /// </summary>
+    public static string? WrongModelProblem(string? modelId, string productName)
+    {
+        var sliced = Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase));
+        var printer = Models.FirstOrDefault(m => string.Equals(m.ProductName, productName, StringComparison.OrdinalIgnoreCase));
+        return sliced.Id is null || printer.Id is null || sliced.SharesFilesAs == printer.SharesFilesAs
+            ? null
+            : $"This file was sliced for a {sliced.ProductName}, but this printer is a {printer.ProductName}. Slice it again for this printer.";
+    }
 
     private static bool PrintsFromSdCard(string productName) =>
         productName.Length == 0 || SdCardModels.Any(m => productName.StartsWith(m, StringComparison.OrdinalIgnoreCase));

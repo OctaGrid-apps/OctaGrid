@@ -124,14 +124,27 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public static PrintStartPlan DesignPlan(string fileName) => new(
         fileName,
         [
-            new PrintPlate(1, "Benchy", 2460, 15.3, [new PlateFilament("PLA", "FFFFFF", "AMS A1"), new PlateFilament("PLA", "D32F2F", "AMS A3")]),
-            new PrintPlate(2, null, 5400, 41.0, [new PlateFilament("PETG", "000000")], Problem: "No loaded spool matches PETG #000000."),
+            new PrintPlate(1, "Benchy", 2460, 15.3,
+            [
+                new PlateFilament("PLA", "FFFFFF", "AMS A1") { Number = 1, SpoolId = "ams:0" },
+                new PlateFilament("PLA", "D32F2F", "AMS A3") { Number = 2, SpoolId = "ams:2" },
+            ]),
+            new PrintPlate(2, null, 5400, 41.0, [new PlateFilament("PETG", "000000") { Number = 1 }], Problem: "No loaded spool matches PETG #000000.") { NeedsSpools = true },
         ],
         [
             new SettingField("bed_levelling", "Bed levelling", SettingFieldType.Boolean, Required: false, DefaultValue: "true"),
             new SettingField("flow_cali", "Flow calibration", SettingFieldType.Boolean, Required: false, DefaultValue: "true"),
             new SettingField("timelapse", "Timelapse", SettingFieldType.Boolean, Required: false, DefaultValue: "false"),
         ]);
+
+    /// <summary>The loaded spools the design plan is matched to.</summary>
+    public static IReadOnlyList<PrinterSpool> DesignSpools { get; } =
+    [
+        new("ams:0", "PLA", "FFFFFF") { Label = "AMS A1" },
+        new("ams:1", "PETG", "161616") { Label = "AMS A2" },
+        new("ams:2", "PLA", "D32F2F") { Label = "AMS A3" },
+        new("holder:254", "PLA") { Label = "External spool", IsExternal = true },
+    ];
 
     public Task StartPrintJobAsync(Guid printerId, string fileName, PrintStartChoices? choices, CancellationToken cancellationToken) =>
         Task.CompletedTask;

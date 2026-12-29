@@ -469,7 +469,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     }
 
     /// <summary>
-    /// Asks the user how to start a file, in the start dialog. Returns null when they cancel. Tests replace it, because
+    /// Shows the start dialog, which starts the file with what the user chooses. Returns null when they cancel. Tests replace it, because
     /// a headless test has no one to answer a dialog.
     /// </summary>
     internal Func<PrintStartViewModel, Task<PrintStartChoices?>> AskToStart { get; set; }
@@ -500,30 +500,12 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     private async Task<bool> StartFileCoreAsync(string fileName, CancellationToken cancellationToken)
     {
-        var start = new PrintStartViewModel(Item.Id, Item.Name, fileName, _printerCommands, _loggerFactory.CreateLogger<PrintStartViewModel>());
-        PrintStartChoices? answer;
-        using (cancellationToken.Register(start.LoadCommand.Cancel))
-        {
-            try
-            {
-                answer = await AskToStart(start);
-            }
-            finally
-            {
-                // Reading the file can take a while; once the dialog is closed nobody waits for it.
-                start.LoadCommand.Cancel();
-            }
-        }
-
-        if (answer is not { } choices)
+        var start = new PrintStartViewModel(Item.Id, Item.Name, fileName, _printerCommands, _loggerFactory.CreateLogger<PrintStartViewModel>(), watcher: _watcher);
+        if (await start.AskAsync(AskToStart, cancellationToken) is null)
         {
             _logger.LogInformation("User cancelled starting '{FileName}' on printer {PrinterId}", fileName, Item.Id);
             return false;
         }
-
-        _logger.LogInformation("User starting print job '{FileName}' on printer {PrinterId} ('{PrinterName}'), plate {Plate}",
-            fileName, Item.Id, Item.Name, choices.Plate);
-        await _printerCommands.StartPrintJobAsync(Item.Id, fileName, choices, cancellationToken);
 
         // Printers report the file name late (often only once printing), so show the chosen one while preparing.
         _previousFileName = Item.PrintFileName;
