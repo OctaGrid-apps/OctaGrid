@@ -294,4 +294,51 @@ public class PrinterTelemetrySanitizerTests
         Assert.Null(sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = [condition] }).Spools);
         Assert.Empty(sanitizer.Sanitize(new PrinterTelemetry(Printer) { Conditions = [condition], Spools = [] }).Spools!);
     }
+
+    [Fact]
+    public void Filament_units_that_cannot_be_used_are_dropped_and_the_rest_is_cleaned_and_bounded()
+    {
+        var sanitizer = new PrinterTelemetrySanitizer(
+            new PrinterTelemetryLimits(MaxFilamentUnits: 2, MaxSlotsPerUnit: 2, MaxNameLength: 5));
+        List<FilamentSlot> slots =
+        [
+            null!,
+            new FilamentSlot(0, true),
+            new FilamentSlot(1, true) { Type = " PETG-CF ", Color = "red" },
+            new FilamentSlot(2, true) { Type = "PLA", Color = "FFFFFF" },
+            new FilamentSlot(3, false),
+        ];
+
+        var cleaned = sanitizer.Sanitize(new PrinterTelemetry(Printer)
+        {
+            FilamentUnits =
+            [
+                null!,
+                new FilamentUnit(" ", []),
+                new FilamentUnit("AMS", null!),
+                new FilamentUnit("AMS A long", slots),
+                new FilamentUnit("B", []),
+                new FilamentUnit("C", []),
+            ]
+        }).FilamentUnits;
+        slots.Clear();
+
+        Assert.Equal(["AMS …", "B"], cleaned.Select(u => u.Name));
+        Assert.Equal(
+            [new FilamentSlot(1, true) { Type = "PETG…" }, new FilamentSlot(2, true) { Type = "PLA", Color = "FFFFFF" }],
+            cleaned[0].Slots);
+    }
+
+    [Theory]
+    [InlineData(29, 29)]
+    [InlineData(0, null)]
+    [InlineData(101, null)]
+    public void A_filament_unit_keeps_only_a_percentage_as_its_humidity(int reported, int? expected)
+    {
+        var telemetry = new PrinterTelemetry(Printer) { FilamentUnits = [new FilamentUnit("AMS A", []) { Humidity = reported }] };
+
+        var cleaned = new PrinterTelemetrySanitizer().Sanitize(telemetry);
+
+        Assert.Equal(expected, Assert.Single(cleaned.FilamentUnits).Humidity);
+    }
 }

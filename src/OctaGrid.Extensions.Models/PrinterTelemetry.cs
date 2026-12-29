@@ -23,6 +23,12 @@ public record PrinterTelemetry(Guid PrinterId)
     public PrintStatus PrintStatus { get; set; } = new PrintStatus();
 
     /// <summary>
+    /// The spool units and holders the printer feeds from, and what each slot holds. Empty when the connector does not
+    /// know. Each snapshot holds the complete set. The host keeps the first 32 units and 16 slots of each.
+    /// </summary>
+    public IReadOnlyList<FilamentUnit> FilamentUnits { get; init; } = [];
+
+    /// <summary>
     /// The printer's tools: heads with a nozzle of their own, such as the two extruders of an IDEX printer or the heads
     /// of a toolchanger. Leave it empty for a printer with one nozzle, whatever feeds it (several spools through one
     /// nozzle are one tool). Each snapshot holds the complete set. Any number of tools can be

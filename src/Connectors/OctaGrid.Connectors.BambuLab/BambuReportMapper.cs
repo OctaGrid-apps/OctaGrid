@@ -22,6 +22,7 @@ internal sealed class BambuReportMapper
     private readonly PrinterTelemetry _telemetry;
     private bool _cancelled;
 
+    private IReadOnlyList<FilamentUnit> _filamentUnits = [];
     private string? _gcodeFile;
     private string? _gcodeState;
     private int? _layer;
@@ -63,6 +64,12 @@ internal sealed class BambuReportMapper
         var t = _telemetry;
         var p = t.PrintStatus;
         var changed = _ams.Apply(print);
+        var units = _ams.Units();
+        if (!units.SequenceEqual(_filamentUnits))
+        {
+            _filamentUnits = units;
+            changed = true;
+        }
 
         if (print.TryGetProperty("sdcard", out var sdCard) && sdCard.ValueKind is JsonValueKind.True or JsonValueKind.False)
         {
@@ -200,6 +207,7 @@ internal sealed class BambuReportMapper
         {
             PrintStatus = _telemetry.PrintStatus with { },
             Spools = _ams.Loaded.ToSpools(),
+            FilamentUnits = _filamentUnits,
             Tools = _extruders.HasSeveral ? _extruders.Tools() : [],
             Temperatures = _extruders.HasSeveral
                 ? [.. _extruders.Sensors(), .. new[] { _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
