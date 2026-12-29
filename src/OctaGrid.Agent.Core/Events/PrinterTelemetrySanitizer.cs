@@ -37,7 +37,8 @@ public sealed class PrinterTelemetrySanitizer
     /// null: the spools are not known.</item>
     /// </list>
     /// All lists are always copied into lists of the host's own, so a connector that changes its lists after sending
-    /// cannot change what was sent. Returns the same instance only when all are empty.
+    /// cannot change what was sent. Returns the same instance only when the spools are not known
+    /// and the other lists are empty.
     /// </summary>
     public PrinterTelemetry Sanitize(PrinterTelemetry telemetry)
     {
@@ -46,7 +47,7 @@ public sealed class PrinterTelemetrySanitizer
         var hasConditions = telemetry.Conditions is not { Count: 0 };
         var hasTools = telemetry.Tools is not { Count: 0 };
         var hasTemperatures = telemetry.Temperatures is not { Count: 0 };
-        var hasSpools = telemetry.Spools is { Count: > 0 };
+        var hasSpools = telemetry.Spools is not null;
         if (!hasConditions && !hasTools && !hasTemperatures && !hasSpools)
         {
             return telemetry;
@@ -57,7 +58,7 @@ public sealed class PrinterTelemetrySanitizer
             : CleanConditions(telemetry.Conditions);
         var tools = hasTools ? CleanTools(telemetry.Tools) : [];
         var temperatures = hasTemperatures ? CleanTemperatures(telemetry.Temperatures, tools) : [];
-        var spools = hasSpools ? CleanSpools(telemetry.Spools!) : telemetry.Spools;
+        var spools = hasSpools ? CleanSpools(telemetry.Spools!) : null;
         return telemetry with { Conditions = conditions, Tools = tools, Temperatures = temperatures, Spools = spools };
     }
 

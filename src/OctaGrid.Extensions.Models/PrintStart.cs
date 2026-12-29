@@ -106,7 +106,8 @@ public sealed record PrintStartChoices(int? Plate = null, IReadOnlyDictionary<st
 
     /// <summary>
     /// The spool the user chose for each of the plate's filaments, by <see cref="PlateFilament.Number"/>. Null when they
-    /// left the choice to the connector. A connector prints from exactly these spools or refuses the start.
+    /// left the choice to the connector. A connector starts the print with exactly these spools or refuses the start. It can check them only
+    /// against what the printer last reported: a spool swapped after that may still be printed from.
     /// </summary>
     public IReadOnlyDictionary<int, SpoolChoice>? Spools { get; init; }
 }

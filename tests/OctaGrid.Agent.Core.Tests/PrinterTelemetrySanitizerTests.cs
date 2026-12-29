@@ -236,6 +236,17 @@ public class PrinterTelemetrySanitizerTests
     }
 
     [Fact]
+    public void A_spool_the_connector_adds_to_an_empty_list_after_sending_does_not_change_what_was_sent()
+    {
+        var spools = new List<PrinterSpool>();
+        var sent = new PrinterTelemetrySanitizer().Sanitize(new PrinterTelemetry(Printer) { Spools = spools });
+
+        spools.Add(new PrinterSpool("ams:0", "PLA"));
+
+        Assert.Empty(sent.Spools!);
+    }
+
+    [Fact]
     public void Spools_that_cannot_be_used_or_repeat_an_id_are_dropped_and_the_rest_is_cleaned()
     {
         var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxSpools: 3, MaxIdLength: 8, MaxNameLength: 5));
