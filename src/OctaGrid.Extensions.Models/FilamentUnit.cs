@@ -1,0 +1,32 @@
+namespace OctaGrid.Extensions.Models;
+
+/// <summary>
+/// Something that holds spools and feeds the printer: a multi-material unit such as an AMS, or an external spool
+/// holder. See <see cref="PrinterTelemetry.FilamentUnits"/>. Two units are equal when their names and slots are.
+/// </summary>
+/// <param name="Name">The name to show, such as "AMS A" or "External spool"; at most 64 characters.</param>
+/// <param name="Slots">The unit's slots in order, the empty ones included.</param>
+public sealed record FilamentUnit(string Name, IReadOnlyList<FilamentSlot> Slots)
+{
+    /// <summary>Whether <paramref name="other"/> has the same name and the same slots.</summary>
+    /// <param name="other">The unit to compare with.</param>
+    /// <returns>True when both show the same.</returns>
+    public bool Equals(FilamentUnit? other) =>
+        other is not null && Name == other.Name && Slots.SequenceEqual(other.Slots);
+
+    /// <summary>A hash of the name and the number of slots.</summary>
+    /// <returns>The hash code.</returns>
+    public override int GetHashCode() => HashCode.Combine(Name, Slots.Count);
+}
+
+/// <summary>A place for one spool.</summary>
+/// <param name="Number">The slot's number within its unit, from 1.</param>
+/// <param name="HasSpool">Whether there is a spool in the slot.</param>
+public sealed record FilamentSlot(int Number, bool HasSpool)
+{
+    /// <summary>The filament type, such as "PLA"; null when the slot is empty or the type is not set.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>The colour as six hex digits (RRGGBB); null when the slot is empty or no colour is set.</summary>
+    public string? Color { get; init; }
+}

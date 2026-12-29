@@ -8,6 +8,7 @@
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
     xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:OctaGrid.Extensions.Models"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     d:DesignHeight="600"
@@ -308,6 +309,71 @@
                                         </StackPanel>
                                     </Border>
                                 </Grid>
+
+                                <!--  Loaded filament: every slot of every unit and external holder  -->
+                                <Border
+                                    x:Name="FilamentCard"
+                                    Background="{DynamicResource CardBackground}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card"
+                                    IsVisible="{Binding Item.HasFilamentUnits}">
+                                    <StackPanel Classes="card-content">
+                                        <TextBlock Classes="overline" Text="FILAMENT" />
+                                        <ItemsControl ItemsSource="{Binding Item.FilamentUnits}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardContent}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:FilamentUnit">
+                                                    <StackPanel Spacing="{DynamicResource Gap.Inline}">
+                                                        <TextBlock Classes="small secondary" Text="{Binding Name}" />
+                                                        <ItemsControl ItemsSource="{Binding Slots}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="models:FilamentSlot">
+                                                                    <StackPanel Width="72" Spacing="{DynamicResource Gap.Hairline}">
+                                                                        <!--  The spool in its colour; an outline alone is an empty slot or an unset colour  -->
+                                                                        <Border
+                                                                            Width="40"
+                                                                            Height="40"
+                                                                            HorizontalAlignment="Center"
+                                                                            Background="{Binding Color, Converter={x:Static conv:HexColorBrushConverter.WithHash}}"
+                                                                            BorderBrush="{DynamicResource SubtleBorderBrush}"
+                                                                            BorderThickness="1"
+                                                                            CornerRadius="{DynamicResource RadiusFull}" />
+                                                                        <TextBlock
+                                                                            HorizontalAlignment="Center"
+                                                                            Classes="caption mono"
+                                                                            Text="{Binding Number}" />
+                                                                        <TextBlock
+                                                                            HorizontalAlignment="Center"
+                                                                            Classes="small"
+                                                                            IsVisible="{Binding HasSpool}"
+                                                                            Text="{Binding Type, TargetNullValue='Unknown'}"
+                                                                            TextTrimming="CharacterEllipsis"
+                                                                            ToolTip.Tip="{Binding Type}" />
+                                                                        <TextBlock
+                                                                            HorizontalAlignment="Center"
+                                                                            Classes="small secondary"
+                                                                            IsVisible="{Binding !HasSpool}"
+                                                                            Text="Empty" />
+                                                                    </StackPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
 
                                 <!--  Actions: what the printer can do on request. An action that cannot run now stays in place, disabled, and says when it can  -->
                                 <Border

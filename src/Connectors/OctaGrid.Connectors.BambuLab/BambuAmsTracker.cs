@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using OctaGrid.Extensions.Models;
 using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Connectors.BambuLab;
@@ -81,8 +82,11 @@ internal sealed class BambuAmsTracker
     private readonly SortedDictionary<int, SortedDictionary<int, (string Type, string Color)>> _units = [];
 
     // Kept for the session: no report is known to say an AMS HT was detached.
-    private readonly SortedSet<int> _htUnits = [];
+    private readonly SortedDictionary<int, (string Type, string Color)?> _htUnits = [];
     private (string Type, string Color)? _external;
+
+    // The last tray_exist_bits: a tray can hold a spool whose filament type was never set.
+    private ulong _trayBits;
 
     // By holder id. Used once a report has listed several holders.
     private readonly SortedDictionary<int, (string Type, string Color)> _holders = [];
@@ -131,6 +135,7 @@ internal sealed class BambuAmsTracker
 
             if (TryGetBits(ams, "tray_exist_bits", out var trayBits))
             {
+                _trayBits = trayBits;
                 foreach (var (unitId, slots) in _units.Where(u => u.Key < 16))
                 {
                     foreach (var slot in slots.Keys.Where(s => (trayBits & (1UL << (unitId * 4 + s))) == 0).ToList())
@@ -183,6 +188,51 @@ internal sealed class BambuAmsTracker
         }
     }
 
+    /// <summary>Every slot of every unit and external holder, the empty ones included, for the telemetry.</summary>
+    public IReadOnlyList<FilamentUnit> Units()
+    {
+        var units = new List<FilamentUnit>();
+        foreach (var (unitId, slots) in _units)
+        {
+            var side = _severalHolders && _nozzleOfUnit.TryGetValue(unitId, out var nozzle)
+                ? nozzle == 0 ? " (right nozzle)" : " (left nozzle)"
+                : string.Empty;
+            units.Add(new FilamentUnit(
+                $"AMS {Letter(unitId)}{side}",
+                [.. Enumerable.Range(0, 4).Select(s => Slot(
+                    s + 1,
+                    slots.TryGetValue(s, out var spool) ? spool : null,
+                    unitId < 16 && (_trayBits & (1UL << (unitId * 4 + s))) != 0))]));
+        }
+
+        units.AddRange(_htUnits.Select(u => new FilamentUnit($"AMS HT {Letter(u.Key - FirstHtUnitId)}", [Slot(1, u.Value)])));
+
+        if (_severalHolders)
+        {
+            units.Add(Holder("External spool (left)", LeftHolderId));
+            units.Add(Holder("External spool (right)", RightHolderId));
+        }
+        else if (_holdersKnown)
+        {
+            units.Add(new FilamentUnit("External spool", [Slot(1, _external)]));
+        }
+
+        return units;
+
+        FilamentUnit Holder(string name, int id) =>
+            new(name, [Slot(1, _holders.TryGetValue(id, out var spool) ? spool : null)]);
+
+        static string Letter(int index) =>
+            index is >= 0 and < 26 ? ((char)('A' + index)).ToString() : index.ToString(CultureInfo.InvariantCulture);
+
+        static FilamentSlot Slot(int number, (string Type, string Color)? spool, bool present = false) =>
+            new(number, spool is not null || present)
+            {
+                Type = spool?.Type,
+                Color = spool?.Color is { Length: > 0 } color ? color : null,
+            };
+    }
+
     private bool ApplyHolder(JsonElement holder)
     {
         if (holder.ValueKind != JsonValueKind.Object || !TryGetInt(holder, "id", out var id) || id is not (LeftHolderId or RightHolderId)
@@ -228,7 +278,7 @@ internal sealed class BambuAmsTracker
 
         if (unitId >= FirstHtUnitId)
         {
-            return _htUnits.Add(unitId);
+            return ApplyHtUnit(unit, unitId);
         }
 
         if (!_units.TryGetValue(unitId, out var slots))
@@ -270,6 +320,29 @@ internal sealed class BambuAmsTracker
         }
 
         return true;
+    }
+
+    // An HT unit has one slot, which follows the same rules as a tray of a four-slot unit.
+    private bool ApplyHtUnit(JsonElement unit, int unitId)
+    {
+        var added = _htUnits.TryAdd(unitId, null);
+        if (unit.TryGetProperty("tray", out var trays) && trays.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var tray in trays.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.Object))
+            {
+                if (TryReadSpool(tray, out var spool))
+                {
+                    _htUnits[unitId] = spool;
+                }
+                else if (tray.EnumerateObject().Count() == 1)
+                {
+                    _htUnits[unitId] = null;
+                }
+            }
+        }
+
+        // The loaded spools leave HT units out, so only a new unit changes them.
+        return added;
     }
 
     private BambuLoadedFilaments Snapshot()

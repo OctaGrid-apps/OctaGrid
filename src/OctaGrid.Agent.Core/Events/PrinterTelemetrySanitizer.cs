@@ -11,6 +11,8 @@ namespace OctaGrid.Agent.Core.Events;
 public sealed class PrinterTelemetrySanitizer
 {
     private const string Ellipsis = "…";
+    private const int MaxFilamentUnits = 32;
+    private const int MaxSlotsPerUnit = 16;
 
     public PrinterTelemetrySanitizer(PrinterTelemetryLimits? limits = null)
     {
@@ -32,9 +34,12 @@ public sealed class PrinterTelemetrySanitizer
     /// <item>Temperatures: entries without an id, with an id that is too long, or repeating an earlier id are dropped;
     /// a value that is not a finite number becomes null, an unknown role becomes <see cref="TemperatureRole.Other"/>,
     /// and a tool id that matches no kept tool becomes null; at most <see cref="PrinterTelemetryLimits.MaxTemperatures"/>.</item>
+    /// <item>Filament units: entries without a name or slot list are dropped, as are slots that are null or have a
+    /// number below 1; at most 32 units of 16 slots, texts length-limited, and a colour that is not six hex digits
+    /// becomes null.</item>
     /// </list>
-    /// All three lists are always copied into lists of the host's own, so a connector that changes its lists after sending
-    /// cannot change what was sent. Returns the same instance only when all three are empty.
+    /// All four lists are always copied into lists of the host's own, so a connector that changes its lists after sending
+    /// cannot change what was sent. Returns the same instance only when all four are empty.
     /// </summary>
     public PrinterTelemetry Sanitize(PrinterTelemetry telemetry)
     {
@@ -43,7 +48,8 @@ public sealed class PrinterTelemetrySanitizer
         var hasConditions = telemetry.Conditions is not { Count: 0 };
         var hasTools = telemetry.Tools is not { Count: 0 };
         var hasTemperatures = telemetry.Temperatures is not { Count: 0 };
-        if (!hasConditions && !hasTools && !hasTemperatures)
+        var hasFilaments = telemetry.FilamentUnits is not { Count: 0 };
+        if (!hasConditions && !hasTools && !hasTemperatures && !hasFilaments)
         {
             return telemetry;
         }
@@ -53,8 +59,25 @@ public sealed class PrinterTelemetrySanitizer
             : CleanConditions(telemetry.Conditions);
         var tools = hasTools ? CleanTools(telemetry.Tools) : [];
         var temperatures = hasTemperatures ? CleanTemperatures(telemetry.Temperatures, tools) : [];
-        return telemetry with { Conditions = conditions, Tools = tools, Temperatures = temperatures };
+        var filaments = hasFilaments ? CleanFilaments(telemetry.FilamentUnits) : [];
+        return telemetry with { Conditions = conditions, Tools = tools, Temperatures = temperatures, FilamentUnits = filaments };
     }
+
+    private FilamentUnit[] CleanFilaments(IReadOnlyList<FilamentUnit>? units) =>
+    [
+        .. (units ?? [])
+            .Where(u => u?.Slots is not null && !string.IsNullOrWhiteSpace(u.Name))
+            .Take(MaxFilamentUnits)
+            .Select(u => new FilamentUnit(
+                CleanName(u.Name)!,
+                [
+                    .. u.Slots.Where(s => s is { Number: > 0 }).Take(MaxSlotsPerUnit).Select(s => s with
+                    {
+                        Type = CleanName(s.Type),
+                        Color = s.Color is { Length: 6 } color && color.All(char.IsAsciiHexDigit) ? color : null,
+                    }),
+                ])),
+    ];
 
     private PrinterTool[] CleanTools(IReadOnlyList<PrinterTool>? tools)
     {
