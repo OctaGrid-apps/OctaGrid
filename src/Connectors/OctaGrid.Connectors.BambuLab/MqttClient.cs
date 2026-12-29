@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
 using System.Text.Json;
 using FluentFTP;
 using FluentFTP.Exceptions;
@@ -40,6 +42,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     private readonly BambuActions _actions = new();
     private readonly MqttClientFactory _factory = new();
     private readonly BambuFileCache _files = new();
+
+    // Project titles keyed by file path, size and modification time. Null when a file has no readable title.
+    private readonly ConcurrentDictionary<(string Path, long Size, DateTime Modified), string?> _titles = new();
     private readonly BambuCommandReplies _replies = new();
     private readonly BambuCertificates _certificates;
     private readonly BambuDiscovery? _discovery;
@@ -307,7 +312,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         var item = new[] { Find(cached), Find(root) }
             .OfType<FtpListItem>()
             .OrderByDescending(i => i.Modified)
-            .FirstOrDefault();
+            .FirstOrDefault()
+            ?? await FindByTitleAsync(pool, jobName, [.. cached, .. root], cancellationToken);
         if (item is null)
         {
             // Without a card, or for jobs the printer keeps in its internal storage, there is no file to read.
@@ -324,6 +330,71 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             BambuFileCache.ResolveJobFile(jobName, files.Select(i => i.Name), jobFile) is { } name
                 ? files.First(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))
                 : null;
+    }
+
+    // For a print started at the printer, the job name is the project title stored in the file, not the file name.
+    // Files are searched newest first to limit reads. Returns null when several files with the same modification time
+    // share the title: the H2 series lists dates only, so they cannot be ordered.
+    private async Task<FtpListItem?> FindByTitleAsync(
+        BambuFtpPool<AsyncFtpClient> pool, string jobName, IReadOnlyList<FtpListItem> files, CancellationToken cancellationToken)
+    {
+        // The firmware may report the title with its XML escapes, so both forms are compared.
+        var title = WebUtility.HtmlDecode(jobName);
+        var newestFirst = files
+            .DistinctBy(f => (f.Name, f.Size, f.Modified))
+            .GroupBy(f => f.Modified)
+            .OrderByDescending(g => g.Key);
+        foreach (var sameTime in newestFirst)
+        {
+            List<FtpListItem> matches = [];
+            foreach (var file in sameTime)
+            {
+                var found = await ReadTitleAsync(pool, file, cancellationToken);
+                if (found is not null && (found == title || found == jobName))
+                {
+                    matches.Add(file);
+                }
+            }
+
+            if (matches.Count > 0)
+            {
+                return matches.Count == 1 ? matches[0] : null;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<string?> ReadTitleAsync(BambuFtpPool<AsyncFtpClient> pool, FtpListItem item, CancellationToken cancellationToken)
+    {
+        var key = (CacheKey(item), item.Size, item.Modified);
+        if (_titles.TryGetValue(key, out var title))
+        {
+            return title;
+        }
+
+        try
+        {
+            var model = await pool.RunAsync(
+                ftp => TailThreeMfFtpReader.ReadEntryAsync(
+                    // Turns a failed download into an exception; otherwise the file would be cached as having no title.
+                    new TransferWatch(new FtpThreeMfSource(ftp)), item, ThreeMfExtractor.ModelEntryName, _logger, cancellationToken),
+                cancellationToken);
+            title = model is null ? null : ThreeMfExtractor.ReadTitle(model);
+        }
+        catch (Exception ex) when (BambuFtpPool.IsRefusedContent(ex))
+        {
+            _logger.LogDebug(ex, "No readable title in '{FileName}' on Bambu printer {PrinterId}", item.Name, PrinterId);
+        }
+        catch (Exception ex) when (ex is FtpCommandException || ex.InnerException is FtpCommandException)
+        {
+            // Not cached, so that the file is retried later. The search continues with the remaining files.
+            _logger.LogDebug(ex, "Bambu printer {PrinterId} did not send '{FileName}'", PrinterId, item.Name);
+            return null;
+        }
+
+        _titles[key] = title;
+        return title;
     }
 
     // The .3mf files in the cache folder, or none when the card has no such folder.

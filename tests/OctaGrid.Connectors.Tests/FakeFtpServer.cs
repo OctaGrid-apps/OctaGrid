@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -6,7 +7,7 @@ using FluentFTP;
 namespace OctaGrid.Connectors.Tests;
 
 /// <summary>
-/// A plain FTP server on loopback with one file, for what only a real client shows: which reply it takes for which
+/// A plain FTP server on loopback that serves one content, for what only a real client shows: which reply it takes for which
 /// command. When the client cuts a transfer off, the reply that ends it comes only with the next command, as from a
 /// printer that is slow to notice.
 /// </summary>
@@ -36,8 +37,17 @@ internal sealed class FakeFtpServer : IAsyncDisposable
 
     public int Port { get; }
 
+    /// <summary>The files a listing shows, each with its date; they all send the same content.</summary>
+    public IReadOnlyList<(string Name, string Date)> Files { get; init; } = [(FileName, "Jan 01 2026")];
+
+    /// <summary>A file the server lists but will not send.</summary>
+    public string? RefusedFile { get; init; }
+
     /// <summary>How often the file was asked for.</summary>
     public int Transfers => Volatile.Read(ref _transfers);
+
+    /// <summary>The path of each request for a file, as the client sent it.</summary>
+    public ConcurrentQueue<string> Requested { get; } = new();
 
     /// <summary>While set, the connection is lost as soon as the file is asked for.</summary>
     public bool LosesConnections
@@ -143,11 +153,16 @@ internal sealed class FakeFtpServer : IAsyncDisposable
                             await ReplyAsync($"229 Extended passive mode (|||{((IPEndPoint)data.LocalEndpoint).Port}|)");
                             break;
                         case "LIST":
-                            await SendAsync(data!, ReplyAsync, Encoding.ASCII.GetBytes($"-rw-rw-rw-    1 0        0        {_listedBytes} Jan 01 2026 {FileName}\r\n"));
+                            await SendAsync(data!, ReplyAsync, Encoding.ASCII.GetBytes(string.Concat(
+                                Files.Select(f => $"-rw-rw-rw-    1 0        0        {_listedBytes} {f.Date} {f.Name}\r\n"))));
                             await ReplyAsync("226 done");
+                            break;
+                        case "RETR" when RefusedFile is { } refused && line.EndsWith(refused, StringComparison.Ordinal):
+                            await ReplyAsync("550 Failed to open file.");
                             break;
                         case "RETR":
                             Interlocked.Increment(ref _transfers);
+                            Requested.Enqueue(line["RETR ".Length..]);
                             if (LosesConnections)
                             {
                                 // Reset rather than closed, so the client notices at once instead of after its timeout.
