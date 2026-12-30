@@ -50,6 +50,14 @@
     </UserControl.Resources>
 
     <UserControl.Styles>
+        <!--  Transparent, not hidden, so that the keyboard still reaches the icons  -->
+        <Style Selector="StackPanel#CameraIcons">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Border#CameraCard:pointerover StackPanel#CameraIcons, Border#CameraCard:focus-within StackPanel#CameraIcons">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
         <Style Selector="PathIcon.startPause">
             <Setter Property="Data" Value="{iconify:IconifyGeometry {x:Static iconify:Fluent.Play20Regular}}" />
         </Style>
@@ -309,6 +317,76 @@
                                         </StackPanel>
                                     </Border>
                                 </Grid>
+
+                                <!--  Camera: off until the user turns it on; the icons show while the card is pointed at or focused  -->
+                                <Border
+                                    x:Name="CameraCard"
+                                    Background="{DynamicResource CardBackground}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card"
+                                    IsVisible="{Binding Camera.IsAvailable}">
+                                    <StackPanel Classes="card-content">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Classes="overline"
+                                                Text="CAMERA" />
+                                            <StackPanel
+                                                x:Name="CameraIcons"
+                                                Grid.Column="1"
+                                                Classes="inline">
+                                                <Button
+                                                    AutomationProperties.Name="Open camera in a separate window"
+                                                    Classes="icon"
+                                                    Command="{Binding Camera.OpenWindowCommand}"
+                                                    IsVisible="{Binding Camera.CanOpenWindow}"
+                                                    ToolTip.Tip="Open in a separate window">
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.WindowNew20Regular}" />
+                                                </Button>
+                                                <Button
+                                                    AutomationProperties.Name="Enable camera"
+                                                    Classes="icon"
+                                                    Command="{Binding Camera.EnableCommand}"
+                                                    IsVisible="{Binding !Camera.IsEnabled}"
+                                                    ToolTip.Tip="Enable camera">
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Video20Regular}" />
+                                                </Button>
+                                                <Button
+                                                    AutomationProperties.Name="Disable camera"
+                                                    Classes="icon"
+                                                    Command="{Binding Camera.DisableCommand}"
+                                                    IsVisible="{Binding Camera.IsEnabled}"
+                                                    ToolTip.Tip="Disable camera">
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.VideoOff20Regular}" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Panel MinHeight="160" MaxHeight="360">
+                                            <controls:CameraPicture DataContext="{Binding Camera.Picture}" IsVisible="{Binding $parent[UserControl].((vm:PrinterPageViewModel)DataContext).Camera.IsShownHere}" />
+                                            <Button
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Command="{Binding Camera.EnableCommand}"
+                                                Content="Enable camera"
+                                                IsVisible="{Binding !Camera.IsEnabled}" />
+                                            <StackPanel
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                IsVisible="{Binding Camera.IsInWindow}"
+                                                Spacing="{DynamicResource Gap.CardContent}">
+                                                <TextBlock
+                                                    HorizontalAlignment="Center"
+                                                    Classes="small secondary"
+                                                    Text="The camera is open in a separate window." />
+                                                <Button
+                                                    HorizontalAlignment="Center"
+                                                    Command="{Binding Camera.BringBackCommand}"
+                                                    Content="Bring back" />
+                                            </StackPanel>
+                                        </Panel>
+                                    </StackPanel>
+                                </Border>
 
                                 <!--  Filament: every slot of every unit and external holder  -->
                                 <Border

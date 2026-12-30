@@ -38,6 +38,9 @@ public sealed class AgentRequestDeadlineTests
         { new GetConnectorsRequest(), TimeSpan.FromSeconds(30) },
         { new SetWatchedPrintersRequest([]), TimeSpan.FromSeconds(30) },
         { new UploadChunkRequest(Guid.Empty, 0, []), TimeSpan.FromSeconds(30) },
+        // Longer than the 15 seconds a connector gives a camera that sends nothing.
+        { new GetCameraFrameRequest(PrinterId, null), TimeSpan.FromSeconds(30) },
+        { new GetPrinterCameraRequest(PrinterId), TimeSpan.FromMinutes(1) },
         { new GetPrinterActionsRequest(PrinterId), TimeSpan.FromMinutes(1) },
         { new TestConnectionRequest("acme", new Dictionary<string, string>()), TimeSpan.FromMinutes(1) },
         { new TrustPrinterIdentityRequest(PrinterId, "AB"), TimeSpan.FromMinutes(1) },

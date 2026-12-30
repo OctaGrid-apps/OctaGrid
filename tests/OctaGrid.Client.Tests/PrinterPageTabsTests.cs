@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using CommunityToolkit.Mvvm.Messaging;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.DesignTime;
@@ -266,6 +268,58 @@ public class PrinterPageTabsTests
 
         public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) => Task.CompletedTask;
 
+        public PrinterCamera? Camera { get; set; }
+
+        public int CameraRequests { get; private set; }
+
+        public Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken)
+        {
+            CameraRequests++;
+            return CameraAnswer ?? (CameraFailure is { } failure ? Task.FromException<PrinterCamera?>(failure) : Task.FromResult(Camera));
+        }
+
+        /// <summary>An answer that completes later, used instead of <see cref="Camera"/>.</summary>
+        public Task<PrinterCamera?>? CameraAnswer { get; set; }
+
+        public Exception? CameraFailure { get; set; }
+
+        /// <summary>The number of current readers of the camera.</summary>
+        public int Watching { get; private set; }
+
+        private Channel<byte[]> _pictures = Channel.CreateUnbounded<byte[]>();
+
+        public void SendPicture(byte[] picture) => _pictures.Writer.TryWrite(picture);
+
+        public void FailCamera(Exception exception) => _pictures.Writer.Complete(exception);
+
+        public async IAsyncEnumerable<byte[]> WatchCameraAsync(Guid printerId, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var pictures = _pictures = Channel.CreateUnbounded<byte[]>();
+            var ended = false;
+            void end()
+            {
+                if (!ended)
+                {
+                    ended = true;
+                    Watching--;
+                }
+            }
+
+            Watching++;
+            using var stopped = cancellationToken.Register(end);
+            try
+            {
+                await foreach (var picture in pictures.Reader.ReadAllAsync(cancellationToken))
+                {
+                    yield return picture;
+                }
+            }
+            finally
+            {
+                end();
+            }
+        }
+
         public Task<ConsolePage> GetPrinterConsoleAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken)
         {
             ConsoleRequests++;
@@ -441,9 +495,10 @@ public class PrinterPageTabsTests
         INotificationService? notifications = null,
         PrintHistoryViewModel? history = null,
         UniversalPrinterState state = UniversalPrinterState.Idle,
-        WorkspacePermissions? permissions = null)
+        WorkspacePermissions? permissions = null,
+        Exception? cameraFailure = null)
     {
-        var commands = new FakeCommands();
+        var commands = new FakeCommands { CameraFailure = cameraFailure };
         commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = state, ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), permissions: permissions, connectors: commands.Catalog(), notifications: notifications)
@@ -640,6 +695,41 @@ public class PrinterPageTabsTests
         item.ConnectorId = "some.connector";
 
         Assert.Equal("some.connector", page.ConnectorName);
+    }
+
+    [Fact]
+    public void A_printer_is_asked_for_its_camera_only_when_its_connector_can_show_one_and_again_when_it_is_back_online()
+    {
+        Assert.Equal(0, Create(ConnectorCapabilities.PrintControl).Commands.CameraRequests);
+
+        var (page, commands, item) = Create(ConnectorCapabilities.Camera, state: UniversalPrinterState.Offline);
+        Assert.Equal(1, commands.CameraRequests);
+        Assert.False(page.Camera.IsAvailable);
+
+        commands.Camera = new PrinterCamera();
+        item.State = UniversalPrinterState.Idle;
+
+        Assert.Equal(2, commands.CameraRequests);
+        Assert.True(page.Camera.IsAvailable);
+    }
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Connecting)]
+    [InlineData(UniversalPrinterState.Offline)]
+    public void A_page_opened_before_the_printer_has_connected_shows_the_camera_once_it_has(UniversalPrinterState opened)
+    {
+        var (page, commands, item) = Create(
+            ConnectorCapabilities.Camera, state: opened, cameraFailure: new NotFoundException("The printer is not connected."));
+        Assert.Equal(1, commands.CameraRequests);
+        item.State = opened == UniversalPrinterState.Offline ? UniversalPrinterState.Connecting : UniversalPrinterState.Offline;
+        item.State = UniversalPrinterState.Connecting;
+        Assert.False(page.Camera.IsAvailable);
+
+        commands.CameraFailure = null;
+        commands.Camera = new PrinterCamera();
+        item.State = UniversalPrinterState.Idle;
+
+        Assert.True(page.Camera.IsAvailable);
     }
 
     [Fact]

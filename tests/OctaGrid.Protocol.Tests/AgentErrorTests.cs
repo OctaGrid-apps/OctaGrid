@@ -37,6 +37,7 @@ public sealed class AgentErrorTests
         nameof(ActionUnavailableException) => new ActionUnavailableException("Light cannot run while the printer is Printing."),
         nameof(ActionChangedException) => new ActionChangedException("The action changed. Review it again."),
         nameof(StorageUnavailableException) => new StorageUnavailableException("This printer has no SD card."),
+        nameof(CameraUnavailableException) => new CameraUnavailableException("The camera did not answer in time."),
         nameof(UnconfirmedCommandException) => new UnconfirmedCommandException("The printer did not answer."),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
@@ -48,6 +49,7 @@ public sealed class AgentErrorTests
     [InlineData(nameof(ActionUnavailableException))]
     [InlineData(nameof(ActionChangedException))]
     [InlineData(nameof(StorageUnavailableException))]
+    [InlineData(nameof(CameraUnavailableException))]
     [InlineData(nameof(UnconfirmedCommandException))]
     public void A_known_kind_of_error_comes_back_as_its_own_type_with_its_message(string type)
     {

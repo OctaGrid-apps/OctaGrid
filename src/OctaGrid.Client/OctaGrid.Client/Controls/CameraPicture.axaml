@@ -1,0 +1,31 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.CameraPicture"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:CameraPictureViewModel">
+    <Panel>
+        <controls:CameraImage
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            AutomationProperties.Name="Camera picture"
+            Camera="{Binding Camera}"
+            Frame="{Binding Frame}" />
+        <TextBlock
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Classes="small secondary"
+            IsVisible="{Binding IsLoading}"
+            Text="Connecting to the camera…" />
+        <TextBlock
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            AutomationProperties.LiveSetting="Polite"
+            Classes="small"
+            IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
+            Text="{Binding ErrorMessage}"
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+    </Panel>
+</UserControl>

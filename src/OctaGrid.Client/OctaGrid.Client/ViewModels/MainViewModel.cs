@@ -36,7 +36,8 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         AgentListViewModel agentsPage,
         WorkspaceListViewModel workspacesPage,
         SettingsViewModel settingsPage,
-        ILogger<MainViewModel>? logger = null)
+        ILogger<MainViewModel>? logger = null,
+        ICameraWindows? cameraWindows = null)
     {
         _notifications = notifications;
         DashboardsPage = dashboardsPage;
@@ -60,7 +61,9 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
                 () => PrinterPage = null,
                 _appSettings,
                 _notifications,
-                HistoryPage.ForPrinter(message.Card.Item.Id, message.Card.Item.Name)));
+                HistoryPage.ForPrinter(message.Card.Item.Id, message.Card.Item.Name),
+                cameraWindows,
+                AppStateService));
         WeakReferenceMessenger.Default.Register<NavigateToPageRequested>(this, (_, message) =>
             SelectedPage = Pages.FirstOrDefault(page => page.GetType() == message.PageViewModelType) ?? SelectedPage);
 

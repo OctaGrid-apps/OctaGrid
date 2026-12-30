@@ -285,6 +285,8 @@ internal sealed class RecordingAgentLink : IAgentLink
             GetPrintThumbnailRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobPictureRequest r => new PrintThumbnailReply(Thumbnails.GetValueOrDefault(r.FileName)),
             GetPrintJobDetailsRequest r => new PrintJobDetailsReply(JobDetails.GetValueOrDefault(r.FileName)),
+            GetPrinterCameraRequest => new PrinterCameraReply(new PrinterCamera { Rotation = 90 }),
+            GetCameraFrameRequest r => new CameraFrameReply((r.SeenSequence ?? 0) + 1, [(byte)((r.SeenSequence ?? 0) + 1)]),
             GetPrinterConsoleRequest => new PrinterConsoleReply(new ConsolePage([], 0, false, Guid.Empty)),
             GetPrinterEventsRequest => new PrinterEventsReply(new PrinterEventPage([], 0, false, Guid.Empty)),
             GetConnectorsRequest => new ConnectorsReply(Connectors.ToList()),

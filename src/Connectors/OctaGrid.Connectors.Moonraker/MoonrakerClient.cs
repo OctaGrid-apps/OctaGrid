@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,7 @@ using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
 
-internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions
+internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions, ICameraSource
 {
     // Subscribed to besides the temperatures. print_stats.message holds why a print failed (state "error");
     // webhooks.state_message only explains Klipper itself.
@@ -44,6 +45,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     // Null when the address names no Moonraker server, and then there is no file client either.
     private readonly MoonrakerAddress? _address;
     private readonly MoonrakerApiKey? _apiKey;
+    private readonly MoonrakerCamera _camera;
     private readonly MoonrakerFileClient? _fileClient;
     private readonly ILogger<MoonrakerClient> _logger;
     private readonly ILoggerFactory _loggerFactory;
@@ -67,8 +69,10 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     /// <param name="loggerFactory">Optional logger factory.</param>
     /// <param name="webSockets">Opens the websocket in place of the default handler; for tests.</param>
     /// <param name="time">Times how long a session waits for an answer; for tests.</param>
+    /// <param name="webcams">Replaces the default HTTP handler for webcam pictures in tests.</param>
     public MoonrakerClient(
-        PrinterProfile profile, ILoggerFactory? loggerFactory = null, HttpMessageInvoker? webSockets = null, TimeProvider? time = null)
+        PrinterProfile profile, ILoggerFactory? loggerFactory = null, HttpMessageInvoker? webSockets = null, TimeProvider? time = null,
+        HttpMessageHandler? webcams = null)
     {
         _time = time ?? TimeProvider.System;
         _profile = profile;
@@ -76,6 +80,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         _logger = _loggerFactory.CreateLogger<MoonrakerClient>();
         _apiKey = MoonrakerApiKey.Of(profile);
         _webSockets = webSockets ?? WebSockets;
+        _camera = new MoonrakerCamera(_logger, _time, webcams);
         if (MoonrakerAddress.TryParse(profile.Get("url"), out var address))
         {
             _address = address;
@@ -84,6 +89,39 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     }
 
     private Guid PrinterId => _profile.PrinterId;
+
+    public async Task<PrinterCamera?> GetCameraAsync(CancellationToken cancellationToken) =>
+        (await FindWebcamAsync(cancellationToken).ConfigureAwait(false))?.Camera;
+
+    public async IAsyncEnumerable<byte[]> StreamCameraAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var webcam = await FindWebcamAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new CameraUnavailableException("This printer has no camera OctaGrid can show.");
+        await foreach (var picture in _camera.StreamAsync(webcam, cancellationToken).ConfigureAwait(false))
+        {
+            yield return picture;
+        }
+    }
+
+    private async Task<MoonrakerWebcam?> FindWebcamAsync(CancellationToken cancellationToken)
+    {
+        var rpc = RequireRpc();
+        try
+        {
+            var list = await CallAsync(rpc, "server.webcams.list", parameters: null, QueryTimeout, cancellationToken).ConfigureAwait(false);
+            return _address is null ? null : MoonrakerWebcam.FirstShowable(list, _address.Http);
+        }
+        catch (RemoteMethodNotFoundException)
+        {
+            // Older versions of Moonraker have no webcam list.
+            return null;
+        }
+        catch (Exception ex) when (!IsCancelled(ex, cancellationToken))
+        {
+            _logger.LogWarning(ex, "Moonraker printer {PrinterId} did not list its webcams", PrinterId);
+            throw new CameraUnavailableException("The printer did not say which cameras it has.");
+        }
+    }
 
     public async Task DeleteFileAsync(string fileName, CancellationToken cancellationToken)
     {

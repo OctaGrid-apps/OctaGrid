@@ -22,6 +22,8 @@ namespace OctaGrid.Agent.Core;
 /// </summary>
 public class PrinterOrchestrator : IAsyncDisposable
 {
+    private const string NoCameraSupport = "This printer's connector cannot show cameras.";
+
     private readonly Lock _dispatch = new();
 
     private sealed record RunningPrinter(
@@ -32,6 +34,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         CancellationToken Stopping,
         Task ExecutionTask,
         LastState State,
+        CameraFeed? Camera,
         Action StopWatchingActions
     );
 
@@ -157,6 +160,7 @@ public class PrinterOrchestrator : IAsyncDisposable
     private Dictionary<Guid, PrinterActionSettings> _actionSettings = [];
     private readonly TimeSpan _stopTimeout;
     private readonly ITelemetrySink _telemetry;
+    private readonly TimeProvider _time;
     private volatile bool _stopping;
 
     /// <param name="stopTimeout">How long to wait for a session to end after it is told to stop. Defaults to ten seconds.</param>
@@ -171,8 +175,10 @@ public class PrinterOrchestrator : IAsyncDisposable
         string? dataRoot = null,
         TimeSpan? stopTimeout = null,
         PrinterConsoleLog? console = null,
-        PrinterFileCache? fileCache = null)
+        PrinterFileCache? fileCache = null,
+        TimeProvider? timeProvider = null)
     {
+        _time = timeProvider ?? TimeProvider.System;
         _console = console;
         _fileCache = fileCache;
         _stopTimeout = stopTimeout ?? TimeSpan.FromSeconds(10);
@@ -261,6 +267,24 @@ public class PrinterOrchestrator : IAsyncDisposable
     {
         await RequireCapability<IFileDownload>(printerId, "fileName", "This printer's connector cannot download files.")
             .DownloadFileAsync(fileName, destination, cancellationToken);
+    }
+
+    /// <summary>The printer's camera, or null when it has none.</summary>
+    /// <exception cref="NotFoundException">The printer has no running session, or is not connected.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot show cameras.</exception>
+    public Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken) =>
+        RequireCapability<ICameraSource>(printerId, "printerId", NoCameraSupport).GetCameraAsync(cancellationToken);
+
+    /// <summary>The newest picture of the printer's camera, other than the one named; see <see cref="CameraFeed"/>.</summary>
+    /// <exception cref="NotFoundException">The printer has no running session, or is not connected.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot show cameras.</exception>
+    /// <exception cref="CameraUnavailableException">The camera sends no pictures.</exception>
+    public Task<CameraFrameReply> GetCameraFrameAsync(Guid printerId, long? seenSequence, CancellationToken cancellationToken)
+    {
+        RequireCapability<ICameraSource>(printerId, "printerId", NoCameraSupport);
+        return _sessions.TryGetValue(printerId, out var session) && session.Camera is { } camera
+            ? camera.NextAsync(seenSequence, cancellationToken)
+            : throw new NotFoundException("The printer is not connected.");
     }
 
     public async ValueTask DisposeAsync()
@@ -1154,8 +1178,9 @@ public class PrinterOrchestrator : IAsyncDisposable
             }
         });
 
+        var camera = session is ICameraSource source ? new CameraFeed(source, _time, _logger, cts.Token) : null;
         var snapshot = profile with { Settings = new Dictionary<string, string>(profile.Settings) };
-        _sessions[profile.PrinterId] = new RunningPrinter(snapshot, targetKeys, session, cts, cts.Token, task, state, () =>
+        _sessions[profile.PrinterId] = new RunningPrinter(snapshot, targetKeys, session, cts, cts.Token, task, state, camera, () =>
         {
             actions?.ActionsChanged -= onActionsChanged;
         });

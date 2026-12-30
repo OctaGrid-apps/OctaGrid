@@ -56,4 +56,10 @@ public enum ConnectorCapabilities
     /// takes G-code but reports no console.
     /// </summary>
     UserActions = 256,
+
+    /// <summary>
+    /// Show the printer's camera. A connector declares it when any of its printers can have one; each printer then says
+    /// whether it does.
+    /// </summary>
+    Camera = 512,
 }

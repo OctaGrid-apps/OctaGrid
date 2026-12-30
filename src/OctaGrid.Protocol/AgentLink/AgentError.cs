@@ -46,6 +46,7 @@ public sealed record AgentError(
         ActionChangedException.Uri => new ActionChangedException(Detail),
         ActionUnavailableException.Uri => new ActionUnavailableException(Detail),
         StorageUnavailableException.Uri => new StorageUnavailableException(Detail),
+        CameraUnavailableException.Uri => new CameraUnavailableException(Detail),
         UnconfirmedCommandException.Uri => new UnconfirmedCommandException(Detail),
         _ => new AgentRequestException(this),
     };

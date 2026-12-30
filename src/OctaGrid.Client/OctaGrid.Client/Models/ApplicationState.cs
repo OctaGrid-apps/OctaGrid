@@ -23,6 +23,10 @@ public partial class ApplicationState : ObservableObject
     [ObservableProperty]
     public partial Workspace? SelectedWorkspace { get; set; }
 
+    /// <summary>True while the main window is hidden or minimized. Changed on the UI thread.</summary>
+    [ObservableProperty]
+    public partial bool IsInBackground { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsUpdateAvailable))]
     public partial AppUpdateInfo? AvailableUpdate { get; set; }

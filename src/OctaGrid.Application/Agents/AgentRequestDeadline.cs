@@ -45,7 +45,7 @@ public static class AgentRequestDeadline
             or GetPrintJobDetailsRequest or GetPrintJobPictureRequest or DeletePrinterFileRequest
             or ApplyPrinterProfilesRequest or InstallExtensionRequest or ApproveExtensionRequest or UninstallExtensionRequest
             or SetExtensionEnabledRequest or SetDeveloperFolderRequest or ReloadDeveloperExtensionsRequest => LongWork,
-        GetPrinterActionsRequest or TestConnectionRequest or DiscoverPrintersRequest or TrustPrinterIdentityRequest => ShortPrinterCall,
+        GetPrinterActionsRequest or GetPrinterCameraRequest or TestConnectionRequest or DiscoverPrintersRequest or TrustPrinterIdentityRequest => ShortPrinterCall,
         _ => FromMemory,
     };
 

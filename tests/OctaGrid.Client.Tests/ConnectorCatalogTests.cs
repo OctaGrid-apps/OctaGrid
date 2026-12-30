@@ -236,6 +236,10 @@ public sealed class ConnectorCatalogTests
 
         public Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public IAsyncEnumerable<byte[]> WatchCameraAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<ConsolePage> GetPrinterConsoleAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<PrinterEventPage> GetPrinterEventsAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();

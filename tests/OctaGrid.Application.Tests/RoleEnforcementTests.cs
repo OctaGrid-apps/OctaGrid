@@ -68,6 +68,8 @@ public sealed class RoleEnforcementTests : IDisposable
         ["files.upload"] = (Permission.ManageFiles, (s, u) => s.Commands.UploadFile(u, s.PrinterId, new MemoryStream([1, 2, 3]), "a.gcode", overwrite: true, None)),
         ["files.delete"] = (Permission.ManageFiles, (s, u) => s.Commands.DeleteFile(u, s.PrinterId, "a.gcode", None)),
         ["files.download"] = (Permission.ManageFiles, async (s, u) => await (await s.Commands.OpenFile(u, s.PrinterId, "a.gcode", None)).DisposeAsync()),
+        ["camera.get"] = (Permission.View, (s, u) => s.Commands.GetCamera(u, s.PrinterId, None)),
+        ["camera.watch"] = (Permission.View, (s, u) => s.Commands.WatchCamera(u, s.PrinterId, None)),
         ["actions.list"] = (Permission.View, (s, u) => s.UserActions.Offered(u, s.PrinterId, None)),
         ["actions.run"] = (Permission.ControlPrint, (s, u) => s.Commands.RunAction(u, s.PrinterId, new PrinterActionRun("light", Empty, On: true), None)),
         ["user-actions.list"] = (Permission.SendCommands, (s, u) => s.UserActions.List(u, s.PrinterId, None)),

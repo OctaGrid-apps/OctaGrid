@@ -81,6 +81,10 @@ public class PrinterEventsViewModelTests
         public Task<IReadOnlyList<ConnectorDescriptor>> GetConnectorsAsync(Guid agentId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConnectorDescriptor>>([]);
 
+        public Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public IAsyncEnumerable<byte[]> WatchCameraAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<ConsolePage> GetPrinterConsoleAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SendConsoleCommandAsync(Guid printerId, string command, CancellationToken cancellationToken) => throw new NotSupportedException();

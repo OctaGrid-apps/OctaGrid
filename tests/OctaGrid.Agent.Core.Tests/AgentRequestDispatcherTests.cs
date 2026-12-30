@@ -88,8 +88,14 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
     }
 
     /// <summary>A session that keeps what is uploaded to it and can be told to refuse commands.</summary>
-    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput, IVerifiedPrinterActions, IPrinterIdentityTrust
+    private sealed class StoringSession : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleInput, IVerifiedPrinterActions, IPrinterIdentityTrust, ICameraSource
     {
+        public CameraFeedTests.FakeCamera CameraSource { get; } = new();
+
+        public Task<PrinterCamera?> GetCameraAsync(CancellationToken cancellationToken) => CameraSource.GetCameraAsync(cancellationToken);
+
+        public IAsyncEnumerable<byte[]> StreamCameraAsync(CancellationToken cancellationToken) => CameraSource.StreamCameraAsync(cancellationToken);
+
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public List<string> Calls { get; } = [];
@@ -282,6 +288,28 @@ public sealed class AgentRequestDispatcherTests : IAsyncDisposable
         await session.Started;
         session.Telemetry!.Send(new PrinterTelemetry(_printer.PrinterId) { State = state });
         return session;
+    }
+
+    [Fact]
+    public async Task A_camera_is_described_and_sends_its_pictures_with_a_number_to_ask_for_the_next()
+    {
+        var session = await StartPrinterAsync();
+
+        Assert.Equal(new PrinterCamera { Rotation = 90 }, (await Ask(new GetPrinterCameraRequest(_printer.PrinterId))).Camera);
+        Assert.Equal(0, session.CameraSource.Connections);
+        var first = Ask(new GetCameraFrameRequest(_printer.PrinterId, null));
+        var stream = await session.CameraSource.OpenedAsync();
+        stream.Send(CameraFeedTests.Jpeg(1));
+        var seen = await first;
+        stream.Send(CameraFeedTests.Jpeg(2));
+
+        Assert.Equal(CameraFeedTests.Jpeg(1), seen.Jpeg);
+        Assert.Equal(CameraFeedTests.Jpeg(2), (await Ask(new GetCameraFrameRequest(_printer.PrinterId, seen.Sequence))).Jpeg);
+
+        await Ask(new ApplyPrinterProfilesRequest([]));
+        await stream.Closed.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        var gone = await Send(new GetCameraFrameRequest(_printer.PrinterId, seen.Sequence));
+        Assert.Equal(NotFoundException.Uri, gone.Error?.TypeUri);
     }
 
     [Fact]

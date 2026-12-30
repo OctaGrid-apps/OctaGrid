@@ -82,8 +82,13 @@ public sealed class AgentRequestDispatcher : IDisposable
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
-        // Only the kind of request is logged: several requests carry secrets or file content.
-        _logger.LogDebug("Handling {RequestType} ({CorrelationId})", envelope.Request.GetType().Name, envelope.CorrelationId);
+        // Only the kind of request is logged: several requests carry secrets or file content. Camera frame requests are
+        // not logged at all, because a visible camera sends many each second.
+        if (envelope.Request is not GetCameraFrameRequest)
+        {
+            _logger.LogDebug("Handling {RequestType} ({CorrelationId})", envelope.Request.GetType().Name, envelope.CorrelationId);
+        }
+
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var tracked = _running.TryAdd(envelope.CorrelationId, stop);
         try
@@ -253,6 +258,11 @@ public sealed class AgentRequestDispatcher : IDisposable
             case AbortDownloadRequest r:
                 await _downloads.AbortAsync(r.DownloadId);
                 return Ack;
+
+            case GetPrinterCameraRequest r:
+                return new PrinterCameraReply(await _worker.GetCameraAsync(r.PrinterId, ct));
+            case GetCameraFrameRequest r:
+                return await _worker.GetCameraFrameAsync(r.PrinterId, r.SeenSequence, ct);
 
             case GetPrinterConsoleRequest r:
                 return new PrinterConsoleReply(_worker.GetPrinterConsole(r.PrinterId, r.AfterSequence, r.Limit));

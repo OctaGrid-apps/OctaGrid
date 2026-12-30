@@ -31,6 +31,22 @@ public interface IPrinterCommandsClient
     Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The printer's camera, or null when it has none. Only printers whose connector declares
+    /// <see cref="ConnectorCapabilities.Camera"/> can have one. Asking does not connect to the camera.
+    /// </summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is not connected, so its camera is unknown.</exception>
+    Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Streams the pictures of the printer's camera, each a JPEG, as they arrive. The camera is connected only while
+    /// the stream is read. The stream ends only on failure or through <paramref name="cancellationToken"/>; the caller
+    /// decides whether to retry.
+    /// </summary>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException">The camera sends no pictures.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is not connected.</exception>
+    IAsyncEnumerable<byte[]> WatchCameraAsync(Guid printerId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// What a printer wrote to its console, oldest first. Pass the sequence of the last line already shown as
     /// <paramref name="afterSequence"/> to get only what came after it, or null for the newest lines. Only printers whose
     /// connector declares <see cref="ConnectorCapabilities.Console"/> have any.

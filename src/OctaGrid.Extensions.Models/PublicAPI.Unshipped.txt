@@ -91,3 +91,28 @@ OctaGrid.Extensions.Models.FilamentUnit.Humidity.get -> int?
 OctaGrid.Extensions.Models.FilamentUnit.Humidity.init -> void
 OctaGrid.Extensions.Models.FilamentSlot.IsLoaded.get -> bool
 OctaGrid.Extensions.Models.FilamentSlot.IsLoaded.init -> void
+OctaGrid.Extensions.Models.CameraFrameRules
+OctaGrid.Extensions.Models.ConnectorCapabilities.Camera = 512 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException
+OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException.CameraUnavailableException(string! detail) -> void
+OctaGrid.Extensions.Models.PrinterCamera
+OctaGrid.Extensions.Models.PrinterCamera.<Clone>$() -> OctaGrid.Extensions.Models.PrinterCamera!
+OctaGrid.Extensions.Models.PrinterCamera.Equals(OctaGrid.Extensions.Models.PrinterCamera? other) -> bool
+OctaGrid.Extensions.Models.PrinterCamera.FlipHorizontal.get -> bool
+OctaGrid.Extensions.Models.PrinterCamera.FlipHorizontal.init -> void
+OctaGrid.Extensions.Models.PrinterCamera.FlipVertical.get -> bool
+OctaGrid.Extensions.Models.PrinterCamera.FlipVertical.init -> void
+OctaGrid.Extensions.Models.PrinterCamera.PrinterCamera() -> void
+OctaGrid.Extensions.Models.PrinterCamera.Rotation.get -> int
+OctaGrid.Extensions.Models.PrinterCamera.Rotation.init -> void
+const OctaGrid.Extensions.Models.CameraFrameRules.MaxBytes = 4194304 -> int
+const OctaGrid.Extensions.Models.CameraFrameRules.MaxSide = 4096 -> int
+const OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException.Uri = "/errors/camera-unavailable" -> string!
+override OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException.Title.get -> string!
+override OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException.TypeUri.get -> string!
+override OctaGrid.Extensions.Models.PrinterCamera.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.PrinterCamera.GetHashCode() -> int
+override OctaGrid.Extensions.Models.PrinterCamera.ToString() -> string!
+static OctaGrid.Extensions.Models.CameraFrameRules.IsAcceptable(System.ReadOnlySpan<byte> frame) -> bool
+static OctaGrid.Extensions.Models.PrinterCamera.operator !=(OctaGrid.Extensions.Models.PrinterCamera? left, OctaGrid.Extensions.Models.PrinterCamera? right) -> bool
+static OctaGrid.Extensions.Models.PrinterCamera.operator ==(OctaGrid.Extensions.Models.PrinterCamera? left, OctaGrid.Extensions.Models.PrinterCamera? right) -> bool

@@ -52,6 +52,10 @@ public class PrinterConsoleViewModelTests
         /// <summary>The agent's current log. Change it to simulate the agent starting a new one.</summary>
         public Guid StreamId { get; set; } = Guid.NewGuid();
 
+        public Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public IAsyncEnumerable<byte[]> WatchCameraAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<ConsolePage> GetPrinterConsoleAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken)
         {
             Requests.Add(afterSequence);

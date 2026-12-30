@@ -56,6 +56,7 @@ public partial class App : Application
             services.AddSingleton<IClientRuntime, UpdateChecks>();
             services.AddSingleton<IAppRestarter, AppRestarter>();
             services.AddSingleton<IReleaseNotesViewer, ReleaseNotesViewer>();
+            services.AddSingleton<ICameraWindows, CameraWindows>();
 
             // ViewModels: registered here so Views resolve them from the container instead of
             // `new`-ing them up, which is what lets each ViewModel declare its real dependencies
@@ -229,14 +230,14 @@ public partial class App : Application
                 trayIcon.IsVisible = changed.CloseToTray;
             };
             var systemNotifications = services.GetService<ISystemNotifications>() ?? new NullSystemNotifications();
-            HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore, systemNotifications, services.GetRequiredService<IUpdateService>());
+            HideOrExitOnClose(mainWindow, desktop, runtimes, settingsStore, systemNotifications, services.GetRequiredService<IUpdateService>(), services.GetRequiredService<ICameraWindows>());
             if (services.GetService<IAppActivation>() is { } activation)
             {
                 activation.ShowRequested += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
             }
 
             systemNotifications.Activated += (_, _) => Dispatcher.UIThread.Post(() => ShowMainWindow(desktop, mainWindow));
-            FollowBackground(mainWindow, services.GetRequiredService<PrinterAlerts>(), services.GetService<IProcessEfficiency>());
+            FollowBackground(mainWindow, services.GetRequiredService<PrinterAlerts>(), services.GetRequiredService<ApplicationState>(), services.GetRequiredService<ICameraWindows>(), services.GetService<IProcessEfficiency>());
 
             if (StartupArguments.IsBackground(desktop.Args) && settings.CloseToTray)
             {
@@ -335,17 +336,19 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Keeps two things in step with whether the user can see the window. While it is hidden or minimized, printer
-    /// alerts are shown as Windows notifications and the process runs in Windows efficiency mode. While it is visible,
-    /// neither.
+    /// Keeps things in step with whether the user can see the window. While it is hidden or minimized, printer alerts are
+    /// shown as Windows notifications, the process runs in Windows efficiency mode and the printer page's camera stops.
+    /// While it is visible, none of these.
     /// </summary>
-    private static void FollowBackground(Window window, PrinterAlerts alerts, IProcessEfficiency? efficiency)
+    private static void FollowBackground(
+        Window window, PrinterAlerts alerts, ApplicationState state, ICameraWindows cameraWindows, IProcessEfficiency? efficiency)
     {
         void Update()
         {
             var background = !window.IsVisible || window.WindowState == WindowState.Minimized;
             alerts.IsAppInBackground = background;
-            efficiency?.SetEfficiencyMode(background);
+            state.IsInBackground = background;
+            efficiency?.SetEfficiencyMode(background && !cameraWindows.IsAnyOpen);
         }
 
         window.PropertyChanged += (_, e) =>
@@ -355,6 +358,7 @@ public partial class App : Application
                 Update();
             }
         };
+        cameraWindows.Changed += (_, _) => Update();
         Update();
     }
 
@@ -384,7 +388,8 @@ public partial class App : Application
         ClientRuntimeHost runtimes,
         IAppSettingsStore settingsStore,
         ISystemNotifications notifications,
-        IUpdateService updates)
+        IUpdateService updates,
+        ICameraWindows cameraWindows)
     {
         // Avalonia raises ShutdownRequested when Windows signs out or shuts down, and for TryShutdown(). This app never
         // calls TryShutdown(): its exits call Shutdown(), which does not raise the event. So here it always means
@@ -429,8 +434,9 @@ public partial class App : Application
             }
 
             // Velopack installs a downloaded update when the app exits. With the window in the tray the app may not
-            // exit for days, so it restarts now into the update and comes back hidden in the tray.
-            if (updates.RestartInBackgroundOnExit())
+            // exit for days, so it restarts now into the update and comes back hidden in the tray. Not while a camera
+            // window is open: the user still watches it, and it would not come back.
+            if (!cameraWindows.IsAnyOpen && updates.RestartInBackgroundOnExit())
             {
                 Logger.LogInformation("Restarting in the background to install the downloaded update");
                 await ExitAsync(desktop, runtimes, settingsStore);

@@ -84,6 +84,9 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
     /// <summary>The status a subscribe is answered with.</summary>
     public object Status { get; init; } = new { };
 
+    /// <summary>The webcams the server lists.</summary>
+    public IReadOnlyList<object> Webcams { get; init; } = [];
+
     /// <summary>When set, print and file commands are refused with this message.</summary>
     public string? CommandRefusal
     {
@@ -253,6 +256,9 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
 
         [JsonRpcMethod("printer.objects.query", UseSingleObjectParameterDeserialization = true)]
         public static object Query(JsonElement query) => new { status = new { configfile = new { config = new { } } } };
+
+        [JsonRpcMethod("server.webcams.list")]
+        public object ListWebcams() => new { webcams = _server.Webcams };
 
         [JsonRpcMethod("printer.objects.subscribe", UseSingleObjectParameterDeserialization = true)]
         public async Task<object> SubscribeAsync(JsonElement objects)
