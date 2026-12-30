@@ -33,6 +33,25 @@ internal static class BambuModel
         ("N10", "Bambu Lab H3C", "H3C"),
     ];
 
+    // The models that send their camera as pictures on a port of their own, as in the Home Assistant integration.
+    // Compared as whole names, so that a later model is not taken for one of these.
+    private static readonly string[] PictureCameraModels = ["Bambu Lab P1P", "Bambu Lab P1S", "Bambu Lab A1 mini", "Bambu Lab A1"];
+
+    /// <summary>Whether the model named has the camera <see cref="BambuCamera"/> reads.</summary>
+    public static bool HasPictureCamera(string productName) =>
+        PictureCameraModels.Contains(productName, StringComparer.OrdinalIgnoreCase);
+
+    // The models that stream their camera as H.264 video, as in the Home Assistant integration.
+    private static readonly string[] VideoCameraModels =
+    [
+        "Bambu Lab X1", "Bambu Lab X1-Carbon", "Bambu Lab X1E", "Bambu Lab X2D", "Bambu Lab P2S", "Bambu Lab P3C",
+        "Bambu Lab H2S", "Bambu Lab H2D", "Bambu Lab H2D Pro", "Bambu Lab H2C", "Bambu Lab H3C",
+    ];
+
+    /// <summary>Whether the model named has the camera <see cref="BambuVideoCamera"/> reads.</summary>
+    public static bool HasVideoCamera(string productName) =>
+        VideoCameraModels.Contains(productName, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Whether OctaGrid knows how the model named maps filaments to its two nozzles. Only the H2D's start was recorded;
     /// another model may need more in the command.

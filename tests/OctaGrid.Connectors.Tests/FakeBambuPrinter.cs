@@ -50,6 +50,12 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
 
     public bool IgnoresSubscription { get; set; }
 
+    /// <summary>The model the printer names before its first report, or null when it does not say.</summary>
+    public string? ProductName { get; init; }
+
+    /// <summary>The address of the live view the printer reports, or "disable".</summary>
+    public string LiveView { get; init; } = "disable";
+
     /// <summary>Set once a client that signed in said goodbye.</summary>
     public Task Disconnected => _disconnected.Task;
 
@@ -135,7 +141,12 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
                             }
 
                             await tls.WriteAsync(new byte[] { 0x90, 3, body[0], body[1], (byte)(RefusesSubscription ? 0x80 : 0) }, _stop.Token);
-                            await tls.WriteAsync(Report(), _stop.Token);
+                            if (ProductName is { } model)
+                            {
+                                await tls.WriteAsync(Report($$$"""{"info":{"command":"get_version","module":[{"name":"ota","product_name":"{{{model}}}"}]}}"""), _stop.Token);
+                            }
+
+                            await tls.WriteAsync(Report($$$$"""{"print":{"gcode_state":"IDLE","lights_report":[],"ipcam":{"rtsp_url":"{{{{LiveView}}}}"}}}"""), _stop.Token);
                             break;
                         case 12:
                             await tls.WriteAsync(new byte[] { 0xD0, 0 }, _stop.Token);
@@ -198,11 +209,11 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
         return (type, body);
     }
 
-    private static byte[] Report()
+    private static byte[] Report(string json)
     {
         var topic = Encoding.UTF8.GetBytes($"device/{Serial}/report");
-        var payload = """{"print":{"gcode_state":"IDLE","lights_report":[]}}"""u8;
-        byte[] body = [0, (byte)topic.Length, .. topic, .. payload];
-        return [0x30, (byte)body.Length, .. body];
+        byte[] body = [0, (byte)topic.Length, .. topic, .. Encoding.UTF8.GetBytes(json)];
+        byte[] length = body.Length < 0x80 ? [(byte)body.Length] : [(byte)((body.Length & 0x7F) | 0x80), (byte)(body.Length >> 7)];
+        return [0x30, .. length, .. body];
     }
 }

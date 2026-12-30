@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using OctaGrid.Application.Services;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Extensions.Models;
@@ -32,6 +33,19 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
 
     public Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, Stream>((printers, userId) => printers.OpenFile(userId, printerId, fileName, cancellationToken), cancellationToken);
+
+    public Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _calls.Run<PrinterCommandsService, PrinterCamera?>((printers, userId) => printers.GetCamera(userId, printerId, cancellationToken), cancellationToken);
+
+    public async IAsyncEnumerable<byte[]> WatchCameraAsync(Guid printerId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var pictures = await _calls.Run<PrinterCommandsService, IAsyncEnumerable<byte[]>>(
+            (printers, userId) => printers.WatchCamera(userId, printerId, cancellationToken), cancellationToken);
+        await foreach (var picture in pictures.ConfigureAwait(false))
+        {
+            yield return picture;
+        }
+    }
 
     public Task<ConsolePage> GetPrinterConsoleAsync(Guid printerId, long? afterSequence, int limit, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, ConsolePage>((printers, userId) => printers.GetConsole(userId, printerId, afterSequence, limit, cancellationToken), cancellationToken);

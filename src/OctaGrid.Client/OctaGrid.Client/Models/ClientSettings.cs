@@ -44,6 +44,9 @@ public sealed record ClientSettings
     /// </summary>
     public IReadOnlyList<string> ShownChartSeries { get; init; } = [];
 
+    /// <summary>The printers whose camera the user turned on. The camera of every other printer is off.</summary>
+    public IReadOnlyList<Guid> EnabledCameras { get; init; } = [];
+
     /// <summary>
     /// Shows controls that can interrupt a print or change how a printer behaves, such as sending G-code commands. Off
     /// until the user turns it on in Settings, and it stays on across restarts.

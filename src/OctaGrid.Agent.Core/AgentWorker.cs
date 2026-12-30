@@ -75,7 +75,8 @@ public class AgentWorker : IAsyncDisposable
             factory,
             _connectorDataRoot,
             console: _console,
-            fileCache: fileCache);
+            fileCache: fileCache,
+            timeProvider: timeProvider);
     }
 
     /// <summary>
@@ -172,6 +173,12 @@ public class AgentWorker : IAsyncDisposable
 
     public Task DeleteFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
             _orchestrator.DeleteFileAsync(printerId, fileName, cancellationToken);
+
+    public Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _orchestrator.GetCameraAsync(printerId, cancellationToken);
+
+    public Task<CameraFrameReply> GetCameraFrameAsync(Guid printerId, long? seenSequence, CancellationToken cancellationToken) =>
+        _orchestrator.GetCameraFrameAsync(printerId, seenSequence, cancellationToken);
 
     public Task DownloadFileAsync(Guid printerId, string fileName, Stream destination, CancellationToken cancellationToken) =>
         _orchestrator.DownloadFileAsync(printerId, fileName, destination, cancellationToken);

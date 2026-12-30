@@ -54,6 +54,11 @@ public static class CapabilityInspector
             found |= ConnectorCapabilities.UserActions;
         }
 
+        if (session is ICameraSource)
+        {
+            found |= ConnectorCapabilities.Camera;
+        }
+
         return found;
     }
 

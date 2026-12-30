@@ -1,10 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Built-in connector: Bambu Lab (LAN mode, MQTT + FTPS). References only the SDK, like any third-party connector,
        plus the print file parsing it shares with the app. -->
+  <PropertyGroup>
+    <!-- For the source-generated COM calls to the Windows video decoder. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="FluentFTP" />
     <PackageReference Include="FluentFTP.BouncyCastle" />
     <PackageReference Include="MQTTnet" />
+    <PackageReference Include="SkiaSharp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\OctaGrid.Extensions.Abstractions\OctaGrid.Extensions.Abstractions.csproj" />

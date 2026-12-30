@@ -266,6 +266,31 @@ ends, is cancelled or is left unread. Throw `NotFoundException` for a file that 
 `StorageUnavailableException` when the printer could not be read. Downloading needs the same permission as uploading and
 deleting files.
 
+## Showing a camera
+
+A connector whose printers can have a camera implements `ICameraSource` and declares `ConnectorCapabilities.Camera`. The
+printer's page then asks `GetCameraAsync` and shows a camera card, unless the answer is `null` (this printer has no camera
+you can show). The camera is off until the user turns it on, so do not connect to it there. The answer also says how the
+pictures are turned: `Rotation` first (clockwise), then `FlipHorizontal` and `FlipVertical`.
+
+`StreamCameraAsync` connects to the camera and yields one JPEG after another until its token is cancelled. OctaGrid runs
+one stream per printer, however many windows show it, and ends it a few seconds after the last one stopped watching. It
+keeps only the newest picture, so do not buffer them. It drops pictures that `CameraFrameRules.IsAcceptable` refuses (no
+JPEG, over 4 MB, or over 4096 pixels on a side) and gives up after ten in a row. Bound what you read by the same limits,
+and do not reconnect: the stream is started again while somebody watches. The one exception is a camera that ends every
+session as a matter of course, as the X1 Carbon does after about a minute: go on in a new session without an error, but
+only after one that showed a picture. When no picture arrives for about 15 seconds,
+or the camera cannot be reached, throw `CameraUnavailableException` with a message for the user.
+
+A camera's address can come from the printer and lead to another host. Send none of the printer's secrets there, do not
+follow redirects, and do not log the address: it can hold a password.
+
+The Moonraker connector shows the first enabled webcam of the printer's list: an MJPEG stream, or snapshots once a second
+when the webcam streams in another way, such as WebRTC. The Bambu Lab connector reads the pictures of the A1 and P1. The
+X1, X2D, P2S, P3C, H2 and H3C send H.264 video instead (RTSP over TLS, with LAN live view on). It decodes that itself with
+the decoder of Windows and yields up to ten pictures a second, so these models show no camera on another system until
+there is another `IVideoDecoder`.
+
 ## Reporting the console
 
 Raw console output (for example G-code responses such as `ok` or a temperature report) is not state and does not belong in

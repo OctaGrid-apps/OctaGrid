@@ -78,5 +78,6 @@ namespace OctaGrid.Protocol;
 [JsonSerializable(typeof(IReadOnlyList<ConnectorDescriptor>))]
 [JsonSerializable(typeof(IReadOnlyList<PrintMetadata>))]
 [JsonSerializable(typeof(PrintThumbnail))]
+[JsonSerializable(typeof(PrinterCamera))]
 [JsonSerializable(typeof(PrintStartPlan))]
 internal sealed partial class ProtocolJsonContext : JsonSerializerContext;

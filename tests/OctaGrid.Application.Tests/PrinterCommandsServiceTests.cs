@@ -30,6 +30,24 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         Assert.Equal(new StartPrintRequest(printer.Id, "benchy.gcode"), request);
     }
 
+    [Fact]
+    public async Task Watching_a_camera_asks_its_agent_for_one_picture_after_another_as_they_are_read()
+    {
+        var printer = await _fixture.CreatePrinter();
+        IAsyncEnumerable<byte[]> pictures;
+        await using (var context = _fixture.NewContext())
+        {
+            pictures = await NewService(context).WatchCamera(_fixture.UserId, printer.Id, CancellationToken.None);
+        }
+
+        Assert.Empty(_fixture.Link.Sent);
+        Assert.Equal([1, 2, 3], await pictures.Take(3).Select(p => (int)p[0]).ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(
+            [new GetCameraFrameRequest(printer.Id, null), new GetCameraFrameRequest(printer.Id, 1), new GetCameraFrameRequest(printer.Id, 2)],
+            _fixture.Link.Sent.Select(s => s.Request));
+        Assert.All(_fixture.Link.Sent, s => Assert.Equal(_fixture.AgentId, s.AgentId));
+    }
+
     [Theory]
     [InlineData(Role.Operator, PrinterActionDanger.Medium)]
     [InlineData(Role.Admin, PrinterActionDanger.High)]

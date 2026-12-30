@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using FluentFTP;
 using FluentFTP.Exceptions;
@@ -14,6 +15,7 @@ using OctaGrid.Extensions.Models;
 using OctaGrid.PrintFiles;
 using ActionChangedException = OctaGrid.Extensions.Models.Exceptions.ActionChangedException;
 using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
+using CameraUnavailableException = OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException;
 using NotFoundException = OctaGrid.Extensions.Models.Exceptions.NotFoundException;
 using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
 using UnconfirmedCommandException = OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException;
@@ -21,7 +23,7 @@ using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationExce
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource
 {
     private const int DefaultPort = 8883;
 
@@ -73,6 +75,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     // The model, from the printer's get_version answer: empty when the answer does not name it.
     private readonly TaskCompletionSource<string> _productName = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private volatile bool _liveViewOff;
 
     // The error the printer holds, from its last report: named when it refuses a command.
     private long _printError;
@@ -140,6 +144,53 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     private string? KnownSerial =>
         _profile.Settings.GetValueOrDefault("serialNumber") is { Length: > 0 } configured ? configured : _learnedSerial;
+
+    public async Task<PrinterCamera?> GetCameraAsync(CancellationToken cancellationToken)
+    {
+        RequireConnection();
+        return BambuCamera.Describe(await GetProductNameAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    public async IAsyncEnumerable<byte[]> StreamCameraAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        RequireConnection();
+        var productName = await GetProductNameAsync(cancellationToken).ConfigureAwait(false);
+        if (BambuCamera.Describe(productName) is null)
+        {
+            throw new CameraUnavailableException("This printer has no camera OctaGrid can show.");
+        }
+
+        var isVideo = BambuModel.HasVideoCamera(productName);
+        if (isVideo && _liveViewOff)
+        {
+            throw new CameraUnavailableException("LAN live view is off. Turn it on in the printer's settings.");
+        }
+
+        var host = _host;
+        if (host is null || !_profile.Settings.TryGetValue("apiKey", out var accessCode) || string.IsNullOrEmpty(accessCode))
+        {
+            throw new NotFoundException(BambuLogin.NoAccessCodeMessage);
+        }
+
+        var pictures = isVideo
+            ? BambuVideoCamera.StreamAsync(
+                host, token => BambuCamera.ConnectAsync(host, BambuVideoCamera.Port, token), _certificates, accessCode,
+                BambuVideoCamera.CreateDecoder, _time, _logger, cancellationToken)
+            : BambuCamera.StreamAsync(
+                token => BambuCamera.ConnectAsync(host, token), _certificates, accessCode, _time, cancellationToken);
+        await foreach (var picture in pictures.ConfigureAwait(false))
+        {
+            yield return picture;
+        }
+    }
+
+    private void RequireConnection()
+    {
+        if (_client is not { IsConnected: true })
+        {
+            throw new NotFoundException(NotConnectedMessage);
+        }
+    }
 
     public async Task DeleteFileAsync(string fileName, CancellationToken cancellationToken)
     {
@@ -1123,6 +1174,13 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         if (actionsChanged)
         {
             ActionsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        // Only some reports carry it. The address itself is not used: it could name another host.
+        if (print.TryGetProperty("ipcam", out var ipcam) && ipcam.ValueKind == JsonValueKind.Object
+            && ipcam.TryGetProperty("rtsp_url", out var liveView) && liveView.ValueKind == JsonValueKind.String)
+        {
+            _liveViewOff = liveView.GetString() == "disable";
         }
 
         mapper.ClockOffset = TimeSpan.FromTicks(Interlocked.Read(ref _clockOffsetTicks));

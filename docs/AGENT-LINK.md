@@ -44,6 +44,15 @@ parameters, danger and states. Credentials, cosmetics, list order, live state an
 Keep the format stable or introduce another prefix. A match identifies the definition only. Check permissions,
 input limits and live state independently at dispatch. See [connector requirements](EXTENSIONS.md#printer-actions).
 
+## Camera
+
+`GetCameraFrameRequest` returns the newest picture of a printer's camera, or waits for one when the newest is the one
+already seen. The reader asks again after each picture, so a slow reader skips pictures and nothing queues up. The agent
+shares one connection per printer (`CameraFeed`), opens it for the first request and closes it a few seconds after the
+last. `PrinterCommandsService.WatchCamera` checks the permission once and then turns the requests into a stream.
+
+This suits the in-process link. Do not carry these pictures over SignalR: a network link needs the transport planned below.
+
 ## Future server and REST API (when `OctaGrid.Server` is added)
 
 Not present today; design new contracts so this is a thin layer, not a rewrite.

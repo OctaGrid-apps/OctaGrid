@@ -1,0 +1,17 @@
+﻿<Window
+    x:Class="OctaGrid.Client.Views.CameraWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    Width="640"
+    Height="480"
+    MinWidth="240"
+    MinHeight="180"
+    x:DataType="vm:CameraPictureViewModel"
+    Background="Black"
+    Icon="/Assets/OctaGrid-logo.ico"
+    RequestedThemeVariant="Dark"
+    WindowStartupLocation="CenterScreen">
+    <controls:CameraPicture />
+</Window>

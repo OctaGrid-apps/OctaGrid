@@ -66,6 +66,8 @@ internal static class AgentMessageSamples
         new StopPrintRequest(PrinterId),
         new ListPrinterFilesRequest(PrinterId),
         new GetPrinterFileDetailsRequest(PrinterId, ["benchy.gcode.3mf", "cube.gcode.3mf"]),
+        new GetPrinterCameraRequest(PrinterId),
+        new GetCameraFrameRequest(PrinterId, 41),
         new GetPrintThumbnailRequest(PrinterId, "benchy.gcode"),
         new GetPrintJobDetailsRequest(PrinterId, "benchy.gcode.3mf", 2),
         new GetPrintJobPictureRequest(PrinterId, "benchy.gcode", new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero)),
@@ -133,6 +135,8 @@ internal static class AgentMessageSamples
         new AgentAck(),
         new PrinterFilesReply([new PrintMetadata("benchy.gcode", 2048, "PLA", 0.4, 3600, new DateTimeOffset(2026, 11, 6, 8, 25, 0, TimeSpan.Zero), 12.5)]),
         new PrinterFileReply(new PrintMetadata("benchy.gcode", 2048, null, null, null)),
+        new PrinterCameraReply(new PrinterCamera { Rotation = 90, FlipHorizontal = true }),
+        new CameraFrameReply(42, [0xFF, 0xD8, 1]),
         new PrintThumbnailReply(new PrintThumbnail("image/png", [9, 8, 7])),
         new PrinterConsoleReply(new ConsolePage([new ConsoleLine(42, At, "ok")], 42, false, StreamId)),
         new PrinterEventsReply(

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using OctaGrid.Application.Agents;
 using OctaGrid.Application.Authorization;
 using OctaGrid.Application.PrintHistory;
@@ -119,6 +120,39 @@ public sealed class PrinterCommandsService
         var agentId = await AgentOf(userId, printerId, Permission.View, cancellationToken);
         FileNameValidator.ValidateOrThrow(fileName);
         return (await _link.SendAsync(agentId, new GetPrintThumbnailRequest(printerId, fileName), cancellationToken)).Thumbnail;
+    }
+
+    /// <summary>The printer's camera, or null when it has none. Does not connect to the camera.</summary>
+    /// <exception cref="NotFoundException">The printer is not connected.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot show cameras.</exception>
+    public async Task<PrinterCamera?> GetCamera(Guid userId, Guid printerId, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.View, cancellationToken);
+        return (await _link.SendAsync(agentId, new GetPrinterCameraRequest(printerId), cancellationToken)).Camera;
+    }
+
+    /// <summary>
+    /// The pictures of the printer's camera, each a JPEG, for as long as they are read. The permission is checked once,
+    /// here, like that of <see cref="OpenFile"/>. A reader that is slower than the camera gets only the newest pictures.
+    /// </summary>
+    /// <returns>Reading it fails with the agent's error, such as <see cref="CameraUnavailableException"/>.</returns>
+    public async Task<IAsyncEnumerable<byte[]>> WatchCamera(Guid userId, Guid printerId, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.View, cancellationToken);
+        return ReadCameraAsync(_link, agentId, printerId, cancellationToken);
+    }
+
+    // Static, because it is read after this scoped service is gone.
+    private static async IAsyncEnumerable<byte[]> ReadCameraAsync(
+        IAgentLink link, Guid agentId, Guid printerId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        long? seen = null;
+        while (true)
+        {
+            var frame = await link.SendAsync(agentId, new GetCameraFrameRequest(printerId, seen), cancellationToken);
+            seen = frame.Sequence;
+            yield return frame.Jpeg;
+        }
     }
 
     public async Task PausePrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>

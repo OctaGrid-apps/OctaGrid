@@ -31,6 +31,43 @@ public sealed class BambuCertificateTests : IDisposable
         Assert.Equal(2, printer.Logins);
     }
 
+    [Theory]
+    [InlineData("Bambu Lab A1", true)]
+    [InlineData("Bambu Lab A2L", false)]
+    public async Task A_connected_printer_has_a_camera_only_when_its_model_has_one_that_can_be_shown(string model, bool expected)
+    {
+        await using var printer = new FakeBambuPrinter(FakeBambuPrinter.CreateCertificate()) { ProductName = model };
+        await using var session = new Session(printer, Store());
+        await session.UntilAsync(t => t.State == UniversalPrinterState.Idle);
+
+        Assert.Equal(expected, await session.Client.GetCameraAsync(TestContext.Current.CancellationToken) is not null);
+        if (!expected)
+        {
+            await Assert.ThrowsAsync<CameraUnavailableException>(() => WatchAsync(session));
+        }
+    }
+
+    [Fact]
+    public async Task A_video_camera_whose_live_view_is_off_is_offered_and_says_so()
+    {
+        Assert.SkipUnless(BambuVideoCamera.IsSupported, "This system cannot decode video.");
+        await using var printer = new FakeBambuPrinter(FakeBambuPrinter.CreateCertificate()) { ProductName = "Bambu Lab H2D" };
+        await using var session = new Session(printer, Store());
+        await session.UntilAsync(t => t.State == UniversalPrinterState.Idle);
+
+        Assert.NotNull(await session.Client.GetCameraAsync(TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<CameraUnavailableException>(() => WatchAsync(session));
+
+        Assert.Equal("LAN live view is off. Turn it on in the printer's settings.", error.Message);
+    }
+
+    private static async Task WatchAsync(Session session)
+    {
+        await foreach (var _ in session.Client.StreamCameraAsync(TestContext.Current.CancellationToken))
+        {
+        }
+    }
+
     [Fact]
     public async Task A_renewed_certificate_with_the_same_key_is_accepted()
     {

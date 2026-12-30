@@ -22,6 +22,7 @@ public class CapabilityInspectorTests
         Assert.Equal(ConnectorCapabilities.ConsoleCommands, CapabilityInspector.Detect(new ConsoleInputSession()));
         Assert.Equal(ConnectorCapabilities.FileDownload, CapabilityInspector.Detect(new DownloadSession()));
         Assert.Equal(ConnectorCapabilities.UserActions, CapabilityInspector.Detect(new UserActionsSession()));
+        Assert.Equal(ConnectorCapabilities.Camera, CapabilityInspector.Detect(new CameraSession()));
         Assert.Equal(
             ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands,
             CapabilityInspector.Detect(new ConsoleAndInputSession()));
@@ -133,6 +134,13 @@ public class CapabilityInspectorTests
         public void SetConsoleSink(IConsoleSink sink)
         {
         }
+    }
+
+    private sealed class CameraSession : BareSession, ICameraSource
+    {
+        public Task<PrinterCamera?> GetCameraAsync(CancellationToken cancellationToken) => Task.FromResult<PrinterCamera?>(null);
+
+        public IAsyncEnumerable<byte[]> StreamCameraAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class UserActionsSession : BareSession, IUserActions

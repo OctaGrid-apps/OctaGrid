@@ -276,6 +276,18 @@ internal sealed class BambuCertificates
         return refusal;
     }
 
+    /// <summary>
+    /// Whether <paramref name="key"/> is one the printer is already known by. For a port whose key the user is not asked
+    /// about: another key is refused and nothing waits for a decision.
+    /// </summary>
+    public bool IsRemembered(string? key)
+    {
+        lock (_gate)
+        {
+            return key is not null && _loaded && _pins is not null && (key == _pins.Mqtt || key == _pins.Ftps);
+        }
+    }
+
     /// <summary>Trusts what waits for the user's decision, and only that.</summary>
     /// <param name="identity">The <see cref="PrinterCondition.IdentityToTrust"/> the user was shown.</param>
     /// <param name="cancellationToken">Cancels the decision before it is stored.</param>

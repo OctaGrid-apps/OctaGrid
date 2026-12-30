@@ -26,6 +26,7 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Chosen spools | The spool the user picked for each filament of a plate, with the type and colour they saw. Left out when they changed none: the connector then matches the spools itself. | `SpoolChoice`, `PrintStartChoices.Spools` |
 | Temperature sensor | One temperature a printer reports: a heater (with a target) or a plain sensor, with a stable id and a role (nozzle, bed, chamber, board, ...). | `TemperatureSensor`, `TemperatureRole`, `PrinterTelemetry.Temperatures` |
 | Reading | One sensor's value in a telemetry history sample, keyed by the sensor's id. | `TelemetryReading` |
+| Camera | What a printer's connector can show as live pictures, and how they are turned. Off until the user enables it on a device. Klipper and Moonraker call theirs webcams; use that word only inside the connector. | `PrinterCamera`, `ICameraSource` |
 | Status | The last printer state the backend kept, from state changes, so it is known without telemetry. | `PrinterStatus`, `PrinterResponse.State` |
 | State change | An agent's report that a printer's state changed. Sent for every printer. | `PrinterStateChanged` |
 | Print job | One print, from when a printer starts printing a file to its outcome. A print that ran entirely while nothing watched the printer is recorded only when it is the one the printer shows ended and another job was running; earlier ones in that gap are not recorded. | `PrintJob` |

@@ -48,7 +48,9 @@ public partial class PrinterPageViewModel : ViewModelBase
         Action close,
         IAppSettingsStore appSettings,
         INotificationService? notifications = null,
-        PrintHistoryViewModel? history = null)
+        PrintHistoryViewModel? history = null,
+        ICameraWindows? cameraWindows = null,
+        ApplicationState? appState = null)
     {
         History = history;
         Card = card;
@@ -59,6 +61,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         PrinterEvents = card.CreateEventsViewModel();
         PrinterConsole = card.CreateConsoleViewModel();
         PrinterActions = card.CreateActionsViewModel();
+        Camera = card.CreateCameraViewModel(appSettings, cameraWindows, appState);
         PrinterActions.IsSharedWorkspace = appSettings.StartupSettings.Mode == ClientMode.Remote;
         HasActions = card.SupportsActions || card.SupportsUserActions;
         TemperatureChart = card.CreateTemperatureChartViewModel(appSettings);
@@ -90,6 +93,7 @@ public partial class PrinterPageViewModel : ViewModelBase
             LoadActions();
         }
 
+        LoadCamera();
         _historyWatch = card.WatchHistory();
     }
 
@@ -115,6 +119,9 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     /// <summary>What the printer can do on request (a light, macros), on the Overview tab.</summary>
     public PrinterActionsViewModel PrinterActions { get; }
+
+    /// <summary>The printer's camera, on the Overview tab. Its card is shown once the printer said that it has one.</summary>
+    public PrinterCameraViewModel Camera { get; }
 
     /// <summary>What the printer wrote to its console, newest last. Only read; nothing can be sent from here.</summary>
     public PrinterConsoleViewModel PrinterConsole { get; }
@@ -193,6 +200,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         _appSettings.ChangeTakenBack -= OnSettingsChanged;
         PrinterEvents.Stop();
         PrinterConsole.Stop();
+        Camera.Stop();
         History?.Stop();
 
         // What was done here (a pin, a customized action, a light switched on) shows on the card.
@@ -201,6 +209,7 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     partial void OnSelectedTabIndexChanged(int value)
     {
+        Camera.IsTabShown = value == (int)PrinterPageTab.Overview;
         switch ((PrinterPageTab)value)
         {
             case PrinterPageTab.Files:
@@ -343,6 +352,14 @@ public partial class PrinterPageViewModel : ViewModelBase
         }
     }
 
+    private void LoadCamera()
+    {
+        if (Card.SupportsCamera && Item.IsConnectorAvailable)
+        {
+            _ = Camera.LoadAsync();
+        }
+    }
+
     private void LoadActions() =>
         _ = PrinterActions.LoadCommand.ExecuteAsync(null).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
@@ -387,6 +404,13 @@ public partial class PrinterPageViewModel : ViewModelBase
             if (wasOffline && !Files.IsOffline && HasActions && !_stopped)
             {
                 LoadActions();
+            }
+
+            // A printer that is still connecting cannot say whether it has a camera, and is not offline either. Asking on
+            // every later state ends with the first answer that shows one.
+            if (!Files.IsOffline && Item.State != UniversalPrinterState.Connecting)
+            {
+                LoadCamera();
             }
 
             // The printer came back while its files are on screen: show them without making the user ask.

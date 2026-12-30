@@ -218,6 +218,33 @@ public interface IUserActions
 }
 
 /// <summary>
+/// Optional capability: show the printer's camera as a series of JPEG pictures. Declare
+/// <see cref="ConnectorCapabilities.Camera"/>.
+/// </summary>
+public interface ICameraSource
+{
+    /// <summary>
+    /// The camera to show, or null when this printer has none the connector can show. Asked when the printer's page opens,
+    /// also while the user has the camera off, so do not connect to the camera here.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="Models.Exceptions.NotFoundException">The printer is not connected, so it is not known yet.</exception>
+    Task<PrinterCamera?> GetCameraAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Connects to the camera and yields each picture as it arrives, until the caller stops. The host runs one stream per
+    /// printer however many clients watch, stops it when nobody does, and starts it again when it ended and somebody still
+    /// watches, so do not reconnect here. Bound what is read by <see cref="CameraFrameRules.MaxBytes"/>, and fail when no
+    /// picture arrives for about 15 seconds: the host gives up on the camera after 30.
+    /// </summary>
+    /// <param name="cancellationToken">Ends the stream and closes the connection.</param>
+    /// <returns>The pictures. The host drops those that <see cref="CameraFrameRules.IsAcceptable"/> refuses.</returns>
+    /// <exception cref="Models.Exceptions.CameraUnavailableException">The camera sends no pictures; the message is for the user.</exception>
+    /// <exception cref="Models.Exceptions.NotFoundException">The printer is not connected.</exception>
+    IAsyncEnumerable<byte[]> StreamCameraAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional capability of the <see cref="IConnector"/> itself (not of a session): find printers on the
 /// network. Declare <see cref="ConnectorCapabilities.Discovery"/>.
 /// </summary>
