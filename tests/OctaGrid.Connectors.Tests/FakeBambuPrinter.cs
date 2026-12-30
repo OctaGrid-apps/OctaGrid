@@ -99,7 +99,7 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
                 connections.Add(ServeAsync(await _listener.AcceptTcpClientAsync(_stop.Token)));
             }
         }
-        catch (Exception ex) when (_stop.IsCancellationRequested && ex is (OperationCanceledException or SocketException or ObjectDisposedException))
+        catch (Exception ex) when (_stop.IsCancellationRequested && ex is (OperationCanceledException or SocketException or InvalidOperationException))
         {
             await Task.WhenAll(connections);
         }
