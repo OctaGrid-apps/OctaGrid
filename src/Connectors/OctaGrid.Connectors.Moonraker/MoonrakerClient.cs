@@ -40,6 +40,9 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     // may heat or wait, and Klipper first finishes the command it is running.
     private static readonly TimeSpan PrintCommandTimeout = TimeSpan.FromMinutes(10);
 
+    // Short, so that a move and its restore together end before the agent gives up on the move.
+    private static readonly TimeSpan RestoreTimeout = TimeSpan.FromMinutes(1);
+
     // The default websocket handler follows redirects to whatever server the printer names, and takes the API key along.
     private static readonly HttpMessageInvoker WebSockets = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 
@@ -254,22 +257,28 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         var feedRate = axis == MotionAxis.Z ? 600 : 3000;
         var script = string.Create(CultureInfo.InvariantCulture,
             $"SAVE_GCODE_STATE NAME=octagrid_move\nG91\nG1 {axis}{distanceMm:0.###} F{feedRate}\nM400\n{Restore}");
+        // Not sent yet, so there is nothing to restore.
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
             await RunPrintCommandAsync(rpc, "printer.gcode.script", new { script }, "move", cancellationToken).ConfigureAwait(false);
         }
-        catch (ValidationException)
+        // Moonraker answers this when it did not pass the script on, so there is nothing to restore.
+        catch (Exception ex) when (!ex.Message.Contains("Klippy Host not connected", StringComparison.Ordinal))
         {
             // Klipper drops the rest of a script at the line it refuses (an axis not homed, a move out of range), which
-            // would leave the printer in relative mode.
+            // would leave the printer in relative mode. A move nobody waits for any more can still be refused, so the
+            // restore is queued behind it, whatever the caller's token says.
             try
             {
-                await RunPrintCommandAsync(rpc, "printer.gcode.script", new { script = Restore }, "restore its positioning mode", cancellationToken)
+                await RunPrintCommandAsync(rpc, "printer.gcode.script", new { script = Restore }, "restore its positioning mode", CancellationToken.None, RestoreTimeout)
                     .ConfigureAwait(false);
             }
             catch (AppException)
             {
-                // Already logged. The user is told why the move failed, not why the restore did.
+                var reason = ex is AppException ? ex.Message.TrimEnd('.') : "The move was cancelled";
+                throw new UnconfirmedCommandException(
+                    $"{reason}. The printer may still be in relative positioning mode: send G90 before other commands.");
             }
 
             throw;
@@ -648,11 +657,12 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
     // A physical action: without an answer nobody knows whether the printer took it, so it is never sent again here.
     private async Task RunPrintCommandAsync(
-        JsonRpc rpc, string method, object? parameters, string action, CancellationToken cancellationToken)
+        JsonRpc rpc, string method, object? parameters, string action, CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
+        var limit = timeout ?? PrintCommandTimeout;
         try
         {
-            await CallAsync(rpc, method, parameters, PrintCommandTimeout, cancellationToken).ConfigureAwait(false);
+            await CallAsync(rpc, method, parameters, limit, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (!IsCancelled(ex, cancellationToken))
         {
@@ -665,7 +675,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 // Not called a refusal: a macro that fails halfway has run in part.
                 _ when IsRefusal(ex) => new ValidationException("printer", $"The printer reported an error when asked to {action}: {ex.Message}"),
                 TimeoutException => new UnconfirmedCommandException(
-                    $"The printer did not answer within {PrintCommandTimeout.TotalMinutes:0} minutes, so it may or may not {action}. Check the printer before you try again."),
+                    $"The printer did not answer within {limit.TotalMinutes:0} minutes, so it may or may not {action}. Check the printer before you try again."),
                 _ => new UnconfirmedCommandException(LostBeforeAnswer),
             };
         }

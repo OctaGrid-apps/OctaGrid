@@ -274,7 +274,8 @@ calls it only while the printer is ready (`MotionRules.CanMoveIn`) and only with
 0.1, 1, 10 or 50 mm, at most 10 mm on Z.
 
 `MoveAsync` is relative. Send it as one command that leaves the printer's positioning mode as it was. The Moonraker
-connector saves and restores Klipper's G-code state, and restores it again when Klipper refuses the move. The Bambu Lab
+connector saves and restores Klipper's G-code state, restores it again when the move fails or is given up, and tells
+the user when it cannot. The Bambu Lab
 connector sends the G-code of Bambu Studio's axis buttons, with the firmware's end stops on, and refuses to move an
 axis the printer does not report as homed.
 

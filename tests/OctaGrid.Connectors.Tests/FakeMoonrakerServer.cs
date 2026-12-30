@@ -102,6 +102,9 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
         set => _holdCommands = value;
     }
 
+    /// <summary>Whether only the first command is held or refused, and later ones are answered.</summary>
+    public bool OnlyFirstCommandFails { get; init; }
+
     /// <summary>The error code of <see cref="CommandRefusal"/>.</summary>
     public int CommandRefusalCode { get; init; } = 400;
 
@@ -322,6 +325,11 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
         {
             _server._commands.Enqueue(method);
             _server._commandArrived.Release();
+            if (_server.OnlyFirstCommandFails && _server._commands.Count > 1)
+            {
+                return answer;
+            }
+
             if (_server.HoldCommands)
             {
                 await Task.Delay(Timeout.Infinite, _server._stop.Token);
