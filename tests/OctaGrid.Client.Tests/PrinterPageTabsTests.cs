@@ -389,6 +389,10 @@ public class PrinterPageTabsTests
         public Task<Stream> OpenFileAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
             Open?.Invoke(fileName, cancellationToken) ?? throw new NotSupportedException();
 
+        public Task HomePrinterAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         /// <summary>The identities the user trusted, and what doing so answers.</summary>

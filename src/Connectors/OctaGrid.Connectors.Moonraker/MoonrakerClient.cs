@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -11,7 +12,7 @@ using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
 
-internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions, ICameraSource
+internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions, ICameraSource, IMotionControl
 {
     // Subscribed to besides the temperatures. print_stats.message holds why a print failed (state "error");
     // webhooks.state_message only explains Klipper itself.
@@ -242,6 +243,38 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
                 FilamentLengthMm = read.FilamentLengthMm,
                 DetailsPending = false,
             };
+
+    public Task HomeAsync(CancellationToken cancellationToken) =>
+        RunPrintCommandAsync(RequireRpc(), "printer.gcode.script", new { script = "G28" }, "home", cancellationToken);
+
+    public async Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken)
+    {
+        const string Restore = "RESTORE_GCODE_STATE NAME=octagrid_move";
+        var rpc = RequireRpc();
+        var feedRate = axis == MotionAxis.Z ? 600 : 3000;
+        var script = string.Create(CultureInfo.InvariantCulture,
+            $"SAVE_GCODE_STATE NAME=octagrid_move\nG91\nG1 {axis}{distanceMm:0.###} F{feedRate}\nM400\n{Restore}");
+        try
+        {
+            await RunPrintCommandAsync(rpc, "printer.gcode.script", new { script }, "move", cancellationToken).ConfigureAwait(false);
+        }
+        catch (ValidationException)
+        {
+            // Klipper drops the rest of a script at the line it refuses (an axis not homed, a move out of range), which
+            // would leave the printer in relative mode.
+            try
+            {
+                await RunPrintCommandAsync(rpc, "printer.gcode.script", new { script = Restore }, "restore its positioning mode", cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (AppException)
+            {
+                // Logged above. The user needs the reason of the move, not of the restore.
+            }
+
+            throw;
+        }
+    }
 
     public async Task PausePrintAsync(CancellationToken cancellationToken)
     {

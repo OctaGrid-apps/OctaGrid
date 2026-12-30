@@ -72,6 +72,33 @@ public class MoonrakerConnectionLossTests
         public void Send(PrinterTelemetry telemetry) => Count++;
     }
 
+    [Fact]
+    public async Task A_move_is_one_script_that_restores_the_positioning_mode()
+    {
+        await using var server = new FakeMoonrakerServer();
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await session.Client.MoveAsync(MotionAxis.Z, -0.1, Ct);
+
+        Assert.Equal(
+            "SAVE_GCODE_STATE NAME=octagrid_move\nG91\nG1 Z-0.1 F600\nM400\nRESTORE_GCODE_STATE NAME=octagrid_move",
+            Assert.Single(server.Scripts));
+    }
+
+    [Fact]
+    public async Task A_refused_move_still_restores_the_positioning_mode()
+    {
+        await using var server = new FakeMoonrakerServer { CommandRefusal = "Must home axis first" };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var refused = await Assert.ThrowsAsync<ValidationException>(() => session.Client.MoveAsync(MotionAxis.X, 10, Ct));
+
+        Assert.Contains("Must home axis first", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("RESTORE_GCODE_STATE NAME=octagrid_move", server.Scripts[^1]);
+    }
+
     private static object PrintingStatus => new { webhooks = new { state = "ready" }, print_stats = new { state = "printing" } };
 
     private static Task RunAsync(MoonrakerClient client, string command, CancellationToken cancellationToken) => command switch

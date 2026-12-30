@@ -50,6 +50,7 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         private readonly Lock _handoff = new();
         private volatile bool _abandoned;
+        private volatile bool _moving;
         private volatile int _state = (int)UniversalPrinterState.Connecting;
 
         /// <summary>
@@ -79,6 +80,36 @@ public class PrinterOrchestrator : IAsyncDisposable
             {
                 ValidateRun(action, run, maxDanger, Current);
                 return send();
+            }
+        }
+
+        // One motion command at a time for the printer, whoever asks, so none queue up behind a slow one.
+        public async Task SubmitMotion(Func<Task> send)
+        {
+            Task sent;
+            lock (_handoff)
+            {
+                if (!MotionRules.CanMoveIn(Current))
+                {
+                    throw new ActionUnavailableException($"The printer cannot be moved now: it is {Current}.");
+                }
+
+                if (_moving)
+                {
+                    throw new ActionUnavailableException("The printer has not finished the last move yet.");
+                }
+
+                sent = send();
+                _moving = true;
+            }
+
+            try
+            {
+                await sent.ConfigureAwait(false);
+            }
+            finally
+            {
+                _moving = false;
             }
         }
 
@@ -458,6 +489,32 @@ public class PrinterOrchestrator : IAsyncDisposable
     public async Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken)
     {
         await PrintControl(printerId).ResumePrintAsync(cancellationToken);
+    }
+
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The printer's connector cannot move it.</exception>
+    /// <exception cref="ActionUnavailableException">The printer is not ready.</exception>
+    public Task HomePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
+        MoveWhenReady(printerId, motion => motion.HomeAsync(cancellationToken));
+
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">The move is out of bounds, or the printer's connector cannot move it.</exception>
+    /// <exception cref="ActionUnavailableException">The printer is not ready.</exception>
+    public Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken) =>
+        MotionRules.IsAllowed(axis, distanceMm)
+            ? MoveWhenReady(printerId, motion => motion.MoveAsync(axis, distanceMm, cancellationToken))
+            : throw new ValidationException("distanceMm", "This move is not allowed.");
+
+    private Task MoveWhenReady(Guid printerId, Func<IMotionControl, Task> send)
+    {
+        if (!_sessions.TryGetValue(printerId, out var printer))
+        {
+            throw new NotFoundException("The printer is not connected.");
+        }
+
+        var motion = printer.Session as IMotionControl
+            ?? throw new ValidationException("printerId", "This printer's connector cannot move the printer.");
+        return printer.State.SubmitMotion(() => send(motion));
     }
 
     /// <exception cref="NotFoundException">The printer has no running session.</exception>

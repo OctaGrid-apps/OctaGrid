@@ -33,6 +33,7 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
     private volatile string? _commandRefusal;
     private volatile bool _holdCommands;
     private readonly ConcurrentQueue<string> _commands = new();
+    private readonly ConcurrentQueue<string> _scripts = new();
     private readonly SemaphoreSlim _commandArrived = new(0);
 
     /// <param name="redirectTo">When set, requests are redirected to the same path on this server.</param>
@@ -106,6 +107,9 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
 
     /// <summary>The methods of the print and file commands that arrived.</summary>
     public IReadOnlyList<string> Commands => [.. _commands];
+
+    /// <summary>The G-code scripts that arrived.</summary>
+    public IReadOnlyList<string> Scripts => [.. _scripts];
 
     /// <summary>Completes when the next print or file command has arrived, before it is answered.</summary>
     public Task CommandArrivedAsync(CancellationToken cancellationToken) => _commandArrived.WaitAsync(cancellationToken);
@@ -293,7 +297,11 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
         public Task<object> CancelAsync() => CommandAsync("printer.print.cancel", "ok");
 
         [JsonRpcMethod("printer.gcode.script", UseSingleObjectParameterDeserialization = true)]
-        public Task<object> ScriptAsync(JsonElement script) => CommandAsync("printer.gcode.script", "ok");
+        public Task<object> ScriptAsync(JsonElement script)
+        {
+            _server._scripts.Enqueue(script.GetProperty("script").GetString()!);
+            return CommandAsync("printer.gcode.script", "ok");
+        }
 
         [JsonRpcMethod("server.files.list")]
         public Task<object> ListAsync() => CommandAsync("server.files.list", Array.Empty<object>());

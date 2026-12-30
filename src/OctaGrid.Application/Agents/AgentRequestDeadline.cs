@@ -114,5 +114,6 @@ public static class AgentRequestDeadline
         await abandoned.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
     private static bool IsPrintCommand(AgentRequest request) =>
-        request is StartPrintRequest or PausePrintRequest or ResumePrintRequest or StopPrintRequest;
+        request is StartPrintRequest or PausePrintRequest or ResumePrintRequest or StopPrintRequest
+            or HomePrinterRequest or MovePrinterRequest;
 }

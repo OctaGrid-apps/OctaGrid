@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Connectors.BambuLab;
 
@@ -51,6 +52,21 @@ internal static class Payload
     public static BambuCommand GetVersion() => Build("info", "get_version");
 
     public static BambuCommand Home() => GcodeLine("G28");
+
+    /// <summary>
+    /// A relative move with the G-code of Bambu Studio's axis buttons: the firmware's end stops on (M211) and the
+    /// positioning mode saved around it (M1002), in one message. The end stops need a homed axis, which the caller checks.
+    /// </summary>
+    public static BambuCommand Move(MotionAxis axis, double distanceMm) => GcodeLines(
+    [
+        "M211 S",
+        "M211 X1 Y1 Z1",
+        "M1002 push_ref_mode",
+        "G91",
+        string.Create(CultureInfo.InvariantCulture, $"G1 {axis}{distanceMm:0.###} F{(axis == MotionAxis.Z ? 600 : 3000)}"),
+        "M1002 pop_ref_mode",
+        "M211 R",
+    ]);
 
     public static BambuCommand Pause() => Build("print", "pause");
 

@@ -62,6 +62,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         PrinterConsole = card.CreateConsoleViewModel();
         PrinterActions = card.CreateActionsViewModel();
         Camera = card.CreateCameraViewModel(appSettings, cameraWindows, appState);
+        Motion = card.CreateMotionViewModel();
         PrinterActions.IsSharedWorkspace = appSettings.StartupSettings.Mode == ClientMode.Remote;
         HasActions = card.SupportsActions || card.SupportsUserActions;
         TemperatureChart = card.CreateTemperatureChartViewModel(appSettings);
@@ -122,6 +123,9 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     /// <summary>The printer's camera, on the Overview tab. Its card is shown once the printer said that it has one.</summary>
     public PrinterCameraViewModel Camera { get; }
+
+    /// <summary>Homing and moving the printer, on the Overview tab.</summary>
+    public PrinterMotionViewModel Motion { get; }
 
     /// <summary>What the printer wrote to its console, newest last. Only read; nothing can be sent from here.</summary>
     public PrinterConsoleViewModel PrinterConsole { get; }
@@ -393,6 +397,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         if (e.PropertyName is nameof(PrinterStatusWidget.State))
         {
             PrinterActions.State = Item.State;
+            Motion.State = Item.State;
         }
 
         if (e.PropertyName is nameof(PrinterStatusWidget.State) or nameof(PrinterStatusWidget.IsConnectorAvailable))

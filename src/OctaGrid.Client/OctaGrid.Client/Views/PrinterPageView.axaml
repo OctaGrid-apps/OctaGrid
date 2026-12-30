@@ -388,6 +388,22 @@
                                     </StackPanel>
                                 </Border>
 
+                                <!--  Motion: home and move by hand; usable only while the printer is ready  -->
+                                <Border
+                                    x:Name="MotionCard"
+                                    Background="{DynamicResource CardBackground}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card">
+                                    <Border.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="Motion.IsSupported" />
+                                            <Binding Path="Card.Permissions.CanControlPrint" />
+                                        </MultiBinding>
+                                    </Border.IsVisible>
+                                    <controls:PrinterMotionPanel DataContext="{Binding Motion}" />
+                                </Border>
+
                                 <!--  Filament: every slot of every unit and external holder  -->
                                 <Border
                                     x:Name="FilamentCard"

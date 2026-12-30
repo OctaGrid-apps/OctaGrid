@@ -136,6 +136,17 @@ public class CapabilityInspectorTests
         }
     }
 
+    [Fact]
+    public void Detects_motion_control() =>
+        Assert.Equal(ConnectorCapabilities.Motion, CapabilityInspector.Detect(new MotionSession()));
+
+    private sealed class MotionSession : BareSession, IMotionControl
+    {
+        public Task HomeAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     private sealed class CameraSession : BareSession, ICameraSource
     {
         public Task<PrinterCamera?> GetCameraAsync(CancellationToken cancellationToken) => Task.FromResult<PrinterCamera?>(null);

@@ -90,6 +90,8 @@ internal sealed class InProcessAgentLink : IAgentLink
     private static Guid? PrinterOfPrintCommand(AgentRequest request) => request switch
     {
         StartPrintRequest r => r.PrinterId,
+        HomePrinterRequest r => r.PrinterId,
+        MovePrinterRequest r => r.PrinterId,
         PausePrintRequest r => r.PrinterId,
         ResumePrintRequest r => r.PrinterId,
         StopPrintRequest r => r.PrinterId,

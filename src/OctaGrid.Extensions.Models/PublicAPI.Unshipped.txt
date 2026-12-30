@@ -116,3 +116,13 @@ override OctaGrid.Extensions.Models.PrinterCamera.ToString() -> string!
 static OctaGrid.Extensions.Models.CameraFrameRules.IsAcceptable(System.ReadOnlySpan<byte> frame) -> bool
 static OctaGrid.Extensions.Models.PrinterCamera.operator !=(OctaGrid.Extensions.Models.PrinterCamera? left, OctaGrid.Extensions.Models.PrinterCamera? right) -> bool
 static OctaGrid.Extensions.Models.PrinterCamera.operator ==(OctaGrid.Extensions.Models.PrinterCamera? left, OctaGrid.Extensions.Models.PrinterCamera? right) -> bool
+OctaGrid.Extensions.Models.ConnectorCapabilities.Motion = 1024 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.MotionAxis
+OctaGrid.Extensions.Models.MotionAxis.X = 0 -> OctaGrid.Extensions.Models.MotionAxis
+OctaGrid.Extensions.Models.MotionAxis.Y = 1 -> OctaGrid.Extensions.Models.MotionAxis
+OctaGrid.Extensions.Models.MotionAxis.Z = 2 -> OctaGrid.Extensions.Models.MotionAxis
+OctaGrid.Extensions.Models.MotionRules
+const OctaGrid.Extensions.Models.MotionRules.MaxZDistanceMm = 10 -> double
+static OctaGrid.Extensions.Models.MotionRules.CanMoveIn(OctaGrid.Extensions.Models.UniversalPrinterState state) -> bool
+static OctaGrid.Extensions.Models.MotionRules.IsAllowed(OctaGrid.Extensions.Models.MotionAxis axis, double distanceMm) -> bool
+static OctaGrid.Extensions.Models.MotionRules.Steps.get -> System.Collections.Generic.IReadOnlyList<double>!

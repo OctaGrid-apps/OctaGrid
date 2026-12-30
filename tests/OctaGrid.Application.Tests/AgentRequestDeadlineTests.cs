@@ -86,6 +86,8 @@ public sealed class AgentRequestDeadlineTests
         new PausePrintRequest(PrinterId),
         new ResumePrintRequest(PrinterId),
         new StopPrintRequest(PrinterId),
+        new HomePrinterRequest(PrinterId),
+        new MovePrinterRequest(PrinterId, MotionAxis.X, 1),
     };
 
     [Theory]

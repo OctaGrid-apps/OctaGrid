@@ -62,6 +62,12 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task<PrintThumbnail?> GetThumbnailAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
                 Task.FromResult<PrintThumbnail?>(null);
 
+    public Task HomePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
+    public Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 

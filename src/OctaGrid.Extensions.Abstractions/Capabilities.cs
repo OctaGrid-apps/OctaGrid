@@ -218,6 +218,29 @@ public interface IUserActions
 }
 
 /// <summary>
+/// Optional capability: home the printer and move its axes by hand. Declare <see cref="ConnectorCapabilities.Motion"/>.
+/// The host calls it only for a printer that <see cref="MotionRules.CanMoveIn"/> accepts and only with a move that
+/// <see cref="MotionRules.IsAllowed"/> accepts. Both return when the printer has accepted the command, and throw when it
+/// refuses it or cannot be reached, with a message for the user. When nobody knows whether it was taken, throw
+/// <see cref="OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException"/> and do not send it again.
+/// </summary>
+public interface IMotionControl
+{
+    /// <summary>Homes all axes.</summary>
+    /// <param name="cancellationToken">Stops waiting for the printer.</param>
+    Task HomeAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves one axis relative to where it is. Send it as one command that also leaves the printer's positioning mode
+    /// as it was.
+    /// </summary>
+    /// <param name="axis">The axis.</param>
+    /// <param name="distanceMm">The signed distance in millimetres.</param>
+    /// <param name="cancellationToken">Stops waiting for the printer.</param>
+    Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional capability: show the printer's camera as a series of JPEG pictures. Declare
 /// <see cref="ConnectorCapabilities.Camera"/>.
 /// </summary>

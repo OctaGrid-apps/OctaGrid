@@ -19,7 +19,7 @@ public sealed class MoonrakerConnector(ILoggerFactory? loggerFactory = null) : I
         "OctaGrid",
         ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.FileDownload | ConnectorCapabilities.Thumbnails
             | ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands | ConnectorCapabilities.Actions
-            | ConnectorCapabilities.Camera,
+            | ConnectorCapabilities.Camera | ConnectorCapabilities.Motion,
         [
             new SettingField("url", "Printer address", SettingFieldType.Url,
                 Help: "Host name or IP address and port of the Moonraker API, for example 192.168.1.20:7125. Start with https:// when Moonraker is served over TLS.")

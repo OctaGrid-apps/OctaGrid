@@ -31,7 +31,7 @@ internal sealed class FakeTelemetry : ITelemetrySink
 }
 
 /// <summary>A minimal SDK session with every capability, recording what the host asks of it.</summary>
-internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage, IThumbnails
+internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage, IThumbnails, IMotionControl
 {
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -58,6 +58,17 @@ internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage
         Task.FromResult(ConnectionTestResult.Ok());
 
     public Task StartPrintAsync(string fileName, CancellationToken cancellationToken) => Record($"start:{fileName}");
+
+    /// <summary>What a home waits for, so that a test can ask for more meanwhile.</summary>
+    public Task HomeGate { get; set; } = Task.CompletedTask;
+
+    public async Task HomeAsync(CancellationToken cancellationToken)
+    {
+        await Record("home");
+        await HomeGate;
+    }
+
+    public Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken) => Record($"move:{axis}:{distanceMm}");
 
     public Task PausePrintAsync(CancellationToken cancellationToken) => Record("pause");
 

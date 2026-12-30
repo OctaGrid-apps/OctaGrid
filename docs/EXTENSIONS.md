@@ -266,6 +266,20 @@ ends, is cancelled or is left unread. Throw `NotFoundException` for a file that 
 `StorageUnavailableException` when the printer could not be read. Downloading needs the same permission as uploading and
 deleting files.
 
+## Moving the printer
+
+A connector that can home its printers and move their axes implements `IMotionControl` and declares
+`ConnectorCapabilities.Motion`. The printer's page then shows a Motion card to users who may control prints. OctaGrid
+calls it only while the printer is ready (`MotionRules.CanMoveIn`) and only with a move `MotionRules.IsAllowed` accepts:
+0.1, 1, 10 or 50 mm, at most 10 mm on Z.
+
+`MoveAsync` is relative. Send it as one command that leaves the printer's positioning mode as it was. The Moonraker
+connector saves and restores Klipper's G-code state, and restores it again when Klipper refuses the move. The Bambu Lab
+connector sends the G-code of Bambu Studio's axis buttons, with the firmware's end stops on, and refuses to move an
+axis the printer does not report as homed. The agent takes one motion command at a time per printer. A Bambu Lab printer
+answers when it has the command, not when the move ends, so more moves can be sent while it is still moving. When nobody knows whether the
+printer took a command, throw `UnconfirmedCommandException` and do not send it again.
+
 ## Showing a camera
 
 A connector whose printers can have a camera implements `ICameraSource` and declares `ConnectorCapabilities.Camera`. The

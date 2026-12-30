@@ -12,6 +12,8 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonDerivedType(typeof(PausePrintRequest), "print.pause")]
 [JsonDerivedType(typeof(ResumePrintRequest), "print.resume")]
 [JsonDerivedType(typeof(StopPrintRequest), "print.stop")]
+[JsonDerivedType(typeof(HomePrinterRequest), "motion.home")]
+[JsonDerivedType(typeof(MovePrinterRequest), "motion.move")]
 [JsonDerivedType(typeof(ListPrinterFilesRequest), "files.list")]
 [JsonDerivedType(typeof(GetPrintThumbnailRequest), "files.thumbnail")]
 [JsonDerivedType(typeof(DeletePrinterFileRequest), "files.delete")]

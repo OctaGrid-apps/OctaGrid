@@ -57,3 +57,33 @@ static OctaGrid.Protocol.AgentLink.Requests.GetCameraFrameRequest.operator !=(Oc
 static OctaGrid.Protocol.AgentLink.Requests.GetCameraFrameRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.GetCameraFrameRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetCameraFrameRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.GetPrinterCameraRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.GetPrinterCameraRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrinterCameraRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.GetPrinterCameraRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.GetPrinterCameraRequest? left, OctaGrid.Protocol.AgentLink.Requests.GetPrinterCameraRequest? right) -> bool
+OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest
+OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.Deconstruct(out System.Guid PrinterId) -> void
+OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.HomePrinterRequest(System.Guid PrinterId) -> void
+OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.PrinterId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Axis.get -> OctaGrid.Extensions.Models.MotionAxis
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Axis.init -> void
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Deconstruct(out System.Guid PrinterId, out OctaGrid.Extensions.Models.MotionAxis Axis, out double DistanceMm) -> void
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.DistanceMm.get -> double
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.DistanceMm.init -> void
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.MovePrinterRequest(System.Guid PrinterId, OctaGrid.Extensions.Models.MotionAxis Axis, double DistanceMm) -> void
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.PrinterId.init -> void
+override OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest!
+override OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest!
+override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? right) -> bool
