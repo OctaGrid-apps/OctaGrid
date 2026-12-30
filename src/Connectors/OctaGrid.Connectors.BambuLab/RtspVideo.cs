@@ -30,7 +30,7 @@ internal sealed class RtspVideo : IAsyncDisposable
     private readonly string _accessCode;
     private readonly SslStream _connection;
     private readonly H264Depacketizer _depacketizer = new();
-    private readonly Queue<byte[]> _early = new();
+    private readonly Queue<byte[]> _pictures = new();
     private readonly Stream _reader;
     private readonly TimeProvider _time;
     private readonly string _url;
@@ -75,9 +75,9 @@ internal sealed class RtspVideo : IAsyncDisposable
         var first = new byte[1];
         while (true)
         {
-            if (_early.TryDequeue(out var early))
+            if (_pictures.TryDequeue(out var picture))
             {
-                return early;
+                return picture;
             }
 
             if (_time.GetElapsedTime(_lastRequest) >= _keepAlive)
@@ -91,15 +91,15 @@ internal sealed class RtspVideo : IAsyncDisposable
             {
                 await ReadResponseAsync((char)first[0], cancellationToken).ConfigureAwait(false);
             }
-            else if (await ReadPacketAsync(cancellationToken).ConfigureAwait(false) is { } picture)
+            else
             {
-                return picture;
+                await ReadPacketAsync(cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
     // Reads what follows the $ of a packet between the RTSP messages.
-    private async Task<byte[]?> ReadPacketAsync(CancellationToken cancellationToken)
+    private async Task ReadPacketAsync(CancellationToken cancellationToken)
     {
         var header = new byte[3];
         await _reader.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
@@ -107,7 +107,10 @@ internal sealed class RtspVideo : IAsyncDisposable
         await _reader.ReadExactlyAsync(packet, cancellationToken).ConfigureAwait(false);
 
         // Channel 0 is the video, as asked for in SETUP; 1 is its statistics.
-        return header[0] == 0 ? _depacketizer.Add(packet) : null;
+        if (header[0] == 0)
+        {
+            _depacketizer.Add(packet, _pictures);
+        }
     }
 
     private async Task StartAsync(CancellationToken cancellationToken)
@@ -288,14 +291,10 @@ internal sealed class RtspVideo : IAsyncDisposable
             }
 
             // The video may start before the answer to PLAY, and later pictures build on its first ones.
-            if (await ReadPacketAsync(cancellationToken).ConfigureAwait(false) is { } picture)
+            await ReadPacketAsync(cancellationToken).ConfigureAwait(false);
+            if (_pictures.Count > MaxEarlyPictures)
             {
-                if (_early.Count == MaxEarlyPictures)
-                {
-                    throw NotRtsp();
-                }
-
-                _early.Enqueue(picture);
+                throw NotRtsp();
             }
         }
     }

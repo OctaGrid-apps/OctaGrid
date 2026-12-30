@@ -124,6 +124,47 @@ public sealed class CameraFeedTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failure_right_after_a_picture_is_told_to_the_next_request()
+    {
+        // Again and again, because the failure has to arrive before the reader of the picture goes on.
+        for (var i = 1; i <= 200; i++)
+        {
+            var pending = _feed.NextAsync(null, Ct);
+            var stream = await _camera.OpenedAsync();
+            stream.Send(Jpeg(1));
+            stream.Fail(new CameraUnavailableException("No signal."));
+            var seen = await pending;
+
+            await Assert.ThrowsAsync<CameraUnavailableException>(() => _feed.NextAsync(seen.Sequence, Ct).WaitAsync(TimeSpan.FromSeconds(5), Ct));
+            Assert.Equal(i, _camera.Connections);
+        }
+    }
+
+    [Fact]
+    public async Task A_new_connection_waits_until_the_last_one_has_closed()
+    {
+        var pending = _feed.NextAsync(null, Ct);
+        var stream = await _camera.OpenedAsync();
+        var cleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        stream.Cleanup = cleanup.Task;
+        stream.Send(Jpeg(1));
+        var seen = await pending;
+        _time.Advance(CameraFeed.IdleLimit);
+        await stream.Closing.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        var again = _feed.NextAsync(seen.Sequence, Ct);
+        for (var i = 0; i < 1000; i++)
+        {
+            await Task.Yield();
+        }
+
+        Assert.Equal(1, _camera.Connections);
+        cleanup.SetResult();
+        (await _camera.OpenedAsync()).Send(Jpeg(2));
+        Assert.Equal(Jpeg(2), (await again).Jpeg);
+    }
+
+    [Fact]
     public async Task An_unexpected_error_is_not_shown_as_it_is()
     {
         var pending = _feed.NextAsync(null, Ct);
@@ -194,6 +235,8 @@ public sealed class CameraFeedTests : IDisposable
             }
             finally
             {
+                stream.SetClosing();
+                await stream.Cleanup;
                 stream.SetClosed();
             }
         }
@@ -203,7 +246,14 @@ public sealed class CameraFeedTests : IDisposable
     {
         private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>What closing the connection waits for.</summary>
+        public Task Cleanup { get; set; } = Task.CompletedTask;
+
         public Task Closed => _closed.Task;
+
+        public Task Closing => _closing.Task;
 
         public Channel<byte[]> Frames { get; } = Channel.CreateUnbounded<byte[]>();
 
@@ -212,5 +262,7 @@ public sealed class CameraFeedTests : IDisposable
         public void Send(byte[] frame) => Frames.Writer.TryWrite(frame);
 
         public void SetClosed() => _closed.TrySetResult();
+
+        public void SetClosing() => _closing.TrySetResult();
     }
 }

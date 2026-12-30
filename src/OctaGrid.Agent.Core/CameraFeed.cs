@@ -26,7 +26,11 @@ internal sealed class CameraFeed
         public CameraFrameReply? Latest;
         public TaskCompletionSource<CameraFrameReply> Next = NewSignal();
         public required CancellationTokenSource Stop;
+
+        // Requests that have not returned yet, and those of them that Next will answer: one that was given a picture
+        // counts as waiting until it goes on.
         public int Waiting;
+        public int WaitingForNext;
     }
 
     private readonly Lock _lock = new();
@@ -34,6 +38,7 @@ internal sealed class CameraFeed
     private readonly CancellationToken _sessionStopping;
     private readonly ICameraSource _source;
     private readonly TimeProvider _time;
+    private Task _pump = Task.CompletedTask;
     private Run? _run;
     private long _sequence;
 
@@ -72,6 +77,7 @@ internal sealed class CameraFeed
             }
 
             run.Waiting++;
+            run.WaitingForNext++;
         }
 
         try
@@ -83,6 +89,11 @@ internal sealed class CameraFeed
             lock (_lock)
             {
                 run.Waiting--;
+                if (run.Next.Task == next)
+                {
+                    run.WaitingForNext--;
+                }
+
                 RestartIdleTimer(run);
             }
         }
@@ -94,7 +105,8 @@ internal sealed class CameraFeed
         run.IdleTimer = _time.CreateTimer(_ => StopIdle(run), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
         // On its own thread, because a connector may block before its first await.
-        _ = Task.Run(() => PumpAsync(run, run.Stop.Token), CancellationToken.None);
+        var previous = _pump;
+        _pump = Task.Run(() => PumpAsync(run, previous, run.Stop.Token), CancellationToken.None);
         return run;
     }
 
@@ -123,11 +135,14 @@ internal sealed class CameraFeed
         }
     }
 
-    private async Task PumpAsync(Run run, CancellationToken cancellationToken)
+    private async Task PumpAsync(Run run, Task previous, CancellationToken cancellationToken)
     {
         AppException reason;
         try
         {
+            // A connector has one stream at a time, and the last one may still be closing.
+            await previous.ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             var refused = 0;
             await foreach (var jpeg in _source.StreamCameraAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -173,6 +188,7 @@ internal sealed class CameraFeed
             run.Latest = frame;
             next = run.Next;
             run.Next = NewSignal();
+            run.WaitingForNext = 0;
         }
 
         next.TrySetResult(frame);
@@ -188,9 +204,9 @@ internal sealed class CameraFeed
             // Read here, because perhaps nobody asks for it.
             _ = run.Next.Task.Exception;
 
-            // Without anybody waiting it is kept for the next request: starting the stream anew instead would hide the
+            // Without anybody it reaches it is kept for the next request: starting the stream anew instead would hide the
             // failure and connect again and again to a camera that fails after each picture.
-            if (_run == run && run.Waiting > 0)
+            if (_run == run && run.WaitingForNext > 0)
             {
                 _run = null;
             }

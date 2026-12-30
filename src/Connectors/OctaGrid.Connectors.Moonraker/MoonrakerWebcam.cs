@@ -65,7 +65,7 @@ internal sealed record MoonrakerWebcam(PrinterCamera Camera, Uri Url, bool IsSna
         }
 
         var port = MoonrakerPorts.Contains(moonraker.Port) ? -1 : moonraker.Port;
-        var web = new UriBuilder(moonraker.Scheme, moonraker.Host, port).Uri;
+        var web = new UriBuilder(moonraker) { Port = port }.Uri;
         return Uri.TryCreate(web, text.Trim(), out var url) && url.Scheme is "http" or "https" ? url : null;
     }
 }

@@ -17,7 +17,11 @@ public class WindowsVideoDecoderTests
         Assert.SkipUnless(OperatingSystem.IsWindows(), "The decoder is a part of Windows.");
         using var decoder = BambuVideoCamera.CreateDecoder();
         byte[]? last = null;
-        foreach (var picture in Pictures())
+        var pictures = Pictures().ToList();
+
+        // The others build on the first, so it has to be decoded although it is not shown.
+        Assert.Null(decoder.Decode(pictures[0], wantsPicture: false));
+        foreach (var picture in pictures.Skip(1))
         {
             last = decoder.Decode(picture, wantsPicture: true) ?? last;
         }

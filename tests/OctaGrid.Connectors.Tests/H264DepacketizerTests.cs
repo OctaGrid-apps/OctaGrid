@@ -8,8 +8,16 @@ public class H264DepacketizerTests
 {
     private readonly H264Depacketizer _depacketizer = new();
 
-    private byte[]? Add(byte[] payload, bool marker, uint time = 1) =>
-        _depacketizer.Add(BambuVideoCameraTests.Packet(payload, marker, time).AsSpan(4));
+    private byte[][] AddAll(byte[] payload, bool marker, uint time) => Read(BambuVideoCameraTests.Packet(payload, marker, time)[4..]);
+
+    private byte[]? Add(byte[] payload, bool marker, uint time = 1) => AddAll(payload, marker, time).SingleOrDefault();
+
+    private byte[][] Read(byte[] packet)
+    {
+        var pictures = new Queue<byte[]>();
+        _depacketizer.Add(packet, pictures);
+        return [.. pictures];
+    }
 
     [Fact]
     public void A_large_unit_is_put_together_from_its_parts()
@@ -39,11 +47,19 @@ public class H264DepacketizerTests
     }
 
     [Fact]
+    public void Two_pictures_that_end_with_one_packet_stay_apart()
+    {
+        Assert.Empty(AddAll([0x65, 1], marker: false, time: 1));
+
+        Assert.Equal<byte[]>([[0, 0, 0, 1, 0x65, 1], [0, 0, 0, 1, 0x41, 2]], AddAll([0x41, 2], marker: true, time: 2));
+    }
+
+    [Fact]
     public void Header_additions_and_padding_are_left_out()
     {
         byte[] packet = [0xB1, 0xE0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 9, 9, 9, 9, 0, 0, 0, 1, 8, 8, 8, 8, 0x65, 1, 0, 2];
 
-        Assert.Equal([0, 0, 0, 1, 0x65, 1], _depacketizer.Add(packet));
+        Assert.Equal([0, 0, 0, 1, 0x65, 1], Assert.Single(Read(packet)));
     }
 
     [Fact]
@@ -54,7 +70,7 @@ public class H264DepacketizerTests
         {
             var packet = new byte[random.Next(40)];
             random.NextBytes(packet);
-            _depacketizer.Add(packet);
+            Read(packet);
         }
     }
 

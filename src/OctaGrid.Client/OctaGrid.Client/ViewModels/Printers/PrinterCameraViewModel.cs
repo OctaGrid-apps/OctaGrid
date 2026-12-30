@@ -88,7 +88,8 @@ public partial class PrinterCameraViewModel : ViewModelBase
             var camera = await _commands.GetCameraAsync(_printerId, _stop.Token);
             if (!_stop.IsCancellationRequested)
             {
-                IsAvailable = camera is not null;
+                // Only ever set: a request that started earlier may answer last.
+                IsAvailable |= camera is not null;
                 Update();
             }
         }
@@ -121,11 +122,7 @@ public partial class PrinterCameraViewModel : ViewModelBase
     private void Enable() => SetEnabled(true);
 
     [RelayCommand]
-    private void Disable()
-    {
-        SetEnabled(false);
-        _windows?.Close(_printerId);
-    }
+    private void Disable() => SetEnabled(false);
 
     [RelayCommand]
     private void OpenWindow() => _windows?.Open(_printerId, _printerName());
@@ -141,6 +138,15 @@ public partial class PrinterCameraViewModel : ViewModelBase
                 : s with { EnabledCameras = enabled ? [.. s.EnabledCameras, _printerId] : [.. s.EnabledCameras.Where(id => id != _printerId)] },
             _logger);
         Update();
+    }
+
+    // Also when the choice to enable it could not be saved and was taken back.
+    partial void OnIsEnabledChanged(bool value)
+    {
+        if (!value)
+        {
+            _windows?.Close(_printerId);
+        }
     }
 
     partial void OnIsTabShownChanged(bool value) => Update();

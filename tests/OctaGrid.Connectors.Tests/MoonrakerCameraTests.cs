@@ -40,6 +40,7 @@ public class MoonrakerCameraTests
     [InlineData("https://printer.local:7130/", "/webcam/", "https://printer.local/webcam/")]
     [InlineData("http://printer.local:8080/", "/webcam/", "http://printer.local:8080/webcam/")]
     [InlineData("https://proxy.example/voron/", "/webcam/", "https://proxy.example/webcam/")]
+    [InlineData("https://proxy.example/voron/", "webcam/?action=stream", "https://proxy.example/voron/webcam/?action=stream")]
     [InlineData("http://192.168.1.20:7125/", "http://192.168.1.30:8080/stream", "http://192.168.1.30:8080/stream")]
     public void A_relative_address_belongs_to_the_web_server_in_front_of_moonraker(string moonraker, string address, string expected) =>
         Assert.Equal(expected, Find($$"""{ "service": "mjpegstreamer", "stream_url": "{{address}}" }""", moonraker)?.Url.ToString());

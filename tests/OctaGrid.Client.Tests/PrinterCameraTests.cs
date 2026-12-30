@@ -167,6 +167,41 @@ public sealed class PrinterCameraTests
     });
 
     [Fact]
+    public Task A_late_answer_without_a_camera_does_not_hide_the_camera() => HeadlessUi.RunAsync(async () =>
+    {
+        var late = new TaskCompletionSource<PrinterCamera?>();
+        _commands.CameraAnswer = late.Task;
+        var camera = Create();
+        var first = camera.LoadAsync();
+        _commands.CameraAnswer = null;
+        await camera.LoadAsync();
+        Assert.True(camera.IsAvailable);
+
+        late.SetResult(null);
+        await first;
+
+        Assert.True(camera.IsAvailable);
+        camera.Stop();
+    });
+
+    [Fact]
+    public Task A_choice_that_could_not_be_saved_closes_the_window_too() => HeadlessUi.RunAsync(async () =>
+    {
+        var settings = new HeldSettingsStore();
+        var camera = new PrinterCameraViewModel(_printerId, () => "Voron", _commands, settings, NullLogger.Instance, _windows, _app, _time);
+        await camera.LoadAsync();
+        camera.EnableCommand.Execute(null);
+        camera.OpenWindowCommand.Execute(null);
+        Assert.True(_windows.IsOpen(_printerId));
+
+        (await settings.NextSaveAsync()).SetException(new IOException("The disk is full."));
+        await Until(() => !camera.IsEnabled);
+
+        Assert.False(_windows.IsOpen(_printerId));
+        camera.Stop();
+    });
+
+    [Fact]
     public Task A_failure_replaces_the_picture_and_the_camera_is_tried_again() => HeadlessUi.RunAsync(async () =>
     {
         var camera = await LoadedAsync();
