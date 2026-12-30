@@ -8,6 +8,7 @@
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
     xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:OctaGrid.Extensions.Models"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     d:DesignHeight="600"
@@ -308,6 +309,151 @@
                                         </StackPanel>
                                     </Border>
                                 </Grid>
+
+                                <!--  Filament: every slot of every unit and external holder  -->
+                                <Border
+                                    x:Name="FilamentCard"
+                                    Background="{DynamicResource CardBackground}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card"
+                                    IsVisible="{Binding Item.HasFilamentUnits}">
+                                    <StackPanel Classes="card-content">
+                                        <TextBlock Classes="overline" Text="FILAMENT" />
+                                        <ItemsControl ItemsSource="{Binding Item.FilamentUnits}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel ItemSpacing="{DynamicResource Gap.CardContent}" LineSpacing="{DynamicResource Gap.CardContent}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:FilamentUnit">
+                                                    <Border Background="{DynamicResource TileBackground}" Classes="tile">
+                                                        <StackPanel Spacing="{DynamicResource Gap.CardContent}">
+                                                            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Gap.Inline}">
+                                                                <TextBlock
+                                                                    VerticalAlignment="Center"
+                                                                    FontWeight="{DynamicResource Font.Weight.SemiBold}"
+                                                                    Text="{Binding Name}" />
+                                                                <StackPanel
+                                                                    IsVisible="{Binding Humidity, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                                    Orientation="Horizontal"
+                                                                    Spacing="{DynamicResource Gap.Inline}">
+                                                                    <iconify:IconifyPathIcon
+                                                                        Width="12"
+                                                                        VerticalAlignment="Center"
+                                                                        Foreground="{DynamicResource Brush.TextSecondary}"
+                                                                        Icon="{x:Static iconify:Fluent.Drop20Regular}" />
+                                                                    <TextBlock
+                                                                        VerticalAlignment="Center"
+                                                                        Classes="small secondary"
+                                                                        Text="{Binding Humidity, StringFormat='Humidity {0}%'}" />
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                            <ItemsControl ItemsSource="{Binding Slots}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="models:FilamentSlot">
+                                                                        <Panel Width="112">
+                                                                            <Rectangle
+                                                                                Fill="{DynamicResource CardBackground}"
+                                                                                IsVisible="{Binding HasSpool}"
+                                                                                RadiusX="8"
+                                                                                RadiusY="8"
+                                                                                Stroke="{DynamicResource CardBorderBrush}"
+                                                                                StrokeThickness="1" />
+                                                                            <Rectangle
+                                                                                IsVisible="{Binding !HasSpool}"
+                                                                                Opacity="0.5"
+                                                                                RadiusX="8"
+                                                                                RadiusY="8"
+                                                                                Stroke="{DynamicResource Brush.TextSecondary}"
+                                                                                StrokeDashArray="4,3"
+                                                                                StrokeThickness="1" />
+                                                                            <Rectangle
+                                                                                IsVisible="{Binding IsLoaded}"
+                                                                                RadiusX="8"
+                                                                                RadiusY="8"
+                                                                                Stroke="{DynamicResource SystemAccentColor}"
+                                                                                StrokeThickness="2" />
+                                                                            <Border Classes="tile">
+                                                                                <StackPanel Spacing="{DynamicResource Gap.Inline}">
+                                                                                    <Panel>
+                                                                                        <Border
+                                                                                            Width="22"
+                                                                                            Height="22"
+                                                                                            HorizontalAlignment="Left"
+                                                                                            Background="{DynamicResource BadgeBackground}"
+                                                                                            CornerRadius="{DynamicResource RadiusFull}">
+                                                                                            <TextBlock
+                                                                                                HorizontalAlignment="Center"
+                                                                                                VerticalAlignment="Center"
+                                                                                                Classes="caption mono"
+                                                                                                Text="{Binding Number}" />
+                                                                                        </Border>
+                                                                                        <Ellipse
+                                                                                            Width="12"
+                                                                                            Height="12"
+                                                                                            HorizontalAlignment="Right"
+                                                                                            VerticalAlignment="Center"
+                                                                                            AutomationProperties.AccessibilityView="Content"
+                                                                                            AutomationProperties.ControlTypeOverride="Image"
+                                                                                            AutomationProperties.Name="Loaded"
+                                                                                            Fill="{DynamicResource SystemAccentColor}"
+                                                                                            IsVisible="{Binding IsLoaded}"
+                                                                                            ToolTip.Tip="Loaded" />
+                                                                                    </Panel>
+                                                                                    <controls:SpoolGraphic
+                                                                                        Width="50"
+                                                                                        Height="68"
+                                                                                        HorizontalAlignment="Center"
+                                                                                        FilamentColor="{Binding Color}"
+                                                                                        HasSpool="{Binding HasSpool}"
+                                                                                        OutlineBrush="{DynamicResource Brush.TextSecondary}" />
+                                                                                    <StackPanel
+                                                                                        HorizontalAlignment="Center"
+                                                                                        IsVisible="{Binding HasSpool}"
+                                                                                        Orientation="Horizontal"
+                                                                                        Spacing="{DynamicResource Gap.KeyValue}">
+                                                                                        <!--  An outline without fill means that no colour is set  -->
+                                                                                        <Border
+                                                                                            Width="12"
+                                                                                            Height="12"
+                                                                                            VerticalAlignment="Center"
+                                                                                            Background="{Binding Color, Converter={x:Static conv:HexColorBrushConverter.WithHash}}"
+                                                                                            BorderBrush="{DynamicResource Brush.TextSecondary}"
+                                                                                            BorderThickness="1"
+                                                                                            CornerRadius="{DynamicResource RadiusFull}" />
+                                                                                        <TextBlock
+                                                                                            MaxWidth="70"
+                                                                                            VerticalAlignment="Center"
+                                                                                            FontWeight="{DynamicResource Font.Weight.SemiBold}"
+                                                                                            Text="{Binding Type, TargetNullValue='Unknown'}"
+                                                                                            TextTrimming="CharacterEllipsis"
+                                                                                            ToolTip.Tip="{Binding Type}" />
+                                                                                    </StackPanel>
+                                                                                    <TextBlock
+                                                                                        HorizontalAlignment="Center"
+                                                                                        Classes="secondary"
+                                                                                        IsVisible="{Binding !HasSpool}"
+                                                                                        Text="Empty" />
+                                                                                </StackPanel>
+                                                                            </Border>
+                                                                        </Panel>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
 
                                 <!--  Actions: what the printer can do on request. An action that cannot run now stays in place, disabled, and says when it can  -->
                                 <Border

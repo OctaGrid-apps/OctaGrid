@@ -165,4 +165,25 @@ public class PrinterStatusWidgetTests
         Assert.Contains(nameof(PrinterStatusWidget.CanStop), changed);
         Assert.False(widget.CanStop);
     }
+
+    [Fact]
+    public void Filament_units_are_replaced_only_when_something_in_them_changed()
+    {
+        var widget = new PrinterStatusWidget();
+        Assert.False(widget.HasFilamentUnits);
+        widget.ShowFilaments([Unit("PLA")]);
+        var shown = widget.FilamentUnits;
+        var changed = new List<string?>();
+        widget.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        widget.ShowFilaments([Unit("PLA")]);
+        Assert.Same(shown, widget.FilamentUnits);
+        Assert.Empty(changed);
+
+        widget.ShowFilaments([Unit("PETG")]);
+        Assert.Equal("PETG", widget.FilamentUnits[0].Slots[0].Type);
+        Assert.Equal([nameof(PrinterStatusWidget.FilamentUnits), nameof(PrinterStatusWidget.HasFilamentUnits)], changed);
+
+        static FilamentUnit Unit(string type) => new("AMS A", [new FilamentSlot(1, true) { Type = type }]);
+    }
 }
