@@ -11,10 +11,10 @@ using NotFoundException = OctaGrid.Extensions.Models.Exceptions.NotFoundExceptio
 namespace OctaGrid.Connectors.BambuLab;
 
 /// <summary>
-/// The camera of an A1 or P1: JPEG pictures over TLS on a port of its own, about one a second. The format is not
-/// documented; this follows the Home Assistant integration. A client first sends 80 bytes, a header and then the user
-/// name and access code, each padded with zeros to 32. The printer then sends pictures, each after a header of 16 bytes
-/// that starts with its size.
+/// Reads the camera of an A1 or P1, which sends about one JPEG picture a second over TLS on a dedicated port. The
+/// protocol is undocumented; this follows the Home Assistant integration. The client sends 80 bytes: a header, then the
+/// user name and the access code, each padded with zeros to 32 bytes. The printer answers with pictures, each preceded
+/// by a 16-byte header that starts with the size of the picture.
 /// </summary>
 internal static class BambuCamera
 {
@@ -23,10 +23,12 @@ internal static class BambuCamera
     private const int LoginFieldBytes = 32;
     private const string Username = "bblp";
 
-    /// <summary>How long the camera may take to connect, and to send each picture.</summary>
+    /// <summary>The time limit for connecting and for each picture.</summary>
     internal static readonly TimeSpan Stall = TimeSpan.FromSeconds(15);
 
-    /// <summary>The camera of the model with this product name, or null when OctaGrid cannot show it here.</summary>
+    /// <summary>
+    /// Returns the camera of the model with this product name, or null when OctaGrid cannot show it on this system.
+    /// </summary>
     /// <exception cref="NotFoundException">The printer has not named its model.</exception>
     public static PrinterCamera? Describe(string productName) =>
         productName.Length == 0
@@ -36,9 +38,9 @@ internal static class BambuCamera
                 : null;
 
     /// <param name="connect">Opens the connection to the printer's camera port, before TLS.</param>
-    /// <param name="certificates">What the printer is known by. Nothing is sent to a host that shows another key.</param>
+    /// <param name="certificates">The remembered keys of the printer. Nothing is sent to a host that presents another key.</param>
     /// <param name="accessCode">The printer's access code.</param>
-    /// <param name="time">Times how long the camera sends nothing.</param>
+    /// <param name="time">The clock for the stall timeout.</param>
     /// <param name="cancellationToken">Ends the stream.</param>
     public static async IAsyncEnumerable<byte[]> StreamAsync(
         Func<CancellationToken, Task<Stream>> connect,
@@ -107,7 +109,9 @@ internal static class BambuCamera
         }
     }
 
-    /// <summary>Connects with TLS to a printer that shows a key it is known by. Any other host is refused.</summary>
+    /// <summary>
+    /// Opens a TLS connection to a host that presents a remembered key of the printer. Refuses any other host.
+    /// </summary>
     public static async Task<SslStream> SecureAsync(
         Func<CancellationToken, Task<Stream>> connect, BambuCertificates certificates, CancellationToken cancellationToken)
     {
@@ -121,7 +125,7 @@ internal static class BambuCamera
                 {
                     TargetHost = string.Empty,
 
-                    // As for MQTT: the printer's certificate is of Bambu's own CA, so its key must be a remembered one.
+                    // As with MQTT, Bambu's own CA issues the certificate, so trust comes from the remembered key.
                     RemoteCertificateValidationCallback = (_, certificate, _, _) =>
                     {
                         untrusted = !certificates.IsRemembered(BambuCertificates.KeyOf(certificate));
@@ -148,7 +152,8 @@ internal static class BambuCamera
         var header = new byte[FrameHeaderBytes];
         await camera.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
 
-        // Three bytes, as the Home Assistant integration reads it: what the fourth holds is not known.
+        // The size is read from three bytes, as in the Home Assistant integration. The meaning of the fourth is
+        // unknown.
         var size = header[0] | (header[1] << 8) | (header[2] << 16);
         if (size is 0 or > CameraFrameRules.MaxBytes)
         {
@@ -160,7 +165,7 @@ internal static class BambuCamera
         return frame;
     }
 
-    /// <summary>Runs a step of a camera connection and turns its failure into one the user can read.</summary>
+    /// <summary>Runs one step of a camera connection and converts its failure into a user-facing error.</summary>
     public static async Task<T> GuardAsync<T>(Func<Task<T>> step, CancellationToken cancellationToken)
     {
         try

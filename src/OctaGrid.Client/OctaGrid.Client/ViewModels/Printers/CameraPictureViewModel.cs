@@ -9,7 +9,7 @@ namespace OctaGrid.Client.ViewModels;
 /// <summary>The live picture of one printer's camera, for the card and for the camera window. Used on the UI thread.</summary>
 public partial class CameraPictureViewModel : ViewModelBase
 {
-    /// <summary>How long after a failure the camera is tried again.</summary>
+    /// <summary>The delay before the camera is retried after a failure.</summary>
     internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
 
     private readonly IPrinterCommandsClient _commands;
@@ -26,20 +26,20 @@ public partial class CameraPictureViewModel : ViewModelBase
         _time = time ?? TimeProvider.System;
     }
 
-    /// <summary>Whether the camera is connected to. Turning it off clears the picture.</summary>
+    /// <summary>Whether the camera is connected. Setting it to false clears the picture.</summary>
     [ObservableProperty]
     public partial bool IsRunning { get; set; }
 
-    /// <summary>The newest picture, a JPEG, or null while there is none.</summary>
+    /// <summary>The newest picture as a JPEG, or null while there is none.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
     public partial byte[]? Frame { get; private set; }
 
-    /// <summary>How the picture is turned.</summary>
+    /// <summary>The orientation of the picture.</summary>
     [ObservableProperty]
     public partial PrinterCamera? Camera { get; private set; }
 
-    /// <summary>Why there is no picture, or null. The camera is tried again after <see cref="RetryDelay"/>.</summary>
+    /// <summary>The reason there is no picture, or null. The camera is retried after <see cref="RetryDelay"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoading))]
     public partial string? ErrorMessage { get; private set; }
@@ -84,7 +84,7 @@ public partial class CameraPictureViewModel : ViewModelBase
                 error = "The camera cannot be shown.";
             }
 
-            // An old picture must not look like a live one.
+            // A stale picture must not be mistaken for a live one.
             Frame = null;
             ErrorMessage = error;
             await Task.Delay(RetryDelay, _time, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);

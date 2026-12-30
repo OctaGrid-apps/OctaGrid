@@ -275,12 +275,15 @@ public class PrinterPageTabsTests
         public Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken)
         {
             CameraRequests++;
-            return CameraFailure is { } failure ? Task.FromException<PrinterCamera?>(failure) : Task.FromResult(Camera);
+            return CameraAnswer ?? (CameraFailure is { } failure ? Task.FromException<PrinterCamera?>(failure) : Task.FromResult(Camera));
         }
+
+        /// <summary>An answer that completes later, used instead of <see cref="Camera"/>.</summary>
+        public Task<PrinterCamera?>? CameraAnswer { get; set; }
 
         public Exception? CameraFailure { get; set; }
 
-        /// <summary>How many readers the camera has now.</summary>
+        /// <summary>The number of current readers of the camera.</summary>
         public int Watching { get; private set; }
 
         private Channel<byte[]> _pictures = Channel.CreateUnbounded<byte[]>();
@@ -496,9 +499,10 @@ public class PrinterPageTabsTests
         INotificationService? notifications = null,
         PrintHistoryViewModel? history = null,
         UniversalPrinterState state = UniversalPrinterState.Idle,
-        WorkspacePermissions? permissions = null)
+        WorkspacePermissions? permissions = null,
+        Exception? cameraFailure = null)
     {
-        var commands = new FakeCommands();
+        var commands = new FakeCommands { CameraFailure = cameraFailure };
         commands.ConnectorList.Add(new ConnectorDescriptor(ConnectorId, "Acme printer", "1.0.0", "Acme", capabilities, []));
         var item = new PrinterStatusWidget { Id = Guid.NewGuid(), Name = "Voron", State = state, ConnectorId = ConnectorId, AgentId = commands.AgentId };
         var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), permissions: permissions, connectors: commands.Catalog(), notifications: notifications)
@@ -718,8 +722,9 @@ public class PrinterPageTabsTests
     [InlineData(UniversalPrinterState.Offline)]
     public void A_page_opened_before_the_printer_has_connected_shows_the_camera_once_it_has(UniversalPrinterState opened)
     {
-        var (page, commands, item) = Create(ConnectorCapabilities.Camera, state: opened);
-        commands.CameraFailure = new NotFoundException("The printer is not connected.");
+        var (page, commands, item) = Create(
+            ConnectorCapabilities.Camera, state: opened, cameraFailure: new NotFoundException("The printer is not connected."));
+        Assert.Equal(1, commands.CameraRequests);
         item.State = opened == UniversalPrinterState.Offline ? UniversalPrinterState.Connecting : UniversalPrinterState.Offline;
         item.State = UniversalPrinterState.Connecting;
         Assert.False(page.Camera.IsAvailable);

@@ -83,7 +83,7 @@ public class PrinterOrchestrator : IAsyncDisposable
             }
         }
 
-        // One motion command at a time for the printer, whoever asks, so none queue up behind a slow one.
+        // Takes one motion command at a time, whoever asks, so that moves cannot queue up behind a slow one.
         public async Task SubmitMotion(Func<Task> send)
         {
             Task sent;

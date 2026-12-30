@@ -4,20 +4,20 @@ using OctaGrid.Extensions.Models;
 namespace OctaGrid.Connectors.Moonraker;
 
 /// <summary>A webcam from Moonraker's list that OctaGrid can show.</summary>
-/// <param name="Camera">How its pictures are turned.</param>
-/// <param name="Url">Where its pictures are.</param>
-/// <param name="IsSnapshot">The URL gives one picture per request, not a stream of them.</param>
+/// <param name="Camera">The orientation of its pictures.</param>
+/// <param name="Url">The address of its pictures.</param>
+/// <param name="IsSnapshot">Whether the address returns one picture per request instead of a stream.</param>
 internal sealed record MoonrakerWebcam(PrinterCamera Camera, Uri Url, bool IsSnapshot)
 {
-    // Where Moonraker itself listens, for http and https. Webcams are served by the web server in front of it.
+    // Moonraker's own HTTP and HTTPS ports. Webcams are served by the web server in front of it.
     private static readonly int[] MoonrakerPorts = [7125, 7130];
 
     /// <summary>
-    /// The first enabled webcam whose pictures OctaGrid can read, or null. A webcam that streams in another way, such as
-    /// WebRTC, is shown by its snapshots when it has them.
+    /// Returns the first enabled webcam whose pictures OctaGrid can read, or null. A webcam with another kind of
+    /// stream, such as WebRTC, is shown through its snapshots when it has them.
     /// </summary>
     /// <param name="list">The answer to <c>server.webcams.list</c>.</param>
-    /// <param name="moonraker">The base of Moonraker's HTTP API, which relative addresses belong to.</param>
+    /// <param name="moonraker">The base address of Moonraker's HTTP API, which relative addresses are resolved against.</param>
     public static MoonrakerWebcam? FirstShowable(JsonElement list, Uri moonraker)
     {
         if (list.ValueKind != JsonValueKind.Object
@@ -65,7 +65,7 @@ internal sealed record MoonrakerWebcam(PrinterCamera Camera, Uri Url, bool IsSna
         }
 
         var port = MoonrakerPorts.Contains(moonraker.Port) ? -1 : moonraker.Port;
-        var web = new UriBuilder(moonraker.Scheme, moonraker.Host, port).Uri;
+        var web = new UriBuilder(moonraker) { Port = port }.Uri;
         return Uri.TryCreate(web, text.Trim(), out var url) && url.Scheme is "http" or "https" ? url : null;
     }
 }

@@ -276,9 +276,11 @@ calls it only while the printer is ready (`MotionRules.CanMoveIn`) and only with
 `MoveAsync` is relative. Send it as one command that leaves the printer's positioning mode as it was. The Moonraker
 connector saves and restores Klipper's G-code state, and restores it again when Klipper refuses the move. The Bambu Lab
 connector sends the G-code of Bambu Studio's axis buttons, with the firmware's end stops on, and refuses to move an
-axis the printer does not report as homed. The agent takes one motion command at a time per printer. A Bambu Lab printer
-answers when it has the command, not when the move ends, so more moves can be sent while it is still moving. When nobody knows whether the
-printer took a command, throw `UnconfirmedCommandException` and do not send it again.
+axis the printer does not report as homed.
+
+The agent takes one motion command at a time per printer. A Bambu Lab printer answers when it has the command, not when
+the move ends, so more moves can be sent while it is still moving. When nobody knows whether the printer took a command,
+throw `UnconfirmedCommandException` and do not send it again.
 
 ## Showing a camera
 

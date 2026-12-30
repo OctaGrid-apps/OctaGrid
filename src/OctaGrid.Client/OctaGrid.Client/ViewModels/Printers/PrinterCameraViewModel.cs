@@ -10,8 +10,8 @@ using OctaGrid.Extensions.Models.Exceptions;
 namespace OctaGrid.Client.ViewModels;
 
 /// <summary>
-/// The camera card of the printer page. The camera is off until the user enables it for the printer; that choice is kept
-/// on this device. Nothing connects to the camera while it is off, is shown in its own window, or the card is out of sight.
+/// The camera card of the printer page. The camera is off until the user enables it for the printer; that choice is
+/// kept on this device. The card connects only while the camera is on, not in its own window, and the card is visible.
 /// </summary>
 public partial class PrinterCameraViewModel : ViewModelBase
 {
@@ -24,9 +24,9 @@ public partial class PrinterCameraViewModel : ViewModelBase
     private readonly CancellationTokenSource _stop = new();
     private readonly ICameraWindows? _windows;
 
-    /// <param name="printerName">The printer's name now, for the window's title.</param>
-    /// <param name="windows">Shows the camera in a window; without it the card does not offer one.</param>
-    /// <param name="appState">Tells when the app is out of sight.</param>
+    /// <param name="printerName">Returns the printer's current name, for the title of the window.</param>
+    /// <param name="windows">Opens camera windows. Without it, the card does not offer one.</param>
+    /// <param name="appState">Reports whether the app is in the background.</param>
     public PrinterCameraViewModel(
         Guid printerId,
         Func<string> printerName,
@@ -54,11 +54,11 @@ public partial class PrinterCameraViewModel : ViewModelBase
 
     public CameraPictureViewModel Picture { get; }
 
-    /// <summary>Whether the printer has a camera that can be shown. False until the printer said so.</summary>
+    /// <summary>Whether the printer has a camera that can be shown. False until the printer reports one.</summary>
     [ObservableProperty]
     public partial bool IsAvailable { get; private set; }
 
-    /// <summary>Whether the tab with the card is the one shown.</summary>
+    /// <summary>Whether the tab that contains the card is selected.</summary>
     [ObservableProperty]
     public partial bool IsTabShown { get; set; } = true;
 
@@ -72,10 +72,10 @@ public partial class PrinterCameraViewModel : ViewModelBase
 
     public bool CanOpenWindow => _windows is not null && IsShownHere;
 
-    /// <summary>The card itself shows the picture.</summary>
+    /// <summary>Whether the card itself shows the picture.</summary>
     public bool IsShownHere => IsEnabled && !IsInWindow;
 
-    /// <summary>Asks the printer for its camera, when it is not known yet. Does not connect to the camera.</summary>
+    /// <summary>Asks the printer for its camera unless one is already known. Does not connect to the camera.</summary>
     public async Task LoadAsync()
     {
         if (IsAvailable || _stop.IsCancellationRequested)
@@ -88,7 +88,8 @@ public partial class PrinterCameraViewModel : ViewModelBase
             var camera = await _commands.GetCameraAsync(_printerId, _stop.Token);
             if (!_stop.IsCancellationRequested)
             {
-                IsAvailable = camera is not null;
+                // Never reset to false, because an earlier request may answer last.
+                IsAvailable |= camera is not null;
                 Update();
             }
         }
@@ -97,7 +98,7 @@ public partial class PrinterCameraViewModel : ViewModelBase
         }
         catch (AppException ex)
         {
-            // Asked again when the state of the printer changes.
+            // Retried when the printer's state changes.
             _logger.LogDebug("Printer {PrinterId} did not say whether it has a camera: {Reason}", _printerId, ex.Message);
         }
         catch (Exception ex)
@@ -106,7 +107,7 @@ public partial class PrinterCameraViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Stops the picture and stops following the app. A camera window stays open.</summary>
+    /// <summary>Stops the picture and all event subscriptions. A camera window stays open.</summary>
     public void Stop()
     {
         _stop.Cancel();
@@ -121,11 +122,7 @@ public partial class PrinterCameraViewModel : ViewModelBase
     private void Enable() => SetEnabled(true);
 
     [RelayCommand]
-    private void Disable()
-    {
-        SetEnabled(false);
-        _windows?.Close(_printerId);
-    }
+    private void Disable() => SetEnabled(false);
 
     [RelayCommand]
     private void OpenWindow() => _windows?.Open(_printerId, _printerName());
@@ -141,6 +138,15 @@ public partial class PrinterCameraViewModel : ViewModelBase
                 : s with { EnabledCameras = enabled ? [.. s.EnabledCameras, _printerId] : [.. s.EnabledCameras.Where(id => id != _printerId)] },
             _logger);
         Update();
+    }
+
+    // Also runs when a failed save reverts the setting.
+    partial void OnIsEnabledChanged(bool value)
+    {
+        if (!value)
+        {
+            _windows?.Close(_printerId);
+        }
     }
 
     partial void OnIsTabShownChanged(bool value) => Update();

@@ -22,7 +22,7 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             AutomationProperties.LiveSetting="Polite"
-            Classes="small secondary"
+            Classes="small"
             IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
             Text="{Binding ErrorMessage}"
             TextAlignment="Center"

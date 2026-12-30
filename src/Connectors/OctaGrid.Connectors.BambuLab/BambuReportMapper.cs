@@ -43,8 +43,9 @@ internal sealed class BambuReportMapper
     public long? HomeFlag { get; private set; }
 
     /// <summary>
-    /// Whether <c>home_flag</c> says the axis is homed: bits 0 to 2 are X, Y and Z, as Bambu Studio reads them. Unlike
-    /// Studio, a flag that is 0 or missing counts as not homed, so an unknown position is never moved from.
+    /// Whether <c>home_flag</c> reports the axis as homed. Bits 0 to 2 are X, Y and Z, as Bambu Studio reads them. Unlike
+    /// Studio, which takes 0 for homed, a flag that is 0 or missing counts as not homed, so that no axis is moved from an
+    /// unknown position.
     /// </summary>
     public static bool IsHomed(long? homeFlag, MotionAxis axis) => homeFlag is { } flag && (flag & (1L << (int)axis)) != 0;
 

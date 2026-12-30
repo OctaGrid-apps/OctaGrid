@@ -81,7 +81,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // The error the printer holds, from its last report: named when it refuses a command.
     private long _printError;
 
-    // home_flag of the current session's last report, -1 until one carries it. Written by the MQTT thread.
+    // home_flag as the current session last reported it; -1 until a report carries it. Written by the MQTT thread.
     private long _homeFlag = -1;
 
     // The files of the last listing by name, replaced as a whole on each listing.
@@ -563,7 +563,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     public Task HomeAsync(CancellationToken cancellationToken) =>
         SendAsync(Payload.GcodeLines(["G28"]), "home", cancellationToken);
 
-    // The firmware is not known to refuse a move from an unknown position, so it is refused here, as Bambu Studio does.
+    // The firmware is not known to reject a move on an axis that is not homed, so it is rejected here.
     public Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken)
     {
         var homeFlag = Interlocked.Read(ref _homeFlag);
@@ -1191,7 +1191,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             ActionsChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        // Only some reports carry it. The address itself is not used: it could name another host.
+        // Only some reports carry it. The address itself is ignored, because it could name another host.
         if (print.TryGetProperty("ipcam", out var ipcam) && ipcam.ValueKind == JsonValueKind.Object
             && ipcam.TryGetProperty("rtsp_url", out var liveView) && liveView.ValueKind == JsonValueKind.String)
         {

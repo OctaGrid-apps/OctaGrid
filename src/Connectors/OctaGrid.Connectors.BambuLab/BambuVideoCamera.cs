@@ -5,23 +5,24 @@ using CameraUnavailableException = OctaGrid.Extensions.Models.Exceptions.CameraU
 namespace OctaGrid.Connectors.BambuLab;
 
 /// <summary>
-/// The camera of an X1, X2, P2, P3, H2 or H3: H.264 video over RTSP inside TLS, on a port of its own. Shown as pictures,
-/// like every other camera.
+/// Reads the camera of an X1, X2D, P2S, P3C, H2 or H3C, which streams H.264 video over RTSP inside TLS on a dedicated
+/// port. The video is returned as JPEG pictures, like that of every other camera.
 /// </summary>
 internal static class BambuVideoCamera
 {
     public const int Port = 322;
 
     /// <summary>
-    /// The least time between two pictures. The printer sends more, but each costs a conversion of a full HD picture.
+    /// The minimum interval between two pictures. The printer sends more, but each one costs the conversion of a full
+    /// HD picture.
     /// </summary>
     internal static readonly TimeSpan PictureInterval = TimeSpan.FromMilliseconds(100);
 
-    /// <summary>How long after a session that showed pictures ends the next one starts.</summary>
+    /// <summary>The delay before reconnecting after a session that delivered pictures.</summary>
     internal static readonly TimeSpan ReconnectDelay = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>Whether this system has a video decoder OctaGrid can use.</summary>
-    // shortcut: only the decoder of Windows, add another IVideoDecoder when the agent runs on Linux.
+    /// <summary>Whether this system has a supported video decoder.</summary>
+    // shortcut: only the Windows decoder is supported, add another IVideoDecoder when the agent runs on Linux.
     public static bool IsSupported => OperatingSystem.IsWindows();
 
     public static IVideoDecoder CreateDecoder() =>
@@ -29,13 +30,13 @@ internal static class BambuVideoCamera
             ? new WindowsVideoDecoder()
             : throw new CameraUnavailableException("This system cannot decode the printer's video.");
 
-    /// <param name="host">The printer's address, for the requests.</param>
+    /// <param name="host">The printer's address, used in the RTSP requests.</param>
     /// <param name="connect">Opens the connection to the printer's camera port, before TLS.</param>
-    /// <param name="certificates">What the printer is known by. Nothing is sent to a host that shows another key.</param>
+    /// <param name="certificates">The remembered keys of the printer. Nothing is sent to a host that presents another key.</param>
     /// <param name="accessCode">The printer's access code. Only a digest of it is sent.</param>
     /// <param name="createDecoder">Creates the decoder of one session.</param>
-    /// <param name="time">Times how long there is no picture, and the pictures.</param>
-    /// <param name="logger">Gets why a session ended.</param>
+    /// <param name="time">The clock for the stall timeout and the picture interval.</param>
+    /// <param name="logger">Receives the reason a session ended.</param>
     /// <param name="cancellationToken">Ends the stream.</param>
     public static async IAsyncEnumerable<byte[]> StreamAsync(
         string host,
@@ -58,7 +59,7 @@ internal static class BambuVideoCamera
             var last = 0L;
             using var decoder = createDecoder();
 
-            // Runs from picture to picture, so that video that never becomes one ends as well.
+            // Restarted by each picture, not by each packet, so that video that never yields a picture also times out.
             using var stall = new CancellationTokenSource(BambuCamera.Stall, time);
             using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stall.Token);
             await using var video = await BambuCamera.GuardAsync(
@@ -75,7 +76,7 @@ internal static class BambuVideoCamera
                 }
                 catch (CameraUnavailableException ex) when (hasShown)
                 {
-                    // An X1 Carbon ends each session after about a minute. The next one goes on without the user noticing.
+                    // An X1 Carbon ends each session after about a minute. Reconnecting hides this from the user.
                     logger.LogDebug("The camera session ended and is started again: {Reason}", ex.Message);
                     break;
                 }

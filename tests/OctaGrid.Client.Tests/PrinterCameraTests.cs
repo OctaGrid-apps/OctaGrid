@@ -167,6 +167,41 @@ public sealed class PrinterCameraTests
     });
 
     [Fact]
+    public Task A_late_answer_without_a_camera_does_not_hide_the_camera() => HeadlessUi.RunAsync(async () =>
+    {
+        var late = new TaskCompletionSource<PrinterCamera?>();
+        _commands.CameraAnswer = late.Task;
+        var camera = Create();
+        var first = camera.LoadAsync();
+        _commands.CameraAnswer = null;
+        await camera.LoadAsync();
+        Assert.True(camera.IsAvailable);
+
+        late.SetResult(null);
+        await first;
+
+        Assert.True(camera.IsAvailable);
+        camera.Stop();
+    });
+
+    [Fact]
+    public Task A_choice_that_could_not_be_saved_closes_the_window_too() => HeadlessUi.RunAsync(async () =>
+    {
+        var settings = new HeldSettingsStore();
+        var camera = new PrinterCameraViewModel(_printerId, () => "Voron", _commands, settings, NullLogger.Instance, _windows, _app, _time);
+        await camera.LoadAsync();
+        camera.EnableCommand.Execute(null);
+        camera.OpenWindowCommand.Execute(null);
+        Assert.True(_windows.IsOpen(_printerId));
+
+        (await settings.NextSaveAsync()).SetException(new IOException("The disk is full."));
+        await Until(() => !camera.IsEnabled);
+
+        Assert.False(_windows.IsOpen(_printerId));
+        camera.Stop();
+    });
+
+    [Fact]
     public Task A_failure_replaces_the_picture_and_the_camera_is_tried_again() => HeadlessUi.RunAsync(async () =>
     {
         var camera = await LoadedAsync();
@@ -251,7 +286,7 @@ public sealed class PrinterCameraTests
     [InlineData(270, false, false, 0, 200, 100, 0)]
     [InlineData(0, true, false, 200, 0, 0, 100)]
     [InlineData(0, false, true, 0, 100, 200, 0)]
-    // Turned first and mirrored then, as web interfaces do it.
+    // Rotated first, then mirrored, as web interfaces do.
     [InlineData(90, true, false, 0, 0, 100, 200)]
     public void A_picture_is_turned_then_mirrored(int rotation, bool horizontal, bool vertical, double left, double top, double right, double bottom)
     {
@@ -260,7 +295,7 @@ public sealed class PrinterCameraTests
 
         var placement = CameraImage.Placement(new Size(400, 200), area, camera);
 
-        // Where the picture's own top left and bottom right corners end up.
+        // The positions of the picture's top left and bottom right corners.
         AssertClose(new Point(left, top), new Point(0, 0).Transform(placement));
         AssertClose(new Point(right, bottom), new Point(400, 200).Transform(placement));
     }

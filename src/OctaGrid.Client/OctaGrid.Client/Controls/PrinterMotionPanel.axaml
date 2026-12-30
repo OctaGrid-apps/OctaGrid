@@ -22,7 +22,6 @@
             HorizontalAlignment="Center"
             Orientation="Horizontal"
             Spacing="{DynamicResource Gap.PageSection}">
-            <!--  X and Y around Home  -->
             <Grid
                 ColumnDefinitions="Auto,Auto,Auto"
                 ColumnSpacing="{DynamicResource Gap.Inline}"
@@ -77,7 +76,6 @@
                 </Button>
             </Grid>
 
-            <!--  Z  -->
             <StackPanel VerticalAlignment="Center" Spacing="{DynamicResource Gap.Inline}">
                 <Button
                     AutomationProperties.Name="Move Z forward"

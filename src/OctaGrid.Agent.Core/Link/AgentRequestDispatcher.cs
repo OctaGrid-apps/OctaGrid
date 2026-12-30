@@ -82,8 +82,8 @@ public sealed class AgentRequestDispatcher : IDisposable
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
-        // Only the kind of request is logged: several requests carry secrets or file content. A shown camera asks many
-        // times a second.
+        // Only the kind of request is logged: several requests carry secrets or file content. Camera frame requests are
+        // not logged at all, because a visible camera sends many each second.
         if (envelope.Request is not GetCameraFrameRequest)
         {
             _logger.LogDebug("Handling {RequestType} ({CorrelationId})", envelope.Request.GetType().Name, envelope.CorrelationId);
