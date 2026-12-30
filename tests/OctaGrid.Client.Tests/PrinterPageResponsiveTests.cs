@@ -11,7 +11,7 @@ using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.Tests;
 
-/// <summary>The printer page at different widths: it follows its own width, not a fixed two-column layout.</summary>
+/// <summary>The printer page at different widths: it follows its own width, not a fixed number of columns.</summary>
 [Collection(UiCollection.Name)]
 public class PrinterPageResponsiveTests
 {
@@ -35,70 +35,214 @@ public class PrinterPageResponsiveTests
         Dispatcher.UIThread.RunJobs();
     }
 
+    private sealed record Cards(
+        Border Job, Border Camera, Border Motion, Border Temperatures, Border Filament, Border Actions, Border History)
+    {
+        public Border[] All => [Job, Camera, Motion, Temperatures, Filament, Actions, History];
+    }
+
+    // Every card is shown: which of them a printer has is not what these tests are about.
+    private static Cards ShowAll(Control view)
+    {
+        Border Card(string name) => Named<Border>(view, name);
+        var cards = new Cards(
+            Card("JobCard"), Card("CameraCard"), Card("MotionCard"), Card("TemperaturesCard"),
+            Card("FilamentCard"), Card("ActionsCard"), Card("HistoryCard"));
+        foreach (var card in cards.All)
+        {
+            card.IsVisible = true;
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        return cards;
+    }
+
+    private static void AssertRow(double width, params Border[] row)
+    {
+        Assert.All(row, card => Assert.Equal((row[0].Bounds.Y, row[0].Bounds.Height), (card.Bounds.Y, card.Bounds.Height)));
+        Assert.Equal(0, row[0].Bounds.X);
+        for (var i = 1; i < row.Length; i++)
+        {
+            Assert.True(row[i].Bounds.X > row[i - 1].Bounds.Right, $"{row[i].Name} is not right of {row[i - 1].Name}");
+        }
+
+        Assert.Equal(width, row[^1].Bounds.Right, 1);
+    }
+
+    private static void AssertRowsInOrder(double width, params Border[][] rows)
+    {
+        for (var i = 0; i < rows.Length; i++)
+        {
+            AssertRow(width, rows[i]);
+            if (i > 0)
+            {
+                Assert.True(rows[i][0].Bounds.Y > rows[i - 1][0].Bounds.Bottom, $"{rows[i][0].Name} is not below the row before");
+            }
+        }
+    }
+
+    private static double PanelWidth(Control view) => Named<Panel>(view, "OverviewCards").Bounds.Width;
+
     [Fact]
-    public async Task A_wide_page_shows_the_job_and_the_temperatures_side_by_side()
+    public async Task A_very_wide_page_shows_the_cards_in_rows_of_three_columns()
     {
         await HeadlessUi.Run(() =>
         {
-            var (window, view, _) = Show(1100);
-            var job = Named<Border>(view, "JobCard");
-            var temperatures = Named<Border>(view, "TemperaturesCard");
+            var (window, view, _) = Show(1600);
+            var c = ShowAll(view);
 
-            Assert.Equal((0, 0, 1), (Grid.GetRow(job), Grid.GetColumn(job), Grid.GetColumnSpan(job)));
-            Assert.Equal((0, 1, 1), (Grid.GetRow(temperatures), Grid.GetColumn(temperatures), Grid.GetColumnSpan(temperatures)));
-            Assert.True(temperatures.Bounds.X > job.Bounds.Right - 1);
+            AssertRowsInOrder(PanelWidth(view), [c.Job, c.Camera, c.Motion], [c.Temperatures], [c.Filament, c.Actions], [c.History]);
+            Assert.Equal(c.Camera.Bounds.Right, c.Filament.Bounds.Right, 1);
+            Assert.Equal(c.Motion.Bounds.X, c.Actions.Bounds.X, 1);
             window.Close();
         });
     }
 
     [Fact]
-    public async Task A_narrow_page_puts_the_temperatures_below_the_job_and_gives_each_the_full_width()
+    public async Task A_wide_page_shows_the_cards_in_rows_of_two_columns()
     {
         await HeadlessUi.Run(() =>
         {
             var (window, view, _) = Show(1100);
-            var job = Named<Border>(view, "JobCard");
-            var temperatures = Named<Border>(view, "TemperaturesCard");
+            var c = ShowAll(view);
+
+            AssertRowsInOrder(
+                PanelWidth(view), [c.Job, c.Camera], [c.Temperatures], [c.Motion, c.Actions], [c.Filament], [c.History]);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task A_narrow_page_stacks_the_cards_at_the_full_width()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, view, _) = Show(1600);
+            var c = ShowAll(view);
 
             Resize(window, 600);
 
-            Assert.Equal((0, 0, 2), (Grid.GetRow(job), Grid.GetColumn(job), Grid.GetColumnSpan(job)));
-            Assert.Equal((1, 0, 2), (Grid.GetRow(temperatures), Grid.GetColumn(temperatures), Grid.GetColumnSpan(temperatures)));
-            Assert.True(temperatures.Bounds.Y >= job.Bounds.Bottom);
-            Assert.Equal(job.Bounds.Width, temperatures.Bounds.Width, 1);
-            Assert.True(temperatures.Margin.Top > 0);
+            AssertRowsInOrder(
+                PanelWidth(view),
+                [c.Job], [c.Temperatures], [c.Camera], [c.Motion], [c.Filament], [c.Actions], [c.History]);
             window.Close();
         });
     }
 
     [Fact]
-    public async Task The_page_goes_back_to_two_columns_when_it_is_widened_again()
+    public async Task The_columns_come_back_when_the_page_is_widened_again()
     {
         await HeadlessUi.Run(() =>
         {
             var (window, view, _) = Show(600);
-            var temperatures = Named<Border>(view, "TemperaturesCard");
-            Assert.Equal(1, Grid.GetRow(temperatures));
+            var c = ShowAll(view);
 
-            Resize(window, 1100);
+            Resize(window, 1600);
 
-            Assert.Equal((0, 1), (Grid.GetRow(temperatures), Grid.GetColumn(temperatures)));
-            Assert.Equal(0, temperatures.Margin.Top);
+            AssertRow(PanelWidth(view), c.Job, c.Camera, c.Motion);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task The_other_cards_of_a_row_take_the_room_of_a_hidden_one()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, view, _) = Show(1600);
+            var c = ShowAll(view);
+
+            c.Camera.IsVisible = false;
+            c.Filament.IsVisible = false;
+            Dispatcher.UIThread.RunJobs();
+
+            AssertRowsInOrder(PanelWidth(view), [c.Job, c.Motion], [c.Temperatures], [c.Actions], [c.History]);
+            Assert.Equal(c.Job.Bounds.Width, c.Motion.Bounds.Width, 1);
+            window.Close();
+        });
+    }
+
+    // Widths where a column is not a whole number of pixels.
+    [Theory]
+    [InlineData(1003)]
+    [InlineData(1302)]
+    [InlineData(1920)]
+    public async Task No_card_reaches_past_the_panel_when_the_columns_do_not_divide_evenly(double width)
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, view, _) = Show(width);
+            var cards = ShowAll(view);
+
+            Assert.All(cards.All, card => Assert.True(card.Bounds.Right <= PanelWidth(view), $"{card.Name} ends at {card.Bounds.Right}"));
             window.Close();
         });
     }
 
     [Theory]
-    [InlineData(1100, 2)]
-    [InlineData(600, 2)]
-    [InlineData(380, 1)]
-    public async Task The_temperature_tiles_share_a_row_until_the_page_is_very_narrow(double width, int columns)
+    [InlineData(1600)]
+    [InlineData(781)]
+    public async Task A_long_actions_error_wraps_and_leaves_its_retry_button_inside_the_card(double width)
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, view, page) = Show(width);
+            var card = ShowAll(view).Actions;
+
+            // Only a failed read sets the message; the layout is what is under test.
+            typeof(PrinterActionsViewModel).GetProperty(nameof(PrinterActionsViewModel.LoadError))!.SetValue(
+                page.PrinterActions,
+                "The agent did not answer in time. It may still finish what was asked. Check that it is running before you try again.");
+            Dispatcher.UIThread.RunJobs();
+
+            var retry = card.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Try again"));
+            var right = retry.TranslatePoint(new Point(retry.Bounds.Width, 0), card);
+            Assert.NotNull(right);
+            Assert.True(right.Value.X <= card.Bounds.Width, $"the button ends at {right.Value.X}, the card is {card.Bounds.Width} wide");
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task More_nozzles_do_not_make_the_temperatures_taller()
+    {
+        await HeadlessUi.Run(() =>
+        {
+            var (window, view, page) = Show(1100);
+            var card = Named<Border>(view, "TemperaturesCard");
+            var height = card.Bounds.Height;
+
+            page.Item.ShowTemperatures(
+            [
+                .. Enumerable.Range(0, 5).Select(i => new MainTemperature(
+                    new TemperatureSensor($"t{i}", TemperatureRole.Nozzle, 200), $"Nozzle {i + 1}", IsActive: false)),
+                new MainTemperature(new TemperatureSensor("bed", TemperatureRole.Bed, 60), "Bed", IsActive: false),
+            ]);
+            Dispatcher.UIThread.RunJobs();
+
+            var tiles = Named<WrapPanel>(view, "TemperatureTiles").Children;
+            Assert.Equal(6, tiles.Count);
+            Assert.Single(tiles.Select(t => t.Bounds.Y).Distinct());
+            Assert.Equal(height, card.Bounds.Height);
+            window.Close();
+        });
+    }
+
+    [Theory]
+    [InlineData(1920, 1)]
+    [InlineData(1100, 1)]
+    [InlineData(600, 1)]
+    [InlineData(380, 2)]
+    public async Task The_temperature_tiles_keep_their_width_and_wrap_when_the_page_is_narrow(double width, int rows)
     {
         await HeadlessUi.Run(() =>
         {
             var (window, view, _) = Show(width);
 
-            Assert.Equal(columns, Named<UniformGrid>(view, "TemperatureTiles").Columns);
+            var tiles = Named<WrapPanel>(view, "TemperatureTiles").Children;
+            Assert.Equal(3, tiles.Count);
+            Assert.All(tiles, tile => Assert.Equal(128, tile.Bounds.Width));
+            Assert.Equal(rows, tiles.Select(t => t.Bounds.Y).Distinct().Count());
             window.Close();
         });
     }
@@ -109,13 +253,13 @@ public class PrinterPageResponsiveTests
         await HeadlessUi.Run(() =>
         {
             var (window, view, _) = Show(400);
-            var grid = Named<Grid>(view, "OverviewGrid");
+            var grid = Named<Panel>(view, "OverviewCards");
 
-            // The cards share the grid, which has to fit in the window; none of them may push it out.
-            Assert.True(grid.Bounds.Width <= window.Width, $"the grid is {grid.Bounds.Width} wide, the window {window.Width}");
+            // The cards share the panel, which has to fit in the window; none of them may push it out.
+            Assert.True(grid.Bounds.Width <= window.Width, $"the panel is {grid.Bounds.Width} wide, the window {window.Width}");
             foreach (var card in new[] { Named<Border>(view, "JobCard"), Named<Border>(view, "TemperaturesCard") })
             {
-                Assert.True(card.Bounds.Right <= grid.Bounds.Width + 1, $"{card.Name} reaches {card.Bounds.Right}, the grid is {grid.Bounds.Width} wide");
+                Assert.True(card.Bounds.Right <= grid.Bounds.Width + 1, $"{card.Name} reaches {card.Bounds.Right}, the panel is {grid.Bounds.Width} wide");
             }
 
             window.Close();

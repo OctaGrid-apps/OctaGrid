@@ -114,8 +114,6 @@ Merge into App.axaml:
     <!--  Space1  -->
     <Thickness x:Key="Padding.DividedSection">0,12,0,0</Thickness>
     <!--  top padding under a divider  -->
-    <!--  Space above a card that sits below another one (the same as Gap.CardGrid, which separates cards side by side)  -->
-    <Thickness x:Key="Margin.CardStack">0,20,0,0</Thickness>
     <!--  The card that floats over the top of a scrolled page: as wide as the content below it  -->
     <Thickness x:Key="Margin.StickyCard">32,12,32,0</Thickness>
     <Thickness x:Key="Padding.StickyCard">16,8</Thickness>
@@ -126,6 +124,8 @@ Merge into App.axaml:
     <!--  Space3 · stat tiles inside a card  -->
     <x:Double x:Key="Width.TemperatureTile">104</x:Double>
     <!--  the narrowest a temperature tile gets: three fit side by side on a dashboard card, more scroll  -->
+    <x:Double x:Key="Width.PageTemperatureTile">128</x:Double>
+    <!--  a temperature tile of the printer page: it does not stretch with its card  -->
     <x:Double x:Key="Height.DiscoveredPrinters">240</x:Double>
     <!--  about five printers found on the network: a longer list scrolls inside the Add printer dialog  -->
     <x:Double x:Key="Height.StatisticsList">320</x:Double>

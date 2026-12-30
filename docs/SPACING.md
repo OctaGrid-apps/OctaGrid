@@ -65,12 +65,12 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Padding.IconButton` | 4 | "⋮" more-options button |
 | `Padding.DividedSection` | 0,12,0,0 | a section under a top hairline |
 | `Padding.ScrollGutter` | 0,0,12,0 | `ScrollViewer.Padding`, so the scroll bar does not cover the content (dialog bodies) |
-| `Margin.CardStack` | 0,20,0,0 | top margin of a card that has moved below another card when the page is narrow |
 | `Margin.StickyCard` | 32,12,32,0 | the card that floats over the top of a scrolled page (printer page), as wide as the content below it |
 | `Padding.StickyCard` | 16,8 | inside that card: lower than `Padding.Card`, so it covers less of the page |
 | `Margin.RowGap` | 0,8,0,0 | each row after the first of a virtualized list (`ItemsControl.rows-gap-2`): `VirtualizingStackPanel` has no `Spacing`, so this gives the `gap-2` gap |
 | `Margin.RowGapCardContent` | 0,12,0,0 | the same for `ItemsControl.rows-card-content`, the `card-content` gap |
 | `Width.FigureColumn` | 96 | the narrowest a figure column of a virtualized list gets (Library date and size, History print time and filament): only the rows on screen count for a shared size. Rows whose text wraps must not use `SharedSizeGroup`: the width changes how many rows fit and the rows change the width, so the layout never settles |
+| `Width.PageTemperatureTile` | 128 | a temperature tile of the printer page, which wraps instead of stretching |
 | `Width.RowMenu` | 26 | the "⋮" button of a History row, kept free in a row without one |
 | `Width.SeverityBadge` | 72 | the narrowest the severity column of the events list gets; each row makes it as wide as the widest severity, as its rows must not share widths either |
 | `Padding.Tile` | 12 | stat tiles inside a card (temperatures) |
