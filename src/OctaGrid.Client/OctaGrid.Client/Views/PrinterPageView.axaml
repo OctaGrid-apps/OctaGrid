@@ -336,11 +336,20 @@
                                                                     VerticalAlignment="Center"
                                                                     FontWeight="{DynamicResource Font.Weight.SemiBold}"
                                                                     Text="{Binding Name}" />
-                                                                <TextBlock
-                                                                    VerticalAlignment="Center"
-                                                                    Classes="small secondary"
+                                                                <StackPanel
                                                                     IsVisible="{Binding Humidity, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                                                    Text="{Binding Humidity, StringFormat='Humidity {0}%'}" />
+                                                                    Orientation="Horizontal"
+                                                                    Spacing="{DynamicResource Gap.Inline}">
+                                                                    <iconify:IconifyPathIcon
+                                                                        Width="12"
+                                                                        VerticalAlignment="Center"
+                                                                        Foreground="{DynamicResource Brush.TextSecondary}"
+                                                                        Icon="{x:Static iconify:Fluent.Drop20Regular}" />
+                                                                    <TextBlock
+                                                                        VerticalAlignment="Center"
+                                                                        Classes="small secondary"
+                                                                        Text="{Binding Humidity, StringFormat='Humidity {0}%'}" />
+                                                                </StackPanel>
                                                             </StackPanel>
                                                             <ItemsControl ItemsSource="{Binding Slots}">
                                                                 <ItemsControl.ItemsPanel>
@@ -388,18 +397,15 @@
                                                                                                 Classes="caption mono"
                                                                                                 Text="{Binding Number}" />
                                                                                         </Border>
-                                                                                        <Border
-                                                                                            Padding="6,2"
+                                                                                        <Ellipse
+                                                                                            Width="12"
+                                                                                            Height="12"
                                                                                             HorizontalAlignment="Right"
                                                                                             VerticalAlignment="Center"
-                                                                                            Background="{DynamicResource SystemAccentColor}"
-                                                                                            CornerRadius="{DynamicResource RadiusFull}"
-                                                                                            IsVisible="{Binding IsLoaded}">
-                                                                                            <TextBlock
-                                                                                                Classes="caption"
-                                                                                                Foreground="White"
-                                                                                                Text="Loaded" />
-                                                                                        </Border>
+                                                                                            AutomationProperties.Name="Loaded"
+                                                                                            Fill="{DynamicResource SystemAccentColor}"
+                                                                                            IsVisible="{Binding IsLoaded}"
+                                                                                            ToolTip.Tip="Loaded" />
                                                                                     </Panel>
                                                                                     <controls:SpoolGraphic
                                                                                         Width="50"
