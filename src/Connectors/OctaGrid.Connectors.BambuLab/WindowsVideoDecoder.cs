@@ -6,7 +6,7 @@ using OctaGrid.Extensions.Models.Exceptions;
 
 namespace OctaGrid.Connectors.BambuLab;
 
-/// <summary>The H.264 decoder that comes with Windows.</summary>
+/// <summary>Decodes H.264 with the decoder built into Windows.</summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsVideoDecoder : IVideoDecoder
 {
@@ -18,7 +18,7 @@ internal sealed class WindowsVideoDecoder : IVideoDecoder
     private long _pictures;
     private bool _stopped;
 
-    /// <exception cref="CameraUnavailableException">This Windows has no decoder.</exception>
+    /// <exception cref="CameraUnavailableException">This Windows edition has no H.264 decoder.</exception>
     public WindowsVideoDecoder()
     {
         try
@@ -35,7 +35,7 @@ internal sealed class WindowsVideoDecoder : IVideoDecoder
         {
             decoder = MediaFoundation.CreateTransform(MediaFoundation.H264Decoder);
 
-            // Without it the decoder holds pictures back, for streams whose pictures arrive out of order.
+            // Without low latency, the decoder holds pictures back in case they arrive out of order.
             decoder.GetAttributes(out var attributes);
             attributes.SetUInt32(MediaFoundation.LowLatency, 1);
             MediaFoundation.Release(attributes);
@@ -67,7 +67,7 @@ internal sealed class WindowsVideoDecoder : IVideoDecoder
             {
                 Fill(buffer, accessUnit);
 
-                // Only the order matters: the pictures are shown as they come.
+                // Only the order of the times matters, because pictures are shown as they arrive.
                 sample.SetSampleTime(_pictures++ * TimeSpan.TicksPerSecond / 30);
                 byte[]? picture = null;
                 var result = _decoder.ProcessInput(0, sample, 0);
@@ -123,7 +123,7 @@ internal sealed class WindowsVideoDecoder : IVideoDecoder
         buffer.SetCurrentLength(content.Length);
     }
 
-    // Takes every picture that is ready and converts the newest.
+    // Drains every picture that is ready and converts only the newest.
     private unsafe byte[]? ReadPictures(bool wantsPicture)
     {
         byte[]? picture = null;
@@ -180,13 +180,13 @@ internal sealed class WindowsVideoDecoder : IVideoDecoder
     {
         _decoder.GetOutputStreamInfo(0, out var info);
 
-        // The decoder of Windows leaves this to the caller while it is not given a graphics device.
+        // Without a graphics device, the Windows decoder expects the caller to allocate the samples.
         return (info.Flags & AllocatesSamples) == 0
             ? MediaFoundation.CreateSample(info.Size)
             : throw new CameraUnavailableException("The printer's video could not be decoded.");
     }
 
-    // The size is known only once the decoder has read the stream's parameters. It then asks for a new choice.
+    // The size is known only after the decoder has read the stream's parameters. It then requests a new output type.
     private void ChooseOutput()
     {
         for (var index = 0; ; index++)
@@ -227,8 +227,8 @@ internal sealed class WindowsVideoDecoder : IVideoDecoder
         var codedHeight = (int)size;
         var (width, height) = (codedWidth, codedHeight);
 
-        // The part to show, a MFVideoArea: its corner as two fixed point numbers, then its size. The coded size is a
-        // multiple of 16, so 1080 lines arrive as 1088.
+        // The visible area as an MFVideoArea: two fixed-point offsets, then the size. The coded size is a multiple of
+        // 16, so 1080 rows arrive as 1088.
         var area = new byte[16];
         if (type.GetBlob(MediaFoundation.DisplayAperture, area, area.Length, out var length) >= 0 && length == area.Length)
         {

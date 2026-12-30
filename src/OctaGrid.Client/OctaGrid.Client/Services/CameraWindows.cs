@@ -6,7 +6,7 @@ using OctaGrid.Client.Views;
 
 namespace OctaGrid.Client.Services;
 
-/// <summary>Camera windows on a desktop: real windows, for every platform that has them.</summary>
+/// <summary>Shows camera windows on desktop platforms.</summary>
 public sealed class CameraWindows : ICameraWindows
 {
     private readonly IPrinterCommandsClient _commands;
@@ -54,7 +54,7 @@ public sealed class CameraWindows : ICameraWindows
             Changed?.Invoke(this, EventArgs.Empty);
         };
 
-        // No owner: the window stays when the main window is hidden in the tray.
+        // No owner, so that the window stays open while the main window is hidden in the tray.
         window.Show();
         _windows[printerId] = window;
         picture.IsRunning = true;

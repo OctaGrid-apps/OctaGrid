@@ -7,16 +7,16 @@ using OctaGrid.Protocol.AgentLink.Replies;
 namespace OctaGrid.Agent.Core;
 
 /// <summary>
-/// One printer's camera, shared by everybody who watches it. The connector's stream runs only while pictures are asked
-/// for: the first request starts it, and it stops <see cref="IdleLimit"/> after the last. Only the newest picture is
-/// kept, so a slow reader skips pictures instead of falling behind.
+/// Shares one printer's camera between all its viewers. The connector's stream starts with the first request and stops
+/// <see cref="IdleLimit"/> after the last. Only the newest picture is kept, so a slow reader skips pictures instead of
+/// falling behind.
 /// </summary>
 internal sealed class CameraFeed
 {
-    /// <summary>How long after the last request the camera is still kept, so that asking again does not reconnect.</summary>
+    /// <summary>How long the stream stays open after the last request, so that the next one does not reconnect.</summary>
     public static readonly TimeSpan IdleLimit = TimeSpan.FromSeconds(5);
 
-    // A single damaged picture is skipped; a camera that sends nothing else is reported.
+    // Single damaged pictures are skipped, but a camera that sends nothing else is reported.
     private const int MaxRefusedInARow = 10;
 
     private sealed class Run
@@ -27,8 +27,8 @@ internal sealed class CameraFeed
         public TaskCompletionSource<CameraFrameReply> Next = NewSignal();
         public required CancellationTokenSource Stop;
 
-        // Requests that have not returned yet, and those of them that Next will answer: one that was given a picture
-        // counts as waiting until it goes on.
+        // Waiting counts the requests that have not returned yet, including those already given a picture.
+        // WaitingForNext counts only those that Next will answer.
         public int Waiting;
         public int WaitingForNext;
     }
@@ -50,8 +50,10 @@ internal sealed class CameraFeed
         _sessionStopping = sessionStopping;
     }
 
-    /// <summary>The newest picture, or the next one when the newest is the one with <paramref name="seenSequence"/>.</summary>
-    /// <exception cref="AppException">The camera sends no pictures. The next request connects to it again.</exception>
+    /// <summary>
+    /// Returns the newest picture, or waits for the next one when the newest is <paramref name="seenSequence"/>.
+    /// </summary>
+    /// <exception cref="AppException">The camera sends no pictures. The next request reconnects to it.</exception>
     public async Task<CameraFrameReply> NextAsync(long? seenSequence, CancellationToken cancellationToken)
     {
         Run run;
@@ -104,7 +106,7 @@ internal sealed class CameraFeed
         var run = new Run { Stop = CancellationTokenSource.CreateLinkedTokenSource(_sessionStopping) };
         run.IdleTimer = _time.CreateTimer(_ => StopIdle(run), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
-        // On its own thread, because a connector may block before its first await.
+        // Runs on the thread pool, because a connector may block before its first await.
         var previous = _pump;
         _pump = Task.Run(() => PumpAsync(run, previous, run.Stop.Token), CancellationToken.None);
         return run;
@@ -140,7 +142,7 @@ internal sealed class CameraFeed
         AppException reason;
         try
         {
-            // A connector has one stream at a time, and the last one may still be closing.
+            // A connector has at most one stream at a time, and the previous one may still be closing.
             await previous.ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var refused = 0;
@@ -201,11 +203,11 @@ internal sealed class CameraFeed
             run.Ended = true;
             run.Next.TrySetException(reason);
 
-            // Read here, because perhaps nobody asks for it.
+            // Marks the exception as observed, because there may be no reader.
             _ = run.Next.Task.Exception;
 
-            // Without anybody it reaches it is kept for the next request: starting the stream anew instead would hide the
-            // failure and connect again and again to a camera that fails after each picture.
+            // An error that reaches no reader is kept for the next request. Restarting the stream instead would hide
+            // the failure and reconnect repeatedly to a camera that fails after each picture.
             if (_run == run && run.WaitingForNext > 0)
             {
                 _run = null;

@@ -7,12 +7,12 @@ using OctaGrid.Extensions.Models.Exceptions;
 namespace OctaGrid.Connectors.Moonraker;
 
 /// <summary>
-/// Reads the pictures of a webcam over HTTP. The webcam's address comes from the printer and may be another host, so the
-/// printer's API key is never sent there and redirects are not followed.
+/// Reads the pictures of a webcam over HTTP. The webcam's address comes from the printer and may name another host, so
+/// the printer's API key is never sent and redirects are not followed.
 /// </summary>
 internal sealed class MoonrakerCamera
 {
-    /// <summary>How long the webcam may take to answer, and to send each picture.</summary>
+    /// <summary>The time limit for the response and for each picture.</summary>
     internal static readonly TimeSpan Stall = TimeSpan.FromSeconds(15);
 
     internal static readonly TimeSpan SnapshotInterval = TimeSpan.FromSeconds(1);
@@ -33,7 +33,7 @@ internal sealed class MoonrakerCamera
     public IAsyncEnumerable<byte[]> StreamAsync(MoonrakerWebcam webcam, CancellationToken cancellationToken) =>
         webcam.IsSnapshot ? PollAsync(webcam.Url, cancellationToken) : ReadStreamAsync(webcam.Url, cancellationToken);
 
-    // The limit holds for a snapshot, which is read whole. A stream is bounded picture by picture.
+    // Applies to snapshots, which are read whole. Streams are bounded per picture.
     private static HttpClient CreateClient(HttpMessageHandler handler) =>
         new(handler) { Timeout = Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = CameraFrameRules.MaxBytes };
 
@@ -93,7 +93,7 @@ internal sealed class MoonrakerCamera
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException
             && !cancellationToken.IsCancellationRequested)
         {
-            // Only the host: the address itself can hold a password or token.
+            // Only the host is logged, because the address may contain a password or token.
             _logger.LogDebug(ex, "Reading the webcam at {Host} failed", url.Host);
             throw new CameraUnavailableException(ex switch
             {

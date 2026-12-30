@@ -69,7 +69,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     /// <param name="loggerFactory">Optional logger factory.</param>
     /// <param name="webSockets">Opens the websocket in place of the default handler; for tests.</param>
     /// <param name="time">Times how long a session waits for an answer; for tests.</param>
-    /// <param name="webcams">Fetches webcam pictures in place of the default handler; for tests.</param>
+    /// <param name="webcams">Replaces the default HTTP handler for webcam pictures in tests.</param>
     public MoonrakerClient(
         PrinterProfile profile, ILoggerFactory? loggerFactory = null, HttpMessageInvoker? webSockets = null, TimeProvider? time = null,
         HttpMessageHandler? webcams = null)
@@ -113,7 +113,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
         }
         catch (RemoteMethodNotFoundException)
         {
-            // A Moonraker from before it kept a list of webcams.
+            // Older versions of Moonraker have no webcam list.
             return null;
         }
         catch (Exception ex) when (!IsCancelled(ex, cancellationToken))

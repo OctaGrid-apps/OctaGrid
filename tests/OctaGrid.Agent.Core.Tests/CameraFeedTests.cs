@@ -126,7 +126,7 @@ public sealed class CameraFeedTests : IDisposable
     [Fact]
     public async Task A_failure_right_after_a_picture_is_told_to_the_next_request()
     {
-        // Again and again, because the failure has to arrive before the reader of the picture goes on.
+        // Repeated, because the failure has to arrive before the picture's reader resumes.
         for (var i = 1; i <= 200; i++)
         {
             var pending = _feed.NextAsync(null, Ct);
@@ -248,7 +248,7 @@ public sealed class CameraFeedTests : IDisposable
 
         private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        /// <summary>What closing the connection waits for.</summary>
+        /// <summary>The task that closing the connection waits for.</summary>
         public Task Cleanup { get; set; } = Task.CompletedTask;
 
         public Task Closed => _closed.Task;

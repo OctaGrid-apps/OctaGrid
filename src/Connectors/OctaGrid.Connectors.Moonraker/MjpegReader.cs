@@ -26,7 +26,7 @@ internal sealed class MjpegReader
         _stream = stream;
     }
 
-    /// <summary>The next picture, or null when the stream ended.</summary>
+    /// <summary>Returns the next picture, or null at the end of the stream.</summary>
     /// <exception cref="CameraUnavailableException">A picture is larger than <see cref="CameraFrameRules.MaxBytes"/>.</exception>
     public async Task<byte[]?> ReadAsync(CancellationToken cancellationToken)
     {
@@ -94,7 +94,7 @@ internal sealed class MjpegReader
                 return picture.AsSpan().EndsWith("\r\n"u8) ? picture[..^2] : picture;
             }
 
-            // The delimiter can be cut in two by the end of what has arrived.
+            // The delimiter may be split across two reads.
             searched = Math.Max(0, _end - _start - delimiter.Length + 1);
             if (searched > CameraFrameRules.MaxBytes)
             {
@@ -108,7 +108,7 @@ internal sealed class MjpegReader
         }
     }
 
-    // A line longer than the limit is no header or delimiter; it comes back in pieces.
+    // A line over the limit is neither a header nor a delimiter, and is returned in parts.
     private async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
     {
         while (true)

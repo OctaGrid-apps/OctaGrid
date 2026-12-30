@@ -277,8 +277,8 @@ internal sealed class BambuCertificates
     }
 
     /// <summary>
-    /// Whether <paramref name="key"/> is one the printer is already known by. For a port whose key the user is not asked
-    /// about: another key is refused and nothing waits for a decision.
+    /// Whether <paramref name="key"/> is already remembered for the printer. Intended for ports whose key the user is
+    /// not asked about: an unknown key is refused, and nothing waits for a decision.
     /// </summary>
     public bool IsRemembered(string? key)
     {

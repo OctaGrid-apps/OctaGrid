@@ -5,21 +5,21 @@ using SkiaSharp;
 
 namespace OctaGrid.Connectors.BambuLab;
 
-/// <summary>How a decoded picture lies in memory: a plane of brightness, then one of colour at half the size.</summary>
-/// <param name="Width">The width to show.</param>
-/// <param name="Height">The height to show.</param>
-/// <param name="Stride">The bytes from one line to the next.</param>
-/// <param name="CodedHeight">The lines of the brightness plane, some of which may not be shown.</param>
-/// <param name="IsBt601">Whether the colours are those of standard definition (BT.601) instead of high definition (BT.709).</param>
-/// <param name="IsFullRange">Whether brightness uses all of 0 to 255 instead of 16 to 235.</param>
+/// <summary>The memory layout of a decoded picture: a luma plane, then a chroma plane at half the size.</summary>
+/// <param name="Width">The visible width.</param>
+/// <param name="Height">The visible height.</param>
+/// <param name="Stride">The number of bytes from one row to the next.</param>
+/// <param name="CodedHeight">The number of rows in the luma plane, some of which may not be visible.</param>
+/// <param name="IsBt601">Whether the colours use BT.601 (standard definition) instead of BT.709 (high definition).</param>
+/// <param name="IsFullRange">Whether luma uses the full range of 0 to 255 instead of 16 to 235.</param>
 internal sealed record Nv12Format(int Width, int Height, int Stride, int CodedHeight, bool IsBt601, bool IsFullRange);
 
-/// <summary>Turns decoded video into JPEG pictures.</summary>
+/// <summary>Converts decoded video into JPEG pictures.</summary>
 internal static class VideoPicture
 {
     private const int Quality = 80;
 
-    /// <exception cref="CameraUnavailableException">The size is not one OctaGrid shows, or the data does not hold it.</exception>
+    /// <exception cref="CameraUnavailableException">The size is outside the limits or does not match the data.</exception>
     public static byte[] Encode(ReadOnlySpan<byte> nv12, Nv12Format format)
     {
         var (width, height, stride, codedHeight, _, _) = format;
@@ -36,7 +36,7 @@ internal static class VideoPicture
         return jpeg.ToArray();
     }
 
-    // Whole numbers with 8 bits after the point.
+    // The coefficients are fixed-point numbers with 8 fractional bits.
     private static void Convert(ReadOnlySpan<byte> nv12, Nv12Format format, Span<uint> pixels, int pixelsPerLine)
     {
         var (black, light, redV, greenU, greenV, blueU) = (format.IsBt601, format.IsFullRange) switch

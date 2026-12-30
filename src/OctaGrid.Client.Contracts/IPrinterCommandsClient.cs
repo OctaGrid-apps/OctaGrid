@@ -34,12 +34,13 @@ public interface IPrinterCommandsClient
     /// The printer's camera, or null when it has none. Only printers whose connector declares
     /// <see cref="ConnectorCapabilities.Camera"/> can have one. Asking does not connect to the camera.
     /// </summary>
-    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is not connected, so it is not known.</exception>
+    /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is not connected, so its camera is unknown.</exception>
     Task<PrinterCamera?> GetCameraAsync(Guid printerId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The pictures of the printer's camera, each a JPEG, as they arrive. Something is connected to the camera only while
-    /// this is read. It ends only by failing or by <paramref name="cancellationToken"/>; the caller decides whether to try again.
+    /// Streams the pictures of the printer's camera, each a JPEG, as they arrive. The camera is connected only while
+    /// the stream is read. The stream ends only on failure or through <paramref name="cancellationToken"/>; the caller
+    /// decides whether to retry.
     /// </summary>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException">The camera sends no pictures.</exception>
     /// <exception cref="OctaGrid.Extensions.Models.Exceptions.NotFoundException">The printer is not connected.</exception>

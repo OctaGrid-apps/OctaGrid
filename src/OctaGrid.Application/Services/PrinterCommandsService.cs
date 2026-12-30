@@ -132,17 +132,17 @@ public sealed class PrinterCommandsService
     }
 
     /// <summary>
-    /// The pictures of the printer's camera, each a JPEG, for as long as they are read. The permission is checked once,
-    /// here, like that of <see cref="OpenFile"/>. A reader that is slower than the camera gets only the newest pictures.
+    /// Streams the pictures of the printer's camera, each a JPEG, for as long as they are read. The permission is
+    /// checked once, on this call, as for <see cref="OpenFile"/>. A slow reader receives only the newest pictures.
     /// </summary>
-    /// <returns>Reading it fails with the agent's error, such as <see cref="CameraUnavailableException"/>.</returns>
+    /// <returns>The pictures. Reading them fails with the agent's error, such as <see cref="CameraUnavailableException"/>.</returns>
     public async Task<IAsyncEnumerable<byte[]>> WatchCamera(Guid userId, Guid printerId, CancellationToken cancellationToken)
     {
         var agentId = await AgentOf(userId, printerId, Permission.View, cancellationToken);
         return ReadCameraAsync(_link, agentId, printerId, cancellationToken);
     }
 
-    // Static, because it is read after this scoped service is gone.
+    // Static, because the stream outlives this scoped service.
     private static async IAsyncEnumerable<byte[]> ReadCameraAsync(
         IAgentLink link, Guid agentId, Guid printerId, [EnumeratorCancellation] CancellationToken cancellationToken)
     {

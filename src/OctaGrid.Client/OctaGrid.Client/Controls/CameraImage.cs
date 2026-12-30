@@ -7,8 +7,8 @@ using OctaGrid.Extensions.Models;
 namespace OctaGrid.Client.Controls;
 
 /// <summary>
-/// Shows the newest of a series of JPEG pictures, turned as the camera needs it and as large as fits. Pictures are
-/// decoded off the UI thread, one at a time; those that arrive meanwhile are skipped except the last.
+/// Shows the newest of a series of JPEG pictures, oriented for the camera and scaled to fit. Pictures are decoded one
+/// at a time off the UI thread; of those that arrive in the meantime, only the last is kept.
 /// </summary>
 public sealed partial class CameraImage : Control
 {
@@ -26,7 +26,7 @@ public sealed partial class CameraImage : Control
     [GeneratedStyledProperty]
     public partial byte[]? Frame { get; set; }
 
-    /// <summary>How the pictures are turned.</summary>
+    /// <summary>The orientation of the pictures.</summary>
     [GeneratedStyledProperty]
     public partial PrinterCamera? Camera { get; set; }
 
@@ -41,7 +41,10 @@ public sealed partial class CameraImage : Control
         }
     }
 
-    /// <summary>Where a picture of <paramref name="picture"/> size goes: rotated, then mirrored, then fitted and centred.</summary>
+    /// <summary>
+    /// Returns the placement of a picture of size <paramref name="picture"/>: rotated, mirrored, then scaled to fit and
+    /// centred.
+    /// </summary>
     internal static Matrix Placement(Size picture, Size area, PrinterCamera? camera)
     {
         var turned = Turned(picture, camera);
@@ -120,7 +123,7 @@ public sealed partial class CameraImage : Control
         }
     }
 
-    // A damaged picture is skipped: the next one is on its way.
+    // A damaged picture is skipped, because the next one replaces it.
     private static Bitmap? Decode(byte[] jpeg)
     {
         try

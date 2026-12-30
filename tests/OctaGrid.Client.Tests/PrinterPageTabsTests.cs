@@ -278,12 +278,12 @@ public class PrinterPageTabsTests
             return CameraAnswer ?? (CameraFailure is { } failure ? Task.FromException<PrinterCamera?>(failure) : Task.FromResult(Camera));
         }
 
-        /// <summary>An answer that is given later, in place of <see cref="Camera"/>.</summary>
+        /// <summary>An answer that completes later, used instead of <see cref="Camera"/>.</summary>
         public Task<PrinterCamera?>? CameraAnswer { get; set; }
 
         public Exception? CameraFailure { get; set; }
 
-        /// <summary>How many readers the camera has now.</summary>
+        /// <summary>The number of current readers of the camera.</summary>
         public int Watching { get; private set; }
 
         private Channel<byte[]> _pictures = Channel.CreateUnbounded<byte[]>();

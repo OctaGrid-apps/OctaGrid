@@ -120,7 +120,7 @@ public partial class PrinterPageViewModel : ViewModelBase
     /// <summary>What the printer can do on request (a light, macros), on the Overview tab.</summary>
     public PrinterActionsViewModel PrinterActions { get; }
 
-    /// <summary>The printer's camera, on the Overview tab. Its card is shown once the printer said that it has one.</summary>
+    /// <summary>The printer's camera on the Overview tab. The card appears once the printer reports a camera.</summary>
     public PrinterCameraViewModel Camera { get; }
 
     /// <summary>What the printer wrote to its console, newest last. Only read; nothing can be sent from here.</summary>
@@ -406,8 +406,8 @@ public partial class PrinterPageViewModel : ViewModelBase
                 LoadActions();
             }
 
-            // A printer that is still connecting cannot say whether it has a camera, and is not offline either. Asking on
-            // every later state ends with the first answer that shows one.
+            // A connecting printer is not offline, but cannot report its camera yet. Every later state asks again until
+            // a camera is found.
             if (!Files.IsOffline && Item.State != UniversalPrinterState.Connecting)
             {
                 LoadCamera();

@@ -1,13 +1,13 @@
 namespace OctaGrid.Client.Services;
 
 /// <summary>
-/// Shows printers' cameras in windows of their own, at most one per printer. A window stays open when the printer's page
-/// closes. Each platform decides what a window is, such as a browser window for a client that runs in a browser. Called
-/// on the UI thread.
+/// Shows each printer's camera in a window of its own, at most one per printer. A window stays open when the printer's
+/// page closes. Each platform defines what a window is, such as a browser window for a client that runs in a browser.
+/// Call it on the UI thread.
 /// </summary>
 public interface ICameraWindows
 {
-    /// <summary>Raised on the UI thread when a printer's window opened or closed, whoever closed it.</summary>
+    /// <summary>Raised on the UI thread after a printer's window opens or closes, whoever closed it.</summary>
     event EventHandler? Changed;
 
     bool IsAnyOpen { get; }

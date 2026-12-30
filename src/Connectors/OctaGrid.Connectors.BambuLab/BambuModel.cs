@@ -33,22 +33,22 @@ internal static class BambuModel
         ("N10", "Bambu Lab H3C", "H3C"),
     ];
 
-    // The models that send their camera as pictures on a port of their own, as in the Home Assistant integration.
-    // Compared as whole names, so that a later model is not taken for one of these.
+    // The models that send JPEG pictures on a dedicated port, as listed in the Home Assistant integration. Whole names
+    // are compared, so that a later model is not mistaken for one of these.
     private static readonly string[] PictureCameraModels = ["Bambu Lab P1P", "Bambu Lab P1S", "Bambu Lab A1 mini", "Bambu Lab A1"];
 
-    /// <summary>Whether the model named has the camera <see cref="BambuCamera"/> reads.</summary>
+    /// <summary>Whether the named model has the camera that <see cref="BambuCamera"/> reads.</summary>
     public static bool HasPictureCamera(string productName) =>
         PictureCameraModels.Contains(productName, StringComparer.OrdinalIgnoreCase);
 
-    // The models that stream their camera as H.264 video, as in the Home Assistant integration.
+    // The models that stream H.264 video, as listed in the Home Assistant integration.
     private static readonly string[] VideoCameraModels =
     [
         "Bambu Lab X1", "Bambu Lab X1-Carbon", "Bambu Lab X1E", "Bambu Lab X2D", "Bambu Lab P2S", "Bambu Lab P3C",
         "Bambu Lab H2S", "Bambu Lab H2D", "Bambu Lab H2D Pro", "Bambu Lab H2C", "Bambu Lab H3C",
     ];
 
-    /// <summary>Whether the model named has the camera <see cref="BambuVideoCamera"/> reads.</summary>
+    /// <summary>Whether the named model has the camera that <see cref="BambuVideoCamera"/> reads.</summary>
     public static bool HasVideoCamera(string productName) =>
         VideoCameraModels.Contains(productName, StringComparer.OrdinalIgnoreCase);
 

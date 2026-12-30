@@ -7,7 +7,8 @@ namespace OctaGrid.Connectors.Tests;
 
 public class WindowsVideoDecoderTests
 {
-    // Eight pictures of 320 x 240, red on the left and blue on the right, made with the encoder of Windows (High profile).
+    // Eight pictures of 320 x 240, red on the left and blue on the right, encoded with the Windows encoder (High
+    // profile).
     private const string Video =
         "AAAAAQkQAAAAAWdkAA2sLKwUH6EAAAMAAQAAAwA8DaCIRTgAAAABaM48MAAAAAEGBS8C+GFQ/HBBcrcySPOnKj00TWljcm9zb2Z0IEguMjY0IEVuY29kZXIgVjEuNS4zAIAAAAABBgXqy7ITkphzQ9qopsdCmDVs9XNyYzozIGg6MjQwIHc6MzIwIGZwczozMC4wMDAgcGY6MTAwIGx2bDo0IGI6MSBicXA6MyBnb3A6OTAgaWRyOjkwIHNsYzoxIGNtcDowIHJjOjEgcXA6MjYgcmF0ZToyMDAwMDAgcGVhazowIGJ1ZmY6NzUwMDAgcmVmOjIgc3JjaDozMiBhc3JjaDoxIHN1YnA6MSBwYXI6NiAzIDMgcm5kOjAgY2FiYWM6MCBscDoyIGN0bnQ6MCBhdWQ6MSBsYXQ6MCB3cms6MTYgdnVpOjEgbHlyOjEgPDwAgAAAAAFliIBAC///8EUUAAQIPHAAEA2OAAINF/+H/h+KAAIHvvd99999/h//giigAF/HAAEJaOAAIP97vvvvvvvv//j8EHA4ACACA9lv//H8i6666666d11111111116766666666euuuuuuuuuuuuuuuuuuunrrrrrrrrrrrrrrrrrrrp66666666666666666666euuuuuuuuuuuuuuuuuuunrrrrrrrrrrrrrrrrrrrp66666666666666666666euuuuuuuuuuuuuuuuuuunrrrrrrrrrrrrrrrrrrrp66666666666666666666euuuuuuuuuuuuuuuuuuunrrrrrrrrrrrrrrrrrrrp66666666666666666666euuuuuuuuvAAAAAAQkwAAAAAWGaAgWX+JigACB7FAAED2KAAIHsUAAQPYoAAgexQABA9igACB7FAAED2oEHCTgIDqBBwCLQAAAAAQlQAAAAAQGeBAPhn2CDTBBhJgg0wQYBFoAAAAABCTAAAAABYZoECZfgQQEBcCD/////i4EEBAX4U8KeFPCnhTwp4U8KeFPCnhTwp4U8IwAAAAEJUAAAAAEBngYH4Z9ggB/aBDhFAh2uARWAAAAAAQkwAAAAAWGaBg2XqBB///////GeFPCnhTwp4U8KeFPCnhTwp4U8KeFPCcAAAAABCVAAAAABAZ4IC+GekCHCi4BF4AAAAAEJMAAAAAFhmggPl6gh///////GeFPCnhTwp4U8KeFPCnhTwp4U8KeFPCc=";
 
@@ -19,7 +20,7 @@ public class WindowsVideoDecoderTests
         byte[]? last = null;
         var pictures = Pictures().ToList();
 
-        // The others build on the first, so it has to be decoded although it is not shown.
+        // Later pictures depend on the first, so it has to be decoded although it is not shown.
         Assert.Null(decoder.Decode(pictures[0], wantsPicture: false));
         foreach (var picture in pictures.Skip(1))
         {
@@ -56,7 +57,7 @@ public class WindowsVideoDecoderTests
         Assert.Throws<CameraUnavailableException>(() =>
             VideoPicture.Encode(new byte[24], new Nv12Format(width, height, stride, codedHeight, IsBt601: false, IsFullRange: false)));
 
-    // Each picture starts with a unit of type 9.
+    // Each picture starts with an access unit delimiter (type 9).
     private static IEnumerable<byte[]> Pictures()
     {
         var video = Convert.FromBase64String(Video);

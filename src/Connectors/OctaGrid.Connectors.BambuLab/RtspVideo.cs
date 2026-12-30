@@ -19,7 +19,7 @@ internal sealed class RtspVideo : IAsyncDisposable
     private const int MaxHeaders = 64;
     private const int MaxBodyBytes = 64 * 1024;
 
-    // RTSP servers end a session that sends nothing for 60 seconds, unless they name another time.
+    // RTSP servers end a session after 60 seconds without a request, unless they specify another timeout.
     private static readonly TimeSpan DefaultSessionTimeout = TimeSpan.FromSeconds(60);
 
     private sealed record Response(int Status, IReadOnlyList<KeyValuePair<string, string>> Headers, string Body)
@@ -50,7 +50,7 @@ internal sealed class RtspVideo : IAsyncDisposable
         _url = $"rtsps://{(host.Contains(':') ? $"[{host}]" : host)}:{port}/streaming/live/1";
     }
 
-    /// <summary>Signs in and starts the video. Owns the connection from here on, also when it fails.</summary>
+    /// <summary>Signs in and starts the video. Takes ownership of the connection, even on failure.</summary>
     public static async Task<RtspVideo> OpenAsync(
         SslStream connection, string host, int port, string accessCode, TimeProvider time, CancellationToken cancellationToken)
     {
@@ -69,7 +69,7 @@ internal sealed class RtspVideo : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 
-    /// <summary>The next picture's data.</summary>
+    /// <summary>Returns the data of the next picture.</summary>
     public async Task<byte[]> ReadAsync(CancellationToken cancellationToken)
     {
         var first = new byte[1];
@@ -82,7 +82,7 @@ internal sealed class RtspVideo : IAsyncDisposable
 
             if (_time.GetElapsedTime(_lastRequest) >= _keepAlive)
             {
-                // Its answer arrives between the packets and is skipped below.
+                // The answer arrives between packets and is skipped below.
                 await SendAsync("OPTIONS", _url, [], cancellationToken).ConfigureAwait(false);
             }
 
@@ -98,7 +98,7 @@ internal sealed class RtspVideo : IAsyncDisposable
         }
     }
 
-    // Reads what follows the $ of a packet between the RTSP messages.
+    // The caller has already read the leading $ of the packet.
     private async Task ReadPacketAsync(CancellationToken cancellationToken)
     {
         var header = new byte[3];
@@ -106,7 +106,7 @@ internal sealed class RtspVideo : IAsyncDisposable
         var packet = new byte[BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(1))];
         await _reader.ReadExactlyAsync(packet, cancellationToken).ConfigureAwait(false);
 
-        // Channel 0 is the video, as asked for in SETUP; 1 is its statistics.
+        // SETUP assigned channel 0 to the video and channel 1 to its statistics.
         if (header[0] == 0)
         {
             _depacketizer.Add(packet, _pictures);
@@ -139,7 +139,7 @@ internal sealed class RtspVideo : IAsyncDisposable
         await RequestAsync("PLAY", root, [("Range", "npt=0.000-")], cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The video track of a session description, and the parameter sets it names.</summary>
+    /// <summary>Returns the video track of a session description and the parameter sets it names.</summary>
     internal static (string Control, IReadOnlyList<byte[]> ParameterSets) ReadDescription(string description)
     {
         var lines = description.Split('\n', StringSplitOptions.TrimEntries)
@@ -156,7 +156,7 @@ internal sealed class RtspVideo : IAsyncDisposable
             .SelectMany(l => l.Split([' ', ';'], StringSplitOptions.RemoveEmptyEntries))
             .FirstOrDefault(p => p.StartsWith(setsName, StringComparison.OrdinalIgnoreCase))?[setsName.Length..] ?? string.Empty;
 
-        // The stream repeats them, so ones that cannot be read are left out.
+        // The stream repeats the parameter sets, so unreadable ones are skipped.
         var units = new List<byte[]>();
         foreach (var set in sets.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -188,7 +188,7 @@ internal sealed class RtspVideo : IAsyncDisposable
                 throw new CameraUnavailableException("The printer's camera asks for a sign-in OctaGrid does not support.");
             }
 
-            // A server may also replace a challenge that has become old.
+            // A server may also replace an expired challenge.
             if (isFirst || _challenge.GetValueOrDefault("stale") is "true" or "TRUE")
             {
                 await SendAsync(method, url, headers, cancellationToken).ConfigureAwait(false);
@@ -229,7 +229,7 @@ internal sealed class RtspVideo : IAsyncDisposable
         _lastRequest = _time.GetTimestamp();
     }
 
-    // The digest of RFC 2617. It prescribes MD5; the connection itself is protected by TLS.
+    // RFC 2617 prescribes MD5. The connection itself is protected by TLS.
     internal static string Authorize(IReadOnlyDictionary<string, string> challenge, string method, string url, string accessCode, int count)
     {
         var realm = challenge.GetValueOrDefault("realm", string.Empty);
@@ -254,7 +254,7 @@ internal sealed class RtspVideo : IAsyncDisposable
         static string Hash(string text) => Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
-    /// <summary>Reads a digest challenge, or returns null for another way to sign in.</summary>
+    /// <summary>Reads a digest challenge. Returns null for any other authentication scheme.</summary>
     internal static Dictionary<string, string>? ReadChallenge(string header)
     {
         const string scheme = "Digest ";
@@ -290,7 +290,7 @@ internal sealed class RtspVideo : IAsyncDisposable
                 return await ReadResponseAsync((char)first[0], cancellationToken).ConfigureAwait(false);
             }
 
-            // The video may start before the answer to PLAY, and later pictures build on its first ones.
+            // Video may arrive before the answer to PLAY, and later pictures depend on it.
             await ReadPacketAsync(cancellationToken).ConfigureAwait(false);
             if (_pictures.Count > MaxEarlyPictures)
             {

@@ -1176,7 +1176,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             ActionsChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        // Only some reports carry it. The address itself is not used: it could name another host.
+        // Only some reports carry it. The address itself is ignored, because it could name another host.
         if (print.TryGetProperty("ipcam", out var ipcam) && ipcam.ValueKind == JsonValueKind.Object
             && ipcam.TryGetProperty("rtsp_url", out var liveView) && liveView.ValueKind == JsonValueKind.String)
         {

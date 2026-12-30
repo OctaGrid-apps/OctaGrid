@@ -5,8 +5,8 @@ using System.Runtime.Versioning;
 namespace OctaGrid.Connectors.BambuLab;
 
 /// <summary>
-/// The part of Windows Media Foundation that decodes video. The methods of each interface stand in the order of
-/// mfobjects.h and mftransform.h, which is how they are called; those not used only hold their place.
+/// The part of Windows Media Foundation that decodes video. Interface methods are called by position, so they keep the
+/// order of mfobjects.h and mftransform.h, including the unused ones.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static partial class MediaFoundation
@@ -76,7 +76,7 @@ internal static partial class MediaFoundation
         return type;
     }
 
-    /// <summary>A sample with one buffer of its own.</summary>
+    /// <summary>Creates a sample with a single buffer.</summary>
     public static (IMFSample Sample, IMFMediaBuffer Buffer) CreateSample(int length)
     {
         Marshal.ThrowExceptionForHR(MFCreateMemoryBuffer(length, out var buffer));
@@ -85,7 +85,7 @@ internal static partial class MediaFoundation
         return (sample, buffer);
     }
 
-    /// <summary>Lets go of an object now. The garbage collector does not see how much memory it holds.</summary>
+    /// <summary>Releases an object immediately. The garbage collector does not see how much native memory it holds.</summary>
     public static void Release(object? instance) => (instance as ComObject)?.FinalRelease();
 }
 

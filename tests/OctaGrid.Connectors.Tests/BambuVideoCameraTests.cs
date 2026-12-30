@@ -353,7 +353,7 @@ public sealed class BambuVideoCameraTests : IDisposable
         return session;
     }
 
-    /// <summary>Shows each piece of video as it is.</summary>
+    /// <summary>Returns each access unit unchanged as a picture.</summary>
     private sealed class FakeDecoder : IVideoDecoder
     {
         public Channel<byte[]> Decoded { get; } = Channel.CreateUnbounded<byte[]>();
