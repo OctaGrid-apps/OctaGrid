@@ -215,7 +215,8 @@ snapshot carries the complete list. `ToolIds` names the tools a spool can feed: 
 such as an AMS or MMU, or an external holder) with every `FilamentSlot` it has, the empty ones too. It is separate from
 `Spools`: a slot that is empty, or that a print cannot use, still appears here. Every snapshot carries the complete list;
 leave it empty while the layout is unknown, and the page shows no card. `Type` is `null` when the slot is empty or its type
-is not set, and `Color` is six hex digits or `null`. OctaGrid keeps at most 32 units of 16 slots.
+is not set, and `Color` is six hex digits or `null`. Set `IsLoaded` on every slot whose filament is in a nozzle, and
+`FilamentUnit.Humidity` to the percentage when the unit measures it. OctaGrid keeps at most 32 units of 16 slots.
 
 **Problems are conditions, not messages.** `PrinterTelemetry.Conditions` lists everything that is wrong with the printer
 *right now*, each as a `PrinterCondition` with a stable `Code` (such as `connection.failed`), a `Severity` and a short

@@ -473,4 +473,72 @@ public class BambuSpoolTests
         tracker.Apply(Print(none));
         Assert.True(tracker.Loaded.HasAmsHt);
     }
+
+    // Recorded from an H2D with an AMS 2 Pro, trimmed to the fields read.
+    private const string H2DWithSlotsLoaded = """
+        {"ams": {"ams": [{"id": "0", "info": "1003", "humidity": "3", "humidity_raw": "29", "tray": [
+            {"id": "0", "state": 0},
+            {"id": "1", "state": 11, "tray_type": "PETG", "tray_color": "161616FF"},
+            {"id": "2", "state": 11, "tray_type": "PLA", "tray_color": "161616FF"},
+            {"id": "3", "state": 11, "tray_type": "ASA", "tray_color": "161616FF"}]}],
+          "ams_exist_bits": "1", "tray_exist_bits": "e", "tray_now": "2"},
+         "vir_slot": [{"id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF"},
+                      {"id": "255", "tray_type": "PLA", "tray_color": "00000000"}],
+         "device": {"extruder": {"info": [{"id": 0, "snow": 2}, {"id": 1, "snow": 65024}]}}}
+        """;
+
+    [Fact]
+    public void The_slot_in_each_nozzle_is_marked_as_loaded()
+    {
+        var units = Units(H2DWithSlotsLoaded);
+
+        Assert.Equal([false, false, true, false], units[0].Slots.Select(s => s.IsLoaded));
+        Assert.True(units.Single(u => u.Name == "External spool (left)").Slots[0].IsLoaded);
+        Assert.False(units.Single(u => u.Name == "External spool (right)").Slots[0].IsLoaded);
+    }
+
+    [Fact]
+    public void An_unloaded_nozzle_marks_no_slot()
+    {
+        var units = Units(H2DWithSlotsLoaded, """{"device": {"extruder": {"info": [{"id": 1, "snow": 65279}]}}}""");
+
+        Assert.False(units.Single(u => u.Name == "External spool (left)").Slots[0].IsLoaded);
+        Assert.True(units[0].Slots[2].IsLoaded);
+    }
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("254", -1)]
+    [InlineData("255", -2)]
+    public void A_printer_that_reports_one_tray_marks_it_as_loaded(string trayNow, int slot)
+    {
+        var units = Units($$$"""
+            {"ams": {"ams": [{"id": "0", "tray": [{"id": "1", "tray_type": "PLA"}]}], "tray_now": "{{{trayNow}}}"},
+             "vt_tray": {"tray_type": "PETG"}}
+            """);
+
+        Assert.Equal(slot == 1, units[0].Slots[1].IsLoaded);
+        Assert.Equal(slot == -1, units[1].Slots[0].IsLoaded);
+    }
+
+    [Fact]
+    public void A_unit_shows_the_humidity_it_measures()
+    {
+        var units = Units(H2DWithSlotsLoaded);
+
+        Assert.Equal(29, units[0].Humidity);
+        Assert.All(units.Skip(1), u => Assert.Null(u.Humidity));
+    }
+
+    [Fact]
+    public void A_spool_just_put_in_is_shown_before_its_type_is_read()
+    {
+        var units = Units(
+            H2DWithSlotsLoaded,
+            """{"ams": {"ams": [{"id": "0", "tray": [{"id": "1", "state": 10}]}], "ams_exist_bits": "1", "tray_exist_bits": "c"}}""",
+            """{"ams": {"ams": [{"id": "0", "tray": [{"id": "1", "state": 11}]}], "ams_exist_bits": "1", "tray_exist_bits": "e"}}""");
+
+        Assert.True(units[0].Slots[1].HasSpool);
+        Assert.Null(units[0].Slots[1].Type);
+    }
 }

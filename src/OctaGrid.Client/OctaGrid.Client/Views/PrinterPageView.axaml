@@ -331,7 +331,17 @@
                                                     <!--  One unit: its name, then a card for each slot  -->
                                                     <Border Background="{DynamicResource TileBackground}" Classes="tile">
                                                         <StackPanel Spacing="{DynamicResource Gap.CardContent}">
-                                                            <TextBlock FontWeight="{DynamicResource Font.Weight.SemiBold}" Text="{Binding Name}" />
+                                                            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Gap.Inline}">
+                                                                <TextBlock
+                                                                    VerticalAlignment="Center"
+                                                                    FontWeight="{DynamicResource Font.Weight.SemiBold}"
+                                                                    Text="{Binding Name}" />
+                                                                <TextBlock
+                                                                    VerticalAlignment="Center"
+                                                                    Classes="small secondary"
+                                                                    IsVisible="{Binding Humidity, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                                    Text="{Binding Humidity, StringFormat='Humidity {0}%'}" />
+                                                            </StackPanel>
                                                             <ItemsControl ItemsSource="{Binding Slots}">
                                                                 <ItemsControl.ItemsPanel>
                                                                     <ItemsPanelTemplate>
@@ -357,20 +367,40 @@
                                                                                 Stroke="{DynamicResource Brush.TextSecondary}"
                                                                                 StrokeDashArray="4,3"
                                                                                 StrokeThickness="1" />
+                                                                            <Rectangle
+                                                                                IsVisible="{Binding IsLoaded}"
+                                                                                RadiusX="8"
+                                                                                RadiusY="8"
+                                                                                Stroke="{DynamicResource SystemAccentColor}"
+                                                                                StrokeThickness="2" />
                                                                             <Border Classes="tile">
                                                                                 <StackPanel Spacing="{DynamicResource Gap.Inline}">
-                                                                                    <Border
-                                                                                        Width="22"
-                                                                                        Height="22"
-                                                                                        HorizontalAlignment="Left"
-                                                                                        Background="{DynamicResource BadgeBackground}"
-                                                                                        CornerRadius="{DynamicResource RadiusFull}">
-                                                                                        <TextBlock
-                                                                                            HorizontalAlignment="Center"
+                                                                                    <Panel>
+                                                                                        <Border
+                                                                                            Width="22"
+                                                                                            Height="22"
+                                                                                            HorizontalAlignment="Left"
+                                                                                            Background="{DynamicResource BadgeBackground}"
+                                                                                            CornerRadius="{DynamicResource RadiusFull}">
+                                                                                            <TextBlock
+                                                                                                HorizontalAlignment="Center"
+                                                                                                VerticalAlignment="Center"
+                                                                                                Classes="caption mono"
+                                                                                                Text="{Binding Number}" />
+                                                                                        </Border>
+                                                                                        <Border
+                                                                                            Padding="6,2"
+                                                                                            HorizontalAlignment="Right"
                                                                                             VerticalAlignment="Center"
-                                                                                            Classes="caption mono"
-                                                                                            Text="{Binding Number}" />
-                                                                                    </Border>
+                                                                                            Background="{DynamicResource SystemAccentColor}"
+                                                                                            CornerRadius="{DynamicResource RadiusFull}"
+                                                                                            IsVisible="{Binding IsLoaded}">
+                                                                                            <TextBlock
+                                                                                                Classes="caption"
+                                                                                                Foreground="White"
+                                                                                                Text="Loaded" />
+                                                                                        </Border>
+                                                                                    </Panel>
                                                                                     <controls:SpoolGraphic
                                                                                         Width="50"
                                                                                         Height="68"

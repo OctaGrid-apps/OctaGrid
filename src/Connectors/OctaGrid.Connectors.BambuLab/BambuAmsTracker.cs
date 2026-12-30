@@ -116,6 +116,16 @@ internal sealed class BambuAmsTracker
     // changes, not how a print starts.
     private readonly HashSet<int> _hiddenHtUnits = [];
 
+    // The display only: a spool just put in is marked here seconds before the AMS has read its type.
+    private ulong _occupied;
+
+    private readonly Dictionary<int, int> _humidityOfUnit = [];
+
+    // The slot whose filament is in each nozzle, as ams id × 256 + slot. Printers that do not say this per nozzle
+    // report one global tray id instead.
+    private readonly Dictionary<int, int> _slotInNozzle = [];
+    private int? _currentTray;
+
     // By holder id. Used once a report has listed several holders.
     private readonly SortedDictionary<int, (string Type, string Color)> _holders = [];
 
@@ -137,6 +147,16 @@ internal sealed class BambuAmsTracker
         if (print.TryGetProperty("ams", out var ams) && ams.ValueKind == JsonValueKind.Object)
         {
             var hasTrayBits = TryGetBits(ams, "tray_exist_bits", out var trayBits);
+            if (hasTrayBits)
+            {
+                _occupied = trayBits;
+            }
+
+            if (TryGetInt(ams, "tray_now", out var current))
+            {
+                _currentTray = current;
+            }
+
             if (ams.TryGetProperty("ams", out var units) && units.ValueKind == JsonValueKind.Array)
             {
                 changed |= !_known;
@@ -180,6 +200,8 @@ internal sealed class BambuAmsTracker
                 }
             }
         }
+
+        ApplyNozzleSlots(print);
 
         if (print.TryGetProperty("vt_tray", out var external) && external.ValueKind == JsonValueKind.Object)
         {
@@ -243,10 +265,22 @@ internal sealed class BambuAmsTracker
                 : string.Empty;
             units.Add(new FilamentUnit(
                 $"AMS {Letter(unitId)}{side}",
-                [.. Enumerable.Range(0, 4).Select(s => Slot(s + 1, slots.TryGetValue(s, out var spool) ? spool : null))]));
+                [.. Enumerable.Range(0, 4).Select(s => Slot(s + 1, Spool(s), IsInNozzle(unitId, s)))])
+            {
+                Humidity = Humidity(unitId),
+            });
+
+            (string Type, string Color)? Spool(int slot) =>
+                slots.TryGetValue(slot, out var spool) ? spool
+                : unitId < 16 && (_occupied & (1UL << (unitId * 4 + slot))) != 0 ? (string.Empty, string.Empty)
+                : null;
         }
 
-        units.AddRange(_htUnits.Where(u => !_hiddenHtUnits.Contains(u.Key)).Select(u => new FilamentUnit($"AMS HT {Letter(u.Key - FirstHtUnitId)}", [Slot(1, u.Value)])));
+        units.AddRange(_htUnits.Where(u => !_hiddenHtUnits.Contains(u.Key)).Select(u =>
+            new FilamentUnit($"AMS HT {Letter(u.Key - FirstHtUnitId)}", [Slot(1, u.Value, IsInNozzle(u.Key, 0))])
+            {
+                Humidity = Humidity(u.Key),
+            }));
 
         if (_severalHolders)
         {
@@ -255,23 +289,63 @@ internal sealed class BambuAmsTracker
         }
         else if (_holdersKnown)
         {
-            units.Add(new FilamentUnit("External spool", [Slot(1, _external)]));
+            var inNozzle = IsInNozzle(LeftHolderId, 0) || IsInNozzle(RightHolderId, 0);
+            units.Add(new FilamentUnit("External spool", [Slot(1, _external, inNozzle)]));
         }
 
         return units;
 
         FilamentUnit Holder(string name, int id) =>
-            new(name, [Slot(1, _holders.TryGetValue(id, out var spool) ? spool : null)]);
+            new(name, [Slot(1, _holders.TryGetValue(id, out var spool) ? spool : null, IsInNozzle(id, 0))]);
+
+        int? Humidity(int unitId) => _humidityOfUnit.TryGetValue(unitId, out var humidity) ? humidity : null;
 
         static string Letter(int index) =>
             index is >= 0 and < 26 ? ((char)('A' + index)).ToString() : index.ToString(CultureInfo.InvariantCulture);
 
-        static FilamentSlot Slot(int number, (string Type, string Color)? spool) =>
+        static FilamentSlot Slot(int number, (string Type, string Color)? spool, bool isLoaded) =>
             new(number, spool is not null)
             {
+                IsLoaded = spool is not null && isLoaded,
                 Type = spool?.Type is { Length: > 0 } type ? type : null,
                 Color = spool?.Color is { Length: > 0 } color ? color : null,
             };
+    }
+
+    private bool IsInNozzle(int amsId, int slot)
+    {
+        if (_slotInNozzle.Count > 0)
+        {
+            return _slotInNozzle.ContainsValue((amsId << 8) | slot);
+        }
+
+        return _currentTray switch
+        {
+            null or 255 => false,
+            254 => amsId is LeftHolderId or RightHolderId,
+            >= FirstHtUnitId => amsId == _currentTray && slot == 0,
+            var tray => amsId == tray / 4 && slot == tray % 4,
+        };
+    }
+
+    // An empty nozzle reports slot 255, which no slot matches.
+    private void ApplyNozzleSlots(JsonElement print)
+    {
+        if (!print.TryGetProperty("device", out var device) || device.ValueKind != JsonValueKind.Object
+            || !device.TryGetProperty("extruder", out var extruder) || extruder.ValueKind != JsonValueKind.Object
+            || !extruder.TryGetProperty("info", out var nozzles) || nozzles.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var nozzle in nozzles.EnumerateArray())
+        {
+            if (nozzle.ValueKind == JsonValueKind.Object && TryGetInt(nozzle, "id", out var id) && id is 0 or 1
+                && TryGetInt(nozzle, "snow", out var slot))
+            {
+                _slotInNozzle[id] = slot;
+            }
+        }
     }
 
     private bool ApplyHolder(JsonElement holder)
@@ -315,6 +389,12 @@ internal sealed class BambuAmsTracker
         if (unit.ValueKind != JsonValueKind.Object || !TryGetInt(unit, "id", out var unitId) || unitId < 0)
         {
             return false;
+        }
+
+        // Only units with a sensor that measures it report the percentage; "humidity" is a level from 1 to 5.
+        if (TryGetInt(unit, "humidity_raw", out var humidity) && humidity is > 0 and <= 100)
+        {
+            _humidityOfUnit[unitId] = humidity;
         }
 
         if (unitId >= FirstHtUnitId)

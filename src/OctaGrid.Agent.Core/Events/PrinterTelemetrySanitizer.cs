@@ -114,7 +114,10 @@ public sealed class PrinterTelemetrySanitizer
                         Type = CleanName(s.Type),
                         Color = s.Color is { Length: 6 } color && color.All(char.IsAsciiHexDigit) ? color : null,
                     }),
-                ])),
+                ])
+            {
+                Humidity = u.Humidity is > 0 and <= 100 ? u.Humidity : null,
+            }),
     ];
 
     private PrinterTool[] CleanTools(IReadOnlyList<PrinterTool>? tools)

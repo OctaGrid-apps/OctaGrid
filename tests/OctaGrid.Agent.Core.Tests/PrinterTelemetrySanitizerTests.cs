@@ -328,4 +328,17 @@ public class PrinterTelemetrySanitizerTests
             [new FilamentSlot(1, true) { Type = "PETG…" }, new FilamentSlot(2, true) { Type = "PLA", Color = "FFFFFF" }],
             cleaned[0].Slots);
     }
+
+    [Theory]
+    [InlineData(29, 29)]
+    [InlineData(0, null)]
+    [InlineData(101, null)]
+    public void A_filament_unit_keeps_only_a_percentage_as_its_humidity(int reported, int? expected)
+    {
+        var telemetry = new PrinterTelemetry(Printer) { FilamentUnits = [new FilamentUnit("AMS A", []) { Humidity = reported }] };
+
+        var cleaned = new PrinterTelemetrySanitizer().Sanitize(telemetry);
+
+        Assert.Equal(expected, Assert.Single(cleaned.FilamentUnits).Humidity);
+    }
 }

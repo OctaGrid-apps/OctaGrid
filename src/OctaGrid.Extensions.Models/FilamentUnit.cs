@@ -8,11 +8,14 @@ namespace OctaGrid.Extensions.Models;
 /// <param name="Slots">The unit's slots in order, the empty ones included.</param>
 public sealed record FilamentUnit(string Name, IReadOnlyList<FilamentSlot> Slots)
 {
-    /// <summary>Whether <paramref name="other"/> has the same name and the same slots.</summary>
+    /// <summary>The relative humidity inside the unit in percent, 1 to 100; null when the unit does not report it.</summary>
+    public int? Humidity { get; init; }
+
+    /// <summary>Whether <paramref name="other"/> has the same name, humidity and slots.</summary>
     /// <param name="other">The unit to compare with.</param>
     /// <returns>True when both show the same.</returns>
     public bool Equals(FilamentUnit? other) =>
-        other is not null && Name == other.Name && Slots.SequenceEqual(other.Slots);
+        other is not null && Name == other.Name && Humidity == other.Humidity && Slots.SequenceEqual(other.Slots);
 
     /// <summary>A hash of the name and the number of slots.</summary>
     /// <returns>The hash code.</returns>
@@ -29,4 +32,7 @@ public sealed record FilamentSlot(int Number, bool HasSpool)
 
     /// <summary>The colour as six hex digits (RRGGBB); null when the slot is empty or no colour is set.</summary>
     public string? Color { get; init; }
+
+    /// <summary>Whether the slot's filament is in a nozzle now. A printer with several nozzles may have several.</summary>
+    public bool IsLoaded { get; init; }
 }

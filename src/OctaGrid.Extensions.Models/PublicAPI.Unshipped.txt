@@ -87,3 +87,7 @@ static OctaGrid.Extensions.Models.FilamentSlot.operator !=(OctaGrid.Extensions.M
 static OctaGrid.Extensions.Models.FilamentSlot.operator ==(OctaGrid.Extensions.Models.FilamentSlot? left, OctaGrid.Extensions.Models.FilamentSlot? right) -> bool
 static OctaGrid.Extensions.Models.FilamentUnit.operator !=(OctaGrid.Extensions.Models.FilamentUnit? left, OctaGrid.Extensions.Models.FilamentUnit? right) -> bool
 static OctaGrid.Extensions.Models.FilamentUnit.operator ==(OctaGrid.Extensions.Models.FilamentUnit? left, OctaGrid.Extensions.Models.FilamentUnit? right) -> bool
+OctaGrid.Extensions.Models.FilamentUnit.Humidity.get -> int?
+OctaGrid.Extensions.Models.FilamentUnit.Humidity.init -> void
+OctaGrid.Extensions.Models.FilamentSlot.IsLoaded.get -> bool
+OctaGrid.Extensions.Models.FilamentSlot.IsLoaded.init -> void
