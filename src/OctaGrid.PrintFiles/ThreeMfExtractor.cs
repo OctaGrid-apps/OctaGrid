@@ -19,6 +19,14 @@ public static class ThreeMfExtractor
     private const string ThumbnailRelType = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
     private static readonly XNamespace RelsNs = "http://schemas.openxmlformats.org/package/2006/relationships";
 
+    /// <summary>The entry that holds the project's title.</summary>
+    public const string ModelEntryName = "3D/3dmodel.model";
+
+    /// <summary>The project title in the model entry's content; null when it has none or is not valid XML.</summary>
+    public static string? ReadTitle(byte[] model) =>
+        SafeXml.Load(model)?.Root?.Elements()
+            .FirstOrDefault(e => e.Name.LocalName == "metadata" && (string?)e.Attribute("name") == "Title")?.Value;
+
     /// <summary>
     /// Reads a 3MF/gcode.3mf stream and extracts print metadata and the thumbnail bytes. Details that cannot be read
     /// are null.
