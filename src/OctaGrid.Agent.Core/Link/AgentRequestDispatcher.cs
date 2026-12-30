@@ -199,6 +199,12 @@ public sealed class AgentRequestDispatcher : IDisposable
             case GetPrintStartPlanRequest r:
                 RequireFileName(r.FileName);
                 return new PrintStartPlanReply(await _worker.GetPrintStartPlanAsync(r.PrinterId, r.FileName, ct));
+            case HomePrinterRequest r:
+                await _worker.HomePrinterAsync(r.PrinterId, ct);
+                return Ack;
+            case MovePrinterRequest r:
+                await _worker.MovePrinterAsync(r.PrinterId, r.Axis, r.DistanceMm, ct);
+                return Ack;
             case PausePrintRequest r:
                 await _worker.PausePrintJobAsync(r.PrinterId, ct);
                 return Ack;

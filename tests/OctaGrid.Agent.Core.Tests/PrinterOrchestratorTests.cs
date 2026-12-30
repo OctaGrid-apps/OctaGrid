@@ -39,6 +39,36 @@ public class PrinterOrchestratorTests
         return (orchestrator, connector, sessions, telemetry);
     }
 
+    [Fact]
+    public async Task A_ready_printer_is_moved_one_command_at_a_time_and_only_within_bounds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = new PrinterProfile(Guid.NewGuid(), Id, new Dictionary<string, string>());
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+
+        session.Telemetry!.Send(new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Printing });
+        await Assert.ThrowsAsync<ActionUnavailableException>(() => orchestrator.HomePrinterAsync(profile.PrinterId, ct));
+        await Assert.ThrowsAsync<ActionUnavailableException>(() => orchestrator.MovePrinterAsync(profile.PrinterId, MotionAxis.X, 1, ct));
+
+        session.Telemetry.Send(new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Idle });
+        await Assert.ThrowsAsync<ValidationException>(() => orchestrator.MovePrinterAsync(profile.PrinterId, MotionAxis.Z, 50, ct));
+        Assert.Empty(session.Calls);
+
+        var homed = new TaskCompletionSource();
+        session.HomeGate = homed.Task;
+        var home = orchestrator.HomePrinterAsync(profile.PrinterId, ct);
+        await Assert.ThrowsAsync<ActionUnavailableException>(() => orchestrator.MovePrinterAsync(profile.PrinterId, MotionAxis.X, 1, ct));
+        homed.SetResult();
+        await home;
+        await orchestrator.MovePrinterAsync(profile.PrinterId, MotionAxis.X, 1, ct);
+
+        Assert.Equal(["home", "move:X:1"], session.Calls);
+        await orchestrator.DisposeAsync();
+    }
+
     /// <summary>A session that ignores being told to stop and ends only when the test lets it.</summary>
     private sealed class LateSession : IPrinterSession, IConsoleOutput
     {
@@ -921,12 +951,14 @@ public class PrinterOrchestratorTests
         Assert.Null(await orchestrator.GetThumbnailAsync(unknown, "a.gcode", ct));
     }
 
-    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download"];
+    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download", "home", "move"];
 
     private static Task Command(PrinterOrchestrator orchestrator, string command, Guid printerId, CancellationToken ct) =>
         command switch
         {
             "pause" => orchestrator.PausePrintJobAsync(printerId, ct),
+            "home" => orchestrator.HomePrinterAsync(printerId, ct),
+            "move" => orchestrator.MovePrinterAsync(printerId, MotionAxis.X, 1, ct),
             "resume" => orchestrator.ResumePrintJobAsync(printerId, ct),
             "stop" => orchestrator.StopPrintJobAsync(printerId, ct),
             "delete" => orchestrator.DeleteFileAsync(printerId, "a.gcode", ct),

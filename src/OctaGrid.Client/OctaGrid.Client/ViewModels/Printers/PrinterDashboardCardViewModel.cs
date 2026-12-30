@@ -235,6 +235,10 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     internal PrinterCameraViewModel CreateCameraViewModel(IAppSettingsStore settings, ICameraWindows? windows, ApplicationState? appState) =>
         new(Item.Id, () => Item.Name, _printerCommands, settings, _loggerFactory.CreateLogger<PrinterCameraViewModel>(), windows, appState, _timeProvider);
 
+    /// <summary>The motion card of this printer, for the printer page.</summary>
+    internal PrinterMotionViewModel CreateMotionViewModel() =>
+        new(Item.Id, Supports(ConnectorCapabilities.Motion), _printerCommands, _loggerFactory.CreateLogger<PrinterMotionViewModel>()) { State = Item.State };
+
     /// <summary>The temperature chart of this printer, for the printer page.</summary>
     internal TemperatureChartViewModel CreateTemperatureChartViewModel(IAppSettingsStore settings) =>
         new(TemperatureHistory, settings, Sensors, _loggerFactory.CreateLogger<TemperatureChartViewModel>());

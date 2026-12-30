@@ -1,0 +1,116 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.PrinterMotionPanel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:PrinterMotionViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Button.jog">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Classes="card-content">
+        <TextBlock Classes="overline" Text="MOTION" />
+
+        <StackPanel
+            HorizontalAlignment="Center"
+            Orientation="Horizontal"
+            Spacing="{DynamicResource Gap.PageSection}">
+            <Grid
+                ColumnDefinitions="Auto,Auto,Auto"
+                ColumnSpacing="{DynamicResource Gap.Inline}"
+                RowDefinitions="Auto,Auto,Auto"
+                RowSpacing="{DynamicResource Gap.Inline}">
+                <Button
+                    Grid.Column="1"
+                    AutomationProperties.Name="Move Y forward"
+                    Classes="icon jog"
+                    Command="{Binding MoveCommand}"
+                    CommandParameter="Y+"
+                    ToolTip.Tip="Y +">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUp20Regular}" />
+                </Button>
+                <Button
+                    Grid.Row="1"
+                    AutomationProperties.Name="Move X back"
+                    Classes="icon jog"
+                    Command="{Binding MoveCommand}"
+                    CommandParameter="X-"
+                    ToolTip.Tip="X −">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowLeft20Regular}" />
+                </Button>
+                <Button
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Home all axes"
+                    Classes="icon jog accent"
+                    Command="{Binding HomeCommand}"
+                    ToolTip.Tip="Home all axes">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Home20Regular}" />
+                </Button>
+                <Button
+                    Grid.Row="1"
+                    Grid.Column="2"
+                    AutomationProperties.Name="Move X forward"
+                    Classes="icon jog"
+                    Command="{Binding MoveCommand}"
+                    CommandParameter="X+"
+                    ToolTip.Tip="X +">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowRight20Regular}" />
+                </Button>
+                <Button
+                    Grid.Row="2"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Move Y back"
+                    Classes="icon jog"
+                    Command="{Binding MoveCommand}"
+                    CommandParameter="Y-"
+                    ToolTip.Tip="Y −">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowDown20Regular}" />
+                </Button>
+            </Grid>
+
+            <StackPanel VerticalAlignment="Center" Spacing="{DynamicResource Gap.Inline}">
+                <Button
+                    AutomationProperties.Name="Move Z forward"
+                    Classes="icon jog"
+                    Command="{Binding MoveCommand}"
+                    CommandParameter="Z+"
+                    ToolTip.Tip="Z +">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUp20Regular}" />
+                </Button>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Classes="small secondary"
+                    Text="Z" />
+                <Button
+                    AutomationProperties.Name="Move Z back"
+                    Classes="icon jog"
+                    Command="{Binding MoveCommand}"
+                    CommandParameter="Z-"
+                    ToolTip.Tip="Z −">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowDown20Regular}" />
+                </Button>
+            </StackPanel>
+        </StackPanel>
+
+        <ListBox
+            HorizontalAlignment="Center"
+            AutomationProperties.Name="Distance of one move in millimetres"
+            Classes="choice-chips"
+            ItemsSource="{Binding Steps}"
+            SelectedItem="{Binding Step}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="x:Double">
+                    <TextBlock Text="{Binding StringFormat='{}{0} mm'}" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </StackPanel>
+</UserControl>

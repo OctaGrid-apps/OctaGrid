@@ -39,6 +39,16 @@ internal sealed class BambuReportMapper
     /// <summary>The error the printer holds, as its report's print_error: 0 when none.</summary>
     public long PrintError => _conditions.PrintError;
 
+    /// <summary>The report's <c>home_flag</c> bits; null until a report includes it.</summary>
+    public long? HomeFlag { get; private set; }
+
+    /// <summary>
+    /// Whether <c>home_flag</c> reports the axis as homed. Bits 0 to 2 are X, Y and Z, as Bambu Studio reads them. Unlike
+    /// Studio, which takes 0 for homed, a flag that is 0 or missing counts as not homed, so that no axis is moved from an
+    /// unknown position.
+    /// </summary>
+    public static bool IsHomed(long? homeFlag, MotionAxis axis) => homeFlag is { } flag && (flag & (1L << (int)axis)) != 0;
+
     /// <summary>The report's <c>sdcard</c> flag; null until a report includes it.</summary>
     public bool? HasSdCard { get; private set; }
 
@@ -139,6 +149,11 @@ internal sealed class BambuReportMapper
         {
             p.FileName = fileName;
             changed = true;
+        }
+
+        if (TryGetNumber(print, "home_flag", out var homeFlag))
+        {
+            HomeFlag = (long)homeFlag & 0xFFFFFFFF;
         }
 
         var stateReported = false;

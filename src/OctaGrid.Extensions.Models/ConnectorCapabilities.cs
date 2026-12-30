@@ -62,4 +62,7 @@ public enum ConnectorCapabilities
     /// whether it does.
     /// </summary>
     Camera = 512,
+
+    /// <summary>Home the printer and move its axes by hand.</summary>
+    Motion = 1024,
 }

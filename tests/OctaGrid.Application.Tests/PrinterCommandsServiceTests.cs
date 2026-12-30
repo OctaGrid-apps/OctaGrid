@@ -256,6 +256,17 @@ public sealed class PrinterCommandsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_move_out_of_bounds_is_never_sent_to_the_agent()
+    {
+        var printer = await _fixture.CreatePrinter();
+
+        await using var context = _fixture.NewContext();
+        await Assert.ThrowsAsync<ValidationException>(
+            () => NewService(context).MovePrinter(_fixture.UserId, printer.Id, MotionAxis.Z, 50, CancellationToken.None));
+        Assert.Empty(_fixture.Link.Sent);
+    }
+
+    [Fact]
     public async Task A_printer_without_an_agent_cannot_be_commanded()
     {
         var printer = await _fixture.CreatePrinter();

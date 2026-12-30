@@ -70,6 +70,12 @@ public interface IPrinterCommandsClient
 
     Task<PrintThumbnail?> GetThumbnailAsync(Guid printerId, string fileName, CancellationToken cancellationToken);
 
+    /// <summary>Homes all axes of a printer that is ready (<see cref="MotionRules.CanMoveIn"/>).</summary>
+    Task HomePrinterAsync(Guid printerId, CancellationToken cancellationToken);
+
+    /// <summary>Moves one axis of a printer that is ready, within <see cref="MotionRules"/>.</summary>
+    Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken);
+
     Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken);
 
     Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken);

@@ -61,6 +61,8 @@ internal static class AgentMessageSamples
             },
         },
         new GetPrintStartPlanRequest(PrinterId, "benchy.gcode.3mf"),
+        new HomePrinterRequest(PrinterId),
+        new MovePrinterRequest(PrinterId, MotionAxis.Z, -0.1),
         new PausePrintRequest(PrinterId),
         new ResumePrintRequest(PrinterId),
         new StopPrintRequest(PrinterId),

@@ -59,6 +59,11 @@ public static class CapabilityInspector
             found |= ConnectorCapabilities.Camera;
         }
 
+        if (session is IMotionControl)
+        {
+            found |= ConnectorCapabilities.Motion;
+        }
+
         return found;
     }
 

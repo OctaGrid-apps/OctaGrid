@@ -62,6 +62,12 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
     public Task<PrintThumbnail?> GetThumbnailAsync(Guid printerId, string fileName, CancellationToken cancellationToken) =>
         _calls.Run<PrinterCommandsService, PrintThumbnail?>((printers, userId) => printers.GetThumbnail(userId, printerId, fileName, cancellationToken), cancellationToken);
 
+    public Task HomePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.HomePrinter(userId, printerId, token), cancellationToken);
+
+    public Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken) =>
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.MovePrinter(userId, printerId, axis, distanceMm, token), cancellationToken);
+
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.CommandPrinter(printerId, (printers, userId, token) => printers.PausePrint(userId, printerId, token), cancellationToken);
 

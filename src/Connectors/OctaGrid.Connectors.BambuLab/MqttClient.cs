@@ -23,7 +23,7 @@ using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationExce
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource, IMotionControl
 {
     private const int DefaultPort = 8883;
 
@@ -80,6 +80,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     // The error the printer holds, from its last report: named when it refuses a command.
     private long _printError;
+
+    // home_flag as the current session last reported it; -1 until a report carries it. Written by the MQTT thread.
+    private long _homeFlag = -1;
 
     // The files of the last listing by name, replaced as a whole on each listing.
     private volatile IReadOnlyDictionary<string, FtpListItem> _listed = new Dictionary<string, FtpListItem>();
@@ -556,6 +559,18 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // One message for the whole action, so a lost connection cannot cut it short between two lines.
     public Task RunGcodeAsync(IReadOnlyList<string> commands, CancellationToken cancellationToken) =>
         SendAsync(Payload.GcodeLines(commands), "run the action", cancellationToken);
+
+    public Task HomeAsync(CancellationToken cancellationToken) =>
+        SendAsync(Payload.GcodeLines(["G28"]), "home", cancellationToken);
+
+    // The firmware is not known to reject a move on an axis that is not homed, so it is rejected here.
+    public Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken)
+    {
+        var homeFlag = Interlocked.Read(ref _homeFlag);
+        return BambuReportMapper.IsHomed(homeFlag < 0 ? null : homeFlag, axis)
+            ? SendAsync(Payload.Move(axis, distanceMm), "move", cancellationToken)
+            : throw new ValidationException("printer", "Home the printer first.");
+    }
 
     public Task PausePrintAsync(CancellationToken cancellationToken) =>
         SendAsync(Payload.Pause(), "pause the print", cancellationToken);
@@ -1193,6 +1208,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         _loaded = mapper.LoadedFilaments;
         _jobFile = mapper.JobFile;
         Interlocked.Exchange(ref _printError, mapper.PrintError);
+        Interlocked.Exchange(ref _homeFlag, mapper.HomeFlag ?? -1);
         _replies.TryComplete(print);
 
         firstReport.TrySetResult();
@@ -1442,6 +1458,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             {
                 _client = null;
                 _actions.Reset();
+                Interlocked.Exchange(ref _homeFlag, -1);
             }
             _replies.FailAll(new NotFoundException(NotConnectedMessage));
             ActionsChanged?.Invoke(this, EventArgs.Empty);

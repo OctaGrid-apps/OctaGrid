@@ -70,6 +70,32 @@ public class BambuPrintControlTests
         }
     }
 
+    [Fact]
+    public void A_move_is_relative_with_end_stops_on_and_restores_the_mode_in_one_message()
+    {
+        var command = Payload.Move(MotionAxis.Y, -10);
+
+        using var json = JsonDocument.Parse(command.Json);
+        Assert.Equal(
+            "M211 S\nM211 X1 Y1 Z1\nM1002 push_ref_mode\nG91\nG1 Y-10 F3000\nM1002 pop_ref_mode\nM211 R\n",
+            json.RootElement.GetProperty("print").GetProperty("param").GetString());
+        Assert.True(command.RequiresReply);
+    }
+
+    [Theory]
+    [InlineData("{}", false)]
+    [InlineData("""{ "home_flag": 0 }""", false)]
+    [InlineData("""{ "home_flag": 3 }""", false)]
+    [InlineData("""{ "home_flag": 4 }""", true)]
+    public void Z_counts_as_homed_only_when_the_report_says_so(string print, bool homed)
+    {
+        var mapper = new BambuReportMapper(Guid.NewGuid());
+
+        mapper.Apply(JsonElement.Parse(print));
+
+        Assert.Equal(homed, BambuReportMapper.IsHomed(mapper.HomeFlag, MotionAxis.Z));
+    }
+
     // ───────────────────────── Commands and answers ─────────────────────────
 
     [Fact]

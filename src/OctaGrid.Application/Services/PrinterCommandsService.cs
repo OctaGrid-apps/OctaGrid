@@ -155,6 +155,20 @@ public sealed class PrinterCommandsService
         }
     }
 
+    public async Task HomePrinter(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
+        await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new HomePrinterRequest(printerId), cancellationToken);
+
+    public async Task MovePrinter(Guid userId, Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken);
+        if (!MotionRules.IsAllowed(axis, distanceMm))
+        {
+            throw new ValidationException(nameof(distanceMm), "This move is not allowed.");
+        }
+
+        await _link.SendAsync(agentId, new MovePrinterRequest(printerId, axis, distanceMm), cancellationToken);
+    }
+
     public async Task PausePrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new PausePrintRequest(printerId), cancellationToken);
 

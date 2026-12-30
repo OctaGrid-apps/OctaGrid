@@ -218,6 +218,36 @@ public interface IUserActions
 }
 
 /// <summary>
+/// Optional capability: home the printer and move its axes by hand. Declare <see cref="ConnectorCapabilities.Motion"/>.
+/// The host calls it only when <see cref="MotionRules.CanMoveIn"/> accepts the printer's state, only with a move that
+/// <see cref="MotionRules.IsAllowed"/> accepts, and one command at a time per printer. Each method returns when the
+/// printer has accepted the command. Never send a command again when it may already have been taken.
+/// </summary>
+public interface IMotionControl
+{
+    /// <summary>Homes all axes.</summary>
+    /// <param name="cancellationToken">Stops waiting for the printer.</param>
+    /// <exception cref="Models.Exceptions.NotFoundException">The printer is not connected.</exception>
+    /// <exception cref="Models.Exceptions.ValidationException">The printer refused; the message is for the user.</exception>
+    /// <exception cref="Models.Exceptions.UnconfirmedCommandException">The printer may or may not have taken it.</exception>
+    Task HomeAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves one axis relative to where it is. Send it as one command that also leaves the printer's positioning mode
+    /// as it was.
+    /// </summary>
+    /// <param name="axis">The axis.</param>
+    /// <param name="distanceMm">The signed distance in millimetres.</param>
+    /// <param name="cancellationToken">Stops waiting for the printer.</param>
+    /// <exception cref="Models.Exceptions.NotFoundException">The printer is not connected.</exception>
+    /// <exception cref="Models.Exceptions.ValidationException">
+    /// The printer refused, or the move is not safe now (the axis is not homed); the message is for the user.
+    /// </exception>
+    /// <exception cref="Models.Exceptions.UnconfirmedCommandException">The printer may or may not have taken it.</exception>
+    Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional capability: show the printer's camera as a series of JPEG pictures. Declare
 /// <see cref="ConnectorCapabilities.Camera"/>.
 /// </summary>

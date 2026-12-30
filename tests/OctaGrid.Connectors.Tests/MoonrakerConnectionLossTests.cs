@@ -72,6 +72,92 @@ public class MoonrakerConnectionLossTests
         public void Send(PrinterTelemetry telemetry) => Count++;
     }
 
+    [Fact]
+    public async Task A_move_is_one_script_that_restores_the_positioning_mode()
+    {
+        await using var server = new FakeMoonrakerServer();
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await session.Client.MoveAsync(MotionAxis.Z, -0.1, Ct);
+
+        Assert.Equal(
+            "SAVE_GCODE_STATE NAME=octagrid_move\nG91\nG1 Z-0.1 F600\nM400\nRESTORE_GCODE_STATE NAME=octagrid_move",
+            Assert.Single(server.Scripts));
+    }
+
+    [Fact]
+    public async Task A_refused_move_still_restores_the_positioning_mode()
+    {
+        await using var server = new FakeMoonrakerServer { CommandRefusal = "Must home axis first", OnlyFirstCommandFails = true };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var refused = await Assert.ThrowsAsync<ValidationException>(() => session.Client.MoveAsync(MotionAxis.X, 10, Ct));
+
+        Assert.Contains("Must home axis first", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("RESTORE_GCODE_STATE NAME=octagrid_move", server.Scripts[^1]);
+    }
+
+    [Fact]
+    public async Task A_positioning_mode_that_could_not_be_restored_is_reported()
+    {
+        await using var server = new FakeMoonrakerServer { CommandRefusal = "Must home axis first" };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var failed = await Assert.ThrowsAsync<UnconfirmedCommandException>(() => session.Client.MoveAsync(MotionAxis.X, 10, Ct));
+
+        Assert.Contains("Must home axis first", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("relative positioning", failed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_move_given_up_after_it_was_sent_still_restores_the_positioning_mode()
+    {
+        await using var server = new FakeMoonrakerServer { HoldCommands = true, OnlyFirstCommandFails = true };
+        await using var session = new Session(server);
+        await session.NextAsync();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var move = session.Client.MoveAsync(MotionAxis.X, 10, cancel.Token);
+        await server.CommandArrivedAsync(Ct);
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => move.WaitAsync(Guard, Ct));
+        Assert.Equal("RESTORE_GCODE_STATE NAME=octagrid_move", server.Scripts[^1]);
+    }
+
+    [Fact]
+    public async Task A_move_without_an_answer_reports_that_the_mode_may_not_be_restored()
+    {
+        var clock = new TimeoutClock();
+        await using var server = new FakeMoonrakerServer { HoldCommands = true };
+        await using var session = new Session(server, time: clock);
+        await session.NextAsync();
+
+        var move = session.Client.MoveAsync(MotionAxis.X, 10, Ct);
+        await server.CommandArrivedAsync(Ct);
+
+        var failed = await Assert.ThrowsAsync<UnconfirmedCommandException>(() => clock.TimeOutUntilAsync(move).WaitAsync(Guard, Ct));
+        Assert.Contains("relative positioning", failed.Message, StringComparison.Ordinal);
+        // The restore, which the clock can give up on before the server has read it.
+        await server.CommandArrivedAsync(Ct);
+        Assert.Equal(2, server.Scripts.Count);
+    }
+
+    [Fact]
+    public async Task A_move_Klipper_never_got_is_not_followed_by_a_restore()
+    {
+        await using var server = new FakeMoonrakerServer { CommandRefusal = "Klippy Host not connected", CommandRefusalCode = 503 };
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await Assert.ThrowsAsync<ValidationException>(() => session.Client.MoveAsync(MotionAxis.X, 10, Ct));
+
+        Assert.Single(server.Scripts);
+    }
+
     private static object PrintingStatus => new { webhooks = new { state = "ready" }, print_stats = new { state = "printing" } };
 
     private static Task RunAsync(MoonrakerClient client, string command, CancellationToken cancellationToken) => command switch

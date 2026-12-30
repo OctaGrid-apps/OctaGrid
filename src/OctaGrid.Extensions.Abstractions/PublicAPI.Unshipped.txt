@@ -2,3 +2,6 @@
 OctaGrid.Extensions.Abstractions.ICameraSource
 OctaGrid.Extensions.Abstractions.ICameraSource.GetCameraAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<OctaGrid.Extensions.Models.PrinterCamera?>!
 OctaGrid.Extensions.Abstractions.ICameraSource.StreamCameraAsync(System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<byte[]!>!
+OctaGrid.Extensions.Abstractions.IMotionControl
+OctaGrid.Extensions.Abstractions.IMotionControl.HomeAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IMotionControl.MoveAsync(OctaGrid.Extensions.Models.MotionAxis axis, double distanceMm, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

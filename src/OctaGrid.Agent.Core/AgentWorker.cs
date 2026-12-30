@@ -296,6 +296,12 @@ public class AgentWorker : IAsyncDisposable
         return result;
     }
 
+    public Task HomePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
+            _orchestrator.HomePrinterAsync(printerId, cancellationToken);
+
+    public Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken) =>
+            _orchestrator.MovePrinterAsync(printerId, axis, distanceMm, cancellationToken);
+
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
             _orchestrator.PausePrintJobAsync(printerId, cancellationToken);
 

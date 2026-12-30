@@ -37,6 +37,7 @@ public sealed class WireEnumTests
         [typeof(ExtensionSource)] = ExtensionSource.UserFolder,
         [typeof(ExtensionState)] = ExtensionState.Failed,
         [typeof(LibraryFileFormat)] = LibraryFileFormat.ProjectThreeMf,
+        [typeof(MotionAxis)] = null,
         [typeof(Permission)] = null,
         [typeof(PrinterActionDanger)] = PrinterActionDanger.High,
         [typeof(PrinterActionKind)] = PrinterActionKind.Button,
