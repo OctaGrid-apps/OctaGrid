@@ -514,8 +514,17 @@ public class PrinterPageTabsTests
         var readCancelled = new TaskCompletionSource();
         commands.PlanSource = async ct =>
         {
-            await using var registration = ct.Register(readCancelled.SetResult);
-            await Task.Delay(Timeout.Infinite, ct);
+            // A registration on the token could be disposed by Task.Delay's cancellation before it ran.
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                readCancelled.SetResult();
+                throw;
+            }
+
             return null;
         };
         page.Card.AskToStart = start =>
