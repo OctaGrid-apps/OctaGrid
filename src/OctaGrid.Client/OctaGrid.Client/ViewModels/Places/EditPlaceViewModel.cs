@@ -16,6 +16,8 @@ namespace OctaGrid.Client.ViewModels;
 /// </summary>
 public partial class EditPlaceViewModel : ViewModelBase, IDialogParticipant<bool>, IDismissibleDialog
 {
+    private const int NewPlacePositions = 4;
+
     private readonly IPlacesClient _client;
     private readonly ILogger _logger;
     private readonly PlaceResponse? _place;
@@ -32,26 +34,19 @@ public partial class EditPlaceViewModel : ViewModelBase, IDialogParticipant<bool
         _workspaceId = workspaceId;
         _place = place;
         _logger = logger ?? NullLogger.Instance;
-        SelectedKind = Kinds.First(k => place is null || k.Kind == place.Kind);
         Name = place?.Name ?? string.Empty;
-        SetRows(place?.Rows.Select(r => new EditPlaceRowViewModel(this, r.Id, r.Positions)) ?? NewRows(SelectedKind));
+        foreach (var row in place?.Rows.Select(r => new EditPlaceRowViewModel(this, r.Id, r.Positions)) ?? [NewRow(NewPlacePositions)])
+        {
+            Rows.Add(row);
+        }
+
+        OnRowsChanged();
         _isChanged = false;
     }
 
-    public IReadOnlyList<PlaceKindOption> Kinds => PlaceKindOption.All;
-
-    /// <summary>A place keeps the kind it was added with.</summary>
-    public bool CanChooseKind => _place is null;
-
     public string ConfirmText => _place is null ? "Add" : "Save";
 
-    public string AddRowText => $"Add {PlaceText.RowName(SelectedKind.Kind).ToLowerInvariant()}";
-
     public static int MaxNameLength => PlaceLimits.MaxNameLength;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AddRowText))]
-    public partial PlaceKindOption SelectedKind { get; set; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ConfirmCommand))]
@@ -114,7 +109,7 @@ public partial class EditPlaceViewModel : ViewModelBase, IDialogParticipant<bool
             if (_place is null)
             {
                 var positions = Rows.Select(r => (int)r.Positions!.Value).ToList();
-                await _client.CreatePlaceAsync(_workspaceId, new CreatePlaceRequest(name, SelectedKind.Kind, positions), CancellationToken.None);
+                await _client.CreatePlaceAsync(_workspaceId, new CreatePlaceRequest(name, positions), CancellationToken.None);
             }
             else
             {
@@ -143,38 +138,7 @@ public partial class EditPlaceViewModel : ViewModelBase, IDialogParticipant<bool
 
     partial void OnNameChanged(string value) => _isChanged = true;
 
-    partial void OnSelectedKindChanged(PlaceKindOption oldValue, PlaceKindOption newValue)
-    {
-        // The constructor sets the kind before it adds the rows.
-        if (Rows.Count == 0)
-        {
-            return;
-        }
-
-        // The rows a kind starts with are replaced; rows the user changed are kept and only renamed.
-        if (Rows.Select(r => r.Positions).SequenceEqual(oldValue.RowPositions.Select(p => (decimal?)p)))
-        {
-            SetRows(NewRows(newValue));
-            return;
-        }
-
-        OnRowsChanged();
-    }
-
     private EditPlaceRowViewModel NewRow(int positions) => new(this, null, positions);
-
-    private IEnumerable<EditPlaceRowViewModel> NewRows(PlaceKindOption kind) => kind.RowPositions.Select(NewRow);
-
-    private void SetRows(IEnumerable<EditPlaceRowViewModel> rows)
-    {
-        Rows.Clear();
-        foreach (var row in rows)
-        {
-            Rows.Add(row);
-        }
-
-        OnRowsChanged();
-    }
 
     private void OnRowsChanged()
     {
@@ -182,7 +146,7 @@ public partial class EditPlaceViewModel : ViewModelBase, IDialogParticipant<bool
         for (var i = 0; i < Rows.Count; i++)
         {
             var row = Rows[i];
-            row.Label = $"{PlaceText.RowName(SelectedKind.Kind)} {i + 1}";
+            row.Label = $"Row {i + 1}";
             row.PropertyChanged -= OnRowChanged;
             row.PropertyChanged += OnRowChanged;
             row.Refresh();

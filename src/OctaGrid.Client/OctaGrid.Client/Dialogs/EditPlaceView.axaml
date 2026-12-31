@@ -11,16 +11,6 @@
 
     <StackPanel Classes="form">
         <StackPanel Classes="form" IsEnabled="{Binding CanEdit}">
-            <StackPanel Classes="field" IsVisible="{Binding CanChooseKind}">
-                <TextBlock Classes="body" Text="Kind" />
-                <ListBox
-                    AutomationProperties.Name="Kind"
-                    Classes="choice-chips"
-                    ItemsSource="{Binding Kinds}"
-                    SelectedItem="{Binding SelectedKind}"
-                    SelectionMode="AlwaysSelected" />
-            </StackPanel>
-
             <StackPanel Classes="field">
                 <Label Content="Name" Target="placeName" />
                 <TextBox
@@ -34,7 +24,7 @@
                 <TextBlock Classes="body" Text="Positions, from left to right" />
                 <TextBlock
                     Classes="caption secondary"
-                    Text="{Binding SelectedKind.Hint}"
+                    Text="Row 1 is shown at the top."
                     TextWrapping="Wrap" />
                 <ScrollViewer MaxHeight="320" Padding="{DynamicResource Padding.ScrollGutter}">
                     <ItemsControl Classes="rows-gap-2" ItemsSource="{Binding Rows}">
@@ -92,7 +82,7 @@
                     HorizontalAlignment="Left"
                     Classes="small"
                     Command="{Binding AddRowCommand}"
-                    Content="{Binding AddRowText}" />
+                    Content="Add row" />
             </StackPanel>
         </StackPanel>
 

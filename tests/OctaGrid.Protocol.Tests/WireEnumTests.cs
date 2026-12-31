@@ -38,7 +38,6 @@ public sealed class WireEnumTests
         [typeof(LibraryFileFormat)] = LibraryFileFormat.ProjectThreeMf,
         [typeof(MotionAxis)] = null,
         [typeof(Permission)] = null,
-        [typeof(PlaceKind)] = PlaceKind.Table,
         [typeof(PrinterActionDanger)] = PrinterActionDanger.High,
         [typeof(PrinterActionKind)] = PrinterActionKind.Button,
         [typeof(PrinterActionSource)] = PrinterActionSource.Discovered,

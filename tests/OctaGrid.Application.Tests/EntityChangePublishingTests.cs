@@ -7,7 +7,6 @@ using OctaGrid.Application.Services;
 using OctaGrid.Application.Telemetry;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Places;
-using PlaceKind = OctaGrid.Protocol.Places.PlaceKind;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.Workspaces;
 
@@ -74,7 +73,7 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
     {
         var printer = await CreatePrinter();
         var place = await Call(sp => sp.GetRequiredService<PlacesService>().Create(
-            _fixture.UserId, _fixture.WorkspaceId, new CreatePlaceRequest("Bench", PlaceKind.Table, [2]), CancellationToken.None));
+            _fixture.UserId, _fixture.WorkspaceId, new CreatePlaceRequest("Bench", [2]), CancellationToken.None));
         var row = place.Rows[0].Id;
 
         await Call(sp => sp.GetRequiredService<PlacesService>().PlacePrinter(

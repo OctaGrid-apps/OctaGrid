@@ -11,8 +11,8 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Role | Owner, Admin, Operator or Reader. Decides permissions; never tested directly. | `Role`, `RolePermissions` |
 | Permission | What a member may do (`View`, `ControlPrint`, ...). Services and the UI ask for these. | `Permission` |
 | Dashboard | The page that shows a workspace's printers, as cards or in their places. Nothing about it is stored in the workspace; how it looks is a setting of the device. | `DashboardsViewModel` |
-| Place | Where printers physically stand: a rack, a table or a stretch of floor. It only says where a printer is, and never affects permissions, routing or which printer takes a job. | `Place` (aggregate root) |
-| Row | A line of positions in a place: a rack's shelf, called "Shelf" in the UI, or a row of a table or floor. The first is the top shelf, or the row at the back. | `PlaceRow` |
+| Place | Where printers physically stand, such as a rack, a table or a stretch of floor. Its name says which; the app treats all the same. It only says where a printer is, and never affects permissions, routing or which printer takes a job. | `Place` (aggregate root) |
+| Row | A line of positions in a place, such as a rack's shelf. The first is shown at the top. | `PlaceRow` |
 | Position | A numbered spot in a row, counted from 1 on the left. It holds one printer or is empty. | `PlacedPrinter.Position` |
 
 ## Printers

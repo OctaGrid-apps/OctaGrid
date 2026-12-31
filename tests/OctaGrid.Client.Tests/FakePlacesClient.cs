@@ -21,9 +21,9 @@ internal sealed class FakePlacesClient : IPlacesClient
 
     public int Lists { get; private set; }
 
-    public PlaceResponse Add(string name, PlaceKind kind, params int[] rows)
+    public PlaceResponse Add(string name, params int[] rows)
     {
-        var place = new PlaceResponse(Guid.NewGuid(), name, kind, [.. rows.Select(p => new PlaceRowResponse(Guid.NewGuid(), p))], [], 1);
+        var place = new PlaceResponse(Guid.NewGuid(), name, [.. rows.Select(p => new PlaceRowResponse(Guid.NewGuid(), p))], [], 1);
         Places.Add(place);
         return place;
     }
@@ -47,7 +47,7 @@ internal sealed class FakePlacesClient : IPlacesClient
     public async Task<PlaceResponse> CreatePlaceAsync(Guid workspaceId, CreatePlaceRequest request, CancellationToken cancellationToken)
     {
         await ChangeAsync();
-        return Add(request.Name, request.Kind, [.. request.RowPositions]);
+        return Add(request.Name, [.. request.RowPositions]);
     }
 
     public async Task DeletePlaceAsync(Guid placeId, CancellationToken cancellationToken)

@@ -25,8 +25,6 @@ public sealed class Place : Entity
 
     public string NormalizedName { get; private set; } = string.Empty;
 
-    public PlaceKind Kind { get; private set; }
-
     /// <summary>The rows, in no particular order (see <see cref="PlaceRow.Order"/>).</summary>
     public IReadOnlyCollection<PlaceRow> Rows => _rows;
 
@@ -37,10 +35,10 @@ public sealed class Place : Entity
 
     /// <summary>Creates a place without printers.</summary>
     /// <exception cref="ValidationException">There is no row, or a row has no position.</exception>
-    public static Place Create(Guid workspaceId, string name, PlaceKind kind, IReadOnlyList<int> rowPositions)
+    public static Place Create(Guid workspaceId, string name, IReadOnlyList<int> rowPositions)
     {
         EnsureRows(rowPositions);
-        var place = new Place { Id = Guid.CreateVersion7(), WorkspaceId = workspaceId, Kind = kind };
+        var place = new Place { Id = Guid.CreateVersion7(), WorkspaceId = workspaceId };
         place.SetName(name);
         for (var i = 0; i < rowPositions.Count; i++)
         {

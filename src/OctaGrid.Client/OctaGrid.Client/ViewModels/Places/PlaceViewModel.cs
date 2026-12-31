@@ -4,7 +4,7 @@ using OctaGrid.Protocol.Places;
 
 namespace OctaGrid.Client.ViewModels;
 
-/// <summary>A table, a stretch of floor or a rack, with its rows and positions.</summary>
+/// <summary>A place where printers stand, with its rows and positions.</summary>
 public partial class PlaceViewModel : ViewModelBase
 {
     private readonly PlacesViewModel _owner;
@@ -71,7 +71,7 @@ public partial class PlaceViewModel : ViewModelBase
         var single = Place.Rows.Count == 1;
         return Place.Rows.Select((row, index) =>
         {
-            var label = single ? null : $"{PlaceText.RowName(Place.Kind)} {index + 1}";
+            var label = single ? null : $"Row {index + 1}";
             var positions = Enumerable.Range(1, row.Positions)
                 .Select(position => new PlacePositionViewModel(
                     _owner,

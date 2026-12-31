@@ -16,10 +16,6 @@ internal sealed class PlaceConfiguration : EntityConfiguration<Place>
             .IsRequired()
             .HasMaxLength(100);
 
-        builder.Property(p => p.Kind)
-            .HasConversion<string>()
-            .HasMaxLength(20);
-
         builder.HasOne<Workspace>()
             .WithMany()
             .HasForeignKey(p => p.WorkspaceId)

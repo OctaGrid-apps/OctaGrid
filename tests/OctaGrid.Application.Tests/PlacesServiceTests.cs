@@ -5,7 +5,6 @@ using OctaGrid.Data;
 using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Places;
-using PlaceKind = OctaGrid.Protocol.Places.PlaceKind;
 
 namespace OctaGrid.Application.Tests;
 
@@ -18,17 +17,14 @@ public sealed class PlacesServiceTests : IDisposable
 
     public void Dispose() => _fixture.Dispose();
 
-    [Theory]
-    [InlineData(PlaceKind.Table)]
-    [InlineData(PlaceKind.Floor)]
-    [InlineData(PlaceKind.Rack)]
-    public async Task A_created_place_is_listed_with_its_rows_in_order(PlaceKind kind)
+    [Fact]
+    public async Task A_created_place_is_listed_with_its_rows_in_order()
     {
-        var created = await Create("  Bench  ", kind, 3, 1, 2);
+        var created = await Create("  Bench  ", 3, 1, 2);
 
         var listed = Assert.Single(await List());
 
-        Assert.Equal((created.Id, "Bench", kind, created.Version), (listed.Id, listed.Name, listed.Kind, listed.Version));
+        Assert.Equal((created.Id, "Bench", created.Version), (listed.Id, listed.Name, listed.Version));
         Assert.Equal([3, 1, 2], listed.Rows.Select(r => r.Positions));
         Assert.Equal(created.Rows, listed.Rows);
         Assert.Empty(listed.Printers);
@@ -72,7 +68,7 @@ public sealed class PlacesServiceTests : IDisposable
         await Create("Rack");
         var otherWorkspace = AddWorkspace();
 
-        await Run(s => s.Create(_fixture.UserId, otherWorkspace, new CreatePlaceRequest("Rack", PlaceKind.Rack, [1]), None));
+        await Run(s => s.Create(_fixture.UserId, otherWorkspace, new CreatePlaceRequest("Rack", [1]), None));
 
         Assert.Single(await List());
     }
@@ -82,7 +78,7 @@ public sealed class PlacesServiceTests : IDisposable
     [InlineData(PlaceLimits.MaxRows, PlaceLimits.MaxPositions)]
     public async Task The_smallest_and_largest_places_are_accepted(int rows, int positions)
     {
-        var created = await Create("Bench", PlaceKind.Table, Enumerable.Repeat(positions, rows).ToArray());
+        var created = await Create("Bench", Enumerable.Repeat(positions, rows).ToArray());
         var updated = await Update(created, new string('n', PlaceLimits.MaxNameLength), Keep(created));
 
         Assert.Equal(Enumerable.Repeat(positions, rows), updated.Rows.Select(r => r.Positions));
@@ -107,7 +103,7 @@ public sealed class PlacesServiceTests : IDisposable
     {
         var existing = await Create("Existing");
 
-        await Assert.ThrowsAsync<ValidationException>(() => Create(name, PlaceKind.Table, rows));
+        await Assert.ThrowsAsync<ValidationException>(() => Create(name, rows));
         await Assert.ThrowsAsync<ValidationException>(() => Update(existing, name, rows.Select(r => new PlaceRowRequest(null, r)).ToArray()));
 
         var unchanged = Assert.Single(await List());
@@ -124,21 +120,13 @@ public sealed class PlacesServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task An_undefined_kind_is_refused()
-    {
-        await Assert.ThrowsAsync<ValidationException>(() => Create("Bench", (PlaceKind)99, 1));
-
-        Assert.Empty(await List());
-    }
-
-    [Fact]
     public async Task A_workspace_holds_only_so_many_places()
     {
         await using (var context = _fixture.NewContext())
         {
             for (var i = 0; i < PlaceLimits.MaxPlaces - 1; i++)
             {
-                context.Places.Add(Place.Create(_fixture.WorkspaceId, $"Place {i}", Data.Models.PlaceKind.Table, [1]));
+                context.Places.Add(Place.Create(_fixture.WorkspaceId, $"Place {i}", [1]));
             }
 
             await context.SaveChangesAsync(None);
@@ -149,13 +137,13 @@ public sealed class PlacesServiceTests : IDisposable
 
         Assert.Equal(PlaceLimits.MaxPlaces, (await List()).Count);
         var otherWorkspace = AddWorkspace();
-        await Run(s => s.Create(_fixture.UserId, otherWorkspace, new CreatePlaceRequest("First", PlaceKind.Table, [1]), None));
+        await Run(s => s.Create(_fixture.UserId, otherWorkspace, new CreatePlaceRequest("First", [1]), None));
     }
 
     [Fact]
     public async Task A_printer_is_put_in_an_empty_position()
     {
-        var place = await Create("Bench", PlaceKind.Table, 2);
+        var place = await Create("Bench", 2);
         var printer = AddPrinter("A");
 
         await Put(printer, place, 0, 2);
@@ -170,7 +158,7 @@ public sealed class PlacesServiceTests : IDisposable
     [InlineData(1, 1)]
     public async Task A_printer_moves_to_another_position_of_its_place(int row, int position)
     {
-        var place = await Create("Bench", PlaceKind.Table, 2, 2);
+        var place = await Create("Bench", 2, 2);
         var printer = AddPrinter("A");
         await Put(printer, place, 0, 1);
         var before = await Get(place);
@@ -203,7 +191,7 @@ public sealed class PlacesServiceTests : IDisposable
     [InlineData(1)]
     public async Task Two_printers_of_a_place_swap_in_one_save(int otherRow)
     {
-        var place = await Create("Bench", PlaceKind.Table, 2, 2);
+        var place = await Create("Bench", 2, 2);
         var (a, b) = (AddPrinter("A"), AddPrinter("B"));
         await Put(a, place, 0, 1);
         await Put(b, place, otherRow, 2);
@@ -221,7 +209,7 @@ public sealed class PlacesServiceTests : IDisposable
     [Fact]
     public async Task Two_printers_of_different_places_swap_in_one_save()
     {
-        var (first, second) = (await Create("First", PlaceKind.Table, 2), await Create("Second", PlaceKind.Rack, 3));
+        var (first, second) = (await Create("First", 2), await Create("Second", 3));
         var (a, b) = (AddPrinter("A"), AddPrinter("B"));
         await Put(a, first, 0, 2);
         await Put(b, second, 0, 3);
@@ -272,7 +260,7 @@ public sealed class PlacesServiceTests : IDisposable
     [InlineData(true)]
     public async Task A_position_that_is_not_as_the_user_saw_it_is_a_conflict(bool sawAPrinter)
     {
-        var (source, target) = (await Create("Source"), await Create("Target", PlaceKind.Table, 1));
+        var (source, target) = (await Create("Source"), await Create("Target", 1));
         var (moved, other) = (AddPrinter("Moved"), AddPrinter("Other"));
         await Put(moved, source, 0, 1);
         if (!sawAPrinter)
@@ -306,7 +294,7 @@ public sealed class PlacesServiceTests : IDisposable
     [InlineData(2)]
     public async Task A_position_out_of_range_is_refused_and_the_printer_stays(int position)
     {
-        var (source, target) = (await Create("Source"), await Create("Target", PlaceKind.Table, 1));
+        var (source, target) = (await Create("Source"), await Create("Target", 1));
         var printer = AddPrinter("A");
         await Put(printer, source, 0, 1);
         var before = await List();
@@ -338,7 +326,7 @@ public sealed class PlacesServiceTests : IDisposable
     public async Task A_printer_cannot_be_put_in_a_place_of_another_workspace()
     {
         var otherWorkspace = AddWorkspace();
-        var foreign = await Run(s => s.Create(_fixture.UserId, otherWorkspace, new CreatePlaceRequest("Foreign", PlaceKind.Table, [1]), None));
+        var foreign = await Run(s => s.Create(_fixture.UserId, otherWorkspace, new CreatePlaceRequest("Foreign", [1]), None));
         var printer = AddPrinter("A");
 
         await Assert.ThrowsAsync<NotFoundException>(() => Put(printer, foreign, 0, 1));
@@ -379,7 +367,7 @@ public sealed class PlacesServiceTests : IDisposable
     [Fact]
     public async Task Reordering_rows_keeps_their_printers()
     {
-        var place = await Create("Bench", PlaceKind.Rack, 1, 2);
+        var place = await Create("Bench", 1, 2);
         var printer = AddPrinter("A");
         await Put(printer, place, 0, 1);
         var current = await Get(place);
@@ -397,7 +385,7 @@ public sealed class PlacesServiceTests : IDisposable
     [Fact]
     public async Task A_place_grows_by_rows_and_positions()
     {
-        var place = await Create("Bench", PlaceKind.Table, 1);
+        var place = await Create("Bench", 1);
         var printer = AddPrinter("A");
         await Put(printer, place, 0, 1);
         var current = await Get(place);
@@ -414,7 +402,7 @@ public sealed class PlacesServiceTests : IDisposable
     [Fact]
     public async Task An_empty_row_can_be_removed_and_a_position_past_the_last_printer_too()
     {
-        var place = await Create("Bench", PlaceKind.Table, 3, 2);
+        var place = await Create("Bench", 3, 2);
         await Put(AddPrinter("A"), place, 0, 1);
         var current = await Get(place);
 
@@ -432,7 +420,7 @@ public sealed class PlacesServiceTests : IDisposable
     [InlineData(false)]
     public async Task Removing_an_occupied_position_is_refused_naming_the_printers(bool removeRow)
     {
-        var place = await Create("Bench", PlaceKind.Table, 1, 3);
+        var place = await Create("Bench", 1, 3);
         await Put(AddPrinter("Staying"), place, 0, 1);
         await Put(AddPrinter("Voron"), place, 1, 2);
         await Put(AddPrinter("Ender"), place, 1, 3);
@@ -545,7 +533,7 @@ public sealed class PlacesServiceTests : IDisposable
     [Fact]
     public async Task A_row_cannot_be_removed_while_a_printer_is_put_in_it()
     {
-        var place = await Create("Bench", PlaceKind.Table, 1, 1);
+        var place = await Create("Bench", 1, 1);
         var printer = AddPrinter("A");
 
         var race = Before(() => Put(printer, place, 1, 1));
@@ -561,7 +549,7 @@ public sealed class PlacesServiceTests : IDisposable
     [Fact]
     public async Task A_printer_cannot_be_put_in_a_row_that_is_being_removed()
     {
-        var place = await Create("Bench", PlaceKind.Table, 1, 1);
+        var place = await Create("Bench", 1, 1);
         var printer = AddPrinter("A");
 
         var race = Before(() => Update(place, "Bench", Keep(place)[0]));
@@ -591,11 +579,11 @@ public sealed class PlacesServiceTests : IDisposable
         await call(new PlacesService(context, TestAccess.For(context)));
     }
 
-    private Task<PlaceResponse> Create(string name, PlaceKind kind = PlaceKind.Table, params int[] rows) =>
-        Run(s => s.Create(_fixture.UserId, _fixture.WorkspaceId, new CreatePlaceRequest(name, kind, rows), None));
+    private Task<PlaceResponse> Create(string name, params int[] rows) =>
+        Run(s => s.Create(_fixture.UserId, _fixture.WorkspaceId, new CreatePlaceRequest(name, rows), None));
 
-    // A table with one row of two positions.
-    private Task<PlaceResponse> Create(string name) => Create(name, PlaceKind.Table, [2]);
+    // A place with one row of two positions.
+    private Task<PlaceResponse> Create(string name) => Create(name, [2]);
 
     private Task<PlaceResponse> Update(PlaceResponse place, string name, params PlaceRowRequest[] rows) =>
         Run(s => s.Update(_fixture.UserId, place.Id, new UpdatePlaceRequest(name, rows, place.Version), None));

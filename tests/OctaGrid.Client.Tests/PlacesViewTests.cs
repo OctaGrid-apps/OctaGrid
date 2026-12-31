@@ -46,7 +46,7 @@ public class PlacesViewTests
     /// <summary>Rack A with two shelves of two: A stands at 1-1 and B at 2-2; C is in no place.</summary>
     private async Task<DashboardsViewModel> RackAsync(INotificationService? notifications = null)
     {
-        _client.Add("Rack A", PlaceKind.Rack, 2, 2);
+        _client.Add("Rack A", 2, 2);
         _client.Put(Id("A"), "Rack A", 1, 1);
         _client.Put(Id("B"), "Rack A", 2, 2);
         var page = Page(notifications: notifications);
@@ -79,13 +79,13 @@ public class PlacesViewTests
         Assert.True(At(page, "Rack A 1-2").IsEmpty);
         Assert.Equal(["C"], page.Places.Unplaced.Select(p => p.Tile!.Name));
         Assert.Equal("2 of 4", page.Places.Places[0].Occupancy);
-        Assert.Equal("Rack A, shelf 1, position 2, empty", At(page, "Rack A 1-2").AccessibleName);
+        Assert.Equal("Rack A, row 1, position 2, empty", At(page, "Rack A 1-2").AccessibleName);
     }
 
     [Fact]
     public async Task A_place_with_one_row_numbers_only_its_positions()
     {
-        _client.Add("Table 1", PlaceKind.Table, 3);
+        _client.Add("Table 1", 3);
         var page = Page();
         await page.LoadDataCommand.ExecuteAsync(null);
 
@@ -215,7 +215,7 @@ public class PlacesViewTests
     [Fact]
     public async Task Another_printer_without_a_place_is_picked_instead()
     {
-        _client.Add("Table", PlaceKind.Table, 1);
+        _client.Add("Table", 1);
         var page = Page();
         await page.LoadDataCommand.ExecuteAsync(null);
         page.Places.IsArranging = true;
@@ -303,7 +303,7 @@ public class PlacesViewTests
         await page.LoadDataCommand.ExecuteAsync(null);
         Assert.Equal(DashboardViewKind.Cards, page.View);
 
-        _client.Add("Table", PlaceKind.Table, 2);
+        _client.Add("Table", 2);
         await page.LoadDataCommand.ExecuteAsync(null);
         Assert.Equal(DashboardViewKind.Places, page.View);
         Assert.Null(_settings.ClientSettings.DashboardView);
@@ -351,7 +351,7 @@ public class PlacesViewTests
     [Fact]
     public async Task Another_workspace_leaves_nothing_of_the_one_before()
     {
-        _client.Add("Rack A", PlaceKind.Rack, 2);
+        _client.Add("Rack A", 2);
         var state = new ApplicationState(_settings) { SelectedWorkspace = new Workspace { Id = _workspaceId, Name = "Farm" } };
         var page = new DashboardsViewModel(
             _client, _printers, state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), _settings);
@@ -372,7 +372,7 @@ public class PlacesViewTests
     [InlineData(false)]
     public Task Only_those_who_manage_printers_can_arrange(bool mayManage) => HeadlessUi.RunAsync(() =>
     {
-        _client.Add("Rack A", PlaceKind.Rack, 2);
+        _client.Add("Rack A", 2);
         Permission[] granted = mayManage ? [Permission.View, Permission.ManagePrinters] : [Permission.View];
         var workspace = new Workspace { Id = _workspaceId, Name = "Farm", Permissions = granted };
         var permissions = new WorkspacePermissions(new ApplicationState(_settings) { SelectedWorkspace = workspace });
@@ -392,14 +392,14 @@ public class PlacesViewTests
         page.Places.IsArranging = true;
         Dispatcher.UIThread.RunJobs();
 
-        Press("Rack A, shelf 1, position 1");
+        Press("Rack A, row 1, position 1");
         Assert.NotNull(page.Places.Picked);
         PressKey(Key.Escape, PhysicalKey.Escape);
         Assert.Null(page.Places.Picked);
         Assert.True(page.Places.IsArranging);
 
-        Press("Rack A, shelf 1, position 1");
-        Press("Rack A, shelf 1, position 2, empty");
+        Press("Rack A, row 1, position 1");
+        Press("Rack A, row 1, position 2, empty");
         Assert.Equal("A", At(page, "Rack A 1-2").Tile?.Name);
 
         PressKey(Key.Escape, PhysicalKey.Escape);
@@ -429,7 +429,7 @@ public class PlacesViewTests
         for (var rack = 0; rack < 10; rack++)
         {
             var name = $"Rack {rack}";
-            _client.Add(name, PlaceKind.Rack, 4, 4, 4, 4, 4);
+            _client.Add(name, 4, 4, 4, 4, 4);
             for (var i = 0; i < 20; i++)
             {
                 _client.Put(_printers.Printers[(rack * 20) + i].Id, name, (i / 4) + 1, (i % 4) + 1);

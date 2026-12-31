@@ -11,8 +11,8 @@ using OctaGrid.Data;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 [DbContext(typeof(OctaGridContext))]
-[Migration("20261231131832_InitialCreate")]
-partial class _20261231131832_InitialCreate
+[Migration("20261231141801_InitialCreate")]
+partial class _20261231141801_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -337,11 +337,6 @@ partial class _20261231131832_InitialCreate
 
                 b.Property<long>("CreatedAt")
                     .HasColumnType("INTEGER");
-
-                b.Property<string>("Kind")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()

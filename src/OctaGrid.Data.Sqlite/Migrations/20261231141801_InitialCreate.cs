@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace OctaGrid.Data.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261231131832_InitialCreate : Migration
+public partial class _20261231141801_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -157,7 +157,6 @@ public partial class _20261231131832_InitialCreate : Migration
                 WorkspaceId = table.Column<Guid>(type: "TEXT", nullable: false),
                 Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                 NormalizedName = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                Kind = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
                 CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false),
                 Version = table.Column<long>(type: "INTEGER", nullable: false)

@@ -1,4 +1,4 @@
-﻿<UserControl
+<UserControl
     x:Class="OctaGrid.Client.Controls.PlacesPanel"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -113,7 +113,7 @@
                         Title="No places yet"
                         Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.GridDots20Regular}}"
                         IsVisible="{Binding HasNoPlaces}"
-                        Message="A place is a rack, a table or a stretch of floor. Add yours to see each printer where it stands.">
+                        Message="A place can be a rack, a table or a stretch of floor. Add yours to see each printer where it stands.">
                         <Button
                             Classes="primary"
                             Command="{Binding AddPlaceCommand}"

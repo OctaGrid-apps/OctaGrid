@@ -24,7 +24,6 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
     private static readonly PlaceResponse Rack = new(
         Guid.Parse("00000000-0000-0000-0000-000000000003"),
         "Rack A",
-        PlaceKind.Rack,
         [TopShelf, BottomShelf],
         [new PlacedPrinterResponse(VoronPrinterId, TopShelf.Id, 1)],
         1);
@@ -98,7 +97,7 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
 
     public Task<PlaceResponse> CreatePlaceAsync(Guid workspaceId, CreatePlaceRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new PlaceResponse(
-            Guid.NewGuid(), request.Name, request.Kind, [.. request.RowPositions.Select(p => new PlaceRowResponse(Guid.NewGuid(), p))], [], 1));
+            Guid.NewGuid(), request.Name, [.. request.RowPositions.Select(p => new PlaceRowResponse(Guid.NewGuid(), p))], [], 1));
 
     public Task DeletePlaceAsync(Guid placeId, CancellationToken cancellationToken) =>
         Task.CompletedTask;

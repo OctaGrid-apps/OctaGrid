@@ -15,8 +15,6 @@ public class EditPlaceTests
 
     private EditPlaceViewModel Form(PlaceResponse? place = null) => new(_client, Guid.NewGuid(), place);
 
-    private static void Choose(EditPlaceViewModel form, PlaceKind kind) => form.SelectedKind = form.Kinds.Single(k => k.Kind == kind);
-
     private sealed class Participant : IDialogParticipant;
 
     /// <summary>Saves while the form is open, as in the app, and expects that this closes it.</summary>
@@ -38,10 +36,9 @@ public class EditPlaceTests
     }
 
     [Fact]
-    public Task A_new_place_is_added_with_its_kind_and_rows() => HeadlessUi.RunAsync(async () =>
+    public Task A_new_place_is_added_with_its_name_and_rows() => HeadlessUi.RunAsync(async () =>
     {
         var form = Form();
-        Choose(form, PlaceKind.Table);
         form.Name = " Table 1 ";
         form.AddRowCommand.Execute(null);
         form.Rows[1].Positions = 2;
@@ -49,32 +46,28 @@ public class EditPlaceTests
         await SaveInDialogAsync(form);
 
         var place = Assert.Single(_client.Places);
-        Assert.Equal(("Table 1", PlaceKind.Table), (place.Name, place.Kind));
+        Assert.Equal("Table 1", place.Name);
         Assert.Equal([4, 2], place.Rows.Select(r => r.Positions));
     });
 
     [Fact]
-    public void Another_kind_replaces_only_rows_the_user_did_not_change()
+    public void A_new_place_starts_with_one_row_and_a_new_row_copies_the_one_above()
     {
         var form = Form();
-        Choose(form, PlaceKind.Rack);
-        Assert.Equal(["Shelf 1", "Shelf 2", "Shelf 3", "Shelf 4"], form.Rows.Select(r => r.Label));
-
-        Choose(form, PlaceKind.Table);
-        Assert.Equal(["Row 1"], form.Rows.Select(r => r.Label));
+        Assert.Equal(("Row 1", 4), (Assert.Single(form.Rows).Label, form.Rows[0].Positions));
 
         form.Rows[0].Positions = 7;
-        Choose(form, PlaceKind.Rack);
-        Assert.Equal(("Shelf 1", 7), (form.Rows[0].Label, form.Rows[0].Positions));
-        Assert.Single(form.Rows);
+        form.AddRowCommand.Execute(null);
+
+        Assert.Equal(["Row 1", "Row 2"], form.Rows.Select(r => r.Label));
+        Assert.Equal(7, form.Rows[1].Positions);
     }
 
     [Fact]
     public Task Changed_rows_keep_their_ids_so_their_printers_stay() => HeadlessUi.RunAsync(async () =>
     {
-        var place = _client.Add("Rack A", PlaceKind.Rack, 3, 4, 5);
+        var place = _client.Add("Rack A", 3, 4, 5);
         var form = Form(place);
-        Assert.False(form.CanChooseKind);
 
         form.Rows[2].MoveUpCommand.Execute(null);
         form.Rows[0].RemoveCommand.Execute(null);
@@ -109,7 +102,6 @@ public class EditPlaceTests
     public void A_place_has_at_least_one_row_and_no_more_than_the_limit()
     {
         var form = Form();
-        Choose(form, PlaceKind.Table);
         Assert.False(form.Rows[0].RemoveCommand.CanExecute(null));
 
         while (form.AddRowCommand.CanExecute(null))
@@ -126,12 +118,12 @@ public class EditPlaceTests
     [Fact]
     public async Task A_refusal_is_shown_and_keeps_what_was_typed()
     {
-        var form = Form(_client.Add("Rack A", PlaceKind.Rack, 3));
+        var form = Form(_client.Add("Rack A", 3));
         form.Name = "Rack B";
-        _client.ChangeFails = new ValidationException("Rows", "Move the printers out of shelf 1 first.");
+        _client.ChangeFails = new ValidationException("Rows", "Move the printers out of row 1 first.");
 
         await form.ConfirmCommand.ExecuteAsync(null);
-        Assert.Equal("Move the printers out of shelf 1 first.", form.ErrorMessage);
+        Assert.Equal("Move the printers out of row 1 first.", form.ErrorMessage);
         Assert.Equal("Rack B", form.Name);
         Assert.True(form.CanEdit);
 
@@ -143,7 +135,7 @@ public class EditPlaceTests
     [Fact]
     public void Only_a_changed_form_counts_as_changed()
     {
-        var form = Form(_client.Add("Rack A", PlaceKind.Rack, 3));
+        var form = Form(_client.Add("Rack A", 3));
         Assert.False(((IDismissibleDialog)form).HasUnsavedChanges);
 
         form.Rows[0].Positions = 2;

@@ -15,7 +15,6 @@ using OctaGrid.Protocol.Agents;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Places;
-using PlaceKind = OctaGrid.Protocol.Places.PlaceKind;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Workspaces;
@@ -108,7 +107,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["history.clear"] = (Permission.ManagePrintHistory, (s, u) => s.History.ClearHistory(u, s.WorkspaceId, None)),
 
         ["places.list"] = (Permission.View, (s, u) => s.Places.GetList(u, s.WorkspaceId, None)),
-        ["places.create"] = (Permission.ManagePrinters, (s, u) => s.Places.Create(u, s.WorkspaceId, new CreatePlaceRequest("New", PlaceKind.Table, [1]), None)),
+        ["places.create"] = (Permission.ManagePrinters, (s, u) => s.Places.Create(u, s.WorkspaceId, new CreatePlaceRequest("New", [1]), None)),
         ["places.update"] = (Permission.ManagePrinters, (s, u) =>
             s.Places.Update(u, s.Place.Id, new UpdatePlaceRequest("Renamed", [new PlaceRowRequest(s.Place.Rows[0].Id, 2)], s.Place.Version), None)),
         ["places.delete"] = (Permission.ManagePrinters, (s, u) => s.Places.Delete(u, s.Place.Id, None)),
@@ -223,7 +222,7 @@ public sealed class RoleEnforcementTests : IDisposable
     {
         await using var context = _fixture.NewContext();
         var places = new PlacesService(context, TestAccess.For(context));
-        var place = await places.Create(_fixture.UserId, _fixture.WorkspaceId, new CreatePlaceRequest("Bench", PlaceKind.Table, [2]), None);
+        var place = await places.Create(_fixture.UserId, _fixture.WorkspaceId, new CreatePlaceRequest("Bench", [2]), None);
         await places.PlacePrinter(_fixture.UserId, printerId, new PlacePrinterRequest(place.Id, place.Rows[0].Id, 1, null), None);
         return (await places.GetList(_fixture.UserId, _fixture.WorkspaceId, None)).Single();
     }

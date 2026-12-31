@@ -11,7 +11,7 @@ public sealed class PlaceTests
     private static readonly Guid PrinterId = Guid.NewGuid();
     private static readonly Guid OtherPrinterId = Guid.NewGuid();
 
-    private static Place Rack(params int[] rows) => Place.Create(WorkspaceId, "Rack", PlaceKind.Rack, rows);
+    private static Place Rack(params int[] rows) => Place.Create(WorkspaceId, "Rack", rows);
 
     private static PlaceRow Row(Place place, int order) => place.Rows.Single(r => r.Order == order);
 

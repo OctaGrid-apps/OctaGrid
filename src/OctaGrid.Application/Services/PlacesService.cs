@@ -9,8 +9,6 @@ using OctaGrid.Data.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Places;
-using PlaceKind = OctaGrid.Data.Models.PlaceKind;
-using WirePlaceKind = OctaGrid.Protocol.Places.PlaceKind;
 
 namespace OctaGrid.Application.Services;
 
@@ -48,12 +46,12 @@ public sealed class PlacesService
 
         await EnsureNameIsFree(workspaceId, name, except: null, cancellationToken);
 
-        var place = Place.Create(workspaceId, name, ToKind(request.Kind), request.RowPositions);
+        var place = Place.Create(workspaceId, name, request.RowPositions);
         _context.Places.Add(place);
         await Save(cancellationToken);
 
-        _logger.LogInformation("Created place {PlaceId} ('{PlaceName}', {PlaceKind}) in workspace {WorkspaceId} by user {UserId}",
-            place.Id, place.Name, place.Kind, workspaceId, userId);
+        _logger.LogInformation("Created place {PlaceId} ('{PlaceName}') in workspace {WorkspaceId} by user {UserId}",
+            place.Id, place.Name, workspaceId, userId);
 
         return ToResponse(place);
     }
@@ -233,24 +231,7 @@ public sealed class PlacesService
         new(
             place.Id,
             place.Name,
-            ToWireKind(place.Kind),
             place.Rows.OrderBy(r => r.Order).Select(r => new PlaceRowResponse(r.Id, r.Positions)).ToList(),
             place.Printers.Select(p => new PlacedPrinterResponse(p.PrinterId, p.RowId, p.Position)).ToList(),
             place.Version);
-
-    private static PlaceKind ToKind(WirePlaceKind kind) => kind switch
-    {
-        WirePlaceKind.Table => PlaceKind.Table,
-        WirePlaceKind.Floor => PlaceKind.Floor,
-        WirePlaceKind.Rack => PlaceKind.Rack,
-        _ => throw new ValidationException(nameof(CreatePlaceRequest.Kind), $"Unknown kind of place '{kind}'."),
-    };
-
-    private static WirePlaceKind ToWireKind(PlaceKind kind) => kind switch
-    {
-        PlaceKind.Table => WirePlaceKind.Table,
-        PlaceKind.Floor => WirePlaceKind.Floor,
-        PlaceKind.Rack => WirePlaceKind.Rack,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "A stored kind of place has no wire kind."),
-    };
 }

@@ -36,11 +36,9 @@ const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxFilamentNumber = 1000
 const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxSpoolIdLength = 64 -> int
 OctaGrid.Protocol.Places.CreatePlaceRequest
 OctaGrid.Protocol.Places.CreatePlaceRequest.<Clone>$() -> OctaGrid.Protocol.Places.CreatePlaceRequest!
-OctaGrid.Protocol.Places.CreatePlaceRequest.CreatePlaceRequest(string! Name, OctaGrid.Protocol.Places.PlaceKind Kind, System.Collections.Generic.IReadOnlyList<int>! RowPositions) -> void
-OctaGrid.Protocol.Places.CreatePlaceRequest.Deconstruct(out string! Name, out OctaGrid.Protocol.Places.PlaceKind Kind, out System.Collections.Generic.IReadOnlyList<int>! RowPositions) -> void
+OctaGrid.Protocol.Places.CreatePlaceRequest.CreatePlaceRequest(string! Name, System.Collections.Generic.IReadOnlyList<int>! RowPositions) -> void
+OctaGrid.Protocol.Places.CreatePlaceRequest.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<int>! RowPositions) -> void
 OctaGrid.Protocol.Places.CreatePlaceRequest.Equals(OctaGrid.Protocol.Places.CreatePlaceRequest? other) -> bool
-OctaGrid.Protocol.Places.CreatePlaceRequest.Kind.get -> OctaGrid.Protocol.Places.PlaceKind
-OctaGrid.Protocol.Places.CreatePlaceRequest.Kind.init -> void
 OctaGrid.Protocol.Places.CreatePlaceRequest.Name.get -> string!
 OctaGrid.Protocol.Places.CreatePlaceRequest.Name.init -> void
 OctaGrid.Protocol.Places.CreatePlaceRequest.RowPositions.get -> System.Collections.Generic.IReadOnlyList<int>!
@@ -56,9 +54,6 @@ OctaGrid.Protocol.Places.PlacedPrinterResponse.PrinterId.get -> System.Guid
 OctaGrid.Protocol.Places.PlacedPrinterResponse.PrinterId.init -> void
 OctaGrid.Protocol.Places.PlacedPrinterResponse.RowId.get -> System.Guid
 OctaGrid.Protocol.Places.PlacedPrinterResponse.RowId.init -> void
-OctaGrid.Protocol.Places.PlaceKind
-OctaGrid.Protocol.Places.PlaceKind.Floor = 1 -> OctaGrid.Protocol.Places.PlaceKind
-OctaGrid.Protocol.Places.PlaceKind.Table = 0 -> OctaGrid.Protocol.Places.PlaceKind
 OctaGrid.Protocol.Places.PlacePrinterRequest
 OctaGrid.Protocol.Places.PlacePrinterRequest.Deconstruct(out System.Guid PlaceId, out System.Guid RowId, out int Position, out System.Guid? OccupantId) -> void
 OctaGrid.Protocol.Places.PlacePrinterRequest.OccupantId.get -> System.Guid?
@@ -69,7 +64,6 @@ OctaGrid.Protocol.Places.PlacePrinterRequest.RowId.init -> void
 OctaGrid.Protocol.Places.PlaceResponse.<Clone>$() -> OctaGrid.Protocol.Places.PlaceResponse!
 OctaGrid.Protocol.Places.PlaceResponse.Equals(OctaGrid.Protocol.Places.PlaceResponse? other) -> bool
 OctaGrid.Protocol.Places.PlaceResponse.Id.init -> void
-OctaGrid.Protocol.Places.PlaceResponse.Kind.init -> void
 OctaGrid.Protocol.Places.PlaceResponse.Name.init -> void
 OctaGrid.Protocol.Places.PlaceResponse.Printers.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlacedPrinterResponse!>!
 OctaGrid.Protocol.Places.PlaceResponse.Rows.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowResponse!>!
@@ -133,7 +127,6 @@ OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(OctaGrid.Protocol
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.MovePrinterRequest(System.Guid PrinterId, OctaGrid.Extensions.Models.MotionAxis Axis, double DistanceMm) -> void
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.PrinterId.get -> System.Guid
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.PrinterId.init -> void
-OctaGrid.Protocol.Places.PlaceKind.Rack = 2 -> OctaGrid.Protocol.Places.PlaceKind
 OctaGrid.Protocol.Places.PlaceLimits
 OctaGrid.Protocol.Places.PlacePrinterRequest.<Clone>$() -> OctaGrid.Protocol.Places.PlacePrinterRequest!
 OctaGrid.Protocol.Places.PlacePrinterRequest.Equals(OctaGrid.Protocol.Places.PlacePrinterRequest? other) -> bool
@@ -142,11 +135,10 @@ OctaGrid.Protocol.Places.PlacePrinterRequest.PlaceId.init -> void
 OctaGrid.Protocol.Places.PlacePrinterRequest.Position.get -> int
 OctaGrid.Protocol.Places.PlacePrinterRequest.RowId.get -> System.Guid
 OctaGrid.Protocol.Places.PlaceResponse
-OctaGrid.Protocol.Places.PlaceResponse.Deconstruct(out System.Guid Id, out string! Name, out OctaGrid.Protocol.Places.PlaceKind Kind, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowResponse!>! Rows, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlacedPrinterResponse!>! Printers, out long Version) -> void
+OctaGrid.Protocol.Places.PlaceResponse.Deconstruct(out System.Guid Id, out string! Name, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowResponse!>! Rows, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlacedPrinterResponse!>! Printers, out long Version) -> void
 OctaGrid.Protocol.Places.PlaceResponse.Id.get -> System.Guid
-OctaGrid.Protocol.Places.PlaceResponse.Kind.get -> OctaGrid.Protocol.Places.PlaceKind
 OctaGrid.Protocol.Places.PlaceResponse.Name.get -> string!
-OctaGrid.Protocol.Places.PlaceResponse.PlaceResponse(System.Guid Id, string! Name, OctaGrid.Protocol.Places.PlaceKind Kind, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowResponse!>! Rows, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlacedPrinterResponse!>! Printers, long Version) -> void
+OctaGrid.Protocol.Places.PlaceResponse.PlaceResponse(System.Guid Id, string! Name, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowResponse!>! Rows, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlacedPrinterResponse!>! Printers, long Version) -> void
 OctaGrid.Protocol.Places.PlaceResponse.Printers.init -> void
 OctaGrid.Protocol.Places.PlaceResponse.Rows.init -> void
 OctaGrid.Protocol.Places.PlaceResponse.Version.init -> void
