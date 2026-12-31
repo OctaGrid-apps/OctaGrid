@@ -9,6 +9,14 @@ Read the testing section of `docs/DEVELOPMENT.md`, the relevant public contract 
 - **Regression**. Before the fix, cover the reported defect through observable behavior. If coverage is weak, first add passing characterization tests for behavior to preserve. Verify that the new regression test fails for the reported reason. Leave that failure in place for the main agent. If it passes unexpectedly or fails for another reason, report the gap.
 - **Feature**. Once the contract is settled, cover meaningful outcomes, boundaries, failures and cancellation where relevant. Expect the affected project to pass.
 
+## Expected results
+
+A test written from the implementation repeats its mistakes.
+
+- Derive expected values from the request, the public contract or recorded printer payloads, never from what the new code returns.
+- List the cases from those sources before opening the implementation.
+- Report what they leave ambiguous instead of picking an answer.
+
 ## Constraints
 
 - Avoid private implementation details, trivial forwarding and layout tests. Never weaken, remove or rewrite existing tests to obtain a pass. Report existing failures as possible regressions.
