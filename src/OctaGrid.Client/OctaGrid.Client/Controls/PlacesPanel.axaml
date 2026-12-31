@@ -41,7 +41,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.CardGrid}">
+    <Grid ColumnDefinitions="*,Auto">
         <Grid RowDefinitions="Auto,Auto,*" RowSpacing="{DynamicResource Gap.CardContent}">
             <Grid
                 ColumnDefinitions="Auto,*,Auto"
@@ -113,7 +113,10 @@
                 </Border>
             </StackPanel>
 
-            <ScrollViewer Grid.Row="2" Padding="{DynamicResource Padding.ScrollGutter}">
+            <ScrollViewer
+                Grid.Row="2"
+                Margin="{DynamicResource Margin.ScrollGutter}"
+                Padding="{DynamicResource Padding.ScrollGutter}">
                 <StackPanel Classes="card-content">
                     <TextBlock
                         Classes="secondary"
@@ -169,7 +172,7 @@
                     <ItemsControl ItemsSource="{Binding Places}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardGrid}" />
+                                <controls:FilledWrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardGrid}" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
@@ -180,37 +183,35 @@
                                     BorderThickness="1"
                                     Classes="card">
                                     <Grid RowDefinitions="Auto,Auto" RowSpacing="{DynamicResource Gap.CardContent}">
-                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
                                             <TextBlock
                                                 VerticalAlignment="Center"
                                                 AutomationProperties.HeadingLevel="2"
                                                 Classes="lead"
                                                 Text="{Binding Name}"
                                                 TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                VerticalAlignment="Center"
-                                                Classes="caption secondary"
-                                                Text="{Binding Occupancy}"
-                                                ToolTip.Tip="Positions with a printer" />
-                                            <StackPanel
-                                                Grid.Column="2"
-                                                Classes="inline"
-                                                IsVisible="{Binding $parent[ItemsControl].((vm:PlacesViewModel)DataContext).IsArranging, FallbackValue=False}">
-                                                <Button
-                                                    AutomationProperties.Name="{Binding EditLabel}"
-                                                    Classes="icon"
-                                                    Command="{Binding EditCommand}"
-                                                    ToolTip.Tip="{Binding EditLabel}">
-                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
-                                                </Button>
-                                                <Button
-                                                    AutomationProperties.Name="{Binding DeleteLabel}"
-                                                    Classes="icon"
-                                                    Command="{Binding DeleteCommand}"
-                                                    ToolTip.Tip="{Binding DeleteLabel}">
-                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
-                                                </Button>
+                                            <StackPanel Grid.Column="1" Classes="inline">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Classes="caption secondary"
+                                                    Text="{Binding Occupancy}"
+                                                    ToolTip.Tip="Positions with a printer" />
+                                                <StackPanel Classes="inline" IsVisible="{Binding $parent[ItemsControl].((vm:PlacesViewModel)DataContext).IsArranging, FallbackValue=False}">
+                                                    <Button
+                                                        AutomationProperties.Name="{Binding EditLabel}"
+                                                        Classes="icon"
+                                                        Command="{Binding EditCommand}"
+                                                        ToolTip.Tip="{Binding EditLabel}">
+                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
+                                                    </Button>
+                                                    <Button
+                                                        AutomationProperties.Name="{Binding DeleteLabel}"
+                                                        Classes="icon"
+                                                        Command="{Binding DeleteCommand}"
+                                                        ToolTip.Tip="{Binding DeleteLabel}">
+                                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
+                                                    </Button>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Grid>
 
@@ -253,8 +254,12 @@
             </ScrollViewer>
         </Grid>
 
-        <!--  The whole card of the chosen printer, with its actions  -->
-        <ScrollViewer Grid.Column="1" IsVisible="{Binding OpenCard, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <!--  The whole card of the chosen printer, with its actions. The gap is its margin: a column gap stays without it.  -->
+        <ScrollViewer
+            Grid.Column="1"
+            Margin="{DynamicResource Margin.SidePane}"
+            Padding="{DynamicResource Padding.ScrollGutter}"
+            IsVisible="{Binding OpenCard, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Classes="gap-2">
                 <Button
                     HorizontalAlignment="Right"

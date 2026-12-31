@@ -55,7 +55,13 @@
                     ColumnDefinitions="*,Auto"
                     ColumnSpacing="{DynamicResource Gap.PageSection}"
                     IsVisible="{Binding CanFilter}">
-                    <ItemsControl ItemsSource="{Binding StatusFilters}">
+                    <ItemsControl Margin="{DynamicResource Margin.StatusFilters}" ItemsSource="{Binding StatusFilters}">
+                        <ItemsControl.Styles>
+                            <!--  On the container, because the panel leaves a gap for one whose content is hidden.  -->
+                            <Style x:DataType="vm:PrinterStatusFilterViewModel" Selector="ItemsControl &gt; ContentPresenter">
+                                <Setter Property="IsVisible" Value="{Binding IsVisible}" />
+                            </Style>
+                        </ItemsControl.Styles>
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel
@@ -71,8 +77,7 @@
                                     Padding="0"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    IsChecked="{Binding IsSelected}"
-                                    IsVisible="{Binding IsVisible}">
+                                    IsChecked="{Binding IsSelected}">
                                     <!--  The Fluent2 template reads these keys for every state, so a local Background alone does not win.  -->
                                     <ToggleButton.Resources>
                                         <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent" />
@@ -175,7 +180,11 @@
                         IsVisible="{Binding Permissions.CanManagePrinters}" />
                 </controls:EmptyState>
 
-                <ScrollViewer Grid.Row="2" IsVisible="{Binding IsCardsView}">
+                <ScrollViewer
+                    Grid.Row="2"
+                    Margin="{DynamicResource Margin.ScrollGutter}"
+                    Padding="{DynamicResource Padding.ScrollGutter}"
+                    IsVisible="{Binding IsCardsView}">
                     <ItemsControl HorizontalAlignment="Center" ItemsSource="{Binding Cards}">
                         <ItemsControl.Styles>
                             <Style x:DataType="vm:PrinterDashboardCardViewModel" Selector="ItemsControl &gt; ContentPresenter">

@@ -687,6 +687,48 @@ public class PlacesViewTests
         window.Close();
     });
 
+    [Theory]
+    [InlineData(1200)]
+    [InlineData(1500)]
+    public Task Everything_ends_at_the_same_right_edge(double width) => HeadlessUi.RunAsync(async () =>
+    {
+        // Two of these racks fit side by side; the third starts a new row.
+        foreach (var name in new[] { "Rack B", "Rack C" })
+        {
+            _client.Add(name, 3, 3);
+        }
+
+        _client.Add("Rack D", 3, 3, 3);
+        await _settings.UpdateAsync(s => s with { PlaceTileSize = PlaceTileSize.Compact });
+        var page = await RackAsync();
+        page.Printers[0].Item.State = UniversalPrinterState.Paused;
+        var window = Show(page, width);
+
+        double Right(Control control) => control.TranslatePoint(new Point(control.Bounds.Width, 0), window)!.Value.X;
+        var edge = Right(Visible<Button>(window).Single(b => AutomationProperties.GetName(b) == "Refresh printers"));
+        var cards = Visible<Border>(window).Where(b => b.Classes.Contains("card")).ToList();
+        var rows = cards.GroupBy(c => c.TranslatePoint(default, window)!.Value.Y).Select(row => row.Max(Right)).ToList();
+
+        Assert.True(rows.Count >= 3);
+        Assert.All(rows.SkipLast(1), right => Assert.Equal(edge, right, 1d));
+        Assert.Equal(edge, Right(Visible<ComboBox>(window).Single()), 1d);
+        Assert.Equal(edge, Right(Visible<Button>(window).Single(b => b.Content is "Add place")), 1d);
+        Assert.Equal(edge, Right(Visible<AttentionStrip>(window).Single()), 1d);
+
+        // What is hidden inside a row takes no room either: the edit buttons of a place, the badges of unused states.
+        var rack = cards.Single(c => c.DataContext is PlaceViewModel { Name: "Rack A" });
+        var occupancy = Visible<TextBlock>(rack).Single(t => t.Text == "2 of 4");
+        Assert.Equal(Right(rack) - rack.Padding.Right - rack.BorderThickness.Right, Right(occupancy), 1d);
+        double Left(Control control) => control.TranslatePoint(default, window)!.Value.X;
+        var view = Visible<ListBox>(window).Single(l => AutomationProperties.GetName(l) == "Dashboard view");
+        Assert.Equal(Left(view), Visible<PrinterStateBadge>(window).Where(b => b.Count is not null).Min(Left), 1d);
+
+        At(page, "Rack A 1-1").ActivateCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(edge, Right(Visible<PrinterDashboardCard>(window).Single()), 1d);
+        window.Close();
+    });
+
     [Fact]
     public async Task Places_can_be_filtered_by_the_connector_of_a_disabled_printer()
     {
