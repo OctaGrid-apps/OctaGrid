@@ -1,7 +1,7 @@
 using OctaGrid.Client.Contracts;
 using OctaGrid.Protocol;
 using OctaGrid.Protocol.Agents;
-using OctaGrid.Protocol.Dashboards;
+using OctaGrid.Protocol.Places;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.Workspaces;
 
@@ -11,13 +11,22 @@ namespace OctaGrid.Client.DesignTime;
 /// One in-memory client that backs every client interface with sample data.
 /// Used by the XAML designer (through <see cref="DesignData"/>) and by tests; never by the running app.
 /// </summary>
-internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IPrintersClient, IAgentsClient, IDashboardsClient
+internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IPrintersClient, IAgentsClient, IPlacesClient
 {
-    public static readonly Guid DefaultDashboardId = Guid.Parse("00000000-0000-0000-0000-000000000002");
     public static readonly Guid DefaultWorkspaceId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     public static readonly Guid DesignAgentId = Guid.Parse("00000000-0000-0000-0000-0000000000b1");
     public static readonly Guid VoronPrinterId = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
     public static readonly Guid BambuPrinterId = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
+
+    private static readonly PlaceRowResponse TopShelf = new(Guid.Parse("00000000-0000-0000-0000-0000000000c1"), 3);
+    private static readonly PlaceRowResponse BottomShelf = new(Guid.Parse("00000000-0000-0000-0000-0000000000c2"), 3);
+
+    private static readonly PlaceResponse Rack = new(
+        Guid.Parse("00000000-0000-0000-0000-000000000003"),
+        "Rack A",
+        [TopShelf, BottomShelf],
+        [new PlacedPrinterResponse(VoronPrinterId, TopShelf.Id, 1)],
+        1);
 
     private static readonly IReadOnlyList<string> NoSecretKeys = [];
     private static readonly IReadOnlyDictionary<string, string> NoSettings = new Dictionary<string, string>();
@@ -31,9 +40,6 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
 
     public Task<AgentResponse> CreateAgentAsync(Guid workspaceId, string name, CancellationToken cancellationToken) =>
         Task.FromResult(new AgentResponse(Guid.NewGuid(), name, AgentLifecycleState.Active, "octa_dev_token", 1) { Connection = AgentConnectionState.Online });
-
-    public Task<DashboardResponse> CreateDashboardAsync(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(new DashboardResponse(Guid.NewGuid(), request.Name, request.Type, false, 1));
 
     public Task<PrinterResponse> CreatePrinterAsync(Guid workspaceId, CreatePrinterRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new PrinterResponse(Guid.NewGuid(), request.Name, request.ConnectorId, request.Settings, [.. request.Secrets.Keys], request.Enabled, 1));
@@ -58,11 +64,8 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
             new AgentResponse(DesignAgentId, "Local Agent", AgentLifecycleState.Active, "octa_local_token", 1) { Connection = AgentConnectionState.Online }
         ]);
 
-    public Task<IReadOnlyList<DashboardResponse>> GetDashboardListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<DashboardResponse>>([
-            new DashboardResponse(DefaultDashboardId, "Main Dashboard", DashboardType.List, true, 1),
-            new DashboardResponse(Guid.Parse("00000000-0000-0000-0000-000000000003"), "Workshop", DashboardType.List, false, 1)
-        ]);
+    public Task<IReadOnlyList<PlaceResponse>> GetPlaceListAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<PlaceResponse>>(HasPrinters ? [Rack] : []);
 
     public Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) =>
         Task.FromResult(new PrinterResponse(printerId, "Voron 2.4", "octagrid.moonraker", VoronSettings, NoSecretKeys, true, 1));
@@ -92,14 +95,21 @@ internal sealed class DesignOctaGridClient : IUsersClient, IWorkspacesClient, IP
     public Task<AgentResponse> UpdateAgentAsync(Guid agentId, string name, CancellationToken cancellationToken) =>
         Task.FromResult(new AgentResponse(agentId, name, AgentLifecycleState.Active, "octa_local_token", 1) { Connection = AgentConnectionState.Online });
 
-    public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) =>
+    public Task<PlaceResponse> CreatePlaceAsync(Guid workspaceId, CreatePlaceRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new PlaceResponse(
+            Guid.NewGuid(), request.Name, [.. request.RowPositions.Select(p => new PlaceRowResponse(Guid.NewGuid(), p))], [], 1));
+
+    public Task DeletePlaceAsync(Guid placeId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    public Task<DashboardResponse> SetDefaultDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) =>
-        Task.FromResult(new DashboardResponse(dashboardId, "Main Dashboard", DashboardType.List, true, 1));
+    public Task PlacePrinterAsync(Guid printerId, PlacePrinterRequest request, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
 
-    public Task<DashboardResponse> UpdateDashboardAsync(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) =>
-         Task.FromResult(new DashboardResponse(dashboardId, request.Name, DashboardType.List, false, 1));
+    public Task UnplacePrinterAsync(Guid printerId, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
+    public Task<PlaceResponse> UpdatePlaceAsync(Guid placeId, UpdatePlaceRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(Rack with { Name = request.Name, Rows = [.. request.Rows.Select(r => new PlaceRowResponse(r.Id ?? Guid.NewGuid(), r.Positions))] });
 
     public Task<PrinterResponse> UpdateIdentityAsync(Guid printerId, UpdatePrinterIdentityRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new PrinterResponse(printerId, "Voron 2.4", "octagrid.moonraker", VoronSettings, NoSecretKeys, true, 1));

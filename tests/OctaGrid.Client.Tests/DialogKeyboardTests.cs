@@ -17,7 +17,6 @@ using OctaGrid.Client.ViewModels;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Agents;
-using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Permissions;
 using OctaGrid.Protocol.Printers;
 
@@ -371,19 +370,23 @@ public class DialogKeyboardTests
     });
 
     [Fact]
-    public Task Esc_waits_while_a_dashboard_change_is_running() => HeadlessUi.RunAsync(() =>
+    public Task Esc_waits_while_a_place_is_saved() => HeadlessUi.RunAsync(() =>
     {
         using var page = new Page();
-        var dashboards = new ManageDashboardsViewModel(new DesignOctaGridClient(), Guid.NewGuid(), []) { IsBusy = true };
-        var answer = page.Participant.ShowOverlayDialogAsync("Manage dashboards", dashboards);
+        var held = new TaskCompletionSource();
+        var places = new FakePlacesClient { HoldChanges = held.Task };
+        var form = new EditPlaceViewModel(places, Guid.NewGuid()) { Name = "Rack A" };
+        var answer = page.Participant.ShowOverlayDialogAsync("Add place", form);
         Page.Settle();
+        form.ConfirmCommand.Execute(null);
 
         page.Press(Key.Escape);
         Assert.False(answer.IsCompleted);
+        Assert.Single(page.Dialogs);
 
-        dashboards.IsBusy = false;
-        page.Press(Key.Escape);
-        Assert.True(answer.IsCompleted);
+        held.SetResult();
+        Page.Settle();
+        Assert.True(answer.IsCompletedSuccessfully);
         return Task.CompletedTask;
     });
 
@@ -909,28 +912,6 @@ public class DialogKeyboardTests
     });
 
     [Fact]
-    public Task Esc_while_renaming_a_dashboard_cancels_only_the_rename() => HeadlessUi.RunAsync(() =>
-    {
-        using var page = new Page();
-        var dashboards = new ManageDashboardsViewModel(
-            new DesignOctaGridClient(), Guid.NewGuid(), [new DashboardResponse(Guid.NewGuid(), "Main", DashboardType.List, true, 1)]);
-        var answer = page.Participant.ShowOverlayDialogAsync("Manage dashboards", dashboards);
-        Page.Settle();
-
-        dashboards.Items[0].RenameCommand.Execute(null);
-        Page.Settle();
-        Assert.IsType<TextBox>(page.Focused);
-
-        page.Press(Key.Escape);
-        Assert.False(dashboards.Items[0].IsEditing);
-        Assert.False(answer.IsCompleted);
-
-        page.Press(Key.Escape);
-        Assert.True(answer.IsCompleted);
-        return Task.CompletedTask;
-    });
-
-    [Fact]
     public Task A_held_enter_does_not_submit_the_prompt_it_opened_but_a_new_press_does() => HeadlessUi.RunAsync(async () =>
     {
         using var page = new Page();
@@ -945,25 +926,6 @@ public class DialogKeyboardTests
         page.Press(Key.Enter);
         Assert.True(answer.IsCompleted);
         Assert.Equal("old", await answer);
-    });
-
-    [Fact]
-    public Task A_held_esc_that_cancels_a_rename_leaves_the_dialog_open() => HeadlessUi.RunAsync(() =>
-    {
-        using var page = new Page();
-        var dashboards = new ManageDashboardsViewModel(
-            new DesignOctaGridClient(), Guid.NewGuid(), [new DashboardResponse(Guid.NewGuid(), "Main", DashboardType.List, true, 1)]);
-        var answer = page.Participant.ShowOverlayDialogAsync("Manage dashboards", dashboards);
-        Page.Settle();
-        dashboards.Items[0].RenameCommand.Execute(null);
-        Page.Settle();
-
-        page.Hold(Key.Escape);
-        page.Hold(Key.Escape);
-
-        Assert.False(dashboards.Items[0].IsEditing);
-        Assert.False(answer.IsCompleted);
-        return Task.CompletedTask;
     });
 
     [Theory]
@@ -1047,32 +1009,6 @@ public class DialogKeyboardTests
         page.Press(Key.Escape);
         Assert.Empty(page.Dialogs);
         Assert.Same(more, page.Focused);
-        return Task.CompletedTask;
-    });
-
-    [Fact]
-    public Task A_held_enter_on_rename_does_not_save_the_name_but_a_new_press_does() => HeadlessUi.RunAsync(() =>
-    {
-        using var page = new Page();
-        var dashboards = new ManageDashboardsViewModel(
-            new DesignOctaGridClient(), Guid.NewGuid(), [new DashboardResponse(Guid.NewGuid(), "Main", DashboardType.List, true, 1)]);
-        _ = page.Participant.ShowOverlayDialogAsync("Manage dashboards", dashboards);
-        Page.Settle();
-        var row = dashboards.Items[0];
-        page.Dialogs[0].GetVisualDescendants().OfType<Button>().Single(b => b.Command == row.RenameCommand).Focus();
-        var saves = 0;
-        row.SaveCommand.PropertyChanged += (_, e) => saves += e.PropertyName == nameof(row.SaveCommand.ExecutionTask) ? 1 : 0;
-
-        page.Hold(Key.Enter);
-        Assert.IsType<TextBox>(page.Focused);
-        page.Hold(Key.Enter);
-        page.Hold(Key.Enter);
-        Assert.Equal(0, saves);
-        Assert.True(row.IsEditing);
-
-        page.Release(Key.Enter);
-        page.Press(Key.Enter);
-        Assert.NotEqual(0, saves);
         return Task.CompletedTask;
     });
 

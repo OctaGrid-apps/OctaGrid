@@ -23,7 +23,7 @@ public sealed class CompositionTests : IDisposable
         // What the head project (Desktop) and the mode (Local) normally register.
         services.AddSingleton<IUsersClient>(client);
         services.AddSingleton<IWorkspacesClient>(client);
-        services.AddSingleton<IDashboardsClient>(client);
+        services.AddSingleton<IPlacesClient>(client);
         services.AddSingleton<IPrintersClient>(client);
         services.AddSingleton<IAgentsClient>(client);
         services.AddSingleton<IAppSettingsStore, InMemorySettingsStore>();

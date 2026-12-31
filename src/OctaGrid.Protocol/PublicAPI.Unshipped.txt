@@ -1,4 +1,9 @@
 #nullable enable
+const OctaGrid.Protocol.Messaging.EntityTypes.Place = "place" -> string!
+const OctaGrid.Protocol.Places.PlaceLimits.MaxNameLength = 100 -> int
+const OctaGrid.Protocol.Places.PlaceLimits.MaxPlaces = 200 -> int
+const OctaGrid.Protocol.Places.PlaceLimits.MaxPositions = 50 -> int
+const OctaGrid.Protocol.Places.PlaceLimits.MaxRows = 20 -> int
 OctaGrid.Protocol.AgentLink.Replies.CameraFrameReply
 OctaGrid.Protocol.AgentLink.Replies.CameraFrameReply.CameraFrameReply(long Sequence, byte[]! Jpeg) -> void
 OctaGrid.Protocol.AgentLink.Replies.CameraFrameReply.Deconstruct(out long Sequence, out byte[]! Jpeg) -> void
@@ -29,6 +34,55 @@ OctaGrid.Protocol.AgentLink.Requests.GetPrinterCameraRequest.PrinterId.get -> Sy
 OctaGrid.Protocol.AgentLink.Requests.GetPrinterCameraRequest.PrinterId.init -> void
 const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxFilamentNumber = 1000 -> int
 const OctaGrid.Protocol.Printers.PrintStartChoicesRules.MaxSpoolIdLength = 64 -> int
+OctaGrid.Protocol.Places.CreatePlaceRequest
+OctaGrid.Protocol.Places.CreatePlaceRequest.<Clone>$() -> OctaGrid.Protocol.Places.CreatePlaceRequest!
+OctaGrid.Protocol.Places.CreatePlaceRequest.CreatePlaceRequest(string! Name, System.Collections.Generic.IReadOnlyList<int>! RowPositions) -> void
+OctaGrid.Protocol.Places.CreatePlaceRequest.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<int>! RowPositions) -> void
+OctaGrid.Protocol.Places.CreatePlaceRequest.Equals(OctaGrid.Protocol.Places.CreatePlaceRequest? other) -> bool
+OctaGrid.Protocol.Places.CreatePlaceRequest.Name.get -> string!
+OctaGrid.Protocol.Places.CreatePlaceRequest.Name.init -> void
+OctaGrid.Protocol.Places.CreatePlaceRequest.RowPositions.get -> System.Collections.Generic.IReadOnlyList<int>!
+OctaGrid.Protocol.Places.CreatePlaceRequest.RowPositions.init -> void
+OctaGrid.Protocol.Places.PlacedPrinterResponse
+OctaGrid.Protocol.Places.PlacedPrinterResponse.<Clone>$() -> OctaGrid.Protocol.Places.PlacedPrinterResponse!
+OctaGrid.Protocol.Places.PlacedPrinterResponse.Deconstruct(out System.Guid PrinterId, out System.Guid RowId, out int Position) -> void
+OctaGrid.Protocol.Places.PlacedPrinterResponse.Equals(OctaGrid.Protocol.Places.PlacedPrinterResponse? other) -> bool
+OctaGrid.Protocol.Places.PlacedPrinterResponse.PlacedPrinterResponse(System.Guid PrinterId, System.Guid RowId, int Position) -> void
+OctaGrid.Protocol.Places.PlacedPrinterResponse.Position.get -> int
+OctaGrid.Protocol.Places.PlacedPrinterResponse.Position.init -> void
+OctaGrid.Protocol.Places.PlacedPrinterResponse.PrinterId.get -> System.Guid
+OctaGrid.Protocol.Places.PlacedPrinterResponse.PrinterId.init -> void
+OctaGrid.Protocol.Places.PlacedPrinterResponse.RowId.get -> System.Guid
+OctaGrid.Protocol.Places.PlacedPrinterResponse.RowId.init -> void
+OctaGrid.Protocol.Places.PlacePrinterRequest
+OctaGrid.Protocol.Places.PlacePrinterRequest.Deconstruct(out System.Guid PlaceId, out System.Guid RowId, out int Position, out System.Guid? OccupantId) -> void
+OctaGrid.Protocol.Places.PlacePrinterRequest.OccupantId.get -> System.Guid?
+OctaGrid.Protocol.Places.PlacePrinterRequest.PlaceId.get -> System.Guid
+OctaGrid.Protocol.Places.PlacePrinterRequest.PlacePrinterRequest(System.Guid PlaceId, System.Guid RowId, int Position, System.Guid? OccupantId) -> void
+OctaGrid.Protocol.Places.PlacePrinterRequest.Position.init -> void
+OctaGrid.Protocol.Places.PlacePrinterRequest.RowId.init -> void
+OctaGrid.Protocol.Places.PlaceResponse.<Clone>$() -> OctaGrid.Protocol.Places.PlaceResponse!
+OctaGrid.Protocol.Places.PlaceResponse.Equals(OctaGrid.Protocol.Places.PlaceResponse? other) -> bool
+OctaGrid.Protocol.Places.PlaceResponse.Id.init -> void
+OctaGrid.Protocol.Places.PlaceResponse.Name.init -> void
+OctaGrid.Protocol.Places.PlaceResponse.Printers.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlacedPrinterResponse!>!
+OctaGrid.Protocol.Places.PlaceResponse.Rows.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowResponse!>!
+OctaGrid.Protocol.Places.PlaceResponse.Version.get -> long
+OctaGrid.Protocol.Places.PlaceRowRequest
+OctaGrid.Protocol.Places.PlaceRowRequest.Deconstruct(out System.Guid? Id, out int Positions) -> void
+OctaGrid.Protocol.Places.PlaceRowRequest.Id.get -> System.Guid?
+OctaGrid.Protocol.Places.PlaceRowRequest.PlaceRowRequest(System.Guid? Id, int Positions) -> void
+OctaGrid.Protocol.Places.PlaceRowRequest.Positions.init -> void
+OctaGrid.Protocol.Places.PlaceRowResponse.<Clone>$() -> OctaGrid.Protocol.Places.PlaceRowResponse!
+OctaGrid.Protocol.Places.PlaceRowResponse.Equals(OctaGrid.Protocol.Places.PlaceRowResponse? other) -> bool
+OctaGrid.Protocol.Places.PlaceRowResponse.Id.init -> void
+OctaGrid.Protocol.Places.PlaceRowResponse.Positions.get -> int
+OctaGrid.Protocol.Places.UpdatePlaceRequest
+OctaGrid.Protocol.Places.UpdatePlaceRequest.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowRequest!>! Rows, out long Version) -> void
+OctaGrid.Protocol.Places.UpdatePlaceRequest.Name.get -> string!
+OctaGrid.Protocol.Places.UpdatePlaceRequest.Rows.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowRequest!>!
+OctaGrid.Protocol.Places.UpdatePlaceRequest.UpdatePlaceRequest(string! Name, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowRequest!>! Rows, long Version) -> void
+OctaGrid.Protocol.Places.UpdatePlaceRequest.Version.init -> void
 override OctaGrid.Protocol.AgentLink.Replies.CameraFrameReply.<Clone>$() -> OctaGrid.Protocol.AgentLink.Replies.CameraFrameReply!
 override OctaGrid.Protocol.AgentLink.Replies.CameraFrameReply.Equals(object? obj) -> bool
 override OctaGrid.Protocol.AgentLink.Replies.CameraFrameReply.GetHashCode() -> int
@@ -73,6 +127,35 @@ OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(OctaGrid.Protocol
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.MovePrinterRequest(System.Guid PrinterId, OctaGrid.Extensions.Models.MotionAxis Axis, double DistanceMm) -> void
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.PrinterId.get -> System.Guid
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.PrinterId.init -> void
+OctaGrid.Protocol.Places.PlaceLimits
+OctaGrid.Protocol.Places.PlacePrinterRequest.<Clone>$() -> OctaGrid.Protocol.Places.PlacePrinterRequest!
+OctaGrid.Protocol.Places.PlacePrinterRequest.Equals(OctaGrid.Protocol.Places.PlacePrinterRequest? other) -> bool
+OctaGrid.Protocol.Places.PlacePrinterRequest.OccupantId.init -> void
+OctaGrid.Protocol.Places.PlacePrinterRequest.PlaceId.init -> void
+OctaGrid.Protocol.Places.PlacePrinterRequest.Position.get -> int
+OctaGrid.Protocol.Places.PlacePrinterRequest.RowId.get -> System.Guid
+OctaGrid.Protocol.Places.PlaceResponse
+OctaGrid.Protocol.Places.PlaceResponse.Deconstruct(out System.Guid Id, out string! Name, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowResponse!>! Rows, out System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlacedPrinterResponse!>! Printers, out long Version) -> void
+OctaGrid.Protocol.Places.PlaceResponse.Id.get -> System.Guid
+OctaGrid.Protocol.Places.PlaceResponse.Name.get -> string!
+OctaGrid.Protocol.Places.PlaceResponse.PlaceResponse(System.Guid Id, string! Name, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlaceRowResponse!>! Rows, System.Collections.Generic.IReadOnlyList<OctaGrid.Protocol.Places.PlacedPrinterResponse!>! Printers, long Version) -> void
+OctaGrid.Protocol.Places.PlaceResponse.Printers.init -> void
+OctaGrid.Protocol.Places.PlaceResponse.Rows.init -> void
+OctaGrid.Protocol.Places.PlaceResponse.Version.init -> void
+OctaGrid.Protocol.Places.PlaceRowRequest.<Clone>$() -> OctaGrid.Protocol.Places.PlaceRowRequest!
+OctaGrid.Protocol.Places.PlaceRowRequest.Equals(OctaGrid.Protocol.Places.PlaceRowRequest? other) -> bool
+OctaGrid.Protocol.Places.PlaceRowRequest.Id.init -> void
+OctaGrid.Protocol.Places.PlaceRowRequest.Positions.get -> int
+OctaGrid.Protocol.Places.PlaceRowResponse
+OctaGrid.Protocol.Places.PlaceRowResponse.Deconstruct(out System.Guid Id, out int Positions) -> void
+OctaGrid.Protocol.Places.PlaceRowResponse.Id.get -> System.Guid
+OctaGrid.Protocol.Places.PlaceRowResponse.PlaceRowResponse(System.Guid Id, int Positions) -> void
+OctaGrid.Protocol.Places.PlaceRowResponse.Positions.init -> void
+OctaGrid.Protocol.Places.UpdatePlaceRequest.<Clone>$() -> OctaGrid.Protocol.Places.UpdatePlaceRequest!
+OctaGrid.Protocol.Places.UpdatePlaceRequest.Equals(OctaGrid.Protocol.Places.UpdatePlaceRequest? other) -> bool
+OctaGrid.Protocol.Places.UpdatePlaceRequest.Name.init -> void
+OctaGrid.Protocol.Places.UpdatePlaceRequest.Rows.init -> void
+OctaGrid.Protocol.Places.UpdatePlaceRequest.Version.get -> long
 override OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest!
 override OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.Equals(object? obj) -> bool
 override OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.GetHashCode() -> int
@@ -81,9 +164,44 @@ override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.<Clone>$() -> O
 override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(object? obj) -> bool
 override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.GetHashCode() -> int
 override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.ToString() -> string!
+override OctaGrid.Protocol.Places.CreatePlaceRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Places.CreatePlaceRequest.GetHashCode() -> int
+override OctaGrid.Protocol.Places.CreatePlaceRequest.ToString() -> string!
+override OctaGrid.Protocol.Places.PlacedPrinterResponse.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Places.PlacedPrinterResponse.GetHashCode() -> int
+override OctaGrid.Protocol.Places.PlacedPrinterResponse.ToString() -> string!
+override OctaGrid.Protocol.Places.PlacePrinterRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Places.PlacePrinterRequest.GetHashCode() -> int
+override OctaGrid.Protocol.Places.PlacePrinterRequest.ToString() -> string!
+override OctaGrid.Protocol.Places.PlaceResponse.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Places.PlaceResponse.GetHashCode() -> int
+override OctaGrid.Protocol.Places.PlaceResponse.ToString() -> string!
+override OctaGrid.Protocol.Places.PlaceRowRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Places.PlaceRowRequest.GetHashCode() -> int
+override OctaGrid.Protocol.Places.PlaceRowRequest.ToString() -> string!
+override OctaGrid.Protocol.Places.PlaceRowResponse.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Places.PlaceRowResponse.GetHashCode() -> int
+override OctaGrid.Protocol.Places.PlaceRowResponse.ToString() -> string!
+override OctaGrid.Protocol.Places.UpdatePlaceRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.Places.UpdatePlaceRequest.GetHashCode() -> int
+override OctaGrid.Protocol.Places.UpdatePlaceRequest.ToString() -> string!
 override sealed OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
 override sealed OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? right) -> bool
+static OctaGrid.Protocol.Places.CreatePlaceRequest.operator !=(OctaGrid.Protocol.Places.CreatePlaceRequest? left, OctaGrid.Protocol.Places.CreatePlaceRequest? right) -> bool
+static OctaGrid.Protocol.Places.CreatePlaceRequest.operator ==(OctaGrid.Protocol.Places.CreatePlaceRequest? left, OctaGrid.Protocol.Places.CreatePlaceRequest? right) -> bool
+static OctaGrid.Protocol.Places.PlacedPrinterResponse.operator !=(OctaGrid.Protocol.Places.PlacedPrinterResponse? left, OctaGrid.Protocol.Places.PlacedPrinterResponse? right) -> bool
+static OctaGrid.Protocol.Places.PlacedPrinterResponse.operator ==(OctaGrid.Protocol.Places.PlacedPrinterResponse? left, OctaGrid.Protocol.Places.PlacedPrinterResponse? right) -> bool
+static OctaGrid.Protocol.Places.PlacePrinterRequest.operator !=(OctaGrid.Protocol.Places.PlacePrinterRequest? left, OctaGrid.Protocol.Places.PlacePrinterRequest? right) -> bool
+static OctaGrid.Protocol.Places.PlacePrinterRequest.operator ==(OctaGrid.Protocol.Places.PlacePrinterRequest? left, OctaGrid.Protocol.Places.PlacePrinterRequest? right) -> bool
+static OctaGrid.Protocol.Places.PlaceResponse.operator !=(OctaGrid.Protocol.Places.PlaceResponse? left, OctaGrid.Protocol.Places.PlaceResponse? right) -> bool
+static OctaGrid.Protocol.Places.PlaceResponse.operator ==(OctaGrid.Protocol.Places.PlaceResponse? left, OctaGrid.Protocol.Places.PlaceResponse? right) -> bool
+static OctaGrid.Protocol.Places.PlaceRowRequest.operator !=(OctaGrid.Protocol.Places.PlaceRowRequest? left, OctaGrid.Protocol.Places.PlaceRowRequest? right) -> bool
+static OctaGrid.Protocol.Places.PlaceRowRequest.operator ==(OctaGrid.Protocol.Places.PlaceRowRequest? left, OctaGrid.Protocol.Places.PlaceRowRequest? right) -> bool
+static OctaGrid.Protocol.Places.PlaceRowResponse.operator !=(OctaGrid.Protocol.Places.PlaceRowResponse? left, OctaGrid.Protocol.Places.PlaceRowResponse? right) -> bool
+static OctaGrid.Protocol.Places.PlaceRowResponse.operator ==(OctaGrid.Protocol.Places.PlaceRowResponse? left, OctaGrid.Protocol.Places.PlaceRowResponse? right) -> bool
+static OctaGrid.Protocol.Places.UpdatePlaceRequest.operator !=(OctaGrid.Protocol.Places.UpdatePlaceRequest? left, OctaGrid.Protocol.Places.UpdatePlaceRequest? right) -> bool
+static OctaGrid.Protocol.Places.UpdatePlaceRequest.operator ==(OctaGrid.Protocol.Places.UpdatePlaceRequest? left, OctaGrid.Protocol.Places.UpdatePlaceRequest? right) -> bool

@@ -27,7 +27,6 @@ internal static class RolePermissions
         .. Operator,
         Permission.SendCommands,
         Permission.ManagePrinters,
-        Permission.ManageDashboards,
         Permission.ManageAgents,
         Permission.ManageExtensions,
         Permission.ManagePrintHistory,

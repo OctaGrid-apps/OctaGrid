@@ -13,8 +13,8 @@ using OctaGrid.Client.ViewModels;
 using OctaGrid.Client.Views;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
-using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Messaging;
+using OctaGrid.Protocol.Places;
 
 namespace OctaGrid.Client.Tests;
 
@@ -112,25 +112,23 @@ public class DashboardStateTests
         {
             SelectedWorkspace = new Workspace { Id = DesignOctaGridClient.DefaultWorkspaceId, Name = "Default" },
         };
-        var dashboards = new GatedDashboardsClient();
+        var places = new GatedPlacesClient();
         var page = new DashboardsViewModel(
-            dashboards, new DashboardFilterTests.FakePrintersClient(("A", "bambu")), state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
+            places, new DashboardFilterTests.FakePrintersClient(("A", "bambu")), state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
 
-        // A second load starts while the first waits for the dashboard list.
+        // A second load starts while the first waits for the places.
         var shown = page.ShowCommand.ExecuteAsync(null);
         state.SelectedWorkspace = new Workspace { Id = DesignOctaGridClient.DefaultWorkspaceId, Name = "Renamed" };
-        dashboards.Release.SetResult();
+        places.Release.SetResult();
         await shown;
-        await dashboards.SecondList.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await places.SecondList.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, dashboards.MostAtOnce);
-        Assert.Equal(1, dashboards.Created);
+        Assert.Equal(1, places.MostAtOnce);
     }
 
-    /// <summary>A workspace without dashboards whose list waits for <see cref="Release"/>.</summary>
-    private sealed class GatedDashboardsClient : IDashboardsClient
+    /// <summary>A workspace without places whose list waits for <see cref="Release"/>.</summary>
+    private sealed class GatedPlacesClient : IPlacesClient
     {
-        private readonly List<DashboardResponse> _items = [];
         private int _inFlight;
         private int _lists;
 
@@ -138,25 +136,15 @@ public class DashboardStateTests
 
         public TaskCompletionSource SecondList { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public int Created { get; private set; }
-
         public int MostAtOnce { get; private set; }
 
-        public Task<DashboardResponse> CreateDashboardAsync(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken)
-        {
-            Created++;
-            var created = new DashboardResponse(Guid.NewGuid(), request.Name, request.Type, true, 1);
-            _items.Add(created);
-            return Task.FromResult(created);
-        }
-
-        public async Task<IReadOnlyList<DashboardResponse>> GetDashboardListAsync(Guid workspaceId, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<PlaceResponse>> GetPlaceListAsync(Guid workspaceId, CancellationToken cancellationToken)
         {
             MostAtOnce = Math.Max(MostAtOnce, ++_inFlight);
             try
             {
                 await Release.Task;
-                return _items.ToList();
+                return [];
             }
             finally
             {
@@ -168,11 +156,15 @@ public class DashboardStateTests
             }
         }
 
-        public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<PlaceResponse> CreatePlaceAsync(Guid workspaceId, CreatePlaceRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<DashboardResponse> SetDefaultDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeletePlaceAsync(Guid placeId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<DashboardResponse> UpdateDashboardAsync(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task PlacePrinterAsync(Guid printerId, PlacePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task UnplacePrinterAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<PlaceResponse> UpdatePlaceAsync(Guid placeId, UpdatePlaceRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     [Fact]
@@ -255,12 +247,12 @@ public class DashboardStateTests
         var state = new ApplicationState(settings) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Lab" } };
         var printers = new DashboardFilterTests.FakePrintersClient(("A", "bambu"), ("B", "bambu"), ("C", "bambu"));
         var page = new DashboardsViewModel(
-            new DesignOctaGridClient(), printers, state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
+            new FakePlacesClient(), printers, state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
         var window = new Window { Content = new DashboardsView { DataContext = page }, Width = 1000, Height = 700 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
-        PrinterListPageTests.AssertCentered(window, page.Printers);
+        PrinterListPageTests.AssertCentered(window, page.Cards);
         window.Close();
         return Task.CompletedTask;
     });
@@ -304,9 +296,9 @@ public class DashboardStateTests
     {
         var settings = new InMemorySettingsStore();
         var state = new ApplicationState(settings) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "First" } };
-        var dashboards = new StuckDashboardsClient();
+        var places = new StuckPlacesClient();
         var page = new DashboardsViewModel(
-            dashboards, new DashboardFilterTests.FakePrintersClient(), state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
+            places, new DashboardFilterTests.FakePrintersClient(), state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), settings);
         var second = Guid.NewGuid();
 
         var command = startedBy switch
@@ -318,7 +310,7 @@ public class DashboardStateTests
         _ = command.ExecuteAsync(null);
         state.SelectedWorkspace = new Workspace { Id = second, Name = "Second" };
 
-        await dashboards.Asked(second).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await places.Asked(second).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -344,14 +336,14 @@ public class DashboardStateTests
         Assert.NotSame(before, page.Printers.Single());
     }
 
-    /// <summary>Answers no list of dashboards; a list ends only when it is cancelled.</summary>
-    private sealed class StuckDashboardsClient : IDashboardsClient
+    /// <summary>Answers no list of places; a list ends only when it is cancelled.</summary>
+    private sealed class StuckPlacesClient : IPlacesClient
     {
         private readonly ConcurrentDictionary<Guid, TaskCompletionSource> _asked = [];
 
         public Task Asked(Guid workspaceId) => Source(workspaceId).Task;
 
-        public async Task<IReadOnlyList<DashboardResponse>> GetDashboardListAsync(Guid workspaceId, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<PlaceResponse>> GetPlaceListAsync(Guid workspaceId, CancellationToken cancellationToken)
         {
             Source(workspaceId).TrySetResult();
             await Task.Delay(Timeout.Infinite, cancellationToken);
@@ -361,13 +353,15 @@ public class DashboardStateTests
         private TaskCompletionSource Source(Guid workspaceId) =>
             _asked.GetOrAdd(workspaceId, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
 
-        public Task<DashboardResponse> CreateDashboardAsync(Guid workspaceId, CreateDashboardRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<PlaceResponse> CreatePlaceAsync(Guid workspaceId, CreatePlaceRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeletePlaceAsync(Guid placeId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<DashboardResponse> SetDefaultDashboardAsync(Guid dashboardId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task PlacePrinterAsync(Guid printerId, PlacePrinterRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<DashboardResponse> UpdateDashboardAsync(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task UnplacePrinterAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<PlaceResponse> UpdatePlaceAsync(Guid placeId, UpdatePlaceRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     [Fact]

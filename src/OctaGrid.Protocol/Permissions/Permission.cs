@@ -25,11 +25,11 @@ public enum Permission
     /// <summary>Send console commands to a printer.</summary>
     SendCommands,
 
-    /// <summary>Add, change, turn on or off and remove printers, assign them to an agent and test a connection.</summary>
+    /// <summary>
+    /// Add, change, turn on or off and remove printers, assign them to an agent, test a connection, and change places and
+    /// which printer is where.
+    /// </summary>
     ManagePrinters,
-
-    /// <summary>Add, change and remove dashboards and choose the default one.</summary>
-    ManageDashboards,
 
     /// <summary>Add and change agents.</summary>
     ManageAgents,

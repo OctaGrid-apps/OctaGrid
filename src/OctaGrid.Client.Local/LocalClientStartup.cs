@@ -53,8 +53,6 @@ internal sealed class LocalClientStartup : IClientStartup
 
         var workspaceIds = await EnsureWorkspaceAsync(context, userId, cancellationToken);
         _localAgent.Set(await EnsureLocalAgentAsync(context, workspaceIds, cancellationToken));
-
-        await EnsureDashboardsAsync(context, cancellationToken);
     }
 
     private async Task<Guid> EnsureLocalUserAsync(OctaGridContext context, CancellationToken cancellationToken)
@@ -127,26 +125,5 @@ internal sealed class LocalClientStartup : IClientStartup
 
         _logger.LogInformation("Provisioned local agent {AgentId} in workspace {WorkspaceId}", agent.Id, agent.WorkspaceId);
         return agent.Id;
-    }
-
-    private async Task EnsureDashboardsAsync(OctaGridContext context, CancellationToken cancellationToken)
-    {
-        var workspacesWithoutDashboards = await context.Workspaces
-            .Include(w => w.Dashboards)
-            .Where(w => !w.Dashboards.Any())
-            .ToListAsync(cancellationToken);
-
-        if (workspacesWithoutDashboards.Count == 0)
-        {
-            return;
-        }
-
-        foreach (var workspace in workspacesWithoutDashboards)
-        {
-            workspace.EnsureDashboard();
-        }
-
-        await context.SaveChangesAsync(cancellationToken);
-        _logger.LogInformation("Provisioned a default dashboard in {Count} workspace(s) that had none", workspacesWithoutDashboards.Count);
     }
 }

@@ -122,7 +122,7 @@ Both policies switch when OctaGrid first publishes a stable version (`MAJOR.MINO
 `.editorconfig` is authoritative (LF endings, 4-space indent, 2 for XML/XAML/JSON). Highlights:
 - File-scoped namespaces, braces always, `var` everywhere, nullable enabled, **no primary constructors**, private/internal fields `_camelCase`, constants and `static readonly` PascalCase.
 - All I/O is `async` and takes a `CancellationToken`; no `.Result`/`.Wait()`; no `async void` except event handlers.
-- Logging: inject `ILogger<T>`; use **message templates** (`"Created {DashboardId}"`), never string interpolation; never log secrets, tokens, pairing codes or passwords. Optional loggers default to `NullLogger<T>.Instance`, as in existing services.
+- Logging: inject `ILogger<T>`; use **message templates** (`"Created {PlaceId}"`), never string interpolation; never log secrets, tokens, pairing codes or passwords. Optional loggers default to `NullLogger<T>.Instance`, as in existing services.
 - Dependency injection via constructors only. No service locator outside composition roots (`App.Services` is for the UI composition layer, not for logic).
 - `Client.Contracts` interfaces are named `I*Client`, and their methods that return a `Task` end in `Async`.
 - Prefer immutable records for DTOs/messages; `IReadOnlyList<T>` for returned collections; `TimeProvider` for time in testable code; `DateTimeOffset`, never local `DateTime`.

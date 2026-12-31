@@ -109,6 +109,10 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
         _watch = watcher?.Watch(item.Id);
     }
 
+    /// <summary>The printer matches the filters of the dashboard.</summary>
+    [ObservableProperty]
+    public partial bool MatchesFilter { get; set; } = true;
+
     [ObservableProperty]
     public partial PrinterStatusWidget Item { get; private set; }
 

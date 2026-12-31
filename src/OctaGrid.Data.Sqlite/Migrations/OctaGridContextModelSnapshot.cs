@@ -15,7 +15,7 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219103704_InitialCreate";
+    public override string LastMigrationId => "20261231141801_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -56,96 +56,6 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.HasIndex("WorkspaceId");
 
                 b.ToTable("Agents");
-            });
-
-        modelBuilder.Entity("OctaGrid.Data.Models.Dashboard", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("TEXT");
-
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
-
-                b.Property<bool>("IsDefault")
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Type")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("TEXT");
-
-                b.Property<long>("UpdatedAt")
-                    .HasColumnType("INTEGER");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("INTEGER");
-
-                b.Property<Guid>("WorkspaceId")
-                    .HasColumnType("TEXT");
-
-                b.HasKey("Id");
-
-                b.HasIndex("WorkspaceId");
-
-                b.ToTable("Dashboards");
-            });
-
-        modelBuilder.Entity("OctaGrid.Data.Models.DashboardWidget", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("ConfigJson")
-                    .IsRequired()
-                    .HasMaxLength(4000)
-                    .HasColumnType("TEXT");
-
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
-
-                b.Property<Guid>("DashboardId")
-                    .HasColumnType("TEXT");
-
-                b.Property<int>("GridHeight")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("GridWidth")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("GridX")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("GridY")
-                    .HasColumnType("INTEGER");
-
-                b.Property<Guid>("PrinterId")
-                    .HasColumnType("TEXT");
-
-                b.Property<long>("UpdatedAt")
-                    .HasColumnType("INTEGER");
-
-                b.Property<long>("Version")
-                    .IsConcurrencyToken()
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("WidgetType")
-                    .IsRequired()
-                    .HasMaxLength(50)
-                    .HasColumnType("TEXT");
-
-                b.HasKey("Id");
-
-                b.HasIndex("DashboardId");
-
-                b.HasIndex("PrinterId");
-
-                b.ToTable("DashboardWidgets");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.ExternalLogin", b =>
@@ -420,6 +330,113 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ProcessedAt");
 
                 b.ToTable("OutboxMessages");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.Place", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("WorkspaceId", "NormalizedName")
+                    .IsUnique();
+
+                b.ToTable("Places");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.PlaceRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Order")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("PlaceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Positions")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlaceId");
+
+                b.ToTable("PlaceRows");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.PlacedPrinter", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("PlaceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Position")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("PrinterId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("RowId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlaceId");
+
+                b.HasIndex("PrinterId")
+                    .IsUnique();
+
+                b.HasIndex("RowId", "Position")
+                    .IsUnique();
+
+                b.ToTable("PlacedPrinters");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.PrintJob", b =>
@@ -892,32 +909,6 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Navigation("Status");
             });
 
-        modelBuilder.Entity("OctaGrid.Data.Models.Dashboard", b =>
-            {
-                b.HasOne("OctaGrid.Data.Models.Workspace", null)
-                    .WithMany("Dashboards")
-                    .HasForeignKey("WorkspaceId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("OctaGrid.Data.Models.DashboardWidget", b =>
-            {
-                b.HasOne("OctaGrid.Data.Models.Dashboard", "Dashboard")
-                    .WithMany("Widgets")
-                    .HasForeignKey("DashboardId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("OctaGrid.Data.Models.Printer", null)
-                    .WithMany()
-                    .HasForeignKey("PrinterId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Dashboard");
-            });
-
         modelBuilder.Entity("OctaGrid.Data.Models.ExternalLogin", b =>
             {
                 b.HasOne("OctaGrid.Data.Models.User", null)
@@ -972,6 +963,45 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.Place", b =>
+            {
+                b.HasOne("OctaGrid.Data.Models.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.PlaceRow", b =>
+            {
+                b.HasOne("OctaGrid.Data.Models.Place", null)
+                    .WithMany("Rows")
+                    .HasForeignKey("PlaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.PlacedPrinter", b =>
+            {
+                b.HasOne("OctaGrid.Data.Models.Place", null)
+                    .WithMany("Printers")
+                    .HasForeignKey("PlaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("OctaGrid.Data.Models.Printer", null)
+                    .WithMany()
+                    .HasForeignKey("PrinterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("OctaGrid.Data.Models.PlaceRow", null)
+                    .WithMany()
+                    .HasForeignKey("RowId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.PrintJob", b =>
@@ -1132,14 +1162,16 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
                 b.Navigation("Workspace");
             });
 
-        modelBuilder.Entity("OctaGrid.Data.Models.Dashboard", b =>
-            {
-                b.Navigation("Widgets");
-            });
-
         modelBuilder.Entity("OctaGrid.Data.Models.Library", b =>
             {
                 b.Navigation("Folders");
+            });
+
+        modelBuilder.Entity("OctaGrid.Data.Models.Place", b =>
+            {
+                b.Navigation("Printers");
+
+                b.Navigation("Rows");
             });
 
         modelBuilder.Entity("OctaGrid.Data.Models.User", b =>
@@ -1149,8 +1181,6 @@ partial class OctaGridContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("OctaGrid.Data.Models.Workspace", b =>
             {
-                b.Navigation("Dashboards");
-
                 b.Navigation("Members");
             });
 #pragma warning restore 612, 618

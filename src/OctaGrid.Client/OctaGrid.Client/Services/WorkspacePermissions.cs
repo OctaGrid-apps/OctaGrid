@@ -31,8 +31,6 @@ public sealed class WorkspacePermissions : ObservableObject
 
     public bool CanManageAgents => Has(Permission.ManageAgents);
 
-    public bool CanManageDashboards => Has(Permission.ManageDashboards);
-
     public bool CanManageFiles => Has(Permission.ManageFiles);
 
     public bool CanManagePrinters => Has(Permission.ManagePrinters);

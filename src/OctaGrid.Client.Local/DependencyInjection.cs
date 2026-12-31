@@ -28,7 +28,7 @@ public static class DependencyInjection
         services.AddSingleton<OctaGridClientLocal>();
         services.AddSingleton<IUsersClient>(sp => sp.GetRequiredService<OctaGridClientLocal>());
         services.AddSingleton<IWorkspacesClient>(sp => sp.GetRequiredService<OctaGridClientLocal>());
-        services.AddSingleton<IDashboardsClient>(sp => sp.GetRequiredService<OctaGridClientLocal>());
+        services.AddSingleton<IPlacesClient>(sp => sp.GetRequiredService<OctaGridClientLocal>());
         services.AddSingleton<IPrintersClient>(sp => sp.GetRequiredService<OctaGridClientLocal>());
         services.AddSingleton<IAgentsClient>(sp => sp.GetRequiredService<OctaGridClientLocal>());
 

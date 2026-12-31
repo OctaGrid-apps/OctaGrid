@@ -3,7 +3,7 @@ using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.ViewModels;
 
-/// <summary>A status badge above the list dashboard: the printers in one state, selectable as a filter.</summary>
+/// <summary>A status badge above the dashboard: the printers in one state, selectable as a filter.</summary>
 public partial class PrinterStatusFilterViewModel : ViewModelBase
 {
     public PrinterStatusFilterViewModel(UniversalPrinterState state)

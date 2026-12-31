@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
-using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Permissions;
 
 namespace OctaGrid.Client.ViewModels;
@@ -15,7 +14,6 @@ namespace OctaGrid.Client.ViewModels;
 public partial class MainViewModel : ViewModelBase, IDialogParticipant
 {
     private readonly IAppSettingsStore _appSettings;
-    private readonly IDashboardsClient _dashboardsClient;
     private readonly ILibraryClient _libraryClient;
     private bool _isLibraryAvailable;
     private readonly ILogger<MainViewModel> _logger;
@@ -24,7 +22,6 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
 
     public MainViewModel(
         IWorkspacesClient workspacesClient,
-        IDashboardsClient dashboardsClient,
         ILibraryClient libraryClient,
         IAppSettingsStore appSettings,
         ApplicationState appState,
@@ -49,7 +46,6 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         WorkspacesPage = workspacesPage;
         SettingsPage = settingsPage;
         _workspacesClient = workspacesClient;
-        _dashboardsClient = dashboardsClient;
         _appSettings = appSettings;
         AppStateService = appState;
         _logger = logger ?? NullLogger<MainViewModel>.Instance;
@@ -138,11 +134,9 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
     private async Task CreateDefaultEntities(CancellationToken cancellationToken)
     {
         const string DefaultWorkspaceName = "Default";
-        const string DefaultDashboardName = "Default";
 
         // No agent is created here: Local mode's backend provisions its own agent, and a remote agent is paired.
-        _logger.LogInformation("No workspaces found; provisioning default workspace '{WorkspaceName}' and dashboard '{DashboardName}'",
-            DefaultWorkspaceName, DefaultDashboardName);
+        _logger.LogInformation("No workspaces found; provisioning default workspace '{WorkspaceName}'", DefaultWorkspaceName);
 
         var workspaceResponse = await _workspacesClient.CreateWorkspaceAsync(DefaultWorkspaceName, cancellationToken);
         var ws = new Workspace()
@@ -153,15 +147,6 @@ public partial class MainViewModel : ViewModelBase, IDialogParticipant
         };
         Workspaces.Add(ws);
         AppStateService.SelectedWorkspace = ws;
-
-        var dashboards = await _dashboardsClient.GetDashboardListAsync(workspaceResponse.Id, cancellationToken);
-        if (dashboards.Count == 0)
-        {
-            _ = await _dashboardsClient.CreateDashboardAsync(
-                workspaceResponse.Id,
-                new CreateDashboardRequest(DefaultDashboardName, DashboardsViewModel.DefaultType),
-                cancellationToken);
-        }
     }
 
     private async void HandleWorkspaceChanged(object recipient, WorkspaceEntityChanged message)

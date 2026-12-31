@@ -15,7 +15,7 @@ internal static class TestData
         return user;
     }
 
-    /// <summary>A workspace owned by <paramref name="ownerId"/>, with its default dashboard.</summary>
+    /// <summary>A workspace owned by <paramref name="ownerId"/>.</summary>
     public static Workspace Workspace(Guid id, string name, Guid ownerId)
     {
         var workspace = Data.Models.Workspace.Create(name, ownerId, DateTimeOffset.UtcNow);
@@ -32,13 +32,6 @@ internal static class TestData
             .AddMember(userId, role, DateTimeOffset.UtcNow);
         context.SaveChanges();
     }
-
-    /// <summary>
-    /// Deletes a saved workspace's dashboards behind the aggregate's back, leaving it as a database from before every
-    /// workspace had one.
-    /// </summary>
-    public static void RemoveDashboards(OctaGridContext context, Guid workspaceId) =>
-        context.Dashboards.Where(d => d.WorkspaceId == workspaceId).ExecuteDelete();
 
     public static Printer Printer(Guid id, Guid workspaceId, string name, string connectorId = "x", bool enabled = true)
     {

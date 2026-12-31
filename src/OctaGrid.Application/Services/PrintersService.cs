@@ -92,6 +92,13 @@ public sealed class PrintersService
             job.Finish(PrintJobOutcome.Unknown, now, endObserved: false);
         }
 
+        var place = await _context.Places
+            .Include(p => p.Rows)
+            .Include(p => p.Printers)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.Printers.Any(x => x.PrinterId == printerId), cancellationToken);
+        place?.Take(printerId);
+
         printer.Remove();
         _context.Printers.Remove(printer);
         await _context.SaveChangesAsync(cancellationToken);

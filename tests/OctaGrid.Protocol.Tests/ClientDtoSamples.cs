@@ -1,10 +1,10 @@
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Agents;
-using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Permissions;
+using OctaGrid.Protocol.Places;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Workspaces;
@@ -27,9 +27,13 @@ internal static class ClientDtoSamples
         new CreateAgentRequest("Workshop"),
         new UpdateAgentRequest("Garage"),
         new AgentResponse(Id, "Workshop", AgentLifecycleState.Active, "og_ab12", 4) { Connection = AgentConnectionState.Online },
-        new CreateDashboardRequest("Farm", DashboardType.Layout),
-        new UpdateDashboardRequest("Farm 2"),
-        new DashboardResponse(Id, "Farm", DashboardType.Layout, IsDefault: true, 2),
+        new CreatePlaceRequest("Shelves", [3, 2]),
+        new UpdatePlaceRequest("Shelves 2", [new PlaceRowRequest(Id, 3), new PlaceRowRequest(null, 2)], Version: 4),
+        new PlaceRowRequest(Id, 3),
+        new PlaceResponse(Id, "Shelves", [new PlaceRowResponse(OtherId, 3)], [new PlacedPrinterResponse(Id, OtherId, 2)], 4),
+        new PlaceRowResponse(Id, 3),
+        new PlacedPrinterResponse(Id, OtherId, 2),
+        new PlacePrinterRequest(Id, OtherId, 2, OccupantId: Id),
         new ExtensionInfo(
             "acme.printer", "Acme printer", "1.2.0", "Acme", "connector", ExtensionSource.UserFolder, ExtensionState.Loaded,
             "Loaded.", ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files, CanUninstall: true, ActivePrinters: 2,

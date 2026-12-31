@@ -12,9 +12,9 @@ using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol;
 using OctaGrid.Protocol.AgentLink.Replies;
 using OctaGrid.Protocol.Agents;
-using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Permissions;
+using OctaGrid.Protocol.Places;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Workspaces;
@@ -106,11 +106,14 @@ public sealed class RoleEnforcementTests : IDisposable
         ["history.delete"] = (Permission.ManagePrintHistory, (s, u) => s.History.DeleteJobs(u, s.WorkspaceId, new DeletePrintJobsRequest([s.JobId]), None)),
         ["history.clear"] = (Permission.ManagePrintHistory, (s, u) => s.History.ClearHistory(u, s.WorkspaceId, None)),
 
-        ["dashboards.list"] = (Permission.View, (s, u) => s.Dashboards.GetList(u, s.WorkspaceId, None)),
-        ["dashboards.create"] = (Permission.ManageDashboards, (s, u) => s.Dashboards.Create(u, s.WorkspaceId, new CreateDashboardRequest("New", DashboardType.List), None)),
-        ["dashboards.update"] = (Permission.ManageDashboards, (s, u) => s.Dashboards.Update(u, s.DashboardId, new UpdateDashboardRequest("Renamed"), None)),
-        ["dashboards.set-default"] = (Permission.ManageDashboards, (s, u) => s.Dashboards.SetDefault(u, s.DashboardId, None)),
-        ["dashboards.delete"] = (Permission.ManageDashboards, (s, u) => s.Dashboards.Delete(u, s.DashboardId, None)),
+        ["places.list"] = (Permission.View, (s, u) => s.Places.GetList(u, s.WorkspaceId, None)),
+        ["places.create"] = (Permission.ManagePrinters, (s, u) => s.Places.Create(u, s.WorkspaceId, new CreatePlaceRequest("New", [1]), None)),
+        ["places.update"] = (Permission.ManagePrinters, (s, u) =>
+            s.Places.Update(u, s.Place.Id, new UpdatePlaceRequest("Renamed", [new PlaceRowRequest(s.Place.Rows[0].Id, 2)], s.Place.Version), None)),
+        ["places.delete"] = (Permission.ManagePrinters, (s, u) => s.Places.Delete(u, s.Place.Id, None)),
+        ["places.place-printer"] = (Permission.ManagePrinters, (s, u) =>
+            s.Places.PlacePrinter(u, s.PrinterId, new PlacePrinterRequest(s.Place.Id, s.Place.Rows[0].Id, 2, null), None)),
+        ["places.unplace-printer"] = (Permission.ManagePrinters, (s, u) => s.Places.UnplacePrinter(u, s.PrinterId, None)),
 
         ["agents.list"] = (Permission.View, (s, u) => s.Agents.GetList(u, s.WorkspaceId, None)),
         ["agents.create"] = (Permission.ManageAgents, (s, u) => s.Agents.Create(u, s.WorkspaceId, new CreateAgentRequest("New"), None)),
@@ -176,14 +179,7 @@ public sealed class RoleEnforcementTests : IDisposable
     {
         var (needs, run) = Actions[action];
         var printer = await _fixture.CreatePrinter();
-        Guid dashboardId;
-        await using (var setup = _fixture.NewContext())
-        {
-            // Two, so the second is neither the default nor the last one and can be changed or deleted.
-            var dashboards = new DashboardsService(setup, TestAccess.For(setup));
-            await dashboards.Create(_fixture.UserId, _fixture.WorkspaceId, new CreateDashboardRequest("First", DashboardType.List), None);
-            dashboardId = (await dashboards.Create(_fixture.UserId, _fixture.WorkspaceId, new CreateDashboardRequest("Second", DashboardType.List), None)).Id;
-        }
+        var place = await AddPlace(printer.Id);
 
         var files = await AddLibraryContent();
         var pictureId = await AddPicture();
@@ -208,7 +204,7 @@ public sealed class RoleEnforcementTests : IDisposable
         await using var context = _fixture.NewContext();
         var access = TestAccess.For(context);
         var commands = new PrinterCommandsService(access, new PrinterRouting(context, access), _fixture.Secrets(context), _fixture.Link, _fixture.Connectors, new PrintStartRecords(context));
-        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, dashboardId, _library.Service(context, printers: commands), files, _pictures.Store, pictureId, jobId), userId));
+        var thrown = await Record.ExceptionAsync(() => run(new Scene(_fixture, context, printer.Id, place, _library.Service(context, printers: commands), files, _pictures.Store, pictureId, jobId), userId));
 
         if (_policy.For(role).Contains(needs))
         {
@@ -219,6 +215,16 @@ public sealed class RoleEnforcementTests : IDisposable
             Assert.IsType<ForbiddenException>(thrown);
             Assert.Empty(_fixture.Link.Sent);
         }
+    }
+
+    // A place with the printer in the first of two positions.
+    private async Task<PlaceResponse> AddPlace(Guid printerId)
+    {
+        await using var context = _fixture.NewContext();
+        var places = new PlacesService(context, TestAccess.For(context));
+        var place = await places.Create(_fixture.UserId, _fixture.WorkspaceId, new CreatePlaceRequest("Bench", [2]), None);
+        await places.PlacePrinter(_fixture.UserId, printerId, new PlacePrinterRequest(place.Id, place.Rows[0].Id, 1, null), None);
+        return (await places.GetList(_fixture.UserId, _fixture.WorkspaceId, None)).Single();
     }
 
     // A picture of a print in the workspace, with its image stored.
@@ -265,7 +271,7 @@ public sealed class RoleEnforcementTests : IDisposable
             AgentLinkFixture fixture,
             OctaGridContext context,
             Guid printerId,
-            Guid dashboardId,
+            PlaceResponse place,
             LibraryService library,
             LibraryContent files,
             IPrintPictureStore pictures,
@@ -279,7 +285,7 @@ public sealed class RoleEnforcementTests : IDisposable
             AgentId = fixture.AgentId;
             PrinterId = printerId;
             PrinterVersion = context.Printers.Where(p => p.Id == printerId).Select(p => p.Version).Single();
-            DashboardId = dashboardId;
+            Place = place;
             Printers = fixture.Printers(context);
             ProfileFiles = fixture.ProfileFiles(context);
             var routing = new PrinterRouting(context, access);
@@ -287,7 +293,7 @@ public sealed class RoleEnforcementTests : IDisposable
             UserActions = fixture.ActionSettings(context, access);
             Watch = new PrinterWatchService(routing, fixture.Link, new PrinterWatchRegistry());
             Extensions = new ExtensionsService(access, fixture.Link);
-            Dashboards = new DashboardsService(context, access);
+            Places = new PlacesService(context, access);
             Agents = new AgentsService(context, access, fixture.Link);
             Workspaces = new WorkspacesService(context, access);
             History = new PrintHistoryService(context, access, pictures, Commands);
@@ -315,9 +321,9 @@ public sealed class RoleEnforcementTests : IDisposable
 
         public PrinterActionSettingsService UserActions { get; }
 
-        public Guid DashboardId { get; }
+        public PlaceResponse Place { get; }
 
-        public DashboardsService Dashboards { get; }
+        public PlacesService Places { get; }
 
         public ExtensionsService Extensions { get; }
 
