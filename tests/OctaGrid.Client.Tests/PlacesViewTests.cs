@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -596,6 +597,23 @@ public class PlacesViewTests
         page.Search = string.Empty;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(before, Visible<PrinterDashboardCard>(window));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(PlaceTileSize.Compact)]
+    [InlineData(PlaceTileSize.Comfortable)]
+    public Task The_dot_of_a_new_error_is_not_cut_off(PlaceTileSize size) => HeadlessUi.RunAsync(async () =>
+    {
+        var page = await RackAsync();
+        page.Places.TileSize = size;
+        At(page, "Rack A 1-1").Tile!.Item!.SetConditions([new PrinterCondition("e", PrinterSeverity.Error, "Jam") { Since = DateTimeOffset.UnixEpoch }]);
+        var window = Show(page);
+
+        var dot = Assert.Single(Visible<Ellipse>(window), e => e.Classes.Contains("unseen-dot"));
+
+        var clip = dot.GetTransformedBounds()!.Value;
+        Assert.True(clip.Clip.Contains(clip.Bounds.TransformToAABB(clip.Transform)), $"{clip.Bounds} is cut to {clip.Clip}");
         window.Close();
     });
 

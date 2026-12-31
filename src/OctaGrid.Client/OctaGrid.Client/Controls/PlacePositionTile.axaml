@@ -55,6 +55,7 @@
                                                 ToolTip.Tip="{Binding Name}" />
                                             <Ellipse
                                                 Grid.Column="1"
+                                                Margin="0"
                                                 VerticalAlignment="Center"
                                                 Classes="unseen-dot severity-error"
                                                 IsVisible="{Binding Item.HasUnseenError, FallbackValue=False}" />
