@@ -378,8 +378,8 @@ public class PlacesViewTests
         var permissions = new WorkspacePermissions(new ApplicationState(_settings) { SelectedWorkspace = workspace });
         var window = Show(Page(permissions));
 
-        Assert.Equal(mayManage, Visible<ToggleButton>(window).Any(b => b.Content is "Arrange"));
-        Assert.Equal(mayManage, Visible<Button>(window).Any(b => b.Content is "Add place"));
+        Assert.Equal(mayManage, Visible<ToggleButton>(window).Any(b => AutomationProperties.GetName(b) == "Arrange"));
+        Assert.Equal(mayManage, Visible<Button>(window).Any(b => AutomationProperties.GetName(b) == "Add place"));
         window.Close();
         return Task.CompletedTask;
     });
@@ -712,7 +712,10 @@ public class PlacesViewTests
         Assert.True(rows.Count >= 3);
         Assert.All(rows.SkipLast(1), right => Assert.Equal(edge, right, 1d));
         Assert.Equal(edge, Right(Visible<ComboBox>(window).Single()), 1d);
-        Assert.Equal(edge, Right(Visible<Button>(window).Single(b => b.Content is "Add place")), 1d);
+        var addPlace = Visible<Button>(window).Single(b => AutomationProperties.GetName(b) == "Add place");
+        var arrange = Visible<ToggleButton>(window).Single(b => AutomationProperties.GetName(b) == "Arrange");
+        Assert.Equal(edge, Right(addPlace), 1d);
+        Assert.Equal(addPlace.Bounds.Height, arrange.Bounds.Height);
         Assert.Equal(edge, Right(Visible<AttentionStrip>(window).Single()), 1d);
 
         // What is hidden inside a row takes no room either: the edit buttons of a place, the badges of unused states.

@@ -57,8 +57,25 @@
                     Grid.Column="2"
                     Classes="inline"
                     IsVisible="{Binding Permissions.CanManagePrinters}">
-                    <ToggleButton Content="Arrange" IsChecked="{Binding IsArranging}" />
-                    <Button Command="{Binding AddPlaceCommand}" Content="Add place" />
+                    <!--  The default button style covers only Button, so its values are repeated here.  -->
+                    <ToggleButton
+                        MinHeight="{DynamicResource ControlHeightMd}"
+                        Padding="{DynamicResource Padding.Button}"
+                        AutomationProperties.Name="Arrange"
+                        BorderBrush="{DynamicResource SubtleBorderBrush}"
+                        CornerRadius="{DynamicResource RadiusMd}"
+                        IsChecked="{Binding IsArranging}">
+                        <StackPanel Classes="inline">
+                            <iconify:IconifyPathIcon Width="16" Icon="{x:Static iconify:Fluent.TrayItemAdd20Regular}" />
+                            <TextBlock VerticalAlignment="Center" Text="Arrange" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <Button AutomationProperties.Name="Add place" Command="{Binding AddPlaceCommand}">
+                        <StackPanel Classes="inline">
+                            <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
+                            <TextBlock VerticalAlignment="Center" Text="Add place" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
 
@@ -140,10 +157,15 @@
                         IsVisible="{Binding HasNoPlaces}"
                         Message="A place can be a rack, a table or a stretch of floor. Add yours to see each printer where it stands.">
                         <Button
+                            AutomationProperties.Name="Add place"
                             Classes="primary"
                             Command="{Binding AddPlaceCommand}"
-                            Content="Add place"
-                            IsVisible="{Binding Permissions.CanManagePrinters}" />
+                            IsVisible="{Binding Permissions.CanManagePrinters}">
+                            <StackPanel Classes="inline">
+                                <iconify:IconifyPathIcon Width="12" Icon="{x:Static iconify:Fluent.Add20Regular}" />
+                                <TextBlock VerticalAlignment="Center" Text="Add place" />
+                            </StackPanel>
+                        </Button>
                     </controls:EmptyState>
 
                     <Border
