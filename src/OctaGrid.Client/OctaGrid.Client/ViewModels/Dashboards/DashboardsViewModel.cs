@@ -32,6 +32,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     private readonly PrinterWatcher? _watcher;
     private readonly Dictionary<Guid, SeenConditions> _seenConditions = [];
     private List<PrinterDashboardCardViewModel> _allPrinters = [];
+    private IReadOnlyList<string> _disabledConnectorIds = [];
     private bool _isStale = true;
     private bool _isUpdatingFilters;
     private bool _isUpdatingView;
@@ -84,10 +85,18 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         _notifications = notifications;
         _appState = appState;
         _logger = logger;
-        View = settings.ClientSettings.DashboardView ?? DashboardViewKind.Cards;
         Places = new PlacesViewModel(
             placesClient, settings, _loggerFactory.CreateLogger<PlacesViewModel>(), Permissions, notifications, time);
         Places.Arranged += (_, _) => ApplyFilter();
+        Places.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlacesViewModel.HasNoPlaces))
+            {
+                OnPropertyChanged(nameof(IsPlacesVisible));
+                OnPropertyChanged(nameof(IsNoPrintersHintVisible));
+            }
+        };
+        View = settings.ClientSettings.DashboardView ?? DashboardViewKind.Cards;
         _appState.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ApplicationState.SelectedWorkspace) && _appState.SelectedWorkspace is not null)
@@ -111,7 +120,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         _logger.LogDebug("DashboardsViewModel initialized");
     }
 
-    /// <summary>The connector choices: all printers, then each connector that has a printer on the dashboard.</summary>
+    /// <summary>The connector choices: all printers, then each connector that has a printer in the view that is shown.</summary>
     [ObservableProperty]
     public partial ObservableCollection<ConnectorFilterOption> ConnectorOptions { get; set; } = [ConnectorFilterOption.All];
 
@@ -119,7 +128,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     /// <summary>How the printers are shown; remembered on this device once the user chose.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCardsView), nameof(IsPlacesVisible), nameof(IsDisabledHintVisible), nameof(CanFilter), nameof(IsFilterHintVisible))]
+    [NotifyPropertyChangedFor(nameof(IsCardsView), nameof(IsPlacesVisible), nameof(IsNoPrintersHintVisible), nameof(IsDisabledHintVisible), nameof(CanFilter), nameof(IsFilterHintVisible))]
     public partial DashboardViewKind View { get; set; }
 
     public bool IsCardsView => View == DashboardViewKind.Cards;
@@ -127,7 +136,10 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The printers where they stand.</summary>
     public PlacesViewModel Places { get; }
 
-    public bool IsPlacesVisible => !IsCardsView && !HasNoPrinters && !HasError;
+    /// <summary>Without printers, places can still be changed and deleted, and a failure to read them still shows.</summary>
+    public bool IsPlacesVisible => !IsCardsView && !HasError && !(HasNoPrinters && Places.HasNoPlaces);
+
+    public bool IsNoPrintersHintVisible => HasNoPrinters && !IsPlacesVisible;
 
     /// <summary>The cards are of enabled printers only; the places show disabled ones too.</summary>
     public bool IsDisabledHintVisible => IsCardsView && HasOnlyDisabledPrinters;
@@ -142,7 +154,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     /// <summary>Why the last load failed, when that left no cards to show; null otherwise.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError), nameof(IsPlacesVisible))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(IsPlacesVisible), nameof(IsNoPrintersHintVisible))]
     public partial string? ErrorMessage { get; private set; }
 
     public bool HasError => ErrorMessage is not null;
@@ -152,7 +164,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     /// does not show while the printers load or when loading them failed.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPlacesVisible), nameof(CanFilter))]
+    [NotifyPropertyChangedFor(nameof(IsPlacesVisible), nameof(IsNoPrintersHintVisible), nameof(CanFilter))]
     public partial bool HasNoPrinters { get; set; }
 
     /// <summary>True when the last load found printers in the workspace, but none of them enabled.</summary>
@@ -232,6 +244,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         var options = new List<ConnectorFilterOption> { ConnectorFilterOption.All };
         options.AddRange(_allPrinters
             .Select(p => p.Item.ConnectorId)
+            .Concat(IsCardsView ? [] : _disabledConnectorIds)
             .Distinct()
             .Select(id => new ConnectorFilterOption(id, names.GetValueOrDefault(id, id)))
             .OrderBy(o => o.DisplayName, StringComparer.CurrentCultureIgnoreCase));
@@ -289,6 +302,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             {
                 // Nothing of the other workspace may stay on the page, also when this load fails.
                 Places.Reset(workspaceId);
+                _disabledConnectorIds = [];
                 HasNoPrinters = false;
                 HasOnlyDisabledPrinters = false;
                 ErrorMessage = null;
@@ -366,6 +380,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             }
 
             _allPrinters = cards;
+            _disabledConnectorIds = allPrinters.Where(p => !p.Enabled).Select(p => p.ConnectorId).ToList();
 
             HasNoPrinters = allPrinters.Count == 0;
             HasOnlyDisabledPrinters = allPrinters.Count > 0 && printers.Count == 0;
@@ -375,7 +390,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             BuildConnectorOptions();
             ApplyFilter();
             await Places.LoadAsync(cancellationToken);
-            ShowPlacesOnceThereAreSome();
+            ChooseView();
             ApplyFilter();
             _logger.LogInformation("Loaded {Count} printers for workspace {WorkspaceId}", printers.Count, workspaceId);
         }
@@ -472,20 +487,23 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     partial void OnViewChanged(DashboardViewKind value)
     {
+        BuildConnectorOptions();
+        ApplyFilter();
         if (!_isUpdatingView && _settings.ClientSettings.DashboardView != value)
         {
-            ApplyFilter();
             _settings.StartUpdate(s => s with { DashboardView = value }, _logger);
         }
     }
 
-    // Someone who arranged the printers wants to see that; the user's own choice always wins.
-    private void ShowPlacesOnceThereAreSome()
+    // Someone who arranged the printers wants to see that, and someone without printers how to add one; the user's own
+    // choice always wins.
+    private void ChooseView()
     {
-        if (_settings.ClientSettings.DashboardView is null && Places.HasPlaces)
+        // Neither is true when the places could not be read; the view then stays as it is.
+        if (_settings.ClientSettings.DashboardView is null && (Places.HasPlaces || Places.HasNoPlaces))
         {
             _isUpdatingView = true;
-            View = DashboardViewKind.Places;
+            View = Places.HasPlaces && !HasNoPrinters ? DashboardViewKind.Places : DashboardViewKind.Cards;
             _isUpdatingView = false;
         }
     }

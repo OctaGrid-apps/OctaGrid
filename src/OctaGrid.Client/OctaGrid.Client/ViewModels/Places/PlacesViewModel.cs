@@ -85,6 +85,10 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
 
     public bool HasError => ErrorMessage is not null;
 
+    /// <summary>The last read failed, so the places that are shown may be outdated.</summary>
+    [ObservableProperty]
+    public partial bool IsOutdated { get; private set; }
+
     /// <summary>True when printers exist but none matches the dashboard's filters.</summary>
     [ObservableProperty]
     public partial bool IsFilterDimmingAll { get; private set; }
@@ -129,6 +133,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         Picked = null;
         OpenCard = null;
         ErrorMessage = null;
+        IsOutdated = false;
         HasNoPlaces = false;
         ShowPrinters([], []);
     }
@@ -153,6 +158,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
 
             _places = places;
             ErrorMessage = null;
+            IsOutdated = false;
             HasNoPlaces = places.Count == 0;
             if (HasNoPlaces)
             {
@@ -164,7 +170,16 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Failed to load the places of workspace {WorkspaceId}", workspaceId);
-            if (read == _reads && Places.Count == 0)
+            if (read != _reads)
+            {
+                return;
+            }
+
+            if (HasPlaces)
+            {
+                IsOutdated = true;
+            }
+            else
             {
                 HasNoPlaces = false;
                 ErrorMessage = ex is AppException ? ex.Message : "The places could not be loaded.";

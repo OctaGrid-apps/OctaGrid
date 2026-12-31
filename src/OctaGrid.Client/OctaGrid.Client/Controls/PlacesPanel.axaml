@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="OctaGrid.Client.Controls.PlacesPanel"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -62,34 +62,56 @@
                 </StackPanel>
             </Grid>
 
-            <Border
-                Grid.Row="1"
-                Background="{DynamicResource TileBackground}"
-                Classes="tile"
-                IsVisible="{Binding IsArranging}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.CardContent}">
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        AutomationProperties.LiveSetting="Polite"
-                        Classes="body"
-                        Text="{Binding ArrangeHint}"
-                        TextWrapping="Wrap" />
-                    <StackPanel Grid.Column="1" Classes="inline">
+            <StackPanel Grid.Row="1" Classes="card-content">
+                <Border
+                    Background="{DynamicResource TileBackground}"
+                    Classes="tile"
+                    IsVisible="{Binding IsOutdated}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.CardContent}">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            AutomationProperties.LiveSetting="Assertive"
+                            Classes="body"
+                            Foreground="{DynamicResource Severity.Warning.Foreground}"
+                            Text="The places could not be refreshed, so printers may stand somewhere else by now."
+                            TextWrapping="Wrap" />
                         <Button
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
                             Classes="small"
-                            Click="OnMoveButtonClick"
-                            Command="{Binding TakeOutCommand}"
-                            Content="Take out of its place"
-                            IsVisible="{Binding CanTakeOut}" />
-                        <Button
-                            Classes="small"
-                            Click="OnMoveButtonClick"
-                            Command="{Binding CancelMoveCommand}"
-                            Content="Cancel move"
-                            IsVisible="{Binding Picked, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    </StackPanel>
-                </Grid>
-            </Border>
+                            Command="{Binding RetryCommand}"
+                            Content="Try again" />
+                    </Grid>
+                </Border>
+
+                <Border
+                    Background="{DynamicResource TileBackground}"
+                    Classes="tile"
+                    IsVisible="{Binding IsArranging}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.CardContent}">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            AutomationProperties.LiveSetting="Polite"
+                            Classes="body"
+                            Text="{Binding ArrangeHint}"
+                            TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" Classes="inline">
+                            <Button
+                                Classes="small"
+                                Click="OnMoveButtonClick"
+                                Command="{Binding TakeOutCommand}"
+                                Content="Take out of its place"
+                                IsVisible="{Binding CanTakeOut}" />
+                            <Button
+                                Classes="small"
+                                Click="OnMoveButtonClick"
+                                Command="{Binding CancelMoveCommand}"
+                                Content="Cancel move"
+                                IsVisible="{Binding Picked, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
 
             <ScrollViewer Grid.Row="2" Padding="{DynamicResource Padding.ScrollGutter}">
                 <StackPanel Classes="card-content">

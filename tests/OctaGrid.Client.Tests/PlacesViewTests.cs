@@ -617,6 +617,140 @@ public class PlacesViewTests
         window.Close();
     });
 
+    [Fact]
+    public Task Places_stay_manageable_without_printers() => HeadlessUi.RunAsync(async () =>
+    {
+        _client.Add("Rack A", 2);
+        _printers.Printers.Clear();
+        var page = Page();
+        await page.LoadDataCommand.ExecuteAsync(null);
+        Assert.Equal(DashboardViewKind.Cards, page.View);
+        var window = Show(page);
+
+        page.View = DashboardViewKind.Places;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(Visible<PlacesPanel>(window));
+        Assert.DoesNotContain(Visible<EmptyState>(window), e => e.Title == "No printers yet");
+
+        page.View = DashboardViewKind.Cards;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(Visible<PlacesPanel>(window));
+        Assert.Contains(Visible<EmptyState>(window), e => e.Title == "No printers yet");
+
+        page.View = DashboardViewKind.Places;
+        _client.Places.Clear();
+        await page.Places.LoadAsync(TestContext.Current.CancellationToken);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(Visible<PlacesPanel>(window));
+        Assert.Contains(Visible<EmptyState>(window), e => e.Title == "No printers yet");
+        window.Close();
+    });
+
+    [Fact]
+    public Task Places_that_cannot_be_read_are_not_reported_as_missing_printers() => HeadlessUi.RunAsync(async () =>
+    {
+        await _settings.UpdateAsync(s => s with { DashboardView = DashboardViewKind.Places });
+        _printers.Printers.Clear();
+        _client.ListFails = new AgentUnavailableException(Guid.NewGuid(), "The server cannot be reached.");
+        var page = Page();
+        await page.LoadDataCommand.ExecuteAsync(null);
+        var window = Show(page);
+
+        Assert.Equal("The places could not be loaded", Assert.Single(Visible<EmptyState>(window)).Title);
+        window.Close();
+    });
+
+    [Fact]
+    public async Task An_automatic_view_stays_when_the_places_cannot_be_read()
+    {
+        var page = await RackAsync();
+        Assert.Equal(DashboardViewKind.Places, page.View);
+
+        _client.ListFails = new AgentUnavailableException(Guid.NewGuid(), "The server cannot be reached.");
+        await page.LoadDataCommand.ExecuteAsync(null);
+
+        Assert.Equal(DashboardViewKind.Places, page.View);
+    }
+
+    [Fact]
+    public Task The_places_follow_the_toolbar_without_a_gap_for_hidden_notices() => HeadlessUi.RunAsync(async () =>
+    {
+        var page = await RackAsync();
+        var window = Show(page);
+        var panel = Visible<PlacesPanel>(window).Single();
+        var toolbar = Visible<ListBox>(panel).Single(l => AutomationProperties.GetName(l) == "Tile size");
+        var places = Visible<ScrollViewer>(panel).First(v => v.Content is StackPanel);
+
+        var gap = places.TranslatePoint(default, panel)!.Value.Y - toolbar.TranslatePoint(new Point(0, toolbar.Bounds.Height), panel)!.Value.Y;
+
+        Assert.InRange(gap, 0, 24);
+        window.Close();
+    });
+
+    [Fact]
+    public async Task Places_can_be_filtered_by_the_connector_of_a_disabled_printer()
+    {
+        _client.Add("Rack A", 2);
+        _printers.Printers[2] = _printers.Printers[2] with { Enabled = false };
+        var page = Page();
+        await page.LoadDataCommand.ExecuteAsync(null);
+        Assert.Equal(DashboardViewKind.Places, page.View);
+
+        page.SelectedConnector = page.ConnectorOptions.Single(o => o.ConnectorId == "moonraker");
+        Assert.Equal(["C"], page.Places.Unplaced.Where(p => !p.Tile!.IsDimmed).Select(p => p.Tile!.Name));
+
+        // The cards show no disabled printers, so there the connector is no choice and everything shows.
+        page.View = DashboardViewKind.Cards;
+        Assert.DoesNotContain(page.ConnectorOptions, o => o.ConnectorId == "moonraker");
+        Assert.Equal(["A", "B"], page.Printers.Select(p => p.Item.Name));
+
+        page.View = DashboardViewKind.Places;
+        Assert.Equal("moonraker", page.SelectedConnector.ConnectorId);
+    }
+
+    [Fact]
+    public async Task A_workspace_without_places_shows_its_cards_after_one_with_places()
+    {
+        _client.Add("Rack A", 2);
+        var state = new ApplicationState(_settings) { SelectedWorkspace = new Workspace { Id = _workspaceId, Name = "Farm" } };
+        var page = new DashboardsViewModel(
+            _client, _printers, state, new DesignPrinterCommandsClient(), new ByteArrayImageCache(), _settings);
+        await page.LoadDataCommand.ExecuteAsync(null);
+        Assert.Equal(DashboardViewKind.Places, page.View);
+
+        _client.Places.Clear();
+        state.SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Other" };
+        await page.LoadDataCommand.ExecutionTask!;
+
+        Assert.Equal(DashboardViewKind.Cards, page.View);
+        Assert.Null(_settings.ClientSettings.DashboardView);
+    }
+
+    [Fact]
+    public Task Places_that_could_not_be_refreshed_stay_with_a_warning() => HeadlessUi.RunAsync(async () =>
+    {
+        var page = await RackAsync();
+        var window = Show(page);
+        Assert.Empty(RetryButtons());
+
+        _client.ListFails = new AgentUnavailableException(Guid.NewGuid(), "The server cannot be reached.");
+        page.Places.IsArranging = true;
+        await page.Places.Unplaced[0].ActivateCommand.ExecuteAsync(null);
+        await At(page, "Rack A 1-2").ActivateCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(_client.Moves);
+        Assert.Equal("A", At(page, "Rack A 1-1").Tile?.Name);
+        var retry = Assert.Single(RetryButtons());
+
+        _client.ListFails = null;
+        PressEnter(window, retry);
+        Assert.Empty(RetryButtons());
+        Assert.Equal("C", At(page, "Rack A 1-2").Tile?.Name);
+        window.Close();
+
+        IEnumerable<Button> RetryButtons() => Visible<Button>(window).Where(b => b.Content as string == "Try again");
+    });
+
     private static void PressEnter(Window window, Button button)
     {
         Assert.True(button.Focus());

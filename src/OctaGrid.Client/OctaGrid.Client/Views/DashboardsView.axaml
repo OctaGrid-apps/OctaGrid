@@ -152,7 +152,7 @@
                 Title="No printers yet"
                 Grid.Row="2"
                 Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
-                IsVisible="{Binding HasNoPrinters}"
+                IsVisible="{Binding IsNoPrintersHintVisible}"
                 Message="Add a printer to see its status and print progress here.">
                 <Button
                     Classes="primary"
