@@ -6,11 +6,11 @@ using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.AgentLink.Notifications;
 using OctaGrid.Protocol.AgentLink.Requests;
 using OctaGrid.Protocol.Agents;
-using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Messaging;
 using OctaGrid.Protocol.Permissions;
+using OctaGrid.Protocol.Places;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Workspaces;
@@ -33,12 +33,12 @@ public sealed class WireEnumTests
         [typeof(AgentLifecycleState)] = AgentLifecycleState.Unknown,
         [typeof(ChangeKind)] = ChangeKind.Upserted,
         [typeof(ConnectorCapabilities)] = ConnectorCapabilities.None,
-        [typeof(DashboardType)] = DashboardType.List,
         [typeof(ExtensionSource)] = ExtensionSource.UserFolder,
         [typeof(ExtensionState)] = ExtensionState.Failed,
         [typeof(LibraryFileFormat)] = LibraryFileFormat.ProjectThreeMf,
         [typeof(MotionAxis)] = null,
         [typeof(Permission)] = null,
+        [typeof(PlaceKind)] = PlaceKind.Table,
         [typeof(PrinterActionDanger)] = PrinterActionDanger.High,
         [typeof(PrinterActionKind)] = PrinterActionKind.Button,
         [typeof(PrinterActionSource)] = PrinterActionSource.Discovered,

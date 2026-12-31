@@ -537,37 +537,6 @@ OctaGrid.Protocol.Agents.UpdateAgentRequest.Name.get -> string!
 OctaGrid.Protocol.Agents.UpdateAgentRequest.Name.init -> void
 OctaGrid.Protocol.Agents.UpdateAgentRequest.UpdateAgentRequest(OctaGrid.Protocol.Agents.UpdateAgentRequest! original) -> void
 OctaGrid.Protocol.Agents.UpdateAgentRequest.UpdateAgentRequest(string! Name) -> void
-OctaGrid.Protocol.Dashboards.CreateDashboardRequest
-OctaGrid.Protocol.Dashboards.CreateDashboardRequest.CreateDashboardRequest(OctaGrid.Protocol.Dashboards.CreateDashboardRequest! original) -> void
-OctaGrid.Protocol.Dashboards.CreateDashboardRequest.CreateDashboardRequest(string! Name, OctaGrid.Protocol.Dashboards.DashboardType Type) -> void
-OctaGrid.Protocol.Dashboards.CreateDashboardRequest.Deconstruct(out string! Name, out OctaGrid.Protocol.Dashboards.DashboardType Type) -> void
-OctaGrid.Protocol.Dashboards.CreateDashboardRequest.Name.get -> string!
-OctaGrid.Protocol.Dashboards.CreateDashboardRequest.Name.init -> void
-OctaGrid.Protocol.Dashboards.CreateDashboardRequest.Type.get -> OctaGrid.Protocol.Dashboards.DashboardType
-OctaGrid.Protocol.Dashboards.CreateDashboardRequest.Type.init -> void
-OctaGrid.Protocol.Dashboards.DashboardResponse
-OctaGrid.Protocol.Dashboards.DashboardResponse.DashboardResponse(OctaGrid.Protocol.Dashboards.DashboardResponse! original) -> void
-OctaGrid.Protocol.Dashboards.DashboardResponse.DashboardResponse(System.Guid Id, string! Name, OctaGrid.Protocol.Dashboards.DashboardType Type, bool IsDefault, long Version) -> void
-OctaGrid.Protocol.Dashboards.DashboardResponse.Deconstruct(out System.Guid Id, out string! Name, out OctaGrid.Protocol.Dashboards.DashboardType Type, out bool IsDefault, out long Version) -> void
-OctaGrid.Protocol.Dashboards.DashboardResponse.Id.get -> System.Guid
-OctaGrid.Protocol.Dashboards.DashboardResponse.Id.init -> void
-OctaGrid.Protocol.Dashboards.DashboardResponse.IsDefault.get -> bool
-OctaGrid.Protocol.Dashboards.DashboardResponse.IsDefault.init -> void
-OctaGrid.Protocol.Dashboards.DashboardResponse.Name.get -> string!
-OctaGrid.Protocol.Dashboards.DashboardResponse.Name.init -> void
-OctaGrid.Protocol.Dashboards.DashboardResponse.Type.get -> OctaGrid.Protocol.Dashboards.DashboardType
-OctaGrid.Protocol.Dashboards.DashboardResponse.Type.init -> void
-OctaGrid.Protocol.Dashboards.DashboardResponse.Version.get -> long
-OctaGrid.Protocol.Dashboards.DashboardResponse.Version.init -> void
-OctaGrid.Protocol.Dashboards.DashboardType
-OctaGrid.Protocol.Dashboards.DashboardType.Layout = 1 -> OctaGrid.Protocol.Dashboards.DashboardType
-OctaGrid.Protocol.Dashboards.DashboardType.List = 0 -> OctaGrid.Protocol.Dashboards.DashboardType
-OctaGrid.Protocol.Dashboards.UpdateDashboardRequest
-OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.Deconstruct(out string! Name) -> void
-OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.Name.get -> string!
-OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.Name.init -> void
-OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.UpdateDashboardRequest(OctaGrid.Protocol.Dashboards.UpdateDashboardRequest! original) -> void
-OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.UpdateDashboardRequest(string! Name) -> void
 OctaGrid.Protocol.Extensions.ExtensionInfo
 OctaGrid.Protocol.Extensions.ExtensionInfo.<Clone>$() -> OctaGrid.Protocol.Extensions.ExtensionInfo!
 OctaGrid.Protocol.Extensions.ExtensionInfo.ActivePrinters.get -> int
@@ -806,14 +775,13 @@ OctaGrid.Protocol.Messaging.TelemetrySample.Time.get -> System.DateTimeOffset
 OctaGrid.Protocol.Messaging.TelemetrySample.Time.init -> void
 OctaGrid.Protocol.Permissions.Permission
 OctaGrid.Protocol.Permissions.Permission.ControlPrint = 1 -> OctaGrid.Protocol.Permissions.Permission
-OctaGrid.Protocol.Permissions.Permission.ManageAgents = 6 -> OctaGrid.Protocol.Permissions.Permission
-OctaGrid.Protocol.Permissions.Permission.ManageDashboards = 5 -> OctaGrid.Protocol.Permissions.Permission
-OctaGrid.Protocol.Permissions.Permission.ManageExtensions = 7 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.Permissions.Permission.ManageAgents = 5 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.Permissions.Permission.ManageExtensions = 6 -> OctaGrid.Protocol.Permissions.Permission
 OctaGrid.Protocol.Permissions.Permission.ManageFiles = 2 -> OctaGrid.Protocol.Permissions.Permission
-OctaGrid.Protocol.Permissions.Permission.ManageMembers = 9 -> OctaGrid.Protocol.Permissions.Permission
-OctaGrid.Protocol.Permissions.Permission.ManagePrintHistory = 10 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.Permissions.Permission.ManageMembers = 8 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.Permissions.Permission.ManagePrintHistory = 9 -> OctaGrid.Protocol.Permissions.Permission
 OctaGrid.Protocol.Permissions.Permission.ManagePrinters = 4 -> OctaGrid.Protocol.Permissions.Permission
-OctaGrid.Protocol.Permissions.Permission.ManageWorkspace = 8 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.Permissions.Permission.ManageWorkspace = 7 -> OctaGrid.Protocol.Permissions.Permission
 OctaGrid.Protocol.Permissions.Permission.SendCommands = 3 -> OctaGrid.Protocol.Permissions.Permission
 OctaGrid.Protocol.Permissions.Permission.View = 0 -> OctaGrid.Protocol.Permissions.Permission
 OctaGrid.Protocol.PrintHistory.DeletePrintJobsRequest
@@ -1157,7 +1125,6 @@ abstract OctaGrid.Protocol.AgentLink.AgentRequest.<Clone>$() -> OctaGrid.Protoco
 const OctaGrid.Protocol.AgentLink.AgentProtocol.Version = 1 -> int
 const OctaGrid.Protocol.AgentLink.Notifications.PrintSummary.MaxFailureMessageLength = 500 -> int
 const OctaGrid.Protocol.Messaging.EntityTypes.Agent = "agent" -> string!
-const OctaGrid.Protocol.Messaging.EntityTypes.Dashboard = "dashboard" -> string!
 const OctaGrid.Protocol.Messaging.EntityTypes.Library = "library" -> string!
 const OctaGrid.Protocol.Messaging.EntityTypes.LibraryFile = "library-file" -> string!
 const OctaGrid.Protocol.Messaging.EntityTypes.PrintJob = "print-job" -> string!
@@ -1434,15 +1401,6 @@ override OctaGrid.Protocol.Agents.CreateAgentRequest.ToString() -> string!
 override OctaGrid.Protocol.Agents.UpdateAgentRequest.Equals(object? obj) -> bool
 override OctaGrid.Protocol.Agents.UpdateAgentRequest.GetHashCode() -> int
 override OctaGrid.Protocol.Agents.UpdateAgentRequest.ToString() -> string!
-override OctaGrid.Protocol.Dashboards.CreateDashboardRequest.Equals(object? obj) -> bool
-override OctaGrid.Protocol.Dashboards.CreateDashboardRequest.GetHashCode() -> int
-override OctaGrid.Protocol.Dashboards.CreateDashboardRequest.ToString() -> string!
-override OctaGrid.Protocol.Dashboards.DashboardResponse.Equals(object? obj) -> bool
-override OctaGrid.Protocol.Dashboards.DashboardResponse.GetHashCode() -> int
-override OctaGrid.Protocol.Dashboards.DashboardResponse.ToString() -> string!
-override OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.Equals(object? obj) -> bool
-override OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.GetHashCode() -> int
-override OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.ToString() -> string!
 override OctaGrid.Protocol.Extensions.ExtensionInfo.Equals(object? obj) -> bool
 override OctaGrid.Protocol.Extensions.ExtensionInfo.GetHashCode() -> int
 override OctaGrid.Protocol.Extensions.ExtensionInfo.ToString() -> string!
@@ -1753,12 +1711,6 @@ static OctaGrid.Protocol.Agents.CreateAgentRequest.operator !=(OctaGrid.Protocol
 static OctaGrid.Protocol.Agents.CreateAgentRequest.operator ==(OctaGrid.Protocol.Agents.CreateAgentRequest? left, OctaGrid.Protocol.Agents.CreateAgentRequest? right) -> bool
 static OctaGrid.Protocol.Agents.UpdateAgentRequest.operator !=(OctaGrid.Protocol.Agents.UpdateAgentRequest? left, OctaGrid.Protocol.Agents.UpdateAgentRequest? right) -> bool
 static OctaGrid.Protocol.Agents.UpdateAgentRequest.operator ==(OctaGrid.Protocol.Agents.UpdateAgentRequest? left, OctaGrid.Protocol.Agents.UpdateAgentRequest? right) -> bool
-static OctaGrid.Protocol.Dashboards.CreateDashboardRequest.operator !=(OctaGrid.Protocol.Dashboards.CreateDashboardRequest? left, OctaGrid.Protocol.Dashboards.CreateDashboardRequest? right) -> bool
-static OctaGrid.Protocol.Dashboards.CreateDashboardRequest.operator ==(OctaGrid.Protocol.Dashboards.CreateDashboardRequest? left, OctaGrid.Protocol.Dashboards.CreateDashboardRequest? right) -> bool
-static OctaGrid.Protocol.Dashboards.DashboardResponse.operator !=(OctaGrid.Protocol.Dashboards.DashboardResponse? left, OctaGrid.Protocol.Dashboards.DashboardResponse? right) -> bool
-static OctaGrid.Protocol.Dashboards.DashboardResponse.operator ==(OctaGrid.Protocol.Dashboards.DashboardResponse? left, OctaGrid.Protocol.Dashboards.DashboardResponse? right) -> bool
-static OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.operator !=(OctaGrid.Protocol.Dashboards.UpdateDashboardRequest? left, OctaGrid.Protocol.Dashboards.UpdateDashboardRequest? right) -> bool
-static OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.operator ==(OctaGrid.Protocol.Dashboards.UpdateDashboardRequest? left, OctaGrid.Protocol.Dashboards.UpdateDashboardRequest? right) -> bool
 static OctaGrid.Protocol.Extensions.ExtensionInfo.operator !=(OctaGrid.Protocol.Extensions.ExtensionInfo? left, OctaGrid.Protocol.Extensions.ExtensionInfo? right) -> bool
 static OctaGrid.Protocol.Extensions.ExtensionInfo.operator ==(OctaGrid.Protocol.Extensions.ExtensionInfo? left, OctaGrid.Protocol.Extensions.ExtensionInfo? right) -> bool
 static OctaGrid.Protocol.Extensions.ExtensionInstallResult.Fail(string! message, string? extensionId = null) -> OctaGrid.Protocol.Extensions.ExtensionInstallResult!
@@ -1859,18 +1811,6 @@ virtual OctaGrid.Protocol.Agents.UpdateAgentRequest.<Clone>$() -> OctaGrid.Proto
 virtual OctaGrid.Protocol.Agents.UpdateAgentRequest.EqualityContract.get -> System.Type!
 virtual OctaGrid.Protocol.Agents.UpdateAgentRequest.Equals(OctaGrid.Protocol.Agents.UpdateAgentRequest? other) -> bool
 virtual OctaGrid.Protocol.Agents.UpdateAgentRequest.PrintMembers(System.Text.StringBuilder! builder) -> bool
-virtual OctaGrid.Protocol.Dashboards.CreateDashboardRequest.<Clone>$() -> OctaGrid.Protocol.Dashboards.CreateDashboardRequest!
-virtual OctaGrid.Protocol.Dashboards.CreateDashboardRequest.EqualityContract.get -> System.Type!
-virtual OctaGrid.Protocol.Dashboards.CreateDashboardRequest.Equals(OctaGrid.Protocol.Dashboards.CreateDashboardRequest? other) -> bool
-virtual OctaGrid.Protocol.Dashboards.CreateDashboardRequest.PrintMembers(System.Text.StringBuilder! builder) -> bool
-virtual OctaGrid.Protocol.Dashboards.DashboardResponse.<Clone>$() -> OctaGrid.Protocol.Dashboards.DashboardResponse!
-virtual OctaGrid.Protocol.Dashboards.DashboardResponse.EqualityContract.get -> System.Type!
-virtual OctaGrid.Protocol.Dashboards.DashboardResponse.Equals(OctaGrid.Protocol.Dashboards.DashboardResponse? other) -> bool
-virtual OctaGrid.Protocol.Dashboards.DashboardResponse.PrintMembers(System.Text.StringBuilder! builder) -> bool
-virtual OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.<Clone>$() -> OctaGrid.Protocol.Dashboards.UpdateDashboardRequest!
-virtual OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.EqualityContract.get -> System.Type!
-virtual OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.Equals(OctaGrid.Protocol.Dashboards.UpdateDashboardRequest? other) -> bool
-virtual OctaGrid.Protocol.Dashboards.UpdateDashboardRequest.PrintMembers(System.Text.StringBuilder! builder) -> bool
 virtual OctaGrid.Protocol.Messaging.AgentConnectorsChanged.<Clone>$() -> OctaGrid.Protocol.Messaging.AgentConnectorsChanged!
 virtual OctaGrid.Protocol.Messaging.AgentConnectorsChanged.EqualityContract.get -> System.Type!
 virtual OctaGrid.Protocol.Messaging.AgentConnectorsChanged.Equals(OctaGrid.Protocol.Messaging.AgentConnectorsChanged? other) -> bool
@@ -1962,7 +1902,7 @@ OctaGrid.Protocol.Messaging.EntityChanged.PrinterId.get -> System.Guid?
 OctaGrid.Protocol.Messaging.EntityChanged.PrinterId.init -> void
 OctaGrid.Protocol.Messaging.PrinterEvent.State.get -> OctaGrid.Extensions.Models.UniversalPrinterState?
 OctaGrid.Protocol.Messaging.PrinterEvent.State.init -> void
-OctaGrid.Protocol.Permissions.Permission.ExportPrinterSecrets = 11 -> OctaGrid.Protocol.Permissions.Permission
+OctaGrid.Protocol.Permissions.Permission.ExportPrinterSecrets = 10 -> OctaGrid.Protocol.Permissions.Permission
 OctaGrid.Protocol.Permissions.PrinterActionPermissions
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest
 OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest.<Clone>$() -> OctaGrid.Protocol.Printers.ExportPrinterProfilesRequest!

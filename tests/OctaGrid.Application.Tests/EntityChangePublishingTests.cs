@@ -6,6 +6,8 @@ using OctaGrid.Application.Secrets;
 using OctaGrid.Application.Services;
 using OctaGrid.Application.Telemetry;
 using OctaGrid.Protocol.Messaging;
+using OctaGrid.Protocol.Places;
+using PlaceKind = OctaGrid.Protocol.Places.PlaceKind;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.Workspaces;
 
@@ -35,6 +37,7 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         services.AddSingleton(_fixture.Connectors);
         services.AddScoped<DeclaredSecrets>();
         services.AddScoped<PrintersService>();
+        services.AddScoped<PlacesService>();
         services.AddScoped<WorkspacesService>();
         services.AddSingleton<OutboxDispatcher>();
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
@@ -65,6 +68,37 @@ public sealed class EntityChangePublishingTests : IAsyncDisposable
         _fixture.WorkspaceId,
         new CreatePrinterRequest("Voron", "octagrid.moonraker", new Dictionary<string, string> { ["url"] = "10.0.0.1" }, new Dictionary<string, string>(), true),
         CancellationToken.None));
+
+    [Fact]
+    public async Task A_places_changes_and_removal_are_published_with_their_saved_versions()
+    {
+        var printer = await CreatePrinter();
+        var place = await Call(sp => sp.GetRequiredService<PlacesService>().Create(
+            _fixture.UserId, _fixture.WorkspaceId, new CreatePlaceRequest("Bench", PlaceKind.Table, [2]), CancellationToken.None));
+        var row = place.Rows[0].Id;
+
+        await Call(sp => sp.GetRequiredService<PlacesService>().PlacePrinter(
+            _fixture.UserId, printer.Id, new PlacePrinterRequest(place.Id, row, 1, null), CancellationToken.None));
+        await Call(sp => sp.GetRequiredService<PlacesService>().UnplacePrinter(_fixture.UserId, printer.Id, CancellationToken.None));
+        await Call(sp => sp.GetRequiredService<PlacesService>().PlacePrinter(
+            _fixture.UserId, printer.Id, new PlacePrinterRequest(place.Id, row, 2, null), CancellationToken.None));
+        await Call(sp => sp.GetRequiredService<PrintersService>().Delete(_fixture.UserId, printer.Id, CancellationToken.None));
+        await Call(sp => sp.GetRequiredService<PlacesService>().Delete(_fixture.UserId, place.Id, CancellationToken.None));
+        await Deliver();
+
+        var changes = _published.Messages.Where(m => m.EntityType == EntityTypes.Place).ToList();
+        EntityChanged Changed(long version, ChangeKind kind) => new(EntityTypes.Place, place.Id, version, kind, _fixture.WorkspaceId);
+        Assert.Equal(
+            [
+                Changed(0, ChangeKind.Upserted),
+                Changed(1, ChangeKind.Upserted),
+                Changed(2, ChangeKind.Upserted),
+                Changed(3, ChangeKind.Upserted),
+                Changed(4, ChangeKind.Upserted),
+                Changed(4, ChangeKind.Deleted),
+            ],
+            changes);
+    }
 
     [Fact]
     public async Task A_print_jobs_start_picture_changes_and_end_are_published_with_their_saved_versions()

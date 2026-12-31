@@ -1,0 +1,119 @@
+<UserControl
+    x:Class="OctaGrid.Client.Dialogs.EditPlaceView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    Width="420"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:EditPlaceViewModel">
+
+    <StackPanel Classes="form">
+        <StackPanel Classes="form" IsEnabled="{Binding CanEdit}">
+            <StackPanel Classes="field" IsVisible="{Binding CanChooseKind}">
+                <TextBlock Classes="body" Text="Kind" />
+                <ListBox
+                    AutomationProperties.Name="Kind"
+                    Classes="choice-chips"
+                    ItemsSource="{Binding Kinds}"
+                    SelectedItem="{Binding SelectedKind}"
+                    SelectionMode="AlwaysSelected" />
+            </StackPanel>
+
+            <StackPanel Classes="field">
+                <Label Content="Name" Target="placeName" />
+                <TextBox
+                    x:Name="placeName"
+                    MaxLength="{x:Static vm:EditPlaceViewModel.MaxNameLength}"
+                    PlaceholderText="Rack A"
+                    Text="{Binding Name}" />
+            </StackPanel>
+
+            <StackPanel Classes="field">
+                <TextBlock Classes="body" Text="Positions, from left to right" />
+                <TextBlock
+                    Classes="caption secondary"
+                    Text="{Binding SelectedKind.Hint}"
+                    TextWrapping="Wrap" />
+                <ScrollViewer MaxHeight="320" Padding="{DynamicResource Padding.ScrollGutter}">
+                    <ItemsControl Classes="rows-gap-2" ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EditPlaceRowViewModel">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Classes="body"
+                                        Text="{Binding Label}" />
+                                    <NumericUpDown
+                                        Grid.Column="1"
+                                        Width="120"
+                                        AutomationProperties.Name="{Binding PositionsLabel}"
+                                        ClipValueToMinMax="True"
+                                        FormatString="0"
+                                        Increment="1"
+                                        Maximum="{x:Static vm:EditPlaceRowViewModel.MaxPositions}"
+                                        Minimum="1"
+                                        ParsingNumberStyle="Integer"
+                                        Value="{Binding Positions}" />
+                                    <Button
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{Binding MoveUpLabel}"
+                                        Classes="icon"
+                                        Command="{Binding MoveUpCommand}"
+                                        ToolTip.Tip="Move up">
+                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowUp20Regular}" />
+                                    </Button>
+                                    <Button
+                                        Grid.Column="3"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{Binding MoveDownLabel}"
+                                        Classes="icon"
+                                        Command="{Binding MoveDownCommand}"
+                                        ToolTip.Tip="Move down">
+                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.ArrowDown20Regular}" />
+                                    </Button>
+                                    <Button
+                                        Grid.Column="4"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{Binding RemoveLabel}"
+                                        Classes="icon"
+                                        Command="{Binding RemoveCommand}"
+                                        ToolTip.Tip="Remove">
+                                        <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Button
+                    HorizontalAlignment="Left"
+                    Classes="small"
+                    Command="{Binding AddRowCommand}"
+                    Content="{Binding AddRowText}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock
+            AutomationProperties.LiveSetting="Assertive"
+            Classes="body"
+            Foreground="{DynamicResource SystemErrorTextColor}"
+            IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
+            Text="{Binding ErrorMessage}"
+            TextWrapping="Wrap" />
+
+        <StackPanel HorizontalAlignment="Right" Classes="inline">
+            <Button
+                Command="{Binding CancelCommand}"
+                Content="Cancel"
+                IsEnabled="{Binding CanEdit}" />
+            <Button
+                Classes="primary"
+                Command="{Binding ConfirmCommand}"
+                Content="{Binding ConfirmText}"
+                IsDefault="True" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

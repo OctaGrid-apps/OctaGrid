@@ -6,11 +6,14 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 
 | Term | Meaning | In code |
 |---|---|---|
-| Workspace | The unit of sharing: its members, printers, agents and dashboards. Local mode has one. | `Workspace` (aggregate root) |
+| Workspace | The unit of sharing: its members, printers, agents and places. Local mode has one. | `Workspace` (aggregate root) |
 | Member | A user's membership of a workspace, with a role. | `WorkspaceMember` |
 | Role | Owner, Admin, Operator or Reader. Decides permissions; never tested directly. | `Role`, `RolePermissions` |
 | Permission | What a member may do (`View`, `ControlPrint`, ...). Services and the UI ask for these. | `Permission` |
-| Dashboard | A view of a workspace's printers. A workspace always has one, and exactly one is its default. | `Dashboard` (in the workspace aggregate) |
+| Dashboard | The page that shows a workspace's printers, as cards or in their places. Nothing about it is stored in the workspace; how it looks is a setting of the device. | `DashboardsViewModel` |
+| Place | Where printers physically stand: a rack, a table or a stretch of floor. It only says where a printer is, and never affects permissions, routing or which printer takes a job. | `Place` (aggregate root) |
+| Row | A line of positions in a place: a rack's shelf, called "Shelf" in the UI, or a row of a table or floor. The first is the top shelf, or the row at the back. | `PlaceRow` |
+| Position | A numbered spot in a row, counted from 1 on the left. It holds one printer or is empty. | `PlacedPrinter.Position` |
 
 ## Printers
 

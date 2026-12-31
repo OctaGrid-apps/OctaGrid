@@ -1,0 +1,250 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.PlacesPanel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:PlacesViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.position">
+            <Setter Property="Width" Value="{DynamicResource PlaceTile.CompactWidth}" />
+            <Setter Property="Height" Value="{DynamicResource PlaceTile.CompactHeight}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.position.comfortable">
+            <Setter Property="Width" Value="{DynamicResource PlaceTile.ComfortableWidth}" />
+            <Setter Property="Height" Value="{DynamicResource PlaceTile.ComfortableHeight}" />
+        </Style>
+        <!--  A tile that does nothing on a click still shows its printer as clearly as the others.  -->
+        <Style Selector="Button.position:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.position.attention /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemErrorTextColor}" />
+        </Style>
+        <Style Selector="Button.position.picked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ChipBackgroundChecked}" />
+        </Style>
+        <Style Selector="Grid.dimmed">
+            <Setter Property="Opacity" Value="0.25" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.CardGrid}">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="{DynamicResource Gap.CardContent}">
+            <Grid
+                ColumnDefinitions="Auto,*,Auto"
+                ColumnSpacing="{DynamicResource Gap.Inline}"
+                IsVisible="{Binding HasPlaces}">
+                <ListBox
+                    AutomationProperties.Name="Tile size"
+                    Classes="choice-chips"
+                    ItemsSource="{x:Static vm:PlacesViewModel.TileSizes}"
+                    SelectedItem="{Binding TileSize}"
+                    SelectionMode="AlwaysSelected" />
+                <StackPanel
+                    Grid.Column="2"
+                    Classes="inline"
+                    IsVisible="{Binding Permissions.CanManagePrinters}">
+                    <ToggleButton Content="Arrange" IsChecked="{Binding IsArranging}" />
+                    <Button Command="{Binding AddPlaceCommand}" Content="Add place" />
+                </StackPanel>
+            </Grid>
+
+            <Border
+                Grid.Row="1"
+                Background="{DynamicResource TileBackground}"
+                Classes="tile"
+                IsVisible="{Binding IsArranging}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.CardContent}">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        AutomationProperties.LiveSetting="Polite"
+                        Classes="body"
+                        Text="{Binding ArrangeHint}"
+                        TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Classes="inline">
+                        <Button
+                            Classes="small"
+                            Click="OnMoveButtonClick"
+                            Command="{Binding TakeOutCommand}"
+                            Content="Take out of its place"
+                            IsVisible="{Binding CanTakeOut}" />
+                        <Button
+                            Classes="small"
+                            Click="OnMoveButtonClick"
+                            Command="{Binding CancelMoveCommand}"
+                            Content="Cancel move"
+                            IsVisible="{Binding Picked, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="2" Padding="{DynamicResource Padding.ScrollGutter}">
+                <StackPanel Classes="card-content">
+                    <TextBlock
+                        Classes="secondary"
+                        IsVisible="{Binding IsFilterDimmingAll}"
+                        Text="No printers match the selected filter." />
+
+                    <controls:EmptyState
+                        Title="The places could not be loaded"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
+                        IsVisible="{Binding HasError}"
+                        Message="{Binding ErrorMessage}">
+                        <Button
+                            Classes="primary"
+                            Command="{Binding RetryCommand}"
+                            Content="Try again" />
+                    </controls:EmptyState>
+
+                    <controls:EmptyState
+                        Title="No places yet"
+                        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.GridDots20Regular}}"
+                        IsVisible="{Binding HasNoPlaces}"
+                        Message="A place is a rack, a table or a stretch of floor. Add yours to see each printer where it stands.">
+                        <Button
+                            Classes="primary"
+                            Command="{Binding AddPlaceCommand}"
+                            Content="Add place"
+                            IsVisible="{Binding Permissions.CanManagePrinters}" />
+                    </controls:EmptyState>
+
+                    <Border
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        Classes="card"
+                        IsVisible="{Binding HasUnplaced}">
+                        <StackPanel Classes="card-content">
+                            <TextBlock Classes="lead" Text="{Binding UnplacedTitle}" />
+                            <ItemsControl AutomationProperties.Name="{Binding UnplacedTitle}" ItemsSource="{Binding Unplaced}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PlacePositionViewModel">
+                                        <controls:PlacePositionTile />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <ItemsControl ItemsSource="{Binding Places}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardGrid}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PlaceViewModel">
+                                <Border
+                                    Background="{DynamicResource CardBackground}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card">
+                                    <Grid RowDefinitions="Auto,Auto" RowSpacing="{DynamicResource Gap.CardContent}">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.HeadingLevel="2"
+                                                Classes="lead"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                Classes="caption secondary"
+                                                Text="{Binding Occupancy}"
+                                                ToolTip.Tip="Positions with a printer" />
+                                            <StackPanel
+                                                Grid.Column="2"
+                                                Classes="inline"
+                                                IsVisible="{Binding $parent[ItemsControl].((vm:PlacesViewModel)DataContext).IsArranging, FallbackValue=False}">
+                                                <Button
+                                                    AutomationProperties.Name="{Binding EditLabel}"
+                                                    Classes="icon"
+                                                    Command="{Binding EditCommand}"
+                                                    ToolTip.Tip="{Binding EditLabel}">
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Edit20Regular}" />
+                                                </Button>
+                                                <Button
+                                                    AutomationProperties.Name="{Binding DeleteLabel}"
+                                                    Classes="icon"
+                                                    Command="{Binding DeleteCommand}"
+                                                    ToolTip.Tip="{Binding DeleteLabel}">
+                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Delete20Regular}" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!--  A row never wraps, because a shelf does not: a long one scrolls sideways.  -->
+                                        <ScrollViewer
+                                            Grid.Row="1"
+                                            HorizontalScrollBarVisibility="Auto"
+                                            VerticalScrollBarVisibility="Disabled">
+                                            <ItemsControl Classes="rows-gap-2" ItemsSource="{Binding Rows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:PlaceRowViewModel">
+                                                        <StackPanel Classes="gap-1">
+                                                            <TextBlock
+                                                                Classes="caption secondary"
+                                                                IsVisible="{Binding Label, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                                Text="{Binding Label}" />
+                                                            <ItemsControl ItemsSource="{Binding Positions}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <StackPanel Classes="inline" />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="vm:PlacePositionViewModel">
+                                                                        <controls:PlacePositionTile />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!--  The whole card of the chosen printer, with its actions  -->
+        <ScrollViewer Grid.Column="1" IsVisible="{Binding OpenCard, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <StackPanel Classes="gap-2">
+                <Button
+                    HorizontalAlignment="Right"
+                    AutomationProperties.Name="Close printer"
+                    Classes="icon"
+                    Click="OnCloseCardClick"
+                    Command="{Binding CloseCardCommand}"
+                    ToolTip.Tip="Close">
+                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Dismiss20Regular}" />
+                </Button>
+                <ContentControl Content="{Binding OpenCard}" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -59,6 +59,11 @@ Merge into App.axaml:
     <x:Double x:Key="ControlHeightMd">36</x:Double>
     <!--  default buttons, inputs, nav items  -->
     <x:Double x:Key="ControlHeightLg">44</x:Double>
+    <!--  a printer in the Places view: name, state and progress; with the picture and temperatures  -->
+    <x:Double x:Key="PlaceTile.CompactWidth">144</x:Double>
+    <x:Double x:Key="PlaceTile.CompactHeight">104</x:Double>
+    <x:Double x:Key="PlaceTile.ComfortableWidth">192</x:Double>
+    <x:Double x:Key="PlaceTile.ComfortableHeight">196</x:Double>
     <!--  touch-first / primary CTAs  -->
 
     <!--
@@ -121,6 +126,8 @@ Merge into App.axaml:
     <Thickness x:Key="Margin.RowGap">0,8,0,0</Thickness>
     <Thickness x:Key="Margin.RowGapCardContent">0,12,0,0</Thickness>
     <Thickness x:Key="Padding.Tile">12</Thickness>
+    <!--  a printer in the Places view, which is smaller than a card  -->
+    <Thickness x:Key="Padding.PlaceTile">10,8</Thickness>
     <!--  Space3 · stat tiles inside a card  -->
     <x:Double x:Key="Width.TemperatureTile">104</x:Double>
     <!--  the narrowest a temperature tile gets: three fit side by side on a dashboard card, more scroll  -->

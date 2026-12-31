@@ -19,12 +19,20 @@ public sealed record ClientSettings
     public bool IsSafetyDisclaimerAccepted { get; init; }
     public Guid? DefaultWorkspace { get; init; }
 
-    /// <summary>Printer state the list dashboard is filtered by; null shows every state.</summary>
+    /// <summary>Printer state the dashboard is filtered by; null shows every state.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public UniversalPrinterState? DashboardStatusFilter { get; init; }
 
-    /// <summary>Id of the connector the list dashboard is filtered by; null shows printers of every connector.</summary>
+    /// <summary>Id of the connector the dashboard is filtered by; null shows printers of every connector.</summary>
     public string? DashboardConnectorFilter { get; init; }
+
+    /// <summary>How the dashboard shows the printers. Null until the user chooses: cards, or places once there are some.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public DashboardViewKind? DashboardView { get; init; }
+
+    /// <summary>How much each printer shows in the Places view. Null until the user chooses: it follows the number of printers.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public PlaceTileSize? PlaceTileSize { get; init; }
 
     /// <summary>
     /// The order printer files were last listed in, on the printer page and in the file picker; the same for every

@@ -105,11 +105,10 @@ public sealed class LocalClientStartupTests : IDisposable
         await using var scope = services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<OctaGridContext>();
         var user = Assert.Single(await context.Users.ToListAsync(TestContext.Current.CancellationToken));
-        var workspace = Assert.Single(await context.Workspaces.Include(w => w.Dashboards).ToListAsync(TestContext.Current.CancellationToken));
+        var workspace = Assert.Single(await context.Workspaces.ToListAsync(TestContext.Current.CancellationToken));
         var agent = Assert.Single(await context.Agents.ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal((user.Id, agent.Id), first);
         Assert.Equal(workspace.Id, agent.WorkspaceId);
-        Assert.NotEmpty(workspace.Dashboards);
     }
 
     /// <summary>Starts Local mode in a new container, as a new app start does; returns the user and agent it chose.</summary>

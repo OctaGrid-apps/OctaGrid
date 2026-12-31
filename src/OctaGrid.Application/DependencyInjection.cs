@@ -44,7 +44,7 @@ public static class DependencyInjection
             .AddScoped<PrinterWatchService>()
             .AddScoped<ExtensionsService>()
             .AddScoped<AgentProfilesService>()
-            .AddScoped<DashboardsService>()
+            .AddScoped<PlacesService>()
             .AddScoped<LibraryService>()
             .AddScoped<PrintHistoryService>()
             .AddScoped<PrintPictures>()

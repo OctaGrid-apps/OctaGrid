@@ -1,0 +1,148 @@
+<UserControl
+    x:Class="OctaGrid.Client.Controls.PlacePositionTile"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:conv="using:OctaGrid.Client.Converters"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:PlacePositionViewModel">
+    <Button
+        x:Name="PositionButton"
+        AutomationProperties.HelpText="{Binding Tile.Description}"
+        AutomationProperties.Name="{Binding AccessibleName}"
+        Classes="position"
+        Classes.attention="{Binding Tile.NeedsAttention, FallbackValue=False}"
+        Classes.comfortable="{Binding !Owner.IsCompact}"
+        Classes.picked="{Binding IsPicked}"
+        Command="{Binding ActivateCommand}">
+        <ContentControl
+            x:Name="Contents"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:PlacePositionViewModel">
+                    <Panel Margin="{DynamicResource Padding.PlaceTile}">
+                        <StackPanel
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Classes="gap-1"
+                            IsVisible="{Binding IsEmpty}">
+                            <iconify:IconifyPathIcon
+                                HorizontalAlignment="Center"
+                                Icon="{x:Static iconify:Fluent.Add20Regular}"
+                                IsVisible="{Binding Owner.IsArranging}" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Classes="caption secondary"
+                                Text="{Binding Position, StringFormat='{}{0} · empty'}" />
+                        </StackPanel>
+                        <ContentControl
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            Content="{Binding Tile}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="vm:PrinterTileViewModel">
+                                    <Grid
+                                        Classes.dimmed="{Binding IsDimmed}"
+                                        RowDefinitions="Auto,Auto,*,Auto"
+                                        RowSpacing="{DynamicResource Gap.KeyValue}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                            <TextBlock
+                                                Classes="lead"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTip.Tip="{Binding Name}" />
+                                            <Ellipse
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                Classes="unseen-dot severity-error"
+                                                IsVisible="{Binding Item.HasUnseenError, FallbackValue=False}" />
+                                        </Grid>
+
+                                        <Panel Grid.Row="1">
+                                            <TextBlock
+                                                Classes="caption secondary"
+                                                IsVisible="{Binding IsDisabled}"
+                                                Text="Disabled" />
+                                            <Panel DataContext="{Binding Item}" IsVisible="{Binding $parent[ContentControl].((vm:PrinterTileViewModel)Content).IsDisabled, Converter={x:Static BoolConverters.Not}, FallbackValue=False}">
+                                                <controls:PrinterStateBadge
+                                                    HorizontalAlignment="Left"
+                                                    x:DataType="vm:PrinterStatusWidget"
+                                                    IsVisible="{Binding IsConnectorAvailable}"
+                                                    State="{Binding DisplayState}" />
+                                                <TextBlock
+                                                    x:DataType="vm:PrinterStatusWidget"
+                                                    Classes="caption"
+                                                    Foreground="{DynamicResource State.Paused.Foreground}"
+                                                    IsVisible="{Binding !IsConnectorAvailable}"
+                                                    Text="Connector unavailable"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </Panel>
+                                        </Panel>
+
+                                        <ContentControl
+                                            Grid.Row="2"
+                                            VerticalContentAlignment="Stretch"
+                                            Content="{Binding Details}">
+                                            <ContentControl.ContentTemplate>
+                                                <DataTemplate x:DataType="vm:PrinterStatusWidget">
+                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                                        <controls:FileThumbnail
+                                                            Width="72"
+                                                            Height="72"
+                                                            VerticalAlignment="Center"
+                                                            Data="{Binding ThumbnailData}" />
+                                                        <ItemsControl
+                                                            Grid.Column="1"
+                                                            VerticalAlignment="Center"
+                                                            ClipToBounds="True"
+                                                            ItemsSource="{Binding Temperatures}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:TemperatureTileViewModel">
+                                                                    <Grid AutomationProperties.Name="{Binding AccessibleName}" ColumnDefinitions="*,Auto">
+                                                                        <TextBlock
+                                                                            Classes="caption secondary"
+                                                                            Text="{Binding Label}"
+                                                                            TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock
+                                                                            Grid.Column="1"
+                                                                            Classes="caption"
+                                                                            Text="{Binding Current, StringFormat='{}{0:F0}°', TargetNullValue='---'}" />
+                                                                    </Grid>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ContentControl.ContentTemplate>
+                                        </ContentControl>
+
+                                        <StackPanel
+                                            Grid.Row="3"
+                                            Classes="gap-1"
+                                            IsVisible="{Binding HasJob}">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Classes="caption" Text="{Binding Item.Progress, StringFormat='{}{0:P0}', FallbackValue=''}" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Classes="caption secondary"
+                                                    IsVisible="{Binding Item.RemainingTime, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                                                    Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left', FallbackValue=''}" />
+                                            </Grid>
+                                            <ProgressBar
+                                                MinWidth="0"
+                                                Foreground="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}, FallbackValue={x:Null}}"
+                                                Maximum="1"
+                                                Value="{Binding Item.Progress, FallbackValue=0}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
+                    </Panel>
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+    </Button>
+</UserControl>

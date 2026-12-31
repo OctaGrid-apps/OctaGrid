@@ -8,33 +8,22 @@ using OctaGrid.Extensions.Models.Exceptions;
 namespace OctaGrid.Application.Tests;
 
 /// <summary>
-/// The workspace aggregate: what a new workspace starts with, the rules about its dashboard list, and the workspace
-/// version that keeps two changes to the list made at the same time from both being saved.
+/// The workspace aggregate: what a new workspace starts with, the rules about its members, and the workspace version
+/// that keeps two changes made at the same time from both being saved.
 /// </summary>
 public sealed class WorkspaceAggregateTests : IDisposable
 {
     private static readonly DateTimeOffset At = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid OwnerId = Guid.NewGuid();
+    private static readonly Guid FirstUserId = Guid.NewGuid();
+    private static readonly Guid SecondUserId = Guid.NewGuid();
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
     public void Dispose() => _connection.Dispose();
 
-    private static Workspace WithDashboards(params string[] names)
-    {
-        var workspace = Workspace.Create("Lab", OwnerId, At);
-        foreach (var name in names)
-        {
-            workspace.AddDashboard(name, DashboardKind.List);
-        }
-
-        return workspace;
-    }
-
-    private static Dashboard Named(Workspace workspace, string name) => workspace.Dashboards.Single(d => d.Name == name);
-
     [Fact]
-    public void A_new_workspace_has_its_creator_as_owner_and_one_default_dashboard()
+    public void A_new_workspace_has_its_creator_as_owner()
     {
         var workspace = Workspace.Create("Lab", OwnerId, At);
 
@@ -42,9 +31,6 @@ public sealed class WorkspaceAggregateTests : IDisposable
         Assert.Equal(OwnerId, owner.UserId);
         Assert.Equal(Role.Owner, owner.Role);
         Assert.Equal(At, owner.JoinedAt);
-        var dashboard = Assert.Single(workspace.Dashboards);
-        Assert.Equal(Workspace.DefaultDashboardName, dashboard.Name);
-        Assert.True(dashboard.IsDefault);
     }
 
     [Fact]
@@ -56,82 +42,53 @@ public sealed class WorkspaceAggregateTests : IDisposable
     }
 
     [Fact]
-    public void Dashboards_added_later_are_not_the_default()
+    public async Task Adding_a_member_rotates_the_workspace_version()
     {
-        var workspace = WithDashboards("Second");
+        var workspaceId = await SeedAsync();
+        var before = await VersionAsync(workspaceId);
 
-        Assert.False(Named(workspace, "Second").IsDefault);
-        Assert.True(Named(workspace, Workspace.DefaultDashboardName).IsDefault);
+        await using (var context = NewContext())
+        {
+            (await LoadAsync(context, workspaceId)).AddMember(FirstUserId, Role.Reader, At);
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(before + 1, await VersionAsync(workspaceId));
     }
 
     [Fact]
-    public void An_unknown_dashboard_type_is_refused()
+    public async Task A_rename_rotates_the_workspace_version_and_the_same_name_does_not()
     {
-        var workspace = Workspace.Create("Lab", OwnerId, At);
+        var workspaceId = await SeedAsync();
+        var before = await VersionAsync(workspaceId);
 
-        Assert.Throws<ValidationException>(() => workspace.AddDashboard("Odd", (DashboardKind)99));
+        await using (var context = NewContext())
+        {
+            var workspace = await LoadAsync(context, workspaceId);
+            workspace.Rename("Lab");
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(before, workspace.Version);
+
+            workspace.Rename("Workshop");
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var check = NewContext();
+        var saved = await check.Workspaces.SingleAsync(w => w.Id == workspaceId, TestContext.Current.CancellationToken);
+        Assert.Equal(("Workshop", before + 1), (saved.Name, saved.Version));
     }
 
     [Fact]
-    public void Choosing_the_default_leaves_exactly_one()
+    public async Task Two_changes_to_the_members_made_at_the_same_time_cannot_both_be_saved()
     {
-        var workspace = WithDashboards("Second", "Third");
-
-        workspace.SetDefaultDashboard(Named(workspace, "Third").Id);
-
-        Assert.Equal("Third", Assert.Single(workspace.Dashboards, d => d.IsDefault).Name);
-    }
-
-    [Fact]
-    public void A_dashboard_of_another_workspace_cannot_be_chosen_or_removed()
-    {
-        var workspace = WithDashboards("Second");
-
-        Assert.Throws<NotFoundException>(() => workspace.SetDefaultDashboard(Guid.NewGuid()));
-        Assert.Throws<NotFoundException>(() => workspace.RemoveDashboard(Guid.NewGuid()));
-    }
-
-    [Fact]
-    public void The_last_dashboard_cannot_be_removed()
-    {
-        var workspace = WithDashboards();
-
-        Assert.Throws<ValidationException>(() => workspace.RemoveDashboard(workspace.Dashboards.Single().Id));
-        Assert.Single(workspace.Dashboards);
-    }
-
-    [Fact]
-    public void Removing_the_default_makes_the_first_remaining_one_by_name_the_default()
-    {
-        var workspace = WithDashboards("zeta", "Alpha");
-
-        workspace.RemoveDashboard(Named(workspace, Workspace.DefaultDashboardName).Id);
-
-        Assert.Equal("Alpha", Assert.Single(workspace.Dashboards, d => d.IsDefault).Name);
-    }
-
-    [Fact]
-    public void A_workspace_without_dashboards_gets_its_default_one_and_only_once()
-    {
-        var workspace = WithDashboards("Second");
-        workspace.RemoveDashboard(Named(workspace, "Second").Id);
-
-        Assert.False(workspace.EnsureDashboard());
-        Assert.Single(workspace.Dashboards);
-    }
-
-    [Fact]
-    public async Task Two_changes_to_the_dashboard_list_made_at_the_same_time_cannot_both_be_saved()
-    {
-        var workspaceId = await SeedAsync("First", "Second");
+        var workspaceId = await SeedAsync();
         await using var first = NewContext();
         await using var second = NewContext();
         var seenByFirst = await LoadAsync(first, workspaceId);
         var seenBySecond = await LoadAsync(second, workspaceId);
 
-        // Each one alone would leave a dashboard; both together would leave none.
-        seenByFirst.RemoveDashboard(Named(seenByFirst, "First").Id);
-        seenBySecond.RemoveDashboard(Named(seenBySecond, "Second").Id);
+        seenByFirst.AddMember(FirstUserId, Role.Reader, At);
+        seenBySecond.AddMember(SecondUserId, Role.Reader, At);
         await first.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Reported as an AppException, so the UI can show it and a server can answer 409.
@@ -139,45 +96,34 @@ public sealed class WorkspaceAggregateTests : IDisposable
         Assert.Equal("/errors/conflict", conflict.TypeUri);
         Assert.IsType<DbUpdateConcurrencyException>(conflict.InnerException);
         await using var check = NewContext();
-        Assert.NotEmpty(await check.Dashboards.Where(d => d.WorkspaceId == workspaceId).ToListAsync(TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task Renaming_a_dashboard_without_its_workspace_leaves_the_workspace_version_alone()
-    {
-        var workspaceId = await SeedAsync("First");
-        long before;
-        await using (var context = NewContext())
-        {
-            before = (await context.Workspaces.AsNoTracking().SingleAsync(w => w.Id == workspaceId, TestContext.Current.CancellationToken)).Version;
-            (await context.Dashboards.FirstAsync(d => d.Name == "First", TestContext.Current.CancellationToken)).Rename("Renamed");
-            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        await using var check = NewContext();
-        Assert.Equal(before, (await check.Workspaces.SingleAsync(w => w.Id == workspaceId, TestContext.Current.CancellationToken)).Version);
+        Assert.Equal(
+            new[] { OwnerId, FirstUserId }.Order(),
+            (await LoadAsync(check, workspaceId)).Members.Select(m => m.UserId).Order());
     }
 
     private OctaGridContext NewContext() =>
         new(new DbContextOptionsBuilder<OctaGridContext>().UseOctaGridSqlite(_connection).Options);
 
-    private async Task<Guid> SeedAsync(params string[] dashboards)
+    private async Task<Guid> SeedAsync()
     {
         _connection.Open();
         await using var context = NewContext();
         await context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
         context.Users.Add(TestData.User(OwnerId, "Owner", "owner@example.com"));
+        context.Users.Add(TestData.User(FirstUserId, "First", "first@example.com"));
+        context.Users.Add(TestData.User(SecondUserId, "Second", "second@example.com"));
         var workspace = Workspace.Create("Lab", OwnerId, At);
-        foreach (var name in dashboards)
-        {
-            workspace.AddDashboard(name, DashboardKind.List);
-        }
-
         context.Workspaces.Add(workspace);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         return workspace.Id;
     }
 
+    private async Task<long> VersionAsync(Guid workspaceId)
+    {
+        await using var context = NewContext();
+        return (await context.Workspaces.SingleAsync(w => w.Id == workspaceId, TestContext.Current.CancellationToken)).Version;
+    }
+
     private static Task<Workspace> LoadAsync(OctaGridContext context, Guid workspaceId) =>
-        context.Workspaces.Include(w => w.Dashboards).SingleAsync(w => w.Id == workspaceId, TestContext.Current.CancellationToken);
+        context.Workspaces.Include(w => w.Members).SingleAsync(w => w.Id == workspaceId, TestContext.Current.CancellationToken);
 }

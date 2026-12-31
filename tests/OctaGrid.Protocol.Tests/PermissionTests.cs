@@ -14,7 +14,7 @@ public sealed class PermissionTests
         string[] expected =
         [
             "View", "ControlPrint", "ManageFiles", "SendCommands", "ManagePrinters",
-            "ManageDashboards", "ManageAgents", "ManageExtensions", "ManageWorkspace", "ManageMembers",
+            "ManageAgents", "ManageExtensions", "ManageWorkspace", "ManageMembers",
             "ManagePrintHistory", "ExportPrinterSecrets",
         ];
 

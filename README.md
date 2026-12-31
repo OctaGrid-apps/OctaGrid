@@ -16,6 +16,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 ## Features
 
 - **Multi-Printer Dashboard**: Monitor multiple printers simultaneously with real-time temperature graphs, progress bars, and print statuses.
+- **Places**: Arrange the printers on the dashboard the way they stand on your racks, tables and floor, and find one by its name or position.
 - **Local-First Architecture**: Runs fully locally with an embedded in-process agent and SQLite database—no cloud connection required.
 - **Pinned Actions**: Pin a printer's actions (a light, a macro, your own G-code) on its page and put them in order; the first four are buttons on its dashboard card. The chamber light of a Bambu Lab printer is pinned from the start.
 - **Motion**: Home a printer and move X, Y and Z from its page while no job is running.
@@ -64,7 +65,7 @@ All local data, configuration, and printer profiles are safely stored in `%AppDa
 
 ### Uninstalling
 
-Uninstalling the installed version removes the app, its start at sign-in, and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, dashboards, settings and library files (`%LocalAppData%\OctaGrid.Data\library`) stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
+Uninstalling the installed version removes the app, its start at sign-in, and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, places, settings and library files (`%LocalAppData%\OctaGrid.Data\library`) stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
 
 To remove OctaGrid completely, after uninstalling delete:
 - `%AppData%\OctaGrid` (database, settings, logs, extensions)

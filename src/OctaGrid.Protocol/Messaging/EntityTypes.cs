@@ -9,8 +9,8 @@ public static class EntityTypes
     /// <summary>An agent.</summary>
     public const string Agent = "agent";
 
-    /// <summary>A dashboard.</summary>
-    public const string Dashboard = "dashboard";
+    /// <summary>A place of a workspace where printers stand: it changed, or a printer was put in it or taken out.</summary>
+    public const string Place = "place";
 
     /// <summary>A workspace.</summary>
     public const string Workspace = "workspace";

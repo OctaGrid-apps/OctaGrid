@@ -3,10 +3,10 @@ using System.Text.Json.Serialization;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.AgentLink;
 using OctaGrid.Protocol.Agents;
-using OctaGrid.Protocol.Dashboards;
 using OctaGrid.Protocol.Extensions;
 using OctaGrid.Protocol.Library;
 using OctaGrid.Protocol.Messaging;
+using OctaGrid.Protocol.Places;
 using OctaGrid.Protocol.Printers;
 using OctaGrid.Protocol.PrintHistory;
 using OctaGrid.Protocol.Workspaces;
@@ -26,10 +26,11 @@ namespace OctaGrid.Protocol;
 [JsonSerializable(typeof(AgentResponse))]
 [JsonSerializable(typeof(IReadOnlyList<AgentResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<AgentConnectorsResponse>))]
-[JsonSerializable(typeof(CreateDashboardRequest))]
-[JsonSerializable(typeof(UpdateDashboardRequest))]
-[JsonSerializable(typeof(DashboardResponse))]
-[JsonSerializable(typeof(IReadOnlyList<DashboardResponse>))]
+[JsonSerializable(typeof(CreatePlaceRequest))]
+[JsonSerializable(typeof(UpdatePlaceRequest))]
+[JsonSerializable(typeof(PlacePrinterRequest))]
+[JsonSerializable(typeof(PlaceResponse))]
+[JsonSerializable(typeof(IReadOnlyList<PlaceResponse>))]
 [JsonSerializable(typeof(ExtensionInfo))]
 [JsonSerializable(typeof(IReadOnlyList<ExtensionInfo>))]
 [JsonSerializable(typeof(ExtensionInstallResult))]

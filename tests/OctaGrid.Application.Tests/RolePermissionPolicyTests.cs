@@ -20,7 +20,7 @@ public sealed class RolePermissionPolicyTests
             Role.Admin,
             [
                 Permission.View, Permission.ControlPrint, Permission.ManageFiles, Permission.SendCommands,
-                Permission.ManagePrinters, Permission.ManageDashboards, Permission.ManageAgents, Permission.ManageExtensions,
+                Permission.ManagePrinters, Permission.ManageAgents, Permission.ManageExtensions,
                 Permission.ManagePrintHistory,
             ]
         },

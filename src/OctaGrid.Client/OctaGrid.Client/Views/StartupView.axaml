@@ -1,4 +1,4 @@
-﻿<UserControl
+<UserControl
     x:Class="OctaGrid.Client.Views.StartupView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -16,7 +16,7 @@
         <controls:EmptyState
             Title="Opening OctaGrid"
             IsVisible="{Binding !HasError}"
-            Message="Preparing your printers and dashboards.">
+            Message="Preparing your printers.">
             <ProgressBar AutomationProperties.Name="Opening OctaGrid" IsIndeterminate="True" />
         </controls:EmptyState>
 
