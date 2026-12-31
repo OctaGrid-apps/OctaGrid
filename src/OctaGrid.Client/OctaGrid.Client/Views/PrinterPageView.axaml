@@ -70,22 +70,41 @@
 
         <!--
             The page adapts to its own width (the container below), not to the window: it can sit next to a navigation
-            rail or in a narrow window. Wide: the job and the temperatures side by side. Narrow: one below the other, with
-            the temperature tiles in one column when even that is tight, and the extras of a file row dropped.
-            The wide layout is a style as well (not an attribute) so that the narrow styles below can override it.
+            rail or in a narrow window. The overview cards stand in rows of two columns, of three on a very wide page and
+            of one on a narrow one, each card spanning the columns set for that width. A narrow page also drops the extras
+            of a file row. The default layout is a style as well (not an attribute) so that the
+            styles below can override it.
         -->
+        <Style Selector="controls|CardRowsPanel#OverviewCards">
+            <Setter Property="Columns" Value="2" />
+        </Style>
         <Style Selector="Border#JobCard">
-            <Setter Property="Grid.Row" Value="0" />
-            <Setter Property="Grid.Column" Value="0" />
-            <Setter Property="Grid.ColumnSpan" Value="1" />
+            <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+            <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+        </Style>
+        <Style Selector="Border#CameraCard">
+            <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+            <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+        </Style>
+        <Style Selector="Border#MotionCard">
+            <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+            <Setter Property="controls:CardRowsPanel.Order" Value="1" />
         </Style>
         <Style Selector="Border#TemperaturesCard">
-            <Setter Property="Grid.Row" Value="0" />
-            <Setter Property="Grid.Column" Value="1" />
-            <Setter Property="Grid.ColumnSpan" Value="1" />
+            <Setter Property="controls:CardRowsPanel.Span" Value="2" />
+            <Setter Property="controls:CardRowsPanel.Order" Value="0" />
         </Style>
-        <Style Selector="UniformGrid#TemperatureTiles">
-            <Setter Property="Columns" Value="2" />
+        <Style Selector="Border#FilamentCard">
+            <Setter Property="controls:CardRowsPanel.Span" Value="2" />
+            <Setter Property="controls:CardRowsPanel.Order" Value="2" />
+        </Style>
+        <Style Selector="Border#ActionsCard">
+            <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+            <Setter Property="controls:CardRowsPanel.Order" Value="1" />
+        </Style>
+        <Style Selector="Border#HistoryCard">
+            <Setter Property="controls:CardRowsPanel.Span" Value="2" />
+            <Setter Property="controls:CardRowsPanel.Order" Value="3" />
         </Style>
 
         <!--  Every tab but the overview keeps the width of the History and Library pages instead of stretching on a large screen  -->
@@ -145,27 +164,77 @@
             <Setter Property="RenderTransform" Value="translateY(0px)" />
         </Style>
 
-        <ContainerQuery Name="printerPage" Query="max-width:780">
+        <ContainerQuery Name="printerPage" Query="min-width:1300">
+            <Style Selector="controls|CardRowsPanel#OverviewCards">
+                <Setter Property="Columns" Value="3" />
+            </Style>
             <Style Selector="Border#JobCard">
-                <Setter Property="Grid.ColumnSpan" Value="2" />
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+            </Style>
+            <Style Selector="Border#CameraCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+            </Style>
+            <Style Selector="Border#MotionCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
             </Style>
             <Style Selector="Border#TemperaturesCard">
-                <Setter Property="Grid.Row" Value="1" />
-                <Setter Property="Grid.Column" Value="0" />
-                <Setter Property="Grid.ColumnSpan" Value="2" />
-                <Setter Property="Margin" Value="{DynamicResource Margin.CardStack}" />
+                <Setter Property="controls:CardRowsPanel.Span" Value="3" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+            </Style>
+            <Style Selector="Border#FilamentCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="2" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+            </Style>
+            <Style Selector="Border#ActionsCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+            </Style>
+            <Style Selector="Border#HistoryCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="3" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+            </Style>
+        </ContainerQuery>
+
+        <ContainerQuery Name="printerPage" Query="max-width:780">
+            <Style Selector="controls|CardRowsPanel#OverviewCards">
+                <Setter Property="Columns" Value="1" />
+            </Style>
+            <Style Selector="Border#JobCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+            </Style>
+            <Style Selector="Border#CameraCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="1" />
+            </Style>
+            <Style Selector="Border#MotionCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="1" />
+            </Style>
+            <Style Selector="Border#TemperaturesCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="0" />
+            </Style>
+            <Style Selector="Border#FilamentCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="2" />
+            </Style>
+            <Style Selector="Border#ActionsCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="2" />
+            </Style>
+            <Style Selector="Border#HistoryCard">
+                <Setter Property="controls:CardRowsPanel.Span" Value="1" />
+                <Setter Property="controls:CardRowsPanel.Order" Value="3" />
             </Style>
         </ContainerQuery>
 
         <ContainerQuery Name="printerPage" Query="max-width:560">
             <Style Selector="StackPanel.file-estimate">
                 <Setter Property="IsVisible" Value="False" />
-            </Style>
-        </ContainerQuery>
-
-        <ContainerQuery Name="printerPage" Query="max-width:420">
-            <Style Selector="UniformGrid#TemperatureTiles">
-                <Setter Property="Columns" Value="1" />
             </Style>
         </ContainerQuery>
         <Style Selector="controls|FileThumbnail PathIcon.placeholder">
@@ -218,105 +287,74 @@
 
                     <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
                         <TabItem Header="Overview">
-                            <StackPanel Spacing="{DynamicResource Gap.PageSection}">
-                                <!--  Two rows so that the cards can sit side by side or one below the other; see the styles above  -->
-                                <Grid
-                                    x:Name="OverviewGrid"
-                                    ColumnDefinitions="*,*"
-                                    ColumnSpacing="{DynamicResource Gap.CardGrid}"
-                                    RowDefinitions="Auto,Auto">
+                            <!--  The order here is the one on a very wide page; see the styles above for the other widths  -->
+                            <controls:CardRowsPanel
+                                x:Name="OverviewCards"
+                                ColumnSpacing="{DynamicResource Gap.CardGrid}"
+                                RowSpacing="{DynamicResource Gap.PageSection}">
 
-                                    <!--  Current job  -->
-                                    <Border
-                                        x:Name="JobCard"
-                                        Background="{DynamicResource CardBackground}"
-                                        BorderBrush="{DynamicResource CardBorderBrush}"
-                                        BorderThickness="1"
-                                        Classes="card">
-                                        <StackPanel Classes="card-content">
-                                            <TextBlock Classes="overline" Text="CURRENT JOB" />
-                                            <controls:FileThumbnail
-                                                Height="200"
-                                                Data="{Binding Item.ThumbnailData}"
-                                                PlaceholderText="NO PREVIEW"
-                                                ShowsPreview="False"
-                                                Stretch="Uniform" />
-                                            <TextBlock
-                                                Classes="caption mono"
-                                                Text="{Binding Item.PrintFileName}"
-                                                TextTrimming="CharacterEllipsis"
-                                                ToolTip.Tip="{Binding Item.PrintFileName}" />
-                                            <!--  Progress with its times, and the layers: the layers move to the next line when there is no room  -->
-                                            <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardContent}">
-                                                <StackPanel Classes="inline">
-                                                    <TextBlock Classes="display" Text="{Binding Item.Progress, StringFormat='{}{0:P0}'}" />
-                                                    <TextBlock
-                                                        VerticalAlignment="Bottom"
-                                                        Classes="small secondary"
-                                                        IsVisible="{Binding Item.HasReportedElapsedTime}">
-                                                        <Run Text="{Binding Item.PrintTime, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
-                                                        <Run Text="/" />
-                                                        <Run Text="{Binding Item.PrintTimeTotal, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
-                                                    </TextBlock>
-                                                    <TextBlock
-                                                        VerticalAlignment="Bottom"
-                                                        Classes="small secondary"
-                                                        IsVisible="{Binding Item.HasOnlyRunningFor}"
-                                                        Text="{Binding Item.RunningFor, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
-                                                    <TextBlock
-                                                        VerticalAlignment="Bottom"
-                                                        Classes="small secondary"
-                                                        IsVisible="{Binding Item.RemainingTime, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                                        Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left'}" />
-                                                </StackPanel>
-                                                <StackPanel VerticalAlignment="Center" Classes="inline">
-                                                    <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Layer20Regular}" />
-                                                    <TextBlock VerticalAlignment="Center" Classes="caption secondary">
-                                                        <Run Text="{Binding Item.CurrentLayer, TargetNullValue='---'}" />
-                                                        <Run Text="/" />
-                                                        <Run Text="{Binding Item.TotalLayerCount, TargetNullValue='---'}" />
-                                                    </TextBlock>
-                                                </StackPanel>
-                                            </WrapPanel>
-                                            <ProgressBar
-                                                Height="4"
-                                                Background="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Background}}"
-                                                Foreground="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}"
-                                                Maximum="1"
-                                                Minimum="0"
-                                                ShowProgressText="False"
-                                                Value="{Binding Item.Progress}" />
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!--  Temperatures  -->
-                                    <Border
-                                        x:Name="TemperaturesCard"
-                                        Background="{DynamicResource CardBackground}"
-                                        BorderBrush="{DynamicResource CardBorderBrush}"
-                                        BorderThickness="1"
-                                        Classes="card">
-                                        <StackPanel Classes="card-content">
-                                            <TextBlock Classes="overline" Text="TEMPERATURES" />
-                                            <!--  One tile per nozzle, then the bed  -->
-                                            <ItemsControl ItemsSource="{Binding Item.Temperatures}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <UniformGrid
-                                                            x:Name="TemperatureTiles"
-                                                            ColumnSpacing="{DynamicResource Gap.CardContent}"
-                                                            RowSpacing="{DynamicResource Gap.CardContent}" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:TemperatureTileViewModel">
-                                                        <controls:TemperatureTile />
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
+                                <!--  Current job  -->
+                                <Border
+                                    x:Name="JobCard"
+                                    Background="{DynamicResource CardBackground}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card">
+                                    <StackPanel Classes="card-content">
+                                        <TextBlock Classes="overline" Text="CURRENT JOB" />
+                                        <controls:FileThumbnail
+                                            Height="200"
+                                            Data="{Binding Item.ThumbnailData}"
+                                            PlaceholderText="NO PREVIEW"
+                                            ShowsPreview="False"
+                                            Stretch="Uniform" />
+                                        <TextBlock
+                                            Classes="caption mono"
+                                            Text="{Binding Item.PrintFileName}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip.Tip="{Binding Item.PrintFileName}" />
+                                        <!--  Progress with its times, and the layers: the layers move to the next line when there is no room  -->
+                                        <WrapPanel ItemSpacing="{DynamicResource Gap.CardGrid}" LineSpacing="{DynamicResource Gap.CardContent}">
+                                            <StackPanel Classes="inline">
+                                                <TextBlock Classes="display" Text="{Binding Item.Progress, StringFormat='{}{0:P0}'}" />
+                                                <TextBlock
+                                                    VerticalAlignment="Bottom"
+                                                    Classes="small secondary"
+                                                    IsVisible="{Binding Item.HasReportedElapsedTime}">
+                                                    <Run Text="{Binding Item.PrintTime, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
+                                                    <Run Text="/" />
+                                                    <Run Text="{Binding Item.PrintTimeTotal, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
+                                                </TextBlock>
+                                                <TextBlock
+                                                    VerticalAlignment="Bottom"
+                                                    Classes="small secondary"
+                                                    IsVisible="{Binding Item.HasOnlyRunningFor}"
+                                                    Text="{Binding Item.RunningFor, Converter={x:Static conv:ElapsedTimeConverter.Instance}}" />
+                                                <TextBlock
+                                                    VerticalAlignment="Bottom"
+                                                    Classes="small secondary"
+                                                    IsVisible="{Binding Item.RemainingTime, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                    Text="{Binding Item.RemainingTime, Converter={x:Static conv:SecondsToReadableTimeConverter.Instance}, StringFormat='{}{0} left'}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center" Classes="inline">
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Layer20Regular}" />
+                                                <TextBlock VerticalAlignment="Center" Classes="caption secondary">
+                                                    <Run Text="{Binding Item.CurrentLayer, TargetNullValue='---'}" />
+                                                    <Run Text="/" />
+                                                    <Run Text="{Binding Item.TotalLayerCount, TargetNullValue='---'}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <ProgressBar
+                                            Height="4"
+                                            Background="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Background}}"
+                                            Foreground="{Binding Item.State, Converter={x:Static conv:StateBrushConverter.Foreground}}"
+                                            Maximum="1"
+                                            Minimum="0"
+                                            ShowProgressText="False"
+                                            Value="{Binding Item.Progress}" />
+                                    </StackPanel>
+                                </Border>
 
                                 <!--  Camera: off until the user turns it on; the icons show while the card is pointed at or focused  -->
                                 <Border
@@ -402,6 +440,35 @@
                                         </MultiBinding>
                                     </Border.IsVisible>
                                     <controls:PrinterMotionPanel DataContext="{Binding Motion}" />
+                                </Border>
+
+                                <!--  Temperatures  -->
+                                <Border
+                                    x:Name="TemperaturesCard"
+                                    Background="{DynamicResource CardBackground}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    Classes="card">
+                                    <StackPanel Classes="card-content">
+                                        <TextBlock Classes="overline" Text="TEMPERATURES" />
+                                        <!--  One tile per nozzle, then the bed  -->
+                                        <ItemsControl ItemsSource="{Binding Item.Temperatures}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel
+                                                        x:Name="TemperatureTiles"
+                                                        ItemSpacing="{DynamicResource Gap.CardContent}"
+                                                        ItemWidth="{DynamicResource Width.PageTemperatureTile}"
+                                                        LineSpacing="{DynamicResource Gap.CardContent}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:TemperatureTileViewModel">
+                                                    <controls:TemperatureTile />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
                                 </Border>
 
                                 <!--  Filament: every slot of every unit and external holder  -->
@@ -551,6 +618,7 @@
 
                                 <!--  Actions: what the printer can do on request. An action that cannot run now stays in place, disabled, and says when it can  -->
                                 <Border
+                                    x:Name="ActionsCard"
                                     services:DialogManager.Register="{Binding PrinterActions}"
                                     Background="{DynamicResource CardBackground}"
                                     BorderBrush="{DynamicResource CardBorderBrush}"
@@ -602,17 +670,21 @@
                                             IsVisible="{Binding PrinterActions.IsEmpty}"
                                             Text="The printer offers no actions you can run."
                                             TextWrapping="Wrap" />
-                                        <StackPanel Classes="inline" IsVisible="{Binding PrinterActions.HasLoadError}">
+                                        <Grid
+                                            ColumnDefinitions="*,Auto"
+                                            ColumnSpacing="{DynamicResource Gap.Inline}"
+                                            IsVisible="{Binding PrinterActions.HasLoadError}">
                                             <TextBlock
                                                 VerticalAlignment="Center"
                                                 Classes="body"
                                                 Text="{Binding PrinterActions.LoadError}"
                                                 TextWrapping="Wrap" />
                                             <Button
+                                                Grid.Column="1"
                                                 Classes="small"
                                                 Command="{Binding PrinterActions.LoadCommand}"
                                                 Content="Try again" />
-                                        </StackPanel>
+                                        </Grid>
                                         <TextBlock
                                             Classes="body secondary"
                                             IsVisible="{Binding PrinterActions.AllHidden}"
@@ -819,6 +891,7 @@
 
                                 <!--  Temperature history  -->
                                 <Border
+                                    x:Name="HistoryCard"
                                     Background="{DynamicResource CardBackground}"
                                     BorderBrush="{DynamicResource CardBorderBrush}"
                                     BorderThickness="1"
@@ -870,7 +943,7 @@
                                             TextBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
                                     </StackPanel>
                                 </Border>
-                            </StackPanel>
+                            </controls:CardRowsPanel>
                         </TabItem>
 
                         <!--  Files on the printer  -->
