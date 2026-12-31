@@ -1,0 +1,91 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.AttentionStrip"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:AttentionViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="Printer" x:DataType="vm:AttentionItemViewModel">
+            <Button
+                Width="{DynamicResource Width.AttentionItem}"
+                Padding="{DynamicResource Padding.PlaceTile}"
+                HorizontalContentAlignment="Stretch"
+                AutomationProperties.Name="{Binding Description}"
+                Command="{Binding Card.OpenPageCommand}"
+                ToolTip.Tip="{Binding Description}">
+                <StackPanel Classes="gap-1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Classes="lead"
+                            Text="{Binding Item.Name}"
+                            TextTrimming="CharacterEllipsis" />
+                        <controls:PrinterStateBadge Grid.Column="1" State="{Binding Item.DisplayState}" />
+                    </Grid>
+                    <TextBlock
+                        Classes="caption secondary"
+                        Text="{Binding Details}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Border
+        Height="{DynamicResource Height.AttentionStrip}"
+        Background="{DynamicResource TileBackground}"
+        Classes="tile">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{DynamicResource Gap.CardContent}">
+            <!--  The button is under the title and not beside the printers, or it would take the room of one it counts.  -->
+            <StackPanel VerticalAlignment="Center" Classes="gap-1">
+                <TextBlock
+                    AutomationProperties.LiveSetting="Polite"
+                    Classes="lead"
+                    Text="{Binding Title}" />
+                <Button
+                    x:Name="ShowAllButton"
+                    Classes="small"
+                    Content="{Binding ShowAllLabel}"
+                    IsVisible="{Binding HasMore}">
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedLeft">
+                            <ScrollViewer
+                                MaxHeight="{DynamicResource Height.AttentionList}"
+                                Padding="{DynamicResource Padding.ScrollGutter}"
+                                Button.Click="OnListClick">
+                                <Panel x:DataType="vm:AttentionViewModel">
+                                    <TextBlock
+                                        Classes="secondary"
+                                        IsVisible="{Binding !Count}"
+                                        Text="{Binding Title}" />
+                                    <ItemsControl ItemTemplate="{StaticResource Printer}" ItemsSource="{Binding Items}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="{DynamicResource Gap.Inline}" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </Panel>
+                            </ScrollViewer>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+            <Panel
+                x:Name="Row"
+                Grid.Column="1"
+                ClipToBounds="True">
+                <ItemsControl
+                    VerticalAlignment="Center"
+                    ItemTemplate="{StaticResource Printer}"
+                    ItemsSource="{Binding Shown}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Classes="inline" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Panel>
+        </Grid>
+    </Border>
+</UserControl>

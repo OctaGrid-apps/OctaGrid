@@ -136,6 +136,9 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The printers where they stand.</summary>
     public PlacesViewModel Places { get; }
 
+    /// <summary>The printers that wait for someone, whatever the filters are.</summary>
+    public AttentionViewModel Attention { get; } = new();
+
     /// <summary>Without printers, places can still be changed and deleted, and a failure to read them still shows.</summary>
     public bool IsPlacesVisible => !IsCardsView && !HasError && !(HasNoPrinters && Places.HasNoPlaces);
 
@@ -233,6 +236,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
         IsFilterHidingAll = _allPrinters.Count > 0 && visible.Count == 0;
         Places.ApplyFilter(filter);
+        Attention.Update(_allPrinters, addresses);
 
         bool Matches(PrinterDashboardCardViewModel card, PrinterFilter by) =>
             by.Matches(card.Item.Name, card.Item.ConnectorId, card.Item, addresses.GetValueOrDefault(card.Item.Id));
@@ -308,6 +312,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                 ErrorMessage = null;
                 BuildConnectorOptions();
                 ApplyFilter();
+                Attention.Settle();
             }
 
             await LoadDataCore(cancellationToken);
@@ -424,6 +429,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     [RelayCommand]
     private Task Show(CancellationToken cancellationToken)
     {
+        Attention.Settle();
         if (!_isStale && !ConnectorsChanged())
         {
             return Task.CompletedTask;
@@ -469,6 +475,10 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         {
             ApplyFilter();
         }
+        else if (e.PropertyName is nameof(PrinterStatusWidget.UnseenSeverity) or nameof(PrinterStatusWidget.Problem))
+        {
+            Attention.Update(_allPrinters, Places.Addresses());
+        }
     }
 
     partial void OnSelectedConnectorChanged(ConnectorFilterOption value)
@@ -489,6 +499,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     {
         BuildConnectorOptions();
         ApplyFilter();
+        Attention.Settle();
         if (!_isUpdatingView && _settings.ClientSettings.DashboardView != value)
         {
             _settings.StartUpdate(s => s with { DashboardView = value }, _logger);

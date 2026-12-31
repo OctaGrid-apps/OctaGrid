@@ -74,7 +74,7 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Width.RowMenu` | 26 | the "⋮" button of a History row, kept free in a row without one |
 | `Width.SeverityBadge` | 72 | the narrowest the severity column of the events list gets; each row makes it as wide as the widest severity, as its rows must not share widths either |
 | `Padding.Tile` | 12 | stat tiles inside a card (temperatures) |
-| `Padding.PlaceTile` | 10,8 | a printer in the Places view |
+| `Padding.PlaceTile` | 10,8 | a printer in the Places view or the "Needs attention" strip |
 | `Padding.Badge` | 8,2 | status pills |
 | `Margin.DialogInset` | 24 | space between an overlay dialog and the window edge |
 | `Margin.ToastTitle` | 44,0,48,0 | a toast's title, between the severity icon and the close button that the theme draws in the corners |
@@ -96,6 +96,9 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `ControlHeightLg` | 44 | touch-first targets |
 | `PlaceTile.Compact*` | 144 × 104 | a printer in the Places view, compact |
 | `PlaceTile.Comfortable*` | 192 × 196 | the same with its picture and temperatures |
+| `Width.AttentionItem` | 208 | a printer in the dashboard's "Needs attention" strip |
+| `Height.AttentionStrip` | 88 | the strip, whatever it shows |
+| `Height.AttentionList` | 400 | a longer list of all its printers scrolls |
 
 ## 4. Migration reference: original Printers mock-up
 

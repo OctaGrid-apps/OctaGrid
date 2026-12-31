@@ -22,180 +22,187 @@
     </Design.DataContext>
 
     <Border Classes="page">
-        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="{DynamicResource Gap.CardContent}">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.PageSection}">
-                <ListBox
-                    AutomationProperties.Name="Dashboard view"
-                    Classes="choice-chips"
-                    ItemsSource="{x:Static vm:DashboardsViewModel.Views}"
-                    SelectedItem="{Binding View}"
-                    SelectionMode="AlwaysSelected" />
-                <TextBox
-                    Grid.Column="1"
-                    MaxWidth="320"
-                    HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Search by name or place"
-                    Classes="search"
-                    IsVisible="{Binding CanFilter}"
-                    PlaceholderText="Search by name or place"
-                    Text="{Binding Search}" />
-                <Button
-                    Grid.Column="2"
-                    AutomationProperties.Name="Refresh printers"
-                    Classes="icon"
-                    Command="{Binding RefreshPrintersCommand}"
-                    ToolTip.Tip="Refresh dashboard items">
-                    <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.ArrowSync20Regular}" />
-                </Button>
-            </Grid>
+        <Grid RowDefinitions="*,Auto">
+            <Grid RowDefinitions="Auto,Auto,*" RowSpacing="{DynamicResource Gap.CardContent}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.PageSection}">
+                    <ListBox
+                        AutomationProperties.Name="Dashboard view"
+                        Classes="choice-chips"
+                        ItemsSource="{x:Static vm:DashboardsViewModel.Views}"
+                        SelectedItem="{Binding View}"
+                        SelectionMode="AlwaysSelected" />
+                    <TextBox
+                        Grid.Column="1"
+                        MaxWidth="320"
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Search by name or place"
+                        Classes="search"
+                        IsVisible="{Binding CanFilter}"
+                        PlaceholderText="Search by name or place"
+                        Text="{Binding Search}" />
+                    <Button
+                        Grid.Column="2"
+                        AutomationProperties.Name="Refresh printers"
+                        Classes="icon"
+                        Command="{Binding RefreshPrintersCommand}"
+                        ToolTip.Tip="Refresh dashboard items">
+                        <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.ArrowSync20Regular}" />
+                    </Button>
+                </Grid>
 
-            <Grid
+                <Grid
+                    Grid.Row="1"
+                    ColumnDefinitions="*,Auto"
+                    ColumnSpacing="{DynamicResource Gap.PageSection}"
+                    IsVisible="{Binding CanFilter}">
+                    <ItemsControl ItemsSource="{Binding StatusFilters}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel
+                                    ItemSpacing="{DynamicResource Gap.Hairline}"
+                                    LineSpacing="{DynamicResource Gap.Hairline}"
+                                    Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PrinterStatusFilterViewModel">
+                                <ToggleButton
+                                    MinHeight="0"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    IsChecked="{Binding IsSelected}"
+                                    IsVisible="{Binding IsVisible}">
+                                    <!--  The Fluent2 template reads these keys for every state, so a local Background alone does not win.  -->
+                                    <ToggleButton.Resources>
+                                        <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="Transparent" />
+                                    </ToggleButton.Resources>
+                                    <ToggleButton.Styles>
+                                        <Style Selector="Border.filter">
+                                            <Setter Property="BorderThickness" Value="1.5" />
+                                            <Setter Property="BorderBrush" Value="Transparent" />
+                                            <Setter Property="CornerRadius" Value="{DynamicResource RadiusFull}" />
+                                            <Setter Property="Padding" Value="1" />
+                                            <Setter Property="Opacity" Value="0.8" />
+                                            <Setter Property="Transitions">
+                                                <Transitions>
+                                                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+                                                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+                                                </Transitions>
+                                            </Setter>
+                                        </Style>
+                                        <Style Selector="ToggleButton:pointerover Border.filter">
+                                            <Setter Property="Opacity" Value="1" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+                                        </Style>
+                                        <Style Selector="ToggleButton:pressed Border.filter">
+                                            <Setter Property="Opacity" Value="0.7" />
+                                        </Style>
+                                        <Style Selector="ToggleButton:checked Border.filter, ToggleButton:checked:pointerover Border.filter">
+                                            <Setter Property="Opacity" Value="1" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                        </Style>
+                                    </ToggleButton.Styles>
+                                    <Border Classes="filter">
+                                        <controls:PrinterStateBadge Count="{Binding Count}" State="{Binding State}" />
+                                    </Border>
+                                </ToggleButton>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ComboBox
+                        Grid.Column="1"
+                        MinWidth="200"
+                        VerticalAlignment="Top"
+                        AutomationProperties.Name="Filter by connector"
+                        DisplayMemberBinding="{Binding DisplayName}"
+                        ItemsSource="{Binding ConnectorOptions}"
+                        SelectedItem="{Binding SelectedConnector}" />
+                </Grid>
+
+                <TextBlock
+                    Grid.Row="2"
+                    Classes="secondary"
+                    IsVisible="{Binding IsFilterHintVisible}"
+                    Text="No printers match the selected filter." />
+
+                <controls:EmptyState
+                    Title="The dashboard could not be loaded"
+                    Grid.Row="2"
+                    Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
+                    IsVisible="{Binding HasError}"
+                    Message="{Binding ErrorMessage}">
+                    <Button
+                        Classes="primary"
+                        Command="{Binding LoadDataCommand}"
+                        Content="Try again" />
+                </controls:EmptyState>
+
+                <controls:EmptyState
+                    Title="No printers yet"
+                    Grid.Row="2"
+                    Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
+                    IsVisible="{Binding IsNoPrintersHintVisible}"
+                    Message="Add a printer to see its status and print progress here.">
+                    <Button
+                        Classes="primary"
+                        Command="{Binding OpenPrintersPageCommand}"
+                        Content="Go to Printers"
+                        IsVisible="{Binding Permissions.CanManagePrinters}" />
+                </controls:EmptyState>
+
+                <controls:EmptyState
+                    Title="No printers enabled"
+                    Grid.Row="2"
+                    Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
+                    IsVisible="{Binding IsDisabledHintVisible}"
+                    Message="Enable a printer to see its status and print progress here.">
+                    <Button
+                        Classes="primary"
+                        Command="{Binding OpenPrintersPageCommand}"
+                        Content="Go to Printers"
+                        IsVisible="{Binding Permissions.CanManagePrinters}" />
+                </controls:EmptyState>
+
+                <ScrollViewer Grid.Row="2" IsVisible="{Binding IsCardsView}">
+                    <ItemsControl HorizontalAlignment="Center" ItemsSource="{Binding Cards}">
+                        <ItemsControl.Styles>
+                            <Style x:DataType="vm:PrinterDashboardCardViewModel" Selector="ItemsControl &gt; ContentPresenter">
+                                <Setter Property="IsVisible" Value="{Binding MatchesFilter}" />
+                            </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel
+                                    ItemSpacing="{DynamicResource Gap.CardGrid}"
+                                    LineSpacing="{DynamicResource Gap.CardGrid}"
+                                    Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <controls:PlacesPanel
+                    Grid.Row="2"
+                    DataContext="{Binding Places}"
+                    IsVisible="{Binding $parent[ContentPage].((vm:DashboardsViewModel)DataContext).IsPlacesVisible}" />
+            </Grid>
+            <controls:AttentionStrip
                 Grid.Row="1"
-                ColumnDefinitions="*,Auto"
-                ColumnSpacing="{DynamicResource Gap.PageSection}"
-                IsVisible="{Binding CanFilter}">
-                <ItemsControl ItemsSource="{Binding StatusFilters}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel
-                                ItemSpacing="{DynamicResource Gap.Hairline}"
-                                LineSpacing="{DynamicResource Gap.Hairline}"
-                                Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PrinterStatusFilterViewModel">
-                            <ToggleButton
-                                MinHeight="0"
-                                Padding="0"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                IsChecked="{Binding IsSelected}"
-                                IsVisible="{Binding IsVisible}">
-                                <!--  The Fluent2 template reads these keys for every state, so a local Background alone does not win.  -->
-                                <ToggleButton.Resources>
-                                    <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="Transparent" />
-                                </ToggleButton.Resources>
-                                <ToggleButton.Styles>
-                                    <Style Selector="Border.filter">
-                                        <Setter Property="BorderThickness" Value="1.5" />
-                                        <Setter Property="BorderBrush" Value="Transparent" />
-                                        <Setter Property="CornerRadius" Value="{DynamicResource RadiusFull}" />
-                                        <Setter Property="Padding" Value="1" />
-                                        <Setter Property="Opacity" Value="0.8" />
-                                        <Setter Property="Transitions">
-                                            <Transitions>
-                                                <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-                                                <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
-                                            </Transitions>
-                                        </Setter>
-                                    </Style>
-                                    <Style Selector="ToggleButton:pointerover Border.filter">
-                                        <Setter Property="Opacity" Value="1" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}" />
-                                    </Style>
-                                    <Style Selector="ToggleButton:pressed Border.filter">
-                                        <Setter Property="Opacity" Value="0.7" />
-                                    </Style>
-                                    <Style Selector="ToggleButton:checked Border.filter, ToggleButton:checked:pointerover Border.filter">
-                                        <Setter Property="Opacity" Value="1" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                                    </Style>
-                                </ToggleButton.Styles>
-                                <Border Classes="filter">
-                                    <controls:PrinterStateBadge Count="{Binding Count}" State="{Binding State}" />
-                                </Border>
-                            </ToggleButton>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <ComboBox
-                    Grid.Column="1"
-                    MinWidth="200"
-                    VerticalAlignment="Top"
-                    AutomationProperties.Name="Filter by connector"
-                    DisplayMemberBinding="{Binding DisplayName}"
-                    ItemsSource="{Binding ConnectorOptions}"
-                    SelectedItem="{Binding SelectedConnector}" />
-            </Grid>
-
-            <TextBlock
-                Grid.Row="2"
-                Classes="secondary"
-                IsVisible="{Binding IsFilterHintVisible}"
-                Text="No printers match the selected filter." />
-
-            <controls:EmptyState
-                Title="The dashboard could not be loaded"
-                Grid.Row="2"
-                Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Warning20Regular}}"
-                IsVisible="{Binding HasError}"
-                Message="{Binding ErrorMessage}">
-                <Button
-                    Classes="primary"
-                    Command="{Binding LoadDataCommand}"
-                    Content="Try again" />
-            </controls:EmptyState>
-
-            <controls:EmptyState
-                Title="No printers yet"
-                Grid.Row="2"
-                Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
-                IsVisible="{Binding IsNoPrintersHintVisible}"
-                Message="Add a printer to see its status and print progress here.">
-                <Button
-                    Classes="primary"
-                    Command="{Binding OpenPrintersPageCommand}"
-                    Content="Go to Printers"
-                    IsVisible="{Binding Permissions.CanManagePrinters}" />
-            </controls:EmptyState>
-
-            <controls:EmptyState
-                Title="No printers enabled"
-                Grid.Row="2"
-                Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Print20Regular}}"
-                IsVisible="{Binding IsDisabledHintVisible}"
-                Message="Enable a printer to see its status and print progress here.">
-                <Button
-                    Classes="primary"
-                    Command="{Binding OpenPrintersPageCommand}"
-                    Content="Go to Printers"
-                    IsVisible="{Binding Permissions.CanManagePrinters}" />
-            </controls:EmptyState>
-
-            <ScrollViewer Grid.Row="2" IsVisible="{Binding IsCardsView}">
-                <ItemsControl HorizontalAlignment="Center" ItemsSource="{Binding Cards}">
-                    <ItemsControl.Styles>
-                        <Style x:DataType="vm:PrinterDashboardCardViewModel" Selector="ItemsControl &gt; ContentPresenter">
-                            <Setter Property="IsVisible" Value="{Binding MatchesFilter}" />
-                        </Style>
-                    </ItemsControl.Styles>
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel
-                                ItemSpacing="{DynamicResource Gap.CardGrid}"
-                                LineSpacing="{DynamicResource Gap.CardGrid}"
-                                Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
-            </ScrollViewer>
-
-            <controls:PlacesPanel
-                Grid.Row="2"
-                DataContext="{Binding Places}"
-                IsVisible="{Binding $parent[ContentPage].((vm:DashboardsViewModel)DataContext).IsPlacesVisible}" />
+                Margin="{DynamicResource Margin.RowGapCardContent}"
+                DataContext="{Binding Attention}"
+                IsVisible="{Binding IsShown}" />
         </Grid>
     </Border>
 </ContentPage>
