@@ -21,10 +21,21 @@
         <x:Static Member="designtime:DesignData.Dashboards" />
     </Design.DataContext>
 
+    <ContentPage.Styles>
+        <Style Selector="Grid.covered">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+    </ContentPage.Styles>
+
     <Border Classes="page">
         <Grid RowDefinitions="*,Auto">
             <Grid RowDefinitions="Auto,Auto,*" RowSpacing="{DynamicResource Gap.CardContent}">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.PageSection}">
+                <!--  ArrangeBar covers both rows; they keep their height, so that nothing moves when it goes away by itself.  -->
+                <Grid
+                    Classes.covered="{Binding Places.IsArranging}"
+                    ColumnDefinitions="Auto,*,Auto"
+                    ColumnSpacing="{DynamicResource Gap.PageSection}"
+                    IsEnabled="{Binding !Places.IsArranging}">
                     <ListBox
                         AutomationProperties.Name="Dashboard view"
                         Classes="choice-chips"
@@ -44,6 +55,49 @@
                         <Panel IsVisible="{Binding CanFilter}">
                             <controls:AttentionButton DataContext="{Binding Attention}" IsVisible="{Binding IsHidden}" />
                         </Panel>
+                        <Panel IsVisible="{Binding IsPlacesVisible}">
+                            <Button
+                                x:Name="PlacesMenuButton"
+                                x:DataType="vm:PlacesViewModel"
+                                AutomationProperties.Name="Places options"
+                                Classes="icon"
+                                DataContext="{Binding Places}"
+                                IsVisible="{Binding HasPlaces}"
+                                ToolTip.Tip="Places options">
+                                <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.MoreHorizontal20Regular}" />
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem
+                                            Command="{Binding ArrangeCommand}"
+                                            Header="Arrange printers"
+                                            IsVisible="{Binding Permissions.CanManagePrinters}">
+                                            <MenuItem.Icon>
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.TrayItemAdd20Regular}" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem
+                                            Command="{Binding AddPlaceCommand}"
+                                            Header="Add place…"
+                                            IsVisible="{Binding Permissions.CanManagePrinters}">
+                                            <MenuItem.Icon>
+                                                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Add20Regular}" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="-" IsVisible="{Binding Permissions.CanManagePrinters}" />
+                                        <MenuItem
+                                            GroupName="TileSize"
+                                            Header="Comfortable tiles"
+                                            IsChecked="{Binding IsComfortable, Mode=TwoWay}"
+                                            ToggleType="Radio" />
+                                        <MenuItem
+                                            GroupName="TileSize"
+                                            Header="Compact tiles"
+                                            IsChecked="{Binding IsCompact, Mode=TwoWay}"
+                                            ToggleType="Radio" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Panel>
                         <Button
                             AutomationProperties.Name="Refresh printers"
                             Classes="icon"
@@ -56,8 +110,10 @@
 
                 <Grid
                     Grid.Row="1"
+                    Classes.covered="{Binding Places.IsArranging}"
                     ColumnDefinitions="*,Auto"
                     ColumnSpacing="{DynamicResource Gap.PageSection}"
+                    IsEnabled="{Binding !Places.IsArranging}"
                     IsVisible="{Binding CanFilter}">
                     <ItemsControl Margin="{DynamicResource Margin.StatusFilters}" ItemsSource="{Binding StatusFilters}">
                         <ItemsControl.Styles>
@@ -139,6 +195,11 @@
                         ItemsSource="{Binding ConnectorOptions}"
                         SelectedItem="{Binding SelectedConnector}" />
                 </Grid>
+
+                <controls:ArrangeBar
+                    Grid.RowSpan="2"
+                    DataContext="{Binding Places}"
+                    IsVisible="{Binding IsArranging}" />
 
                 <TextBlock
                     Grid.Row="2"

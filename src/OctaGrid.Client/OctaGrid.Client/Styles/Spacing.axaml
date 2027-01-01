@@ -157,6 +157,11 @@ Merge into App.axaml:
     <!--  Space3 right · room for the scroll bar, so it does not cover the content of a ScrollViewer  -->
     <Thickness x:Key="Margin.ScrollGutter">0,0,-12,0</Thickness>
     <!--  with Padding.ScrollGutter, puts the scroll bar beside the content's edge, which stays in line with the rest  -->
+    <!--  No vertical padding: the bar must fit in the height of the two rows it covers.  -->
+    <Thickness x:Key="Padding.ArrangeBar">16,0</Thickness>
+    <Thickness x:Key="Margin.PlacesNotice">0,0,0,12</Thickness>
+    <!--  The buttons are higher than the line they are in, which must not grow when they appear: the racks would move.  -->
+    <Thickness x:Key="Margin.PlaceActions">0,-8</Thickness>
     <Thickness x:Key="Margin.StatusFilters">-2.5,0,0,0</Thickness>
     <!--  the selection ring around a status badge (1.5 and 1 of padding), so the badge itself starts at the edge  -->
     <x:Double x:Key="Size.Swatch">20</x:Double>
