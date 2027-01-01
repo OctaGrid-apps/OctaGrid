@@ -22,7 +22,7 @@ public partial class PlacesPanel : UserControl
         base.OnKeyDown(e);
         if (!e.Handled && e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None } && ViewModel is { } viewModel)
         {
-            FocusPosition(viewModel.Picked ?? OpenPosition());
+            FocusPosition(viewModel.Picked ?? viewModel.OpenPosition);
             viewModel.BackCommand.Execute(null);
             e.Handled = true;
         }
@@ -30,12 +30,6 @@ public partial class PlacesPanel : UserControl
 
     // These buttons hide themselves, which would lose the focus. Click is raised before the command runs.
     private void OnMoveButtonClick(object? sender, RoutedEventArgs e) => FocusPosition(ViewModel?.Picked);
-
-    private void OnCloseCardClick(object? sender, RoutedEventArgs e) => FocusPosition(OpenPosition());
-
-    private PlacePositionViewModel? OpenPosition() => ViewModel is { OpenCard: { } card } viewModel
-        ? viewModel.AllPositions().FirstOrDefault(p => p.Tile?.Card == card)
-        : null;
 
     private void FocusPosition(PlacePositionViewModel? position)
     {

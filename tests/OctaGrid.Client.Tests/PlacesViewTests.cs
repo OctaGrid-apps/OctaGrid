@@ -563,19 +563,18 @@ public class PlacesViewTests
         var window = Show(page);
         await At(page, "Rack A 1-1").ActivateCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
-        var close = Visible<Button>(window).Single(b => AutomationProperties.GetName(b) == "Close printer");
+        Assert.True(window.GetVisualDescendants().OfType<PrinterPeek>().Single().IsKeyboardFocusWithin);
 
         if (withEsc)
         {
-            close.Focus();
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-            Dispatcher.UIThread.RunJobs();
         }
         else
         {
-            PressEnter(window, close);
+            await At(page, "Rack A 1-1").ActivateCommand.ExecuteAsync(null);
         }
 
+        Dispatcher.UIThread.RunJobs();
         Assert.Null(page.Places.OpenCard);
         AssertFocusOn(window, At(page, "Rack A 1-1"));
         window.Close();
@@ -725,10 +724,6 @@ public class PlacesViewTests
         double Left(Control control) => control.TranslatePoint(default, window)!.Value.X;
         var view = Visible<ListBox>(window).Single(l => AutomationProperties.GetName(l) == "Dashboard view");
         Assert.Equal(Left(view), Visible<PrinterStateBadge>(window).Where(b => b.Count is not null).Min(Left), 1d);
-
-        At(page, "Rack A 1-1").ActivateCommand.Execute(null);
-        Dispatcher.UIThread.RunJobs();
-        Assert.Equal(edge, Right(Visible<PrinterDashboardCard>(window).Single()), 1d);
         window.Close();
     });
 

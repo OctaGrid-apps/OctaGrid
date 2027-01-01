@@ -66,7 +66,6 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Padding.DividedSection` | 0,12,0,0 | a section under a top hairline |
 | `Padding.ScrollGutter` | 0,0,12,0 | `ScrollViewer.Padding`, so the scroll bar does not cover the content (dialog bodies) |
 | `Margin.ScrollGutter` | 0,0,-12,0 | `ScrollViewer.Margin`, together with `Padding.ScrollGutter`: the scroll bar sits in the page margin and the content still ends at the page's edge (dashboard) |
-| `Margin.SidePane` | 20,0,-12,0 | the same for a scrolled pane to the right of the content (the open printer in the Places view); its gap goes away with it, which a `ColumnSpacing` does not |
 | `Margin.StatusFilters` | -2.5,0,0,0 | the dashboard's status badges: their selection ring starts left of the edge, the badge at it |
 | `Margin.StickyCard` | 32,12,32,0 | the card that floats over the top of a scrolled page (printer page), as wide as the content below it |
 | `Padding.StickyCard` | 16,8 | inside that card: lower than `Padding.Card`, so it covers less of the page |
@@ -99,6 +98,7 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `ControlHeightLg` | 44 | touch-first targets |
 | `PlaceTile.Compact*` | 144 × 104 | a printer in the Places view, compact |
 | `PlaceTile.Comfortable*` | 192 × 196 | the same with its picture and temperatures |
+| `Width.AttentionButton` | 72 | the button that lists those printers while the strip is hidden; fixed, so a new count moves nothing |
 | `Width.AttentionItem` | 208 | a printer in the dashboard's "Needs attention" strip |
 | `Height.AttentionStrip` | 88 | the strip, whatever it shows |
 | `Height.AttentionList` | 400 | a longer list of all its printers scrolls |

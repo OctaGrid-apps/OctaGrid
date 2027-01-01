@@ -40,14 +40,18 @@
                         IsVisible="{Binding CanFilter}"
                         PlaceholderText="Search by name or place"
                         Text="{Binding Search}" />
-                    <Button
-                        Grid.Column="2"
-                        AutomationProperties.Name="Refresh printers"
-                        Classes="icon"
-                        Command="{Binding RefreshPrintersCommand}"
-                        ToolTip.Tip="Refresh dashboard items">
-                        <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.ArrowSync20Regular}" />
-                    </Button>
+                    <StackPanel Grid.Column="2" Classes="inline">
+                        <Panel IsVisible="{Binding CanFilter}">
+                            <controls:AttentionButton DataContext="{Binding Attention}" IsVisible="{Binding IsHidden}" />
+                        </Panel>
+                        <Button
+                            AutomationProperties.Name="Refresh printers"
+                            Classes="icon"
+                            Command="{Binding RefreshPrintersCommand}"
+                            ToolTip.Tip="Refresh dashboard items">
+                            <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.ArrowSync20Regular}" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
 
                 <Grid
@@ -211,7 +215,8 @@
                 Grid.Row="1"
                 Margin="{DynamicResource Margin.RowGapCardContent}"
                 DataContext="{Binding Attention}"
-                IsVisible="{Binding IsShown}" />
+                IsVisible="{Binding IsStripVisible}" />
+            <controls:PrinterPeek Grid.RowSpan="2" DataContext="{Binding Places}" />
         </Grid>
     </Border>
 </ContentPage>

@@ -1,14 +1,28 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using OctaGrid.Client.Services;
 
 namespace OctaGrid.Client.ViewModels;
 
 /// <summary>
 /// The printers that wait for someone, in one strip. The dashboard's filters do not apply to it, so a search cannot hide
-/// a printer that stopped.
+/// a printer that stopped. A user who sees all printers at once can hide the strip; a button at the top of the page then
+/// counts and lists them.
 /// </summary>
 public partial class AttentionViewModel : ViewModelBase
 {
+    private readonly ILogger _logger;
+    private readonly IAppSettingsStore _settings;
+
+    public AttentionViewModel(IAppSettingsStore settings, ILogger logger)
+    {
+        _settings = settings;
+        _logger = logger;
+        IsHidden = settings.ClientSettings.IsAttentionPanelHidden;
+    }
+
     /// <summary>All printers that wait, the most serious first.</summary>
     public ObservableCollection<AttentionItemViewModel> Items { get; } = [];
 
@@ -19,11 +33,19 @@ public partial class AttentionViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(Title), nameof(HasMore), nameof(ShowAllLabel))]
     public partial int Count { get; private set; }
 
+    /// <summary>The user hid the strip; remembered on this device.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStripVisible))]
+    public partial bool IsHidden { get; private set; }
+
+    public bool IsStripVisible => IsShown && !IsHidden;
+
     /// <summary>
-    /// The strip is on the page. It stays after the last printer left it, until <see cref="Settle"/>: if it went away by
+    /// The strip has something to show, or had. It stays after the last printer left it, until <see cref="Settle"/>: if it went away by
     /// itself, the printers would move, and a click meant for one could stop another.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStripVisible))]
     public partial bool IsShown { get; private set; }
 
     public string Title => Count == 0 ? "Nothing needs attention" : $"Needs attention ({Count})";
@@ -65,6 +87,23 @@ public partial class AttentionViewModel : ViewModelBase
 
     /// <summary>Takes an empty strip off the page. Call when what the page shows changes anyway.</summary>
     internal void Settle() => IsShown = Count > 0;
+
+    [RelayCommand]
+    private void HideStrip() => SetHidden(true);
+
+    [RelayCommand]
+    private void ShowStrip()
+    {
+        // Also when nothing needs attention: the user asked for it.
+        IsShown = true;
+        SetHidden(false);
+    }
+
+    private void SetHidden(bool value)
+    {
+        IsHidden = value;
+        _settings.StartUpdate(s => s with { IsAttentionPanelHidden = value }, _logger);
+    }
 
     partial void OnCapacityChanged(int value) => ShowItems([]);
 

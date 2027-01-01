@@ -203,7 +203,7 @@ public partial class OverlayDialog : HeaderedContentControl
     /// Ignores the keys that are held now until they are released, because their repeats were not meant for what takes
     /// the focus next.
     /// </summary>
-    private static void IgnoreHeldKeys(TopLevel window)
+    internal static void IgnoreHeldKeys(TopLevel window)
     {
         if (window.GetValue(HeldKeysProperty) is { } keys)
         {

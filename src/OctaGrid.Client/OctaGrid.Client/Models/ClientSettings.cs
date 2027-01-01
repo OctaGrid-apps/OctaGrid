@@ -34,6 +34,9 @@ public sealed record ClientSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public PlaceTileSize? PlaceTileSize { get; init; }
 
+    /// <summary>The user hid the dashboard's panel of printers that need attention; a button at the top lists them instead.</summary>
+    public bool IsAttentionPanelHidden { get; init; }
+
     /// <summary>
     /// The order printer files were last listed in, on the printer page and in the file picker; the same for every
     /// printer. Null lists the newest first, as the printers do.

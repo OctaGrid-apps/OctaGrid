@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using OctaGrid.Client.Controls.Dialogs;
 using OctaGrid.Client.ViewModels;
 
 namespace OctaGrid.Client.Controls;
@@ -21,6 +23,18 @@ public partial class AttentionStrip : UserControl
 
     // Click is raised before the command runs, and closing the list takes the command away from the button.
     private void OnListClick(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => ShowAllButton.Flyout?.Hide());
+
+    // The button hides itself, which would lose the focus. Its counterpart at the top is there once the command ran.
+    private void OnHideClick(object? sender, RoutedEventArgs e)
+    {
+        var page = this.FindAncestorOfType<ContentPage>();
+        if (TopLevel.GetTopLevel(this) is { } window)
+        {
+            OverlayDialog.IgnoreHeldKeys(window);
+        }
+
+        Dispatcher.UIThread.Post(() => page?.FindDescendantOfType<AttentionButton>()?.ShowButton.Focus());
+    }
 
     private void UpdateCapacity()
     {

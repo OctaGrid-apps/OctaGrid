@@ -111,7 +111,11 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     /// <summary>The printer that is being moved is in a place.</summary>
     public bool CanTakeOut => Picked?.RowId is not null;
 
-    /// <summary>The printer whose card is open beside the places.</summary>
+    /// <summary>The position whose printer's card is open beside it.</summary>
+    [ObservableProperty]
+    public partial PlacePositionViewModel? OpenPosition { get; private set; }
+
+    /// <summary>The card that is open.</summary>
     [ObservableProperty]
     public partial PrinterDashboardCardViewModel? OpenCard { get; private set; }
 
@@ -131,7 +135,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         _places = [];
         IsArranging = false;
         Picked = null;
-        OpenCard = null;
+        OpenPosition = null;
         ErrorMessage = null;
         IsOutdated = false;
         HasNoPlaces = false;
@@ -208,12 +212,6 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
             tile.Show(printer, byId.GetValueOrDefault(printer.Id));
         }
 
-        // A card is built again when its printer changed.
-        if (OpenCard is { } open)
-        {
-            OpenCard = byId.GetValueOrDefault(open.Item.Id);
-        }
-
         if (_settings.ClientSettings.PlaceTileSize is null)
         {
             _isUpdatingTileSize = true;
@@ -248,8 +246,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     {
         if (!IsArranging)
         {
-            var card = position.Tile?.Card;
-            OpenCard = OpenCard == card ? null : card;
+            OpenPosition = OpenPosition == position || position.Tile?.Card is null ? null : position;
             return;
         }
 
@@ -318,7 +315,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     private Task Retry(CancellationToken cancellationToken) => LoadAsync(cancellationToken);
 
     [RelayCommand]
-    private void CloseCard() => OpenCard = null;
+    private void CloseCard() => OpenPosition = null;
 
     private bool HasPicked() => Picked is not null;
 
@@ -336,7 +333,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         }
         else
         {
-            OpenCard = null;
+            OpenPosition = null;
         }
     }
 
@@ -466,6 +463,19 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
             Picked = null;
         }
 
+        // The card of a printer that changed was built again; one that moved or is gone closes.
+        if (OpenPosition is { } open)
+        {
+            if (open.Tile?.Card is { } card && card.Item.Id == OpenCard?.Item.Id && AllPositions().Contains(open))
+            {
+                OpenCard = card;
+            }
+            else
+            {
+                OpenPosition = null;
+            }
+        }
+
         RefreshPositions();
         Arranged?.Invoke(this, EventArgs.Empty);
     }
@@ -491,7 +501,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     partial void OnIsArrangingChanged(bool value)
     {
         Picked = null;
-        OpenCard = null;
+        OpenPosition = null;
         RefreshPositions();
     }
 
@@ -500,6 +510,13 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         _pickedTile = newValue?.Tile;
         oldValue?.IsPicked = false;
         newValue?.IsPicked = true;
+    }
+
+    partial void OnOpenPositionChanged(PlacePositionViewModel? oldValue, PlacePositionViewModel? newValue)
+    {
+        oldValue?.IsOpen = false;
+        newValue?.IsOpen = true;
+        OpenCard = newValue?.Tile?.Card;
     }
 
     partial void OnTileSizeChanged(PlaceTileSize value)

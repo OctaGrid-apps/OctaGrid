@@ -87,6 +87,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         _logger = logger;
         Places = new PlacesViewModel(
             placesClient, settings, _loggerFactory.CreateLogger<PlacesViewModel>(), Permissions, notifications, time);
+        Attention = new AttentionViewModel(settings, logger);
         Places.Arranged += (_, _) => ApplyFilter();
         Places.PropertyChanged += (_, e) =>
         {
@@ -137,7 +138,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     public PlacesViewModel Places { get; }
 
     /// <summary>The printers that wait for someone, whatever the filters are.</summary>
-    public AttentionViewModel Attention { get; } = new();
+    public AttentionViewModel Attention { get; }
 
     /// <summary>Without printers, places can still be changed and deleted, and a failure to read them still shows.</summary>
     public bool IsPlacesVisible => !IsCardsView && !HasError && !(HasNoPrinters && Places.HasNoPlaces);
@@ -500,6 +501,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         BuildConnectorOptions();
         ApplyFilter();
         Attention.Settle();
+        Places.CloseCardCommand.Execute(null);
         if (!_isUpdatingView && _settings.ClientSettings.DashboardView != value)
         {
             _settings.StartUpdate(s => s with { DashboardView = value }, _logger);

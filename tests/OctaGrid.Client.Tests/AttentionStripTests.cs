@@ -20,19 +20,19 @@ namespace OctaGrid.Client.Tests;
 public class AttentionStripTests
 {
     private readonly FakePlacesClient _client = new();
+    private readonly InMemorySettingsStore _settings = new();
     private readonly DashboardFilterTests.FakePrintersClient _printers =
         new(("A", "bambu"), ("B", "bambu"), ("C", "moonraker"), ("D", "moonraker"), ("E", "bambu"));
 
     private async Task<DashboardsViewModel> PageAsync()
     {
-        var settings = new InMemorySettingsStore();
         var page = new DashboardsViewModel(
             _client,
             _printers,
-            new ApplicationState(settings) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Farm" } },
+            new ApplicationState(_settings) { SelectedWorkspace = new Workspace { Id = Guid.NewGuid(), Name = "Farm" } },
             new DesignPrinterCommandsClient(),
             new ByteArrayImageCache(),
-            settings);
+            _settings);
         await page.LoadDataCommand.ExecuteAsync(null);
         page.Attention.Capacity = 10;
         return page;
@@ -356,6 +356,110 @@ public class AttentionStripTests
         Assert.False(flyout.IsOpen);
         window.Close();
     });
+
+    [Fact]
+    public Task A_hidden_strip_leaves_a_button_that_lists_the_printers() => HeadlessUi.RunAsync(async () =>
+    {
+        var page = await PageAsync();
+        PauseAll(page);
+        var window = Show(page);
+        var strip = window.GetVisualDescendants().OfType<AttentionStrip>().Single();
+        var button = window.GetVisualDescendants().OfType<AttentionButton>().Single();
+        Assert.False(button.IsEffectivelyVisible);
+
+        PressEnter(window, strip.HideButton);
+        Assert.False(strip.IsEffectivelyVisible);
+        Assert.True(button.IsEffectivelyVisible);
+        Assert.True(_settings.ClientSettings.IsAttentionPanelHidden);
+        Assert.Same(button.ShowButton, window.FocusManager!.GetFocusedElement());
+
+        // A new problem counts up there, but does not bring the strip back.
+        Item(page, "A").State = UniversalPrinterState.Printing;
+        Dispatcher.UIThread.RunJobs();
+        var width = button.Bounds.Width;
+        Item(page, "A").State = UniversalPrinterState.Failed;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(strip.IsEffectivelyVisible);
+        Assert.Equal(width, button.Bounds.Width);
+
+        PressEnter(window, button.ShowButton);
+        var flyout = (Flyout)button.ShowButton.Flyout!;
+        Assert.True(flyout.IsOpen);
+        Assert.Equal(5, Buttons((Control)flyout.Content!).Count());
+
+        PressEnter(window, button.ShowAsPanelButton);
+        Assert.False(flyout.IsOpen);
+        Assert.True(strip.IsEffectivelyVisible);
+        Assert.False(button.IsEffectivelyVisible);
+        Assert.False(_settings.ClientSettings.IsAttentionPanelHidden);
+        Assert.Same(strip.HideButton, window.FocusManager!.GetFocusedElement());
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_held_key_only_hides_or_shows_the_strip() => HeadlessUi.RunAsync(async () =>
+    {
+        var page = await PageAsync();
+        PauseAll(page);
+        var window = Show(page);
+        var strip = window.GetVisualDescendants().OfType<AttentionStrip>().Single();
+        var button = window.GetVisualDescendants().OfType<AttentionButton>().Single();
+
+        HoldEnter(strip.HideButton);
+        Assert.True(page.Attention.IsHidden);
+        Assert.False(button.ShowButton.Flyout!.IsOpen);
+
+        PressEnter(window, button.ShowButton);
+        HoldEnter(button.ShowAsPanelButton);
+        Assert.False(page.Attention.IsHidden);
+        window.Close();
+
+        void HoldEnter(Button focused)
+        {
+            Assert.True(focused.Focus());
+            for (var i = 0; i < 3; i++)
+            {
+                TopLevel.GetTopLevel(window.FocusManager!.GetFocusedElement() as Visual ?? window)!
+                    .KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+        }
+    });
+
+    [Fact]
+    public async Task A_hidden_strip_stays_hidden_the_next_time()
+    {
+        await _settings.UpdateAsync(s => s with { IsAttentionPanelHidden = true }, TestContext.Current.CancellationToken);
+        var page = await PageAsync();
+        PauseAll(page);
+
+        Assert.False(page.Attention.IsStripVisible);
+        Assert.Equal(5, page.Attention.Count);
+    }
+
+    [Fact]
+    public async Task A_strip_that_is_asked_for_shows_also_when_nothing_waits()
+    {
+        await _settings.UpdateAsync(s => s with { IsAttentionPanelHidden = true }, TestContext.Current.CancellationToken);
+        var page = await PageAsync();
+
+        page.Attention.ShowStripCommand.Execute(null);
+
+        Assert.True(page.Attention.IsStripVisible);
+        Assert.Equal("Nothing needs attention", page.Attention.Title);
+    }
+
+    private static void PressEnter(Window window, Button button)
+    {
+        Assert.True(button.Focus());
+        var root = TopLevel.GetTopLevel(button)!;
+        root.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        root.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+    }
 
     private static void PauseAll(DashboardsViewModel page)
     {
