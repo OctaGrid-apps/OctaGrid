@@ -27,7 +27,9 @@ public partial class AttentionItemViewModel : ViewModelBase
         string.Join(", ", new[] { Item.Name, Item.DisplayState.ToString(), Details }.Where(part => part.Length > 0));
 
     /// <summary>The most serious first: a faulted printer, a lost job, a new error, then a job that only waits.</summary>
-    internal int Rank => Item switch
+    internal int Rank => RankOf(Item);
+
+    internal static int RankOf(PrinterStatusWidget printer) => printer switch
     {
         { State: UniversalPrinterState.Error } => 0,
         { State: UniversalPrinterState.Failed } => 1,

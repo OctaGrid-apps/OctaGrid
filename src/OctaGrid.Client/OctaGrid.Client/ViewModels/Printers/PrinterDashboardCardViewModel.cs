@@ -113,6 +113,10 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     [ObservableProperty]
     public partial bool MatchesFilter { get; set; } = true;
 
+    /// <summary>Where the card is among the dashboard's cards, from 0.</summary>
+    [ObservableProperty]
+    public partial int SortIndex { get; set; }
+
     [ObservableProperty]
     public partial PrinterStatusWidget Item { get; private set; }
 
