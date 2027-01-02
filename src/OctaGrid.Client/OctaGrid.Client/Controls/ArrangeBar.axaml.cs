@@ -57,7 +57,7 @@ public partial class ArrangeBar : UserControl
         base.OnKeyDown(e);
         if (!e.Handled && e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None } && _viewModel is { } viewModel)
         {
-            FocusPicked();
+            FocusMarked();
             viewModel.BackCommand.Execute(null);
             e.Handled = true;
         }
@@ -74,9 +74,10 @@ public partial class ArrangeBar : UserControl
             // What had the focus is hidden or disabled only after this, and a menu that closes returns it there first.
             Dispatcher.UIThread.Post(MoveFocus, DispatcherPriority.Input);
         }
-        else if (e.PropertyName == nameof(PlacesViewModel.CanUndo) && _viewModel is { CanUndo: false, IsArranging: true })
+        else if ((e.PropertyName == nameof(PlacesViewModel.CanUndo) && _viewModel is { CanUndo: false, IsArranging: true })
+            || (e.PropertyName == nameof(PlacesViewModel.Next) && _viewModel is { Next: null, IsArranging: true }))
         {
-            // The Undo button may have had it, and is hidden now.
+            // A button that is hidden now may have had it.
             Dispatcher.UIThread.Post(
                 () =>
                 {
@@ -118,14 +119,14 @@ public partial class ArrangeBar : UserControl
     private void OnMoveButtonClick(object? sender, RoutedEventArgs e)
     {
         IgnoreHeldKeys();
-        FocusPicked();
+        FocusMarked();
     }
 
-    private void FocusPicked()
+    private void FocusMarked()
     {
-        if (_viewModel?.Picked is { } picked)
+        if ((_viewModel?.Picked ?? _viewModel?.Next) is { } marked)
         {
-            _page?.GetVisualDescendants().OfType<PlacePositionTile>().FirstOrDefault(t => t.DataContext == picked)?.FocusButtonInPlace();
+            _page?.GetVisualDescendants().OfType<PlacePositionTile>().FirstOrDefault(t => t.DataContext == marked)?.FocusButtonInPlace();
         }
     }
 }

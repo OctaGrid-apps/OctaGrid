@@ -19,6 +19,9 @@ internal sealed class FakePlacesClient : IPlacesClient
     /// <summary>Holds every change back until it completes.</summary>
     public Task HoldChanges { get; set; } = Task.CompletedTask;
 
+    /// <summary>Each holds one read back until it completes, in order.</summary>
+    public Queue<Task> HoldLists { get; } = new();
+
     public int Lists { get; private set; }
 
     public PlaceResponse Add(string name, params int[] rows)
@@ -36,12 +39,15 @@ internal sealed class FakePlacesClient : IPlacesClient
         Places[index] = at with { Printers = [.. at.Printers, new PlacedPrinterResponse(printerId, at.Rows[row - 1].Id, position)] };
     }
 
-    public Task<IReadOnlyList<PlaceResponse>> GetPlaceListAsync(Guid workspaceId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PlaceResponse>> GetPlaceListAsync(Guid workspaceId, CancellationToken cancellationToken)
     {
         Lists++;
-        return ListFails is { } failure
-            ? Task.FromException<IReadOnlyList<PlaceResponse>>(failure)
-            : Task.FromResult<IReadOnlyList<PlaceResponse>>([.. Places]);
+        if (HoldLists.TryDequeue(out var held))
+        {
+            await held;
+        }
+
+        return ListFails is { } failure ? throw failure : [.. Places];
     }
 
     public async Task<PlaceResponse> CreatePlaceAsync(Guid workspaceId, CreatePlaceRequest request, CancellationToken cancellationToken)

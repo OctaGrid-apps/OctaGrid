@@ -8,7 +8,7 @@ namespace OctaGrid.Client.ViewModels;
 internal static class DashboardSorting
 {
     // "MK-2" before "MK-10".
-    private static readonly StringComparer ByName =
+    internal static readonly StringComparer ByName =
         StringComparer.Create(CultureInfo.CurrentCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
 
     /// <param name="cards">The cards to sort.</param>
