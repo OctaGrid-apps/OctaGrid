@@ -41,6 +41,9 @@ internal sealed class BambuReportMapper
     /// <summary>The error the printer holds, as its report's print_error: 0 when none.</summary>
     public long PrintError => _conditions.PrintError;
 
+    /// <summary>Whether a report said what the printer does; until then the state is Connecting.</summary>
+    public bool IsStateKnown => _gcodeState is not null;
+
     /// <summary>The report's <c>home_flag</c> bits; null until a report includes it.</summary>
     public long? HomeFlag { get; private set; }
 
@@ -88,12 +91,12 @@ internal sealed class BambuReportMapper
             HasSdCard = sdCard.GetBoolean();
         }
 
-        // Any report proves the printer is reachable. gcode_state (below) refines this, but a
-        // partial report may not include it, and Offline is only ever set by the client itself.
+        // Any report proves the printer is reachable, but only gcode_state (below) says what it does, and a partial
+        // report may not include it. Until one does the printer is not ready: it may be printing.
         if (!_reported)
         {
             _reported = true;
-            t.State = UniversalPrinterState.Idle;
+            t.State = UniversalPrinterState.Connecting;
             changed = true;
         }
 

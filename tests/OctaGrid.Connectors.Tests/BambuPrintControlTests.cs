@@ -337,6 +337,22 @@ public class BambuPrintControlTests
 
     // ───────────────────────── Job state ─────────────────────────
 
+    [Theory]
+    [InlineData("""{ "bed_temper": 30.0 }""")]
+    [InlineData("""{ "ams_status": 258 }""")]
+    [InlineData("""{ "print_error": 50348044 }""")]
+    [InlineData("""{ "command": "gcode_line", "result": "success" }""")]
+    public void A_printer_is_not_ready_before_it_says_what_it_does(string first)
+    {
+        var mapper = new BambuReportMapper(Guid.NewGuid());
+
+        Assert.True(mapper.Apply(Print(first)));
+        Assert.Equal(UniversalPrinterState.Connecting, mapper.Snapshot().State);
+
+        mapper.Apply(Print("""{ "gcode_state": "RUNNING" }"""));
+        Assert.Equal(UniversalPrinterState.Printing, mapper.Snapshot().State);
+    }
+
     [Fact]
     public void A_stopped_job_is_cancelled_not_failed()
     {

@@ -5,6 +5,7 @@ using OctaGrid.Connectors.BambuLab;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.Extensions.Models.Exceptions;
+using OctaGrid.Testing;
 
 namespace OctaGrid.Connectors.Tests;
 
@@ -45,6 +46,21 @@ public sealed class BambuCertificateTests : IDisposable
         {
             await Assert.ThrowsAsync<CameraUnavailableException>(() => WatchAsync(session));
         }
+    }
+
+    [Fact]
+    public async Task A_printer_that_has_not_said_what_it_does_is_asked_again()
+    {
+        var time = new ManualTimeProvider();
+        var waiting = time.NextTimerCreated();
+        await using var printer = new FakeBambuPrinter(FakeBambuPrinter.CreateCertificate()) { LosesFirstFullState = true };
+        await using var session = new Session(printer, Store(), time);
+
+        Assert.Equal(UniversalPrinterState.Connecting, (await session.UntilAsync(_ => true)).State);
+        await waiting.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(UniversalPrinterState.Printing, (await session.UntilAsync(t => t.State != UniversalPrinterState.Connecting)).State);
     }
 
     [Fact]
@@ -493,11 +509,11 @@ public sealed class BambuCertificateTests : IDisposable
         private readonly Channel<PrinterTelemetry> _reports = Channel.CreateUnbounded<PrinterTelemetry>();
         private readonly Task _run;
 
-        public Session(FakeBambuPrinter printer, BambuCertificates store)
+        public Session(FakeBambuPrinter printer, BambuCertificates store, TimeProvider? time = null)
         {
             _cts.CancelAfter(TimeSpan.FromSeconds(30));
             var settings = new Dictionary<string, string> { ["url"] = printer.Address, ["apiKey"] = FakeBambuPrinter.AccessCode };
-            Client = new MqttClient(new PrinterProfile(Guid.NewGuid(), BambuLabConnector.Id, settings), certificates: store);
+            Client = new MqttClient(new PrinterProfile(Guid.NewGuid(), BambuLabConnector.Id, settings), certificates: store, time: time);
             _run = Client.RunAsync(this, _cts.Token);
         }
 

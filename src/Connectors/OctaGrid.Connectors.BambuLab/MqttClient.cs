@@ -108,7 +108,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     /// <param name="createFtpClient">Replaces the FTPS connection to the printer in tests.</param>
     /// <param name="certificates">The certificates the printer is known by; by default they last as long as this session.</param>
-    /// <param name="time">Measures how long a connection test waits for the printer after it signed in.</param>
+    /// <param name="time">Measures how long to wait for the printer: in a connection test, and before its full state is asked for again.</param>
     public MqttClient(
         PrinterProfile profile,
         ILogger<MqttClient>? logger = null,
@@ -1131,7 +1131,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             MqttApplicationMessageReceivedEventArgs e,
             IMqttClient client,
             BambuReportMapper mapper,
-            TaskCompletionSource firstReport,
+            TaskCompletionSource stateKnown,
             CancellationToken ct)
     {
         // Serial not configured: the first report's topic (device/<serial>/report) tells us. The
@@ -1211,7 +1211,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         Interlocked.Exchange(ref _homeFlag, mapper.HomeFlag ?? -1);
         _replies.TryComplete(print);
 
-        firstReport.TrySetResult();
+        if (mapper.IsStateKnown)
+        {
+            stateKnown.TrySetResult();
+        }
 
         if (changed)
         {
@@ -1283,9 +1286,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             return;
         }
 
-        var now = Stopwatch.GetTimestamp();
+        var now = _time.GetTimestamp();
         var last = Interlocked.Read(ref _lastPushAll);
-        if (last != 0 && Stopwatch.GetElapsedTime(last, now) < PushAllMinInterval)
+        if (last != 0 && _time.GetElapsedTime(last, now) < PushAllMinInterval)
         {
             return;
         }
@@ -1373,7 +1376,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         using var client = _factory.CreateMqttClient();
         var mapper = new BambuReportMapper(PrinterId);
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var firstReport = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stateKnown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         lock (_actions.Gate)
         {
@@ -1388,7 +1391,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         {
             try
             {
-                OnMessage(e, client, mapper, firstReport, ct);
+                OnMessage(e, client, mapper, stateKnown, ct);
             }
             catch (JsonException ex)
             {
@@ -1427,13 +1430,13 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
             await RequestFullStateAsync(client, ct).ConfigureAwait(false);
 
-            // A partial report can populate telemetry without restoring the chamber-light inventory.
+            // A partial report can populate telemetry without the printer's state or the chamber-light inventory.
             // MQTT keep-alive detects dead peers and completes `disconnected` via DisconnectedAsync.
             while (true)
             {
-                var retrying = !firstReport.Task.IsCompleted || !_actions.IsComplete;
+                var retrying = !stateKnown.Task.IsCompleted || !_actions.IsComplete;
                 var wait = retrying ? InitialStateRetryInterval : Timeout.InfiniteTimeSpan;
-                var finished = await Task.WhenAny(disconnected.Task, Task.Delay(wait, ct)).ConfigureAwait(false);
+                var finished = await Task.WhenAny(disconnected.Task, Task.Delay(wait, _time, ct)).ConfigureAwait(false);
 
                 if (finished == disconnected.Task)
                 {
@@ -1446,7 +1449,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                     ct.ThrowIfCancellationRequested();
                 }
 
-                if (!firstReport.Task.IsCompleted || !_actions.IsComplete)
+                if (!stateKnown.Task.IsCompleted || !_actions.IsComplete)
                 {
                     await RequestFullStateAsync(client, ct).ConfigureAwait(false);
                 }
