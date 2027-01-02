@@ -5,6 +5,8 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
 
 namespace OctaGrid.Connectors.Tests;
 
@@ -52,6 +54,17 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
 
     /// <summary>The model the printer names before its first report, or null when it does not say.</summary>
     public string? ProductName { get; init; }
+
+    /// <summary>Whether the printer names its model only after its first report.</summary>
+    public bool NamesModelLate { get; init; }
+
+    /// <summary>The <c>print</c> object of the first report, in place of the idle one.</summary>
+    public string? FirstReport { get; init; }
+
+    /// <summary>The <c>print</c> commands that arrived, each of which was answered with success.</summary>
+    public ChannelReader<JsonElement> Commands => _commands.Reader;
+
+    private readonly Channel<JsonElement> _commands = Channel.CreateUnbounded<JsonElement>();
 
     /// <summary>The address of the live view the printer reports, or "disable".</summary>
     public string LiveView { get; init; } = "disable";
@@ -148,9 +161,9 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
                             }
 
                             await tls.WriteAsync(new byte[] { 0x90, 3, body[0], body[1], (byte)(RefusesSubscription ? 0x80 : 0) }, _stop.Token);
-                            if (ProductName is { } model)
+                            if (ProductName is { } model && !NamesModelLate)
                             {
-                                await tls.WriteAsync(Report($$$"""{"info":{"command":"get_version","module":[{"name":"ota","product_name":"{{{model}}}"}]}}"""), _stop.Token);
+                                await tls.WriteAsync(ModelReport(model), _stop.Token);
                             }
 
                             if (LosesFirstFullState)
@@ -159,12 +172,35 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
                                 break;
                             }
 
-                            await tls.WriteAsync(Report($$$$"""{"print":{"gcode_state":"IDLE","lights_report":[],"ipcam":{"rtsp_url":"{{{{LiveView}}}}"}}}"""), _stop.Token);
+                            await tls.WriteAsync(
+                                FirstReport is { } first
+                                    ? Report($$"""{"print":{{first}}}""")
+                                    : Report($$$$"""{"print":{"gcode_state":"IDLE","lights_report":[],"ipcam":{"rtsp_url":"{{{{LiveView}}}}"}}}"""),
+                                _stop.Token);
+                            if (NamesModelLate && ProductName is { } late)
+                            {
+                                await tls.WriteAsync(ModelReport(late), _stop.Token);
+                            }
+
                             break;
                         case 3 when LosesFirstFullState && Encoding.UTF8.GetString(body).Contains("pushall", StringComparison.Ordinal):
                             if (++fullStateRequests > 1)
                             {
                                 await tls.WriteAsync(Report("""{"print":{"gcode_state":"RUNNING","lights_report":[]}}"""), _stop.Token);
+                            }
+
+                            break;
+                        case 3:
+                            // Published at QoS 0: the topic, then the payload.
+                            using (var message = JsonDocument.Parse(body.AsMemory(2 + ((body[0] << 8) | body[1]))))
+                            {
+                                if (message.RootElement.TryGetProperty("print", out var print))
+                                {
+                                    _commands.Writer.TryWrite(print.Clone());
+                                    await tls.WriteAsync(
+                                        Report($$$"""{"print":{"command":"{{{print.GetProperty("command").GetString()}}}","sequence_id":"{{{print.GetProperty("sequence_id").GetString()}}}","result":"success"}}"""),
+                                        _stop.Token);
+                                }
                             }
 
                             break;
@@ -228,6 +264,9 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
         await stream.ReadExactlyAsync(body, _stop.Token);
         return (type, body);
     }
+
+    private static byte[] ModelReport(string model) =>
+        Report($$$"""{"info":{"command":"get_version","module":[{"name":"ota","product_name":"{{{model}}}"}]}}""");
 
     private static byte[] Report(string json)
     {

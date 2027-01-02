@@ -396,6 +396,18 @@ public class PrinterPageTabsTests
 
         public Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        /// <summary>The targets asked for.</summary>
+        public List<(string SensorId, int Celsius)> TemperaturesSet { get; } = [];
+
+        /// <summary>What setting a temperature waits for.</summary>
+        public Task TemperatureAnswer { get; set; } = Task.CompletedTask;
+
+        public Task SetTemperatureAsync(Guid printerId, string sensorId, int celsius, CancellationToken cancellationToken)
+        {
+            TemperaturesSet.Add((sensorId, celsius));
+            return TemperatureAnswer;
+        }
+
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         /// <summary>The identities the user trusted, and what doing so answers.</summary>

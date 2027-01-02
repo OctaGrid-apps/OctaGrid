@@ -30,7 +30,8 @@ public sealed class PrinterTelemetrySanitizer
     /// <item>Tools: entries without an id, with an id that is too long, or repeating an earlier id or index are dropped,
     /// as is a negative index; at most <see cref="PrinterTelemetryLimits.MaxTools"/>.</item>
     /// <item>Temperatures: entries without an id, with an id that is too long, or repeating an earlier id are dropped;
-    /// a value that is not a finite number becomes null, an unknown role becomes <see cref="TemperatureRole.Other"/>,
+    /// a value that is not a finite number becomes null, as does a highest target outside 1 to
+    /// <see cref="TemperatureRules.MaxCelsius"/>, an unknown role becomes <see cref="TemperatureRole.Other"/>,
     /// and a tool id that matches no kept tool becomes null; at most <see cref="PrinterTelemetryLimits.MaxTemperatures"/>.</item>
     /// <item>Spools: entries without an id or a type, with one that is too long, or repeating an earlier id are dropped, but
     /// an empty type stays: it is not set; a colour that is not six hex digits becomes null; at most <see cref="PrinterTelemetryLimits.MaxSpools"/>. Null stays
@@ -162,6 +163,7 @@ public sealed class PrinterTelemetrySanitizer
                 Role = Enum.IsDefined(sensor.Role) ? sensor.Role : TemperatureRole.Other,
                 Current = Finite(sensor.Current),
                 Target = Finite(sensor.Target),
+                MaxTarget = sensor.MaxTarget is > 0 and <= TemperatureRules.MaxCelsius ? sensor.MaxTarget : null,
                 Name = CleanName(sensor.Name),
                 ToolId = sensor.ToolId is { } toolId && Array.Exists(tools, t => t.Id == toolId) ? toolId : null
             });

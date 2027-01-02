@@ -68,6 +68,9 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
+    public Task SetTemperatureAsync(Guid printerId, string sensorId, int celsius, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 

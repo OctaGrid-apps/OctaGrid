@@ -266,6 +266,31 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         Assert.Empty(_fixture.Link.Sent);
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(500, true)]
+    [InlineData(-1, false)]
+    [InlineData(501, false)]
+    public async Task A_temperature_is_sent_to_the_agent_only_within_bounds(int celsius, bool sent)
+    {
+        var printer = await _fixture.CreatePrinter();
+
+        await using var context = _fixture.NewContext();
+        var error = await Record.ExceptionAsync(
+            () => NewService(context).SetTemperature(_fixture.UserId, printer.Id, "bed", celsius, CancellationToken.None));
+
+        if (sent)
+        {
+            Assert.Null(error);
+            Assert.Equal(new SetTemperatureRequest(printer.Id, "bed", celsius), Assert.Single(_fixture.Link.Sent).Request);
+        }
+        else
+        {
+            Assert.IsType<ValidationException>(error);
+            Assert.Empty(_fixture.Link.Sent);
+        }
+    }
+
     [Fact]
     public async Task A_printer_without_an_agent_cannot_be_commanded()
     {

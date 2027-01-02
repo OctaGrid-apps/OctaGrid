@@ -88,6 +88,7 @@ public sealed class AgentRequestDeadlineTests
         new StopPrintRequest(PrinterId),
         new HomePrinterRequest(PrinterId),
         new MovePrinterRequest(PrinterId, MotionAxis.X, 1),
+        new SetTemperatureRequest(PrinterId, "nozzle", 200),
     };
 
     [Theory]

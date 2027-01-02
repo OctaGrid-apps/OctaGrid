@@ -31,7 +31,7 @@ internal sealed class FakeTelemetry : ITelemetrySink
 }
 
 /// <summary>A minimal SDK session with every capability, recording what the host asks of it.</summary>
-internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage, IThumbnails, IMotionControl
+internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage, IThumbnails, IMotionControl, ITemperatureControl
 {
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -69,6 +69,15 @@ internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage
     }
 
     public Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken) => Record($"move:{axis}:{distanceMm}");
+
+    /// <summary>What setting a temperature waits for.</summary>
+    public Task TemperatureGate { get; set; } = Task.CompletedTask;
+
+    public async Task SetTemperatureAsync(string sensorId, int celsius, CancellationToken cancellationToken)
+    {
+        await Record($"temperature:{sensorId}:{celsius}");
+        await TemperatureGate;
+    }
 
     public Task PausePrintAsync(CancellationToken cancellationToken) => Record("pause");
 

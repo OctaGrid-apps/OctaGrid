@@ -78,6 +78,12 @@ public interface IPrinterCommandsClient
     /// <summary>Moves one axis of a printer that is ready and not changing filament, within <see cref="MotionRules"/>.</summary>
     Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Sets one heater's target within its <see cref="TemperatureSensor.MaxTarget"/>, while <see cref="TemperatureRules.CanSetIn"/>
+    /// allows it and the printer is not changing filament. Returns once the printer took it, not once the heater is hot.
+    /// </summary>
+    Task SetTemperatureAsync(Guid printerId, string sensorId, int celsius, CancellationToken cancellationToken);
+
     Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken);
 
     Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken);

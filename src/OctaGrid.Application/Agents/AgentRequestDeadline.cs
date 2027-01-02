@@ -115,5 +115,5 @@ public static class AgentRequestDeadline
 
     private static bool IsPrintCommand(AgentRequest request) =>
         request is StartPrintRequest or PausePrintRequest or ResumePrintRequest or StopPrintRequest
-            or HomePrinterRequest or MovePrinterRequest;
+            or HomePrinterRequest or MovePrinterRequest or SetTemperatureRequest;
 }

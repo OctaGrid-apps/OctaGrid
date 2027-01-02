@@ -128,3 +128,10 @@ const OctaGrid.Extensions.Models.MotionRules.MaxZDistanceMm = 10 -> double
 static OctaGrid.Extensions.Models.MotionRules.CanMoveIn(OctaGrid.Extensions.Models.UniversalPrinterState state) -> bool
 static OctaGrid.Extensions.Models.MotionRules.IsAllowed(OctaGrid.Extensions.Models.MotionAxis axis, double distanceMm) -> bool
 static OctaGrid.Extensions.Models.MotionRules.Steps.get -> System.Collections.Generic.IReadOnlyList<double>!
+OctaGrid.Extensions.Models.ConnectorCapabilities.TemperatureControl = 2048 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.TemperatureRules
+const OctaGrid.Extensions.Models.TemperatureRules.MaxCelsius = 500 -> int
+static OctaGrid.Extensions.Models.TemperatureRules.CanSetIn(OctaGrid.Extensions.Models.UniversalPrinterState state, int celsius) -> bool
+static OctaGrid.Extensions.Models.TemperatureRules.IsAllowed(int celsius, int? maxTarget) -> bool
+OctaGrid.Extensions.Models.TemperatureSensor.MaxTarget.get -> int?
+OctaGrid.Extensions.Models.TemperatureSensor.MaxTarget.init -> void

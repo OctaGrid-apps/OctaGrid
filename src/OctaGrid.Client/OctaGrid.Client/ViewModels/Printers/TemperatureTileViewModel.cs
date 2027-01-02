@@ -16,7 +16,7 @@ public partial class TemperatureTileViewModel : ViewModelBase
     public string SensorId { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(AccessibleName))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(SetLabel), nameof(AccessibleName))]
     public partial string Label { get; private set; }
 
     /// <summary>The label as the tile's heading shows it.</summary>
@@ -30,10 +30,17 @@ public partial class TemperatureTileViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(AccessibleName))]
     public partial double? Target { get; private set; }
 
+    /// <summary>The highest target the user may set; null when the heater cannot be set.</summary>
+    [ObservableProperty]
+    public partial int? MaxTarget { get; private set; }
+
     /// <summary>True for the nozzle of an active tool: one that prints, or prints next while the printer is idle.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AccessibleName))]
+    [NotifyPropertyChangedFor(nameof(SetLabel), nameof(AccessibleName))]
     public partial bool IsActive { get; private set; }
+
+    /// <summary>The name and tooltip of the button that sets the target. It covers the mark of the active tool, so it names it.</summary>
+    public string SetLabel => $"Set the {Label} temperature{(IsActive ? " (active tool)" : string.Empty)}";
 
     /// <summary>What a screen reader says for the tile.</summary>
     public string AccessibleName =>
@@ -47,6 +54,7 @@ public partial class TemperatureTileViewModel : ViewModelBase
     {
         Label = temperature.Label;
         IsActive = temperature.IsActive;
+        MaxTarget = temperature.Sensor.MaxTarget;
         if (temperature.Sensor.Current is { } current)
         {
             Current = current;
