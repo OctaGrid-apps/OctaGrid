@@ -376,7 +376,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             var workspaceId = _appState.SelectedWorkspace?.Id;
             var workspaceChanged = _workspaceId != workspaceId;
             _workspaceId = workspaceId;
-            var shownAt = workspaceChanged ? [] : _allPrinters.ToDictionary(c => c.Item.Id, c => c.SortIndex);
+            var shownBefore = workspaceChanged ? [] : _allPrinters.ToDictionary(c => c.Item.Id, c => c.SortIndex);
             if (startOver || workspaceChanged)
             {
                 if (workspaceChanged || !IsWaitingForReports)
@@ -411,7 +411,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                 Attention.Settle();
             }
 
-            await LoadDataCore(sorts, shownAt, cancellationToken);
+            await LoadDataCore(sorts, shownBefore, cancellationToken);
         }
         finally
         {
@@ -419,7 +419,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
-    private async Task LoadDataCore(bool sorts, Dictionary<Guid, int> shownAt, CancellationToken cancellationToken)
+    private async Task LoadDataCore(bool sorts, Dictionary<Guid, int> shownBefore, CancellationToken cancellationToken)
     {
         if (_appState.SelectedWorkspace is null)
         {
@@ -438,6 +438,8 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             var allPrinters = await _printersClient.GetPrintersListAsync(workspaceId, new GetPrintersQuery(Enabled: null), cancellationToken);
             var printers = allPrinters.Where(p => p.Enabled).ToList();
             var existing = _allPrinters.ToDictionary(card => card.Item.Id);
+            // The user may have picked an order during the request. A refresh has no cards left to read it from.
+            var shownAt = _allPrinters.Count > 0 ? _allPrinters.ToDictionary(c => c.Item.Id, c => c.SortIndex) : shownBefore;
             var cards = printers.Select(printer =>
             {
                 var isAvailable = IsConnectorAvailable(printer.AgentId, printer.ConnectorId);

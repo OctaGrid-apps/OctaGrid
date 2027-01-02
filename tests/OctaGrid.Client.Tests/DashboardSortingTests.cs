@@ -327,6 +327,24 @@ public class DashboardSortingTests
     }
 
     [Fact]
+    public async Task An_order_picked_during_a_load_that_comes_by_itself_stays()
+    {
+        var page = await PageAsync();
+        Report(page);
+        LetThemReport();
+        var list = new TaskCompletionSource();
+        _printers.HoldNextList = list.Task;
+
+        var load = page.LoadDataCommand.ExecuteAsync(null);
+        page.SortByCommand.Execute(DashboardSortOrder.TimeLeft);
+        page.AreCardsInUse = true;
+        list.SetResult();
+        await load;
+
+        Assert.Equal("P3 P10 P4 P2 P1", Order(page));
+    }
+
+    [Fact]
     public async Task A_load_that_comes_by_itself_moves_no_card_and_adds_new_ones_at_the_end()
     {
         var page = await PageAsync(DashboardSortOrder.TimeLeft);
