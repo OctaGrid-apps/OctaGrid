@@ -169,6 +169,19 @@ public sealed class PrinterCommandsService
         await _link.SendAsync(agentId, new MovePrinterRequest(printerId, axis, distanceMm), cancellationToken);
     }
 
+    /// <param name="sensorId">The heater's <see cref="TemperatureSensor.Id"/>.</param>
+    /// <param name="celsius">The target in °C; 0 turns the heater off. The agent also checks the heater's own limit.</param>
+    public async Task SetTemperature(Guid userId, Guid printerId, string sensorId, int celsius, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken);
+        if (!TemperatureRules.IsAllowed(celsius, TemperatureRules.MaxCelsius))
+        {
+            throw new ValidationException(nameof(celsius), "This temperature is not allowed.");
+        }
+
+        await _link.SendAsync(agentId, new SetTemperatureRequest(printerId, sensorId, celsius), cancellationToken);
+    }
+
     public async Task PausePrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new PausePrintRequest(printerId), cancellationToken);
 

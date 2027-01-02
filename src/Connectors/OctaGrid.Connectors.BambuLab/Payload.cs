@@ -165,10 +165,14 @@ internal static class Payload
         });
     }
 
-    public static BambuCommand SetBedTemperature(int celsius)
+    /// <param name="celsius">The target; 0 turns the bed off.</param>
+    /// <param name="hasBedCommand"><see cref="BambuReportMapper.HasBedCommand"/>.</param>
+    public static BambuCommand SetBedTemperature(int celsius, bool hasBedCommand)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(celsius);
-        return GcodeLine($"M140 S{celsius}");
+        return hasBedCommand
+            ? Build("print", "set_bed_temp", b => b["temp"] = celsius) with { RequiresReply = true }
+            : GcodeLines([$"M140 S{celsius}"]);
     }
 
     /// <summary>Set fan speed in percent (0–100).</summary>
@@ -196,10 +200,18 @@ internal static class Payload
         }) with
         { RequiresReply = true };
 
-    public static BambuCommand SetNozzleTemperature(int celsius)
+    /// <param name="celsius">The target; 0 turns the nozzle off.</param>
+    /// <param name="extruder">The printer's number for the extruder; null on a printer with one.</param>
+    public static BambuCommand SetNozzleTemperature(int celsius, int? extruder)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(celsius);
-        return GcodeLine($"M104 S{celsius}");
+        return extruder is { } index
+            ? Build("print", "set_nozzle_temp", b =>
+            {
+                b["extruder_index"] = index;
+                b["target_temp"] = celsius;
+            }) with { RequiresReply = true }
+            : GcodeLines([$"M104 S{celsius}"]);
     }
 
     public static BambuCommand SetPrintSpeed(PrintSpeed speed) =>

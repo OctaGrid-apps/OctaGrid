@@ -248,6 +248,30 @@ public interface IMotionControl
 }
 
 /// <summary>
+/// Optional capability: set the target temperatures of the printer's heaters. Declare
+/// <see cref="ConnectorCapabilities.TemperatureControl"/> and report <see cref="TemperatureSensor.MaxTarget"/> for every
+/// heater that can be set. The host calls it only when <see cref="TemperatureRules.CanSetIn"/> accepts the printer's state
+/// and not while <see cref="PrinterTelemetry.IsChangingFilament"/> is set.
+/// </summary>
+public interface ITemperatureControl
+{
+    /// <summary>
+    /// Sets one heater's target and returns when the printer has accepted it, without waiting until the heater is hot.
+    /// Never send the command again when it may already have been taken. Do not wait here for a lock that is held while
+    /// calling <see cref="ITelemetrySink.Send"/>: the host handles one of the two at a time, so both would wait forever.
+    /// </summary>
+    /// <param name="sensorId">The <see cref="TemperatureSensor.Id"/> of a heater in the last snapshot.</param>
+    /// <param name="celsius">The target in °C, at most the heater's <see cref="TemperatureSensor.MaxTarget"/>; 0 turns it off.</param>
+    /// <param name="cancellationToken">Stops waiting for the printer.</param>
+    /// <exception cref="Models.Exceptions.NotFoundException">The printer is not connected.</exception>
+    /// <exception cref="Models.Exceptions.ValidationException">
+    /// The printer refused, or has no such heater, or the target is over its limit; the message is for the user.
+    /// </exception>
+    /// <exception cref="Models.Exceptions.UnconfirmedCommandException">The printer may or may not have taken it.</exception>
+    Task SetTemperatureAsync(string sensorId, int celsius, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional capability: show the printer's camera as a series of JPEG pictures. Declare
 /// <see cref="ConnectorCapabilities.Camera"/>.
 /// </summary>

@@ -53,6 +53,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         private bool _changingFilament;
         private volatile bool _moving;
         private volatile int _state = (int)UniversalPrinterState.Connecting;
+        private TemperatureSensor?[] _temperatures = [];
 
         /// <summary>
         /// Whether the session did not stop in time. What it still reports is dropped: its printer has a newer session,
@@ -72,6 +73,9 @@ public class PrinterOrchestrator : IAsyncDisposable
             {
                 _state = (int)telemetry.State;
                 _changingFilament = telemetry.IsChangingFilament;
+
+                // Not cleaned yet: a connector may send null for the list or an entry, or change its list later.
+                _temperatures = [.. telemetry.Temperatures ?? []];
             }
         }
 
@@ -117,6 +121,37 @@ public class PrinterOrchestrator : IAsyncDisposable
             finally
             {
                 _moving = false;
+            }
+        }
+
+        // Takes any number at a time: a target replaces the one before it.
+        public Task SubmitTemperature(string sensorId, int celsius, Func<Task> send)
+        {
+            lock (_handoff)
+            {
+                if (!TemperatureRules.CanSetIn(Current, celsius))
+                {
+                    throw new ActionUnavailableException(Current is UniversalPrinterState.Printing
+                        ? "A heater cannot be turned off while printing."
+                        : $"The temperature cannot be set now: the printer is {Current}.");
+                }
+
+                if (_changingFilament)
+                {
+                    throw new ActionUnavailableException("The printer is changing filament.");
+                }
+
+                if (Array.Find(_temperatures, t => t?.Id == sensorId)?.MaxTarget is not (> 0 and <= TemperatureRules.MaxCelsius and var max))
+                {
+                    throw new ValidationException("sensorId", "This temperature cannot be set.");
+                }
+
+                if (!TemperatureRules.IsAllowed(celsius, max))
+                {
+                    throw new ValidationException("celsius", $"The highest temperature here is {max} °C.");
+                }
+
+                return send();
             }
         }
 
@@ -522,6 +557,23 @@ public class PrinterOrchestrator : IAsyncDisposable
         var motion = printer.Session as IMotionControl
             ?? throw new ValidationException("printerId", "This printer's connector cannot move the printer.");
         return printer.State.SubmitMotion(() => send(motion));
+    }
+
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">
+    /// The heater cannot be set or not that high, or the printer's connector cannot set temperatures.
+    /// </exception>
+    /// <exception cref="ActionUnavailableException">The printer's state does not allow it now.</exception>
+    public async Task SetTemperatureAsync(Guid printerId, string sensorId, int celsius, CancellationToken cancellationToken)
+    {
+        if (!_sessions.TryGetValue(printerId, out var printer))
+        {
+            throw new NotFoundException("The printer is not connected.");
+        }
+
+        var control = printer.Session as ITemperatureControl
+            ?? throw new ValidationException("printerId", "This printer's connector cannot set temperatures.");
+        await printer.State.SubmitTemperature(sensorId, celsius, () => control.SetTemperatureAsync(sensorId, celsius, cancellationToken));
     }
 
     /// <exception cref="NotFoundException">The printer has no running session.</exception>

@@ -12,7 +12,7 @@ using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
 
-internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions, ICameraSource, IMotionControl
+internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions, ICameraSource, IMotionControl, ITemperatureControl
 {
     // Subscribed to besides the temperatures. print_stats.message holds why a print failed (state "error");
     // webhooks.state_message only explains Klipper itself.
@@ -283,6 +283,18 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
 
             throw;
         }
+    }
+
+    public Task SetTemperatureAsync(string sensorId, int celsius, CancellationToken cancellationToken)
+    {
+        var rpc = RequireRpc();
+        if (_listener?.FindSensor(sensorId) is not { } heater || !TemperatureRules.IsAllowed(celsius, heater.MaxTarget))
+        {
+            throw new ValidationException("celsius", "This temperature cannot be set on this printer.");
+        }
+
+        var script = string.Create(CultureInfo.InvariantCulture, $"SET_HEATER_TEMPERATURE HEATER={heater.ObjectName} TARGET={celsius}");
+        return RunPrintCommandAsync(rpc, "printer.gcode.script", new { script }, "set the temperature", cancellationToken);
     }
 
     public async Task PausePrintAsync(CancellationToken cancellationToken)

@@ -41,6 +41,39 @@ public class MoonrakerSensorTests
           "tmc2240 stepper_x":{"mcu_phase_offset":127,"phase_offset_position":0.39687500000000003,"run_current":1.0993300738759606,"hold_current":1.0993300738759606,"drv_status":null,"temperature":null}}}
         """;
 
+    // The recorded configfile answer was cut down before it held a max_temp, which Klipper lists for every heater: these
+    // values are the test's own, put into the recorded sections.
+    internal static JsonElement DiscoveryWithLimits(string extruderMax) => JsonElement.Parse(Discovery
+        .Replace("\"nozzle_diameter\":0.4", $"\"nozzle_diameter\":0.4,\"max_temp\":{extruderMax}", StringComparison.Ordinal)
+        .Replace("\"heater_bed\":{", "\"heater_bed\":{\"max_temp\":120.0,", StringComparison.Ordinal)
+        .Replace("\"temperature_sensor cartographer\":{", "\"temperature_sensor cartographer\":{\"max_temp\":105.0,", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData("300.0", 300)]
+    [InlineData("275.9", 275)]
+    [InlineData("700.0", 500)]
+    [InlineData("null", null)]
+    public void Only_the_extruder_and_bed_can_be_set_up_to_their_configured_maximum(string extruderMax, int? expected)
+    {
+        var sink = new RecordingSink();
+        var listener = new MoonrakerListener(Guid.NewGuid(), sink);
+        listener.UseSensors(KlipperSensors.Discover(DiscoveryWithLimits(extruderMax)));
+
+        listener.OnStatusQueried(Json(Status));
+
+        var limits = Assert.Single(sink.Sent).Temperatures.ToDictionary(t => t.Id, t => t.MaxTarget);
+        Assert.Equal(expected, limits["nozzle"]);
+        Assert.Equal(120, limits["bed"]);
+        Assert.All(limits.Where(l => l.Key is not ("nozzle" or "bed")), l => Assert.Null(l.Value));
+    }
+
+    [Fact]
+    public void Without_limits_no_heater_can_be_set()
+    {
+        Assert.All(KlipperSensors.Default.Sensors, s => Assert.Null(s.MaxTarget));
+        Assert.All(KlipperSensors.Discover(Json(Discovery)).Sensors, s => Assert.Null(s.MaxTarget));
+    }
+
     private sealed class RecordingSink : ITelemetrySink
     {
         public List<PrinterTelemetry> Sent { get; } = [];

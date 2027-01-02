@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using OctaGrid.Extensions.Models;
 
@@ -53,6 +54,15 @@ internal sealed class BambuReportMapper
     /// unknown position.
     /// </summary>
     public static bool IsHomed(long? homeFlag, MotionAxis axis) => homeFlag is { } flag && (flag & (1L << (int)axis)) != 0;
+
+    /// <summary>
+    /// Whether the printer takes <c>set_bed_temp</c>: bit 39 of the report's <c>fun</c>, as Bambu Studio reads it. Others
+    /// take G-code.
+    /// </summary>
+    public bool HasBedCommand { get; private set; }
+
+    /// <summary>The printer's model, which limits its temperatures; null until known.</summary>
+    public string? ProductName { get; set; }
 
     /// <summary>The report's <c>sdcard</c> flag; null until a report includes it.</summary>
     public bool? HasSdCard { get; private set; }
@@ -175,6 +185,12 @@ internal sealed class BambuReportMapper
             HomeFlag = (long)homeFlag & 0xFFFFFFFF;
         }
 
+        if (TryGetString(print, "fun", out var functions)
+            && ulong.TryParse(functions, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var bits))
+        {
+            HasBedCommand = (bits & (1UL << 39)) != 0;
+        }
+
         var stateReported = false;
         if (TryGetString(print, "gcode_state", out var gcodeState))
         {
@@ -236,8 +252,10 @@ internal sealed class BambuReportMapper
     }
 
     /// <summary>A copy that is safe to hand to another thread while this mapper keeps updating.</summary>
-    public PrinterTelemetry Snapshot() =>
-        _telemetry with
+    public PrinterTelemetry Snapshot()
+    {
+        var max = ProductName is null ? null : BambuModel.MaxTemperatures(ProductName);
+        return _telemetry with
         {
             PrintStatus = _telemetry.PrintStatus with { },
             Spools = _ams.Loaded.ToSpools(),
@@ -245,9 +263,10 @@ internal sealed class BambuReportMapper
             IsChangingFilament = _isChangingFilament,
             Tools = _extruders.HasSeveral ? _extruders.Tools() : [],
             Temperatures = _extruders.HasSeveral
-                ? [.. _extruders.Sensors(), .. new[] { _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
-                : [.. new[] { _nozzle, _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]
+                ? [.. _extruders.Sensors(max?.Nozzle), .. _bed.Sensors(max?.Bed)]
+                : [.. _nozzle.Sensors(max?.Nozzle), .. _bed.Sensors(max?.Bed)]
         };
+    }
 
     // gcode_state describes the JOB (IDLE | PREPARE | RUNNING | PAUSE | FINISH | FAILED), so — as
     // with Moonraker's print_stats — a failed job is Failed, never the printer-level Error: the
@@ -327,6 +346,7 @@ internal sealed class BambuReportMapper
         private readonly TemperatureRole _role;
         private readonly string _targetField;
         private double? _current;
+        private bool _reported;
         private double? _target;
 
         public Heater(string id, TemperatureRole role, string currentField, string targetField)
@@ -337,16 +357,16 @@ internal sealed class BambuReportMapper
             _targetField = targetField;
         }
 
-        public bool Reported { get; private set; }
-
         public bool Apply(JsonElement print)
         {
             var changed = Update(print, _currentField, ref _current);
             changed |= Update(print, _targetField, ref _target);
-            Reported |= changed;
+            _reported |= changed;
             return changed;
         }
 
-        public TemperatureSensor ToSensor() => new(_id, _role, _current) { Target = _target };
+        /// <summary>Empty until the printer reported the heater.</summary>
+        public IReadOnlyList<TemperatureSensor> Sensors(int? maxTarget) =>
+            _reported ? [new TemperatureSensor(_id, _role, _current) { Target = _target, MaxTarget = maxTarget }] : [];
     }
 }

@@ -1,0 +1,44 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.TemperatureEditor"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:PrinterTemperatureViewModel">
+    <StackPanel Width="220" Spacing="{DynamicResource Gap.Inline}">
+        <TextBlock Classes="lead" Text="{Binding Tile.Label}" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+            <TextBox
+                x:Name="InputBox"
+                AutomationProperties.HelpText="{Binding Range}"
+                AutomationProperties.Name="Target temperature in °C"
+                MaxLength="3"
+                Text="{Binding Input, Mode=TwoWay}">
+                <TextBox.KeyBindings>
+                    <KeyBinding Command="{Binding SetCommand}" Gesture="Enter" />
+                </TextBox.KeyBindings>
+            </TextBox>
+            <Button
+                Grid.Column="1"
+                Classes="primary"
+                Command="{Binding SetCommand}"
+                Content="Set" />
+        </Grid>
+        <TextBlock Classes="small secondary" Text="{Binding Range}" />
+        <Button
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Center"
+            Command="{Binding TurnOffCommand}"
+            Content="Turn off" />
+        <TextBlock
+            Classes="small secondary"
+            IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"
+            Text="{Binding Note}"
+            TextWrapping="Wrap" />
+        <TextBlock
+            Classes="small"
+            Foreground="{DynamicResource State.Error.Foreground}"
+            IsVisible="{Binding HasError}"
+            Text="{Binding Error}"
+            TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

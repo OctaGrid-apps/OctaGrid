@@ -127,6 +127,16 @@ OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(OctaGrid.Protocol
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.MovePrinterRequest(System.Guid PrinterId, OctaGrid.Extensions.Models.MotionAxis Axis, double DistanceMm) -> void
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.PrinterId.get -> System.Guid
 OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.PrinterId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.Celsius.get -> int
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.Celsius.init -> void
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.Deconstruct(out System.Guid PrinterId, out string! SensorId, out int Celsius) -> void
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.PrinterId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.SensorId.get -> string!
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.SensorId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.SetTemperatureRequest(System.Guid PrinterId, string! SensorId, int Celsius) -> void
 OctaGrid.Protocol.Places.PlaceLimits
 OctaGrid.Protocol.Places.PlacePrinterRequest.<Clone>$() -> OctaGrid.Protocol.Places.PlacePrinterRequest!
 OctaGrid.Protocol.Places.PlacePrinterRequest.Equals(OctaGrid.Protocol.Places.PlacePrinterRequest? other) -> bool
@@ -164,6 +174,10 @@ override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.<Clone>$() -> O
 override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(object? obj) -> bool
 override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.GetHashCode() -> int
 override OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.ToString() -> string!
+override OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest!
+override OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.ToString() -> string!
 override OctaGrid.Protocol.Places.CreatePlaceRequest.Equals(object? obj) -> bool
 override OctaGrid.Protocol.Places.CreatePlaceRequest.GetHashCode() -> int
 override OctaGrid.Protocol.Places.CreatePlaceRequest.ToString() -> string!
@@ -187,10 +201,13 @@ override OctaGrid.Protocol.Places.UpdatePlaceRequest.GetHashCode() -> int
 override OctaGrid.Protocol.Places.UpdatePlaceRequest.ToString() -> string!
 override sealed OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
 override sealed OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+override sealed OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.HomePrinterRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? left, OctaGrid.Protocol.AgentLink.Requests.MovePrinterRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest? left, OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest? left, OctaGrid.Protocol.AgentLink.Requests.SetTemperatureRequest? right) -> bool
 static OctaGrid.Protocol.Places.CreatePlaceRequest.operator !=(OctaGrid.Protocol.Places.CreatePlaceRequest? left, OctaGrid.Protocol.Places.CreatePlaceRequest? right) -> bool
 static OctaGrid.Protocol.Places.CreatePlaceRequest.operator ==(OctaGrid.Protocol.Places.CreatePlaceRequest? left, OctaGrid.Protocol.Places.CreatePlaceRequest? right) -> bool
 static OctaGrid.Protocol.Places.PlacedPrinterResponse.operator !=(OctaGrid.Protocol.Places.PlacedPrinterResponse? left, OctaGrid.Protocol.Places.PlacedPrinterResponse? right) -> bool

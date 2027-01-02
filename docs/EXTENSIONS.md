@@ -287,6 +287,22 @@ The agent takes one motion command at a time per printer. A Bambu Lab printer an
 the move ends, so more moves can be sent while it is still moving. When nobody knows whether the printer took a command,
 throw `UnconfirmedCommandException` and do not send it again.
 
+## Setting temperatures
+
+A connector that can set the target of a heater implements `ITemperatureControl` and declares
+`ConnectorCapabilities.TemperatureControl`. Report `TemperatureSensor.MaxTarget`, the highest target in whole °C, for every
+heater the user may set. Without it the heater's target cannot be set, so leave it `null` while the limit is not known
+rather than guess. On the printer's page the tiles of these nozzles and the bed then open an editor for users who may
+control prints.
+
+OctaGrid calls `SetTemperatureAsync` with the id of a heater in your last snapshot and a target from 0 (off) to its
+`MaxTarget`, never over 500. `TemperatureRules.CanSetIn` decides when: while the printer is ready, paused or printing, but a
+heater is not turned off while printing. It is not called while `PrinterTelemetry.IsChangingFilament` is set.
+
+Return once the printer accepted the target, without waiting for the heater. When nobody knows whether the printer took
+it, throw `UnconfirmedCommandException` and do not send it again. The Bambu Lab connector takes the limits from the
+printer's model, the Moonraker connector from `max_temp` in Klipper's configuration.
+
 ## Showing a camera
 
 A connector whose printers can have a camera implements `ICameraSource` and declares `ConnectorCapabilities.Camera`. The
