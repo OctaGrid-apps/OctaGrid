@@ -609,7 +609,8 @@ Each run is recorded with the printer's events, with the name of the user who ra
 
 `samples/OctaGrid.Extensions.Sample` is a connector for a simulated printer. It needs no hardware, so it is the quickest
 way to try installing, trusting and removing an extension. It also shows what a small connector looks like (settings,
-print control, files, three actions and a console that takes commands).
+print control, files, three actions, a console that takes commands, moving the axes, setting temperatures, extruding and
+editing loaded filament).
 
 1. Build it:
    ```bash
@@ -625,9 +626,12 @@ print control, files, three actions and a console that takes commands).
    tab to see the lines the simulated printer writes. To send it commands, turn on **Expert mode** in Settings
    (Settings > Advanced) and try `M105`, `M115` or `G28`; anything else is rejected, which shows how a refused command
    looks.
-5. Choose **Remove** to take it out again. It is turned off at once and its folder is deleted at the next start.
+5. On the **Overview** tab, home the printer and move an axis, click a temperature to set it, extrude once the nozzle
+   is hot (at least 170 °C and within 10 °C of its target), and click a slot on the Filament card to change its type and
+   colour. Moving before homing, or past the end of an axis, shows how a refused move looks.
+6. Choose **Remove** to take it out again. It is turned off at once and its folder is deleted at the next start.
 
-To see the other states, edit the installed copy of `octagrid-extension.json` (in `extensions/octagrid-samples.demo-printer/1.0.0/`)
+To see the other states, edit the installed copy of `octagrid-extension.json` (in `extensions/octagrid-samples.demo-printer/1.1.0/`)
 and restart OctaGrid: set `"host": ">=9.0.0"` for *Incompatible*, or a wrong `"entryType"` for *Failed* after you approve it.
 The sample's `host` range starts at the OctaGrid version it was built with, so rebuild it after the version changes.
 
