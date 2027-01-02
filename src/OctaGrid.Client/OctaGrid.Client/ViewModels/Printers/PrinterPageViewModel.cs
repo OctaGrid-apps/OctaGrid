@@ -65,6 +65,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         Motion = card.CreateMotionViewModel();
         Extrusion = card.CreateExtrusionViewModel();
         Temperature = card.CreateTemperatureViewModel();
+        Filament = card.CreateFilamentViewModel();
         PrinterActions.IsSharedWorkspace = appSettings.StartupSettings.Mode == ClientMode.Remote;
         HasActions = card.SupportsActions || card.SupportsUserActions;
         TemperatureChart = card.CreateTemperatureChartViewModel(appSettings);
@@ -134,6 +135,9 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     /// <summary>Setting the target of a heater, from its tile on the Overview tab.</summary>
     public PrinterTemperatureViewModel Temperature { get; }
+
+    /// <summary>Setting the filament in a slot, from the Filament card on the Overview tab.</summary>
+    public PrinterFilamentViewModel Filament { get; }
 
     /// <summary>What the printer wrote to its console, newest last. Only read; nothing can be sent from here.</summary>
     public PrinterConsoleViewModel PrinterConsole { get; }

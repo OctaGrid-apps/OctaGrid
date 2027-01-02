@@ -61,6 +61,7 @@ public sealed class RoleEnforcementTests : IDisposable
         ["motion.home"] = (Permission.ControlPrint, (s, u) => s.Commands.HomePrinter(u, s.PrinterId, None)),
         ["motion.move"] = (Permission.ControlPrint, (s, u) => s.Commands.MovePrinter(u, s.PrinterId, MotionAxis.X, 1, None)),
         ["temperature.set"] = (Permission.ControlPrint, (s, u) => s.Commands.SetTemperature(u, s.PrinterId, "nozzle", 60, None)),
+        ["filament.edit"] = (Permission.ControlPrint, (s, u) => s.Commands.EditFilament(u, s.PrinterId, new FilamentEdit("ams:0", "PLA", "FFFFFF", null, null), None)),
         ["filament.extrude"] = (Permission.ControlPrint, (s, u) => s.Commands.ExtrudeFilament(u, s.PrinterId, "nozzle", 10, None)),
         ["print.pause"] = (Permission.ControlPrint, (s, u) => s.Commands.PausePrint(u, s.PrinterId, None)),
         ["print.resume"] = (Permission.ControlPrint, (s, u) => s.Commands.ResumePrint(u, s.PrinterId, None)),

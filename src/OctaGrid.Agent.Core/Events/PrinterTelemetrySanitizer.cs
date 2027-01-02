@@ -37,7 +37,8 @@ public sealed class PrinterTelemetrySanitizer
     /// an empty type stays: it is not set; a colour that is not six hex digits becomes null; at most <see cref="PrinterTelemetryLimits.MaxSpools"/>. Null stays
     /// null: the spools are not known.</item>
     /// <item>Filament units: entries without a name or slot list are dropped, as are slots that are null or have a
-    /// number below 1; names and types are length-limited, a colour that is not six hex digits and a humidity outside 1 to 100 become null; at most
+    /// number below 1; names and types are length-limited, a colour that is not six hex digits and a humidity outside 1 to 100 become null, as does an id that
+    /// is too long, repeated, or on a slot whose type or colour was changed here; at most
     /// <see cref="PrinterTelemetryLimits.MaxFilamentUnits"/> units of <see cref="PrinterTelemetryLimits.MaxSlotsPerUnit"/> slots.</item>
     /// </list>
     /// All lists are always copied into lists of the host's own, so a connector that changes its lists after sending
@@ -102,24 +103,39 @@ public sealed class PrinterTelemetrySanitizer
         return [.. cleaned];
     }
 
-    private FilamentUnit[] CleanFilaments(IReadOnlyList<FilamentUnit>? units) =>
-    [
-        .. (units ?? [])
-            .Where(u => u?.Slots is not null && !string.IsNullOrWhiteSpace(u.Name))
-            .Take(Limits.MaxFilamentUnits)
-            .Select(u => new FilamentUnit(
-                CleanName(u.Name)!,
-                [
-                    .. u.Slots.Where(s => s is { Number: > 0 }).Take(Limits.MaxSlotsPerUnit).Select(s => s with
-                    {
-                        Type = CleanName(s.Type),
-                        Color = s.Color is { Length: 6 } color && color.All(char.IsAsciiHexDigit) ? color : null,
-                    }),
-                ])
+    private FilamentUnit[] CleanFilaments(IReadOnlyList<FilamentUnit>? units)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        return
+        [
+            .. (units ?? [])
+                .Where(u => u?.Slots is not null && !string.IsNullOrWhiteSpace(u.Name))
+                .Take(Limits.MaxFilamentUnits)
+                .Select(u => new FilamentUnit(
+                    CleanName(u.Name)!,
+                    [
+                        .. u.Slots.Where(s => s is { Number: > 0 }).Take(Limits.MaxSlotsPerUnit).Select(CleanSlot),
+                    ])
+                {
+                    Humidity = u.Humidity is > 0 and <= 100 ? u.Humidity : null,
+                }),
+        ];
+
+        FilamentSlot CleanSlot(FilamentSlot slot)
+        {
+            var type = CleanName(slot.Type);
+            var color = slot.Color is { Length: 6 } hex && hex.All(char.IsAsciiHexDigit) ? hex : null;
+
+            // An edit sends back the type and colour the user saw, and the connector compares them with its own.
+            var isUnchanged = type == slot.Type && color == slot.Color;
+            return slot with
             {
-                Humidity = u.Humidity is > 0 and <= 100 ? u.Humidity : null,
-            }),
-    ];
+                Id = isUnchanged && slot.Id is { } id && IsUsableId(id) && ids.Add(id) ? id : null,
+                Type = type,
+                Color = color,
+            };
+        }
+    }
 
     private PrinterTool[] CleanTools(IReadOnlyList<PrinterTool>? tools)
     {

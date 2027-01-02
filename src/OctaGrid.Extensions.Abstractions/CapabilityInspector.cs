@@ -74,6 +74,11 @@ public static class CapabilityInspector
             found |= ConnectorCapabilities.Extrusion;
         }
 
+        if (session is IFilamentEditor)
+        {
+            found |= ConnectorCapabilities.FilamentEditing;
+        }
+
         return found;
     }
 

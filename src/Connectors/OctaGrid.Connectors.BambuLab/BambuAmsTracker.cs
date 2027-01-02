@@ -104,13 +104,16 @@ internal sealed class BambuAmsTracker
     private const int LeftHolderId = 254;
     private const int RightHolderId = 255;
 
+    // Units with four slots. How the filament of any other unit is set is not known.
+    private const int MaxEditableUnits = 4;
+
     private const string UnsetColor = "00000000";
 
-    private readonly SortedDictionary<int, SortedDictionary<int, (string Type, string Color)>> _units = [];
+    private readonly SortedDictionary<int, SortedDictionary<int, BambuFilament>> _units = [];
 
     // Kept for the session: no report is known to say an AMS HT was detached.
-    private readonly SortedDictionary<int, (string Type, string Color)?> _htUnits = [];
-    private (string Type, string Color)? _external;
+    private readonly SortedDictionary<int, BambuFilament?> _htUnits = [];
+    private BambuFilament? _external;
 
     // HT units hidden from display since a report listed no unit. They remain in _htUnits, so that HasAms and
     // HasAmsHt, and with them the print start, are unaffected.
@@ -128,7 +131,7 @@ internal sealed class BambuAmsTracker
     private int? _currentTray;
 
     // By holder id. Used once a report has listed several holders.
-    private readonly SortedDictionary<int, (string Type, string Color)> _holders = [];
+    private readonly SortedDictionary<int, BambuFilament> _holders = [];
 
     // The nozzle each AMS unit feeds. A unit that is not connected to one is left out.
     private readonly Dictionary<int, int> _nozzleOfUnit = [];
@@ -213,7 +216,7 @@ internal sealed class BambuAmsTracker
         {
             changed |= !_holdersKnown;
             _holdersKnown = true;
-            if (TryReadSpool(external, out var spool))
+            if (TryReadSpool(external, _external, out var spool))
             {
                 _external = spool;
                 changed = true;
@@ -238,7 +241,7 @@ internal sealed class BambuAmsTracker
             }
 
             if (holders.GetArrayLength() == 1 && holders[0].ValueKind == JsonValueKind.Object
-                && TryReadSpool(holders[0], out var held))
+                && TryReadSpool(holders[0], _external, out var held))
             {
                 _external = held;
                 changed = true;
@@ -260,10 +263,38 @@ internal sealed class BambuAmsTracker
         return true;
     }
 
+    /// <summary>The slots whose filament can be set, by <see cref="FilamentSlot.Id"/>.</summary>
+    public IReadOnlyDictionary<string, BambuSlot> Editable()
+    {
+        var slots = new Dictionary<string, BambuSlot>();
+        foreach (var (unitId, spools) in _units.Where(u => u.Key < MaxEditableUnits))
+        {
+            foreach (var (slot, filament) in spools.Where(s => !s.Value.HasTag))
+            {
+                slots[AmsSlotId(unitId, slot)] = new BambuSlot(unitId, slot, filament);
+            }
+        }
+
+        // A holder cannot sense a spool, so it can be set while it seems empty.
+        if (_severalHolders)
+        {
+            slots[HolderSlotId(LeftHolderId)] = new BambuSlot(LeftHolderId, 0, _holders.GetValueOrDefault(LeftHolderId));
+            slots[HolderSlotId(RightHolderId)] = new BambuSlot(RightHolderId, 0, _holders.GetValueOrDefault(RightHolderId));
+        }
+        else if (_holdersKnown)
+        {
+            // Bambu Studio addresses the only holder as the right one, whatever id the report gives it.
+            slots[HolderSlotId(ExternalTrayId)] = new BambuSlot(RightHolderId, 0, _external);
+        }
+
+        return slots;
+    }
+
     /// <summary>Every slot of every unit and external holder, the empty ones included, for the telemetry.</summary>
     public IReadOnlyList<FilamentUnit> Units()
     {
         var units = new List<FilamentUnit>();
+        var editable = Editable();
         foreach (var (unitId, slots) in _units)
         {
             var side = _severalHolders && _nozzleOfUnit.TryGetValue(unitId, out var nozzle)
@@ -271,19 +302,19 @@ internal sealed class BambuAmsTracker
                 : string.Empty;
             units.Add(new FilamentUnit(
                 $"AMS {Letter(unitId)}{side}",
-                [.. Enumerable.Range(0, 4).Select(s => Slot(s + 1, Spool(s), IsInNozzle(unitId, s)))])
+                [.. Enumerable.Range(0, 4).Select(s => Slot(s + 1, AmsSlotId(unitId, s), Spool(s), IsInNozzle(unitId, s)))])
             {
                 Humidity = Humidity(unitId),
             });
 
-            (string Type, string Color)? Spool(int slot) =>
+            BambuFilament? Spool(int slot) =>
                 slots.TryGetValue(slot, out var spool) ? spool
-                : unitId < 16 && (_occupied & (1UL << (unitId * 4 + slot))) != 0 ? (string.Empty, string.Empty)
+                : unitId < 16 && (_occupied & (1UL << (unitId * 4 + slot))) != 0 ? BambuFilament.Unset
                 : null;
         }
 
         units.AddRange(_htUnits.Where(u => !_hiddenHtUnits.Contains(u.Key)).Select(u =>
-            new FilamentUnit($"AMS HT {Letter(u.Key - FirstHtUnitId)}", [Slot(1, u.Value, IsInNozzle(u.Key, 0))])
+            new FilamentUnit($"AMS HT {Letter(u.Key - FirstHtUnitId)}", [Slot(1, null, u.Value, IsInNozzle(u.Key, 0))])
             {
                 Humidity = Humidity(u.Key),
             }));
@@ -296,7 +327,7 @@ internal sealed class BambuAmsTracker
         else if (_holdersKnown)
         {
             var inNozzle = IsInNozzle(LeftHolderId, 0) || IsInNozzle(RightHolderId, 0);
-            units.Add(new FilamentUnit("External spool", [Slot(1, Held(_external, inNozzle), inNozzle)]));
+            units.Add(new FilamentUnit("External spool", [Slot(1, HolderSlotId(ExternalTrayId), Held(_external, inNozzle), inNozzle)]));
         }
 
         return units;
@@ -304,26 +335,32 @@ internal sealed class BambuAmsTracker
         FilamentUnit Holder(string name, int id)
         {
             var inNozzle = IsInNozzle(id, 0);
-            return new FilamentUnit(name, [Slot(1, Held(_holders.TryGetValue(id, out var spool) ? spool : null, inNozzle), inNozzle)]);
+            return new FilamentUnit(name, [Slot(1, HolderSlotId(id), Held(_holders.GetValueOrDefault(id), inNozzle), inNozzle)]);
         }
 
         // A holder cannot sense a spool, so one without a type counts as empty unless it feeds a nozzle.
-        static (string Type, string Color)? Held((string Type, string Color)? spool, bool inNozzle) =>
-            spool ?? (inNozzle ? (string.Empty, string.Empty) : null);
+        static BambuFilament? Held(BambuFilament? spool, bool inNozzle) =>
+            spool ?? (inNozzle ? BambuFilament.Unset : null);
 
         int? Humidity(int unitId) => _humidityOfUnit.TryGetValue(unitId, out var humidity) ? humidity : null;
 
         static string Letter(int index) =>
             index is >= 0 and < 26 ? ((char)('A' + index)).ToString() : index.ToString(CultureInfo.InvariantCulture);
 
-        static FilamentSlot Slot(int number, (string Type, string Color)? spool, bool isLoaded) =>
+        FilamentSlot Slot(int number, string? id, BambuFilament? spool, bool isLoaded) =>
             new(number, spool is not null)
             {
+                Id = id is not null && editable.ContainsKey(id) ? id : null,
                 IsLoaded = spool is not null && isLoaded,
                 Type = spool?.Type is { Length: > 0 } type ? type : null,
                 Color = spool?.Color is { Length: > 0 } color ? color : null,
             };
     }
+
+    // The same ids as BambuLoadedFilaments.SpoolId gives the spools.
+    private static string AmsSlotId(int unitId, int slot) => string.Create(CultureInfo.InvariantCulture, $"ams:{unitId * 4 + slot}");
+
+    private static string HolderSlotId(int id) => string.Create(CultureInfo.InvariantCulture, $"holder:{id}");
 
     private bool IsInNozzle(int amsId, int slot)
     {
@@ -370,7 +407,7 @@ internal sealed class BambuAmsTracker
     private bool ApplyHolder(JsonElement holder)
     {
         if (holder.ValueKind != JsonValueKind.Object || !TryGetInt(holder, "id", out var id) || id is not (LeftHolderId or RightHolderId)
-            || !TryReadSpool(holder, out var spool))
+            || !TryReadSpool(holder, _holders.GetValueOrDefault(id), out var spool))
         {
             return false;
         }
@@ -441,7 +478,7 @@ internal sealed class BambuAmsTracker
                 continue;
             }
 
-            if (TryReadSpool(tray, out var spool))
+            if (TryReadSpool(tray, slots.GetValueOrDefault(slot), out var spool))
             {
                 if (spool is { } loaded)
                 {
@@ -450,7 +487,7 @@ internal sealed class BambuAmsTracker
                 else if (unitId < 16 && (trayBits & (1UL << (unitId * 4 + slot))) != 0)
                 {
                     // The same report says that a spool is there, so only its type is not set. Any colour is a leftover.
-                    slots[slot] = (string.Empty, string.Empty);
+                    slots[slot] = BambuFilament.Unset with { HasTag = HasTag(tray) == true };
                 }
                 else
                 {
@@ -467,7 +504,7 @@ internal sealed class BambuAmsTracker
         return true;
     }
 
-    private void Vacate(int unitId, SortedDictionary<int, (string Type, string Color)> slots, int slot)
+    private void Vacate(int unitId, SortedDictionary<int, BambuFilament> slots, int slot)
     {
         slots.Remove(slot);
         if (unitId < 16)
@@ -485,9 +522,9 @@ internal sealed class BambuAmsTracker
         {
             foreach (var tray in trays.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.Object))
             {
-                if (TryReadSpool(tray, out var spool))
+                if (TryReadSpool(tray, _htUnits[unitId], out var spool))
                 {
-                    _htUnits[unitId] = spool ?? (HoldsSpool(tray) ? (string.Empty, string.Empty) : null);
+                    _htUnits[unitId] = spool ?? (HoldsSpool(tray) ? BambuFilament.Unset : null);
                 }
                 else if (tray.EnumerateObject().Count() == 1 || IsEmptyState(tray))
                 {
@@ -529,7 +566,8 @@ internal sealed class BambuAmsTracker
     private static bool HoldsSpool(JsonElement tray) => TryGetInt(tray, "state", out var state) && state is 11 or 27;
 
     // True when the tray says what it holds: a spool, or null for none (an empty type).
-    private static bool TryReadSpool(JsonElement tray, out (string Type, string Color)? spool)
+    // What the report leaves out stays as in "previous" while the type is the same.
+    private static bool TryReadSpool(JsonElement tray, BambuFilament? previous, out BambuFilament? spool)
     {
         spool = null;
         if (!tray.TryGetProperty("tray_type", out var typeElement) || typeElement.ValueKind != JsonValueKind.String)
@@ -548,9 +586,27 @@ internal sealed class BambuAmsTracker
             && colorElement.GetString() != UnsetColor
             ? HexColor.Normalize(colorElement.GetString())
             : null;
-        spool = (type, color ?? string.Empty);
+        var known = previous?.Type == type ? previous : BambuFilament.Unset;
+        spool = new BambuFilament(type, color ?? string.Empty)
+        {
+            Code = Text(tray, "tray_info_idx") ?? known.Code,
+            MinTemperature = TryGetInt(tray, "nozzle_temp_min", out var min) ? min : known.MinTemperature,
+            MaxTemperature = TryGetInt(tray, "nozzle_temp_max", out var max) ? max : known.MaxTemperature,
+            HasTag = HasTag(tray) ?? known.HasTag,
+        };
         return true;
     }
+
+    // A spool without an RFID tag reports both ids as zeros. Null when the report has neither.
+    private static bool? HasTag(JsonElement tray) =>
+        (Text(tray, "tag_uid") ?? Text(tray, "tray_uuid")) is null
+            ? null
+            : IsTag(Text(tray, "tag_uid")) || IsTag(Text(tray, "tray_uuid"));
+
+    private static bool IsTag(string? id) => id?.AsSpan().ContainsAnyExcept('0') == true;
+
+    private static string? Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
 
     private static bool TryGetInt(JsonElement element, string name, out int value)
     {

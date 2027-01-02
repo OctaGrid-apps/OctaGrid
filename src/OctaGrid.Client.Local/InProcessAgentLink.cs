@@ -94,6 +94,7 @@ internal sealed class InProcessAgentLink : IAgentLink
         MovePrinterRequest r => r.PrinterId,
         SetTemperatureRequest r => r.PrinterId,
         ExtrudeFilamentRequest r => r.PrinterId,
+        EditFilamentRequest r => r.PrinterId,
         PausePrintRequest r => r.PrinterId,
         ResumePrintRequest r => r.PrinterId,
         StopPrintRequest r => r.PrinterId,

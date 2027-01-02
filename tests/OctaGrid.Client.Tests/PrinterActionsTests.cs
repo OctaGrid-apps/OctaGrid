@@ -1001,6 +1001,6 @@ public class PrinterActionsTests
         var saved = Assert.Single(commands.Saved);
         Assert.Equal((PrinterActionDanger.Low, "E0B03A"), (saved.Danger, saved.Color));
         var reopened = new UserActionEditorViewModel(Guid.NewGuid(), commands, saved);
-        Assert.Equal((PrinterActionDanger.Low, "Yellow"), (reopened.SelectedDanger.Danger, reopened.Color.Selected.Label));
+        Assert.Equal((PrinterActionDanger.Low, "Yellow"), (reopened.SelectedDanger.Danger, reopened.Color.Selected?.Label));
     }
 }

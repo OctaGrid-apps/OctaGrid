@@ -16,6 +16,7 @@ namespace OctaGrid.Protocol.AgentLink;
 [JsonDerivedType(typeof(MovePrinterRequest), "motion.move")]
 [JsonDerivedType(typeof(SetTemperatureRequest), "temperature.set")]
 [JsonDerivedType(typeof(ExtrudeFilamentRequest), "filament.extrude")]
+[JsonDerivedType(typeof(EditFilamentRequest), "filament.edit")]
 [JsonDerivedType(typeof(ListPrinterFilesRequest), "files.list")]
 [JsonDerivedType(typeof(GetPrintThumbnailRequest), "files.thumbnail")]
 [JsonDerivedType(typeof(DeletePrinterFileRequest), "files.delete")]

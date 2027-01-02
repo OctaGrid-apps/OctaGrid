@@ -90,6 +90,12 @@ public interface IPrinterCommandsClient
     /// </summary>
     Task ExtrudeFilamentAsync(Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Sets the type and colour of the filament in a slot. Refused unless the printer is ready, while it changes filament, and
+    /// with a <see cref="Extensions.Models.Exceptions.ConflictException"/> when the slot no longer holds what the user saw.
+    /// </summary>
+    Task EditFilamentAsync(Guid printerId, FilamentEdit edit, CancellationToken cancellationToken);
+
     Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken);
 
     Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken);

@@ -360,6 +360,39 @@ public class PrinterTelemetrySanitizerTests
             cleaned[0].Slots);
     }
 
+    [Fact]
+    public void A_slot_id_that_is_missing_too_long_or_repeated_is_cleared_and_the_slot_stays()
+    {
+        var telemetry = new PrinterTelemetry(Printer)
+        {
+            FilamentUnits =
+            [
+                new FilamentUnit("A", [new FilamentSlot(1, true) { Id = "ams:0" }, new FilamentSlot(2, true) { Id = " " }, new FilamentSlot(3, true) { Id = new string('x', 65) }]),
+                new FilamentUnit("B", [new FilamentSlot(1, true) { Id = "ams:0" }, new FilamentSlot(2, true) { Id = "AMS:0" }]),
+            ],
+        };
+
+        var cleaned = new PrinterTelemetrySanitizer().Sanitize(telemetry);
+
+        Assert.Equal(["ams:0", null, null, null, "AMS:0"], cleaned.FilamentUnits.SelectMany(u => u.Slots).Select(s => s.Id));
+    }
+
+    [Theory]
+    [InlineData("PLA", "161616", true)]
+    [InlineData(null, null, true)]
+    [InlineData("PLA ", "161616", false)]
+    [InlineData("A type that is too long", "161616", false)]
+    [InlineData("PLA", "161616FF", false)]
+    public void A_slot_whose_type_or_colour_had_to_be_cleaned_cannot_be_edited(string? type, string? color, bool editable)
+    {
+        var slot = new FilamentSlot(1, true) { Id = "ams:0", Type = type, Color = color };
+        var sanitizer = new PrinterTelemetrySanitizer(new PrinterTelemetryLimits(MaxNameLength: 10));
+
+        var cleaned = sanitizer.Sanitize(new PrinterTelemetry(Printer) { FilamentUnits = [new FilamentUnit("A", [slot])] });
+
+        Assert.Equal(editable ? "ams:0" : null, Assert.Single(cleaned.FilamentUnits[0].Slots).Id);
+    }
+
     [Theory]
     [InlineData(29, 29)]
     [InlineData(0, null)]

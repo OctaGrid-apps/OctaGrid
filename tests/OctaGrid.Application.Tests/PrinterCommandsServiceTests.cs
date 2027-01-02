@@ -318,6 +318,34 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("F72323", true)]
+    [InlineData("f72323", true)]
+    [InlineData("", false)]
+    [InlineData("#F7232", false)]
+    [InlineData("F72323FF", false)]
+    [InlineData("red", false)]
+    public async Task Only_a_colour_of_six_hex_digits_reaches_the_agent(string color, bool sent)
+    {
+        var printer = await _fixture.CreatePrinter();
+        var edit = new FilamentEdit("ams:2", null, color, "PLA", "161616");
+
+        await using var context = _fixture.NewContext();
+        var error = await Record.ExceptionAsync(
+            () => NewService(context).EditFilament(_fixture.UserId, printer.Id, edit, CancellationToken.None));
+
+        if (sent)
+        {
+            Assert.Null(error);
+            Assert.Equal(new EditFilamentRequest(printer.Id, edit), Assert.Single(_fixture.Link.Sent).Request);
+        }
+        else
+        {
+            Assert.IsType<ValidationException>(error);
+            Assert.Empty(_fixture.Link.Sent);
+        }
+    }
+
     [Fact]
     public async Task A_printer_without_an_agent_cannot_be_commanded()
     {

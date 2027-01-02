@@ -420,6 +420,18 @@ public class PrinterPageTabsTests
             return ExtrusionAnswer;
         }
 
+        /// <summary>The filament changes asked for.</summary>
+        public List<FilamentEdit> FilamentEdits { get; } = [];
+
+        /// <summary>What setting filament waits for.</summary>
+        public Task FilamentAnswer { get; set; } = Task.CompletedTask;
+
+        public Task EditFilamentAsync(Guid printerId, FilamentEdit edit, CancellationToken cancellationToken)
+        {
+            FilamentEdits.Add(edit);
+            return FilamentAnswer;
+        }
+
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         /// <summary>The identities the user trusted, and what doing so answers.</summary>

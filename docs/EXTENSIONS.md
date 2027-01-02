@@ -325,6 +325,23 @@ Klipper's queue could send the filament through another nozzle. The Bambu Lab co
 and offers it only on printers whose report has `cfg`, `fun`, `aux` and `stat`; older ones need G-code that was never
 recorded.
 
+## Editing loaded filament
+
+A connector that can set the type and colour of a loaded filament implements `IFilamentEditor` and declares
+`ConnectorCapabilities.FilamentEditing`. List the types the user can choose from in `ConnectorDescriptor.FilamentTypes`, and
+set `FilamentSlot.Id` on every slot that can be changed (the same id as its `PrinterSpool`). Leave it `null` on the others,
+such as an empty slot or a spool the printer identified itself. The printer's page then opens a form from each slot with an id,
+for users who may control prints. Report `Type` without surrounding spaces and with at most 64 characters, and `Color` as six
+hex digits or `null`: a slot with any other value cannot be edited.
+
+OctaGrid calls `EditFilamentAsync` only while the printer is ready (`MotionRules.CanMoveIn`), not while
+`PrinterTelemetry.IsChangingFilament` is set, only when the slot in the last snapshot still holds what the user saw, and one
+edit at a time per printer.
+Check `FilamentEdit.IsFor` again against the newest report and throw `ConflictException` when it does not match. A `null` type
+keeps the slot's type and everything else the printer knows about that filament, so a type that is not in the list can still get
+another colour. Return once the printer has accepted the change, and throw `UnconfirmedCommandException` when only part of it is
+certain.
+
 ## Showing a camera
 
 A connector whose printers can have a camera implements `ICameraSource` and declares `ConnectorCapabilities.Camera`. The

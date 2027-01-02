@@ -74,6 +74,9 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
     public Task ExtrudeFilamentAsync(Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken) =>
         _calls.CommandPrinter(printerId, (printers, userId, token) => printers.ExtrudeFilament(userId, printerId, sensorId, distanceMm, token), cancellationToken);
 
+    public Task EditFilamentAsync(Guid printerId, FilamentEdit edit, CancellationToken cancellationToken) =>
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.EditFilament(userId, printerId, edit, token), cancellationToken);
+
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.CommandPrinter(printerId, (printers, userId, token) => printers.PausePrint(userId, printerId, token), cancellationToken);
 

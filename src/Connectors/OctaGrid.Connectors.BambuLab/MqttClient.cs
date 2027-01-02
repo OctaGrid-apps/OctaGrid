@@ -17,6 +17,7 @@ using ActionChangedException = OctaGrid.Extensions.Models.Exceptions.ActionChang
 using ActionUnavailableException = OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException;
 using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
 using CameraUnavailableException = OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException;
+using ConflictException = OctaGrid.Extensions.Models.Exceptions.ConflictException;
 using NotFoundException = OctaGrid.Extensions.Models.Exceptions.NotFoundException;
 using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
 using UnconfirmedCommandException = OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException;
@@ -24,7 +25,7 @@ using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationExce
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource, IMotionControl, ITemperatureControl, IExtrusionControl
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource, IMotionControl, ITemperatureControl, IExtrusionControl, IFilamentEditor
 {
     private const int DefaultPort = 8883;
 
@@ -87,6 +88,10 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
     // Whether the current session's reports say the printer takes set_bed_temp. Written by the MQTT thread.
     private volatile bool _hasBedCommand;
+
+    // Of the current session's reports. Written by the MQTT thread.
+    private volatile IReadOnlyDictionary<string, BambuSlot> _editableSlots = new Dictionary<string, BambuSlot>();
+    private volatile string? _calibrationDiameter;
 
     // The files of the last listing by name, replaced as a whole on each listing.
     private volatile IReadOnlyDictionary<string, FtpListItem> _listed = new Dictionary<string, FtpListItem>();
@@ -620,6 +625,57 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
 
         var extruder = last!.Tools.FirstOrDefault(t => t.Id == nozzle.ToolId)?.Index ?? 0;
         return SendAsync(Payload.Extrude(distanceMm, extruder), distanceMm < 0 ? "retract filament" : "extrude filament", cancellationToken);
+    }
+
+    public async Task EditFilamentAsync(FilamentEdit edit, CancellationToken cancellationToken)
+    {
+        if (_client is null)
+        {
+            throw new NotFoundException(NotConnectedMessage);
+        }
+
+        if (!_editableSlots.TryGetValue(edit.SlotId, out var slot))
+        {
+            throw new ValidationException("slotId", "The filament in this slot cannot be changed.");
+        }
+
+        var current = slot.Filament ?? BambuFilament.Unset;
+        if (!edit.IsFor(current.Type.Length > 0 ? current.Type : null, current.Color.Length > 0 ? current.Color : null))
+        {
+            throw new ConflictException();
+        }
+
+        // The same type keeps its profile, which can be a brand's and not the generic one.
+        var preset = edit.Type == current.Type ? null : BambuFilamentPreset.All.FirstOrDefault(p => p.Type == edit.Type);
+        if (preset is null && (current.Type.Length == 0 || (edit.Type ?? current.Type) != current.Type))
+        {
+            throw new ValidationException("type", "This filament type cannot be set on this printer.");
+        }
+
+        if (preset is { FitsAms: false } && !slot.IsHolder)
+        {
+            throw new ValidationException("type", "An AMS cannot feed TPU. Choose TPU-AMS, or use the external spool.");
+        }
+
+        var filament = preset is null
+            ? current
+            : new BambuFilament(preset.Type, string.Empty) { Code = preset.Code, MinTemperature = preset.MinTemperature, MaxTemperature = preset.MaxTemperature };
+
+        // Decided before the first command: a connection that ends after it clears the diameter.
+        var reset = preset is not null && _calibrationDiameter is { } diameter ? Payload.ResetCalibration(slot, preset.Code, diameter) : null;
+        await SendAsync(Payload.SetFilament(slot, filament with { Color = edit.Color.ToUpperInvariant() }), "set the filament", cancellationToken).ConfigureAwait(false);
+
+        if (reset is not null)
+        {
+            try
+            {
+                await SendAsync(reset, "reset the calibration", cancellationToken).ConfigureAwait(false);
+            }
+            catch (AppException)
+            {
+                throw new UnconfirmedCommandException("The filament was saved, but its calibration may not have been reset. Check it on the printer.");
+            }
+        }
     }
 
     public Task PausePrintAsync(CancellationToken cancellationToken) =>
@@ -1268,6 +1324,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         Interlocked.Exchange(ref _printError, mapper.PrintError);
         Interlocked.Exchange(ref _homeFlag, mapper.HomeFlag ?? -1);
         _hasBedCommand = mapper.HasBedCommand;
+        _editableSlots = mapper.EditableSlots;
+        _calibrationDiameter = mapper.CalibrationDiameter;
         _replies.TryComplete(print);
 
         if (mapper.IsStateKnown)
@@ -1527,6 +1585,8 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 _actions.Reset();
                 Interlocked.Exchange(ref _homeFlag, -1);
                 _hasBedCommand = false;
+                _editableSlots = new Dictionary<string, BambuSlot>();
+                _calibrationDiameter = null;
             }
             _replies.FailAll(new NotFoundException(NotConnectedMessage));
             ActionsChanged?.Invoke(this, EventArgs.Empty);

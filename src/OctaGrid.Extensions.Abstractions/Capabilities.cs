@@ -299,6 +299,34 @@ public interface IExtrusionControl
 }
 
 /// <summary>
+/// Optional capability: set the type and colour of the filament in a slot. Declare
+/// <see cref="ConnectorCapabilities.FilamentEditing"/>, list the types in <see cref="ConnectorDescriptor.FilamentTypes"/> and
+/// set <see cref="FilamentSlot.Id"/> on every slot that can be changed. The host calls it only when
+/// <see cref="MotionRules.CanMoveIn"/> accepts the printer's state, not while
+/// <see cref="PrinterTelemetry.IsChangingFilament"/> is set, only when the last snapshot's slot holds what the user saw, and
+/// one edit at a time per printer.
+/// </summary>
+public interface IFilamentEditor
+{
+    /// <summary>
+    /// Sets the filament and returns when the printer has accepted it. Report the change only once the printer does. Check
+    /// <see cref="FilamentEdit.IsFor"/> again against the newest report, and do not repeat a command the printer may already
+    /// have accepted. Do not wait for a lock that is held while calling <see cref="ITelemetrySink.Send"/>: the host serializes
+    /// the two calls, so this would deadlock.
+    /// </summary>
+    /// <param name="edit">
+    /// What to set. The colour is six hex digits, and the type is in the connector's list or null. Null keeps the slot's type
+    /// with everything else the printer knows about that filament.
+    /// </param>
+    /// <param name="cancellationToken">Stops waiting for the printer.</param>
+    /// <exception cref="Models.Exceptions.NotFoundException">The printer is not connected.</exception>
+    /// <exception cref="Models.Exceptions.ConflictException">The slot no longer holds what the user saw.</exception>
+    /// <exception cref="Models.Exceptions.ValidationException">The printer or the slot cannot take it; the message is for the user.</exception>
+    /// <exception cref="Models.Exceptions.UnconfirmedCommandException">The printer may or may not have taken all of it.</exception>
+    Task EditFilamentAsync(FilamentEdit edit, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional capability: show the printer's camera as a series of JPEG pictures. Declare
 /// <see cref="ConnectorCapabilities.Camera"/>.
 /// </summary>

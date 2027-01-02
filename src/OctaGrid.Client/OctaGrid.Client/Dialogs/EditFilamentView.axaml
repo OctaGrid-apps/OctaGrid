@@ -1,0 +1,86 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Dialogs.EditFilamentView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:conv="using:OctaGrid.Client.Converters"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    Width="420"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:EditFilamentViewModel">
+
+    <UserControl.Styles>
+        <!--  White and black would vanish into one of the themes  -->
+        <Style Selector="controls|ActionColorPicker Ellipse">
+            <Setter Property="Stroke" Value="{DynamicResource Brush.TextSecondary}" />
+            <Setter Property="StrokeThickness" Value="1" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Classes="form">
+        <StackPanel Classes="form" IsEnabled="{Binding CanEdit}">
+            <StackPanel Classes="field">
+                <Label Content="Type" Target="filamentType" />
+                <ComboBox
+                    x:Name="filamentType"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Type"
+                    ItemsSource="{Binding Types}"
+                    PlaceholderText="Choose a type"
+                    SelectedItem="{Binding Type}" />
+            </StackPanel>
+
+            <StackPanel Classes="field">
+                <TextBlock Classes="body" Text="Colour" />
+                <controls:ActionColorPicker DataContext="{Binding Swatches}" />
+            </StackPanel>
+
+            <StackPanel Classes="field">
+                <Label Content="Colour code" Target="colorCode" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                    <TextBox
+                        x:Name="colorCode"
+                        AutomationProperties.HelpText="Six hex digits"
+                        AutomationProperties.Name="Colour code"
+                        MaxLength="7"
+                        PlaceholderText="RRGGBB"
+                        Text="{Binding Color}" />
+                    <Border
+                        Grid.Column="1"
+                        Width="{DynamicResource ControlHeightMd}"
+                        Background="{Binding Hex, Converter={x:Static conv:HexColorBrushConverter.WithHash}}"
+                        BorderBrush="{DynamicResource Brush.TextSecondary}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource RadiusMd}" />
+                </Grid>
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock
+            AutomationProperties.LiveSetting="Polite"
+            Classes="small secondary"
+            IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"
+            Text="{Binding Note}"
+            TextWrapping="Wrap" />
+        <TextBlock
+            AutomationProperties.LiveSetting="Assertive"
+            Classes="body"
+            Foreground="{DynamicResource SystemErrorTextColor}"
+            IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
+            Text="{Binding ErrorMessage}"
+            TextWrapping="Wrap" />
+
+        <StackPanel HorizontalAlignment="Right" Classes="inline">
+            <Button
+                Command="{Binding CancelCommand}"
+                Content="Cancel"
+                IsEnabled="{Binding CanEdit}" />
+            <Button
+                Classes="primary"
+                Command="{Binding SaveCommand}"
+                Content="Save"
+                IsDefault="True" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

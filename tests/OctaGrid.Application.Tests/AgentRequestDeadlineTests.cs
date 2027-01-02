@@ -90,6 +90,7 @@ public sealed class AgentRequestDeadlineTests
         new MovePrinterRequest(PrinterId, MotionAxis.X, 1),
         new SetTemperatureRequest(PrinterId, "nozzle", 200),
         new ExtrudeFilamentRequest(PrinterId, "nozzle", 10),
+        new EditFilamentRequest(PrinterId, new FilamentEdit("ams:0", "PLA", "FFFFFF", null, null)),
     };
 
     [Theory]

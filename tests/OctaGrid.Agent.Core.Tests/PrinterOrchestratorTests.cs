@@ -223,6 +223,134 @@ public class PrinterOrchestratorTests
         return (session.Calls, error);
     }
 
+    [Theory]
+    [InlineData(UniversalPrinterState.Idle, true)]
+    [InlineData(UniversalPrinterState.Completed, true)]
+    [InlineData(UniversalPrinterState.Cancelled, true)]
+    [InlineData(UniversalPrinterState.Failed, true)]
+    [InlineData(UniversalPrinterState.Paused, false)]
+    [InlineData(UniversalPrinterState.Printing, false)]
+    [InlineData(UniversalPrinterState.Preparing, false)]
+    [InlineData(UniversalPrinterState.Error, false)]
+    [InlineData(UniversalPrinterState.Offline, false)]
+    [InlineData(UniversalPrinterState.Connecting, false)]
+    public async Task Filament_is_set_only_on_a_ready_printer(UniversalPrinterState state, bool allowed)
+    {
+        var (calls, error) = await EditFilamentAsync(new("s1", "PETG", "00FF00", "PLA", "161616"), t => t with { State = state });
+
+        Assert.Equal(allowed ? ["filament:s1:PETG:00FF00"] : [], calls);
+        Assert.Equal(allowed ? null : typeof(ActionUnavailableException), error?.GetType());
+    }
+
+    [Fact]
+    public async Task Filament_is_not_set_while_the_printer_changes_it()
+    {
+        var (calls, error) = await EditFilamentAsync(new("s1", "PETG", "00FF00", "PLA", "161616"), t => t with { IsChangingFilament = true });
+
+        Assert.Empty(calls);
+        Assert.Equal("The printer is changing filament.", Assert.IsType<ActionUnavailableException>(error).Message);
+    }
+
+    [Theory]
+    [InlineData("s1", "PETG", "00FF00", "PLA", "161616", null)]
+    [InlineData("s1", null, "00FF00", "PLA", "161616", null)]
+    [InlineData("s2", null, "00FF00", "PLA Galaxy", null, null)]
+    [InlineData("s3", "PLA", "00FF00", null, null, null)]
+    [InlineData("s3", null, "00FF00", null, null, typeof(ValidationException))]
+    [InlineData("s1", "pla", "00FF00", "PLA", "161616", typeof(ValidationException))]
+    [InlineData("s1", "Wood", "00FF00", "PLA", "161616", typeof(ValidationException))]
+    [InlineData("s1", "PETG", "green", "PLA", "161616", typeof(ValidationException))]
+    [InlineData("s9", "PETG", "00FF00", "PLA", "161616", typeof(ValidationException))]
+    [InlineData("s1", "PETG", "00FF00", "ABS", "161616", typeof(ConflictException))]
+    [InlineData("s1", "PETG", "00FF00", "PLA", "FFFFFF", typeof(ConflictException))]
+    [InlineData("s1", "PETG", "00FF00", null, null, typeof(ConflictException))]
+    public async Task Filament_is_set_only_in_an_unchanged_slot_and_to_a_listed_type(
+        string slotId, string? type, string color, string? expectedType, string? expectedColor, Type? refusal)
+    {
+        var (calls, error) = await EditFilamentAsync(new(slotId, type, color, expectedType, expectedColor), t => t);
+
+        Assert.Equal(refusal is null ? [$"filament:{slotId}:{type}:{color}"] : [], calls);
+        Assert.Equal(refusal, error?.GetType());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Another_filament_edit_waits_for_the_first_to_end_whether_or_not_it_succeeds(bool fails)
+    {
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+        var ct = TestContext.Current.CancellationToken;
+        var answer = new TaskCompletionSource();
+        session.FilamentAnswer = answer.Task;
+        Report("PLA");
+        var first = orchestrator.EditFilamentAsync(profile.PrinterId, new("s1", "PETG", "161616", "PLA", "161616"), ct);
+
+        // The printer already shows the first change, so only the unfinished edit is in the way.
+        Report("PETG");
+        var second = new FilamentEdit("s1", "PLA", "FFFFFF", "PETG", "161616");
+        var refused = orchestrator.EditFilamentAsync(profile.PrinterId, second, ct);
+        Assert.Single(session.Calls);
+        await Assert.ThrowsAsync<ActionUnavailableException>(() => refused);
+
+        if (fails)
+        {
+            answer.SetException(new UnconfirmedCommandException("Not confirmed."));
+            await Assert.ThrowsAsync<UnconfirmedCommandException>(() => first);
+        }
+        else
+        {
+            answer.SetResult();
+            await first;
+        }
+
+        session.FilamentAnswer = Task.CompletedTask;
+        await orchestrator.EditFilamentAsync(profile.PrinterId, second, ct);
+        Assert.Equal(["filament:s1:PETG:161616", "filament:s1:PLA:FFFFFF"], session.Calls);
+        await orchestrator.DisposeAsync();
+
+        void Report(string type) => session.Telemetry!.Send(new PrinterTelemetry(profile.PrinterId)
+        {
+            State = UniversalPrinterState.Idle,
+            FilamentUnits = [new FilamentUnit("AMS", [new FilamentSlot(1, true) { Id = "s1", Type = type, Color = "161616" }])],
+        });
+    }
+
+    private static async Task<(List<string> Calls, Exception? Error)> EditFilamentAsync(
+        FilamentEdit edit, Func<PrinterTelemetry, PrinterTelemetry> report)
+    {
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+        session.Telemetry!.Send(report(new PrinterTelemetry(profile.PrinterId)
+        {
+            State = UniversalPrinterState.Idle,
+            FilamentUnits =
+            [
+                null!,
+                new FilamentUnit("none", null!),
+                new FilamentUnit("AMS",
+                [
+                    null!,
+                    new FilamentSlot(1, true) { Id = "s1", Type = "PLA", Color = "161616" },
+                    new FilamentSlot(2, true) { Id = "s2", Type = "PLA Galaxy" },
+                    new FilamentSlot(3, true) { Id = "s3" },
+                    new FilamentSlot(4, true) { Type = "PLA", Color = "161616" },
+                ]),
+            ],
+        }));
+
+        var error = await Record.ExceptionAsync(() => orchestrator.EditFilamentAsync(profile.PrinterId, edit, TestContext.Current.CancellationToken));
+
+        await orchestrator.DisposeAsync();
+        return (session.Calls, error);
+    }
+
     private static TemperatureSensor Heater(string id, int? maxTarget) =>
         new(id, TemperatureRole.Nozzle, 20) { MaxTarget = maxTarget };
 
@@ -1234,7 +1362,7 @@ public class PrinterOrchestratorTests
         Assert.Null(await orchestrator.GetThumbnailAsync(unknown, "a.gcode", ct));
     }
 
-    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download", "home", "move", "temperature", "extrude"];
+    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download", "home", "move", "temperature", "extrude", "filament"];
 
     private static Task Command(PrinterOrchestrator orchestrator, string command, Guid printerId, CancellationToken ct) =>
         command switch
@@ -1243,6 +1371,7 @@ public class PrinterOrchestratorTests
             "home" => orchestrator.HomePrinterAsync(printerId, ct),
             "move" => orchestrator.MovePrinterAsync(printerId, MotionAxis.X, 1, ct),
             "temperature" => orchestrator.SetTemperatureAsync(printerId, "nozzle", 60, ct),
+            "filament" => orchestrator.EditFilamentAsync(printerId, new FilamentEdit("ams:0", "PLA", "FFFFFF", null, null), ct),
             "extrude" => orchestrator.ExtrudeFilamentAsync(printerId, "nozzle", 10, ct),
             "resume" => orchestrator.ResumePrintJobAsync(printerId, ct),
             "stop" => orchestrator.StopPrintJobAsync(printerId, ct),

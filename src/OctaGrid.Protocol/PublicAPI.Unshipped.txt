@@ -239,3 +239,18 @@ override OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.ToString() 
 override sealed OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? left, OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? right) -> bool
 static OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? left, OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? right) -> bool
+OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest
+OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.Deconstruct(out System.Guid PrinterId, out OctaGrid.Extensions.Models.FilamentEdit! Edit) -> void
+OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.Edit.get -> OctaGrid.Extensions.Models.FilamentEdit!
+OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.Edit.init -> void
+OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.EditFilamentRequest(System.Guid PrinterId, OctaGrid.Extensions.Models.FilamentEdit! Edit) -> void
+OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.PrinterId.init -> void
+override OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest!
+override OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest? left, OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest? left, OctaGrid.Protocol.AgentLink.Requests.EditFilamentRequest? right) -> bool

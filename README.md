@@ -24,6 +24,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 - **Motion**: Home a printer and move X, Y and Z from its page while no job is running.
 - **Extruder**: Extrude or retract 10 mm of filament from a printer's page once the nozzle is hot, while the printer is ready or paused. Works with Klipper printers that have one extruder and the Bambu Lab printers with the newer report format, such as the H2D and H2S.
 - **Temperatures**: Set the nozzle and bed temperatures, or turn the heaters off, from the printer's page.
+- **Loaded filament**: Set the type and colour of the filament in an AMS slot or on the external spool from the printer's page, while the printer is ready. Works with Bambu Lab printers. Empty slots, spools with an RFID tag and the AMS HT cannot be changed.
 - **Camera**: See the printer's camera on its page or in a window of its own. It is off until you enable it for a printer. Works with MJPEG webcams on Klipper printers and the cameras of the Bambu Lab A1, P1, X1, X2D, P2S, P3C, H2 and H3C. All of these except the A1 and P1 need Windows, and LAN live view turned on in the printer's settings.
 - **File Management & G-code Preview**: Browse, upload, delete, and inspect files on your printers with embedded thumbnail generation.
 - **File Library**: Keep G-code and 3MF files on your computer, organized in folders, with search and drag and drop. Send a file to a printer from the library with "Send to printer" (Moonraker takes G-code, Bambu Lab takes 3MF).

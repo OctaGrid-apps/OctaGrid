@@ -42,11 +42,19 @@ public partial class ActionColorPickerViewModel : ObservableObject
         Selected = current ?? none;
     }
 
+    /// <summary>Picks from another palette, and always a colour. Nothing is selected until there is one.</summary>
+    public ActionColorPickerViewModel(string? hex, IReadOnlyList<ActionColorChoice> palette)
+    {
+        Selected = palette.FirstOrDefault(c => string.Equals(c.Hex, hex, StringComparison.OrdinalIgnoreCase))
+                   ?? (PrinterActionRules.IsColor(hex) ? new ActionColorChoice(hex, $"#{hex}") : null);
+        Choices = Selected is null || palette.Contains(Selected) ? palette : [.. palette, Selected];
+    }
+
     public IReadOnlyList<ActionColorChoice> Choices { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Hex))]
-    public partial ActionColorChoice Selected { get; set; }
+    public partial ActionColorChoice? Selected { get; set; }
 
     /// <summary>The chosen colour as six hex digits; null for none.</summary>
     public string? Hex => Selected?.Hex;

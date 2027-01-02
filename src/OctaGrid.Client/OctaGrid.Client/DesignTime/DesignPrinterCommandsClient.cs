@@ -74,6 +74,9 @@ internal sealed class DesignPrinterCommandsClient : IPrinterCommandsClient
     public Task ExtrudeFilamentAsync(Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
+    public Task EditFilamentAsync(Guid printerId, FilamentEdit edit, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 

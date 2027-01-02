@@ -52,6 +52,8 @@ public class PrinterOrchestrator : IAsyncDisposable
         private TemperatureSensor? _activeNozzle;
         private volatile bool _abandoned;
         private bool _changingFilament;
+        private FilamentSlot[] _editableSlots = [];
+        private volatile bool _editingFilament;
         private volatile bool _moving;
         private volatile int _state = (int)UniversalPrinterState.Connecting;
         private TemperatureSensor?[] _temperatures = [];
@@ -78,6 +80,7 @@ public class PrinterOrchestrator : IAsyncDisposable
                 // Not cleaned yet: a connector may send null for the list or an entry, or change its list later.
                 _temperatures = [.. telemetry.Temperatures ?? []];
                 _activeNozzle = ExtrusionRules.ActiveNozzle(telemetry);
+                _editableSlots = [.. (telemetry.FilamentUnits ?? []).SelectMany(u => u?.Slots ?? []).Where(s => s?.Id is not null)];
             }
         }
 
@@ -184,6 +187,51 @@ public class PrinterOrchestrator : IAsyncDisposable
                 }
 
                 return send();
+            }
+        }
+
+        // One at a time: an edit can be several commands, and those of two edits must not mix.
+        public async Task SubmitFilamentEdit(FilamentEdit edit, Func<Task> send)
+        {
+            Task sent;
+            lock (_handoff)
+            {
+                if (!MotionRules.CanMoveIn(Current))
+                {
+                    throw new ActionUnavailableException($"The filament cannot be set now: the printer is {Current}.");
+                }
+
+                if (_changingFilament)
+                {
+                    throw new ActionUnavailableException("The printer is changing filament.");
+                }
+
+                if (_editingFilament)
+                {
+                    throw new ActionUnavailableException("The printer has not finished the last filament edit yet.");
+                }
+
+                if (Array.Find(_editableSlots, s => s.Id == edit.SlotId) is not { } slot)
+                {
+                    throw new ValidationException("slotId", "The filament in this slot cannot be changed.");
+                }
+
+                if (!edit.IsFor(slot.Type, slot.Color))
+                {
+                    throw new ConflictException();
+                }
+
+                sent = send();
+                _editingFilament = true;
+            }
+
+            try
+            {
+                await sent.ConfigureAwait(false);
+            }
+            finally
+            {
+                _editingFilament = false;
             }
         }
 
@@ -601,6 +649,40 @@ public class PrinterOrchestrator : IAsyncDisposable
         var control = printer.Session as IExtrusionControl
             ?? throw new ValidationException("printerId", "This printer's connector cannot extrude or retract filament.");
         await printer.State.SubmitExtrusion(sensorId, () => control.ExtrudeAsync(sensorId, distanceMm, cancellationToken));
+    }
+
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">
+    /// The type or colour is not allowed, the slot cannot be changed, or the printer's connector cannot set filament.
+    /// </exception>
+    /// <exception cref="ActionUnavailableException">The printer's state does not allow it now.</exception>
+    /// <exception cref="ConflictException">The slot no longer holds what the user saw.</exception>
+    public async Task EditFilamentAsync(Guid printerId, FilamentEdit edit, CancellationToken cancellationToken)
+    {
+        if (!PrinterActionRules.IsColor(edit.Color))
+        {
+            throw new ValidationException("color", "This is not a colour.");
+        }
+
+        if (!_sessions.TryGetValue(printerId, out var printer))
+        {
+            throw new NotFoundException("The printer is not connected.");
+        }
+
+        var editor = printer.Session as IFilamentEditor
+            ?? throw new ValidationException("printerId", "This printer's connector cannot set filament.");
+        if ((edit.Type ?? edit.ExpectedType) is null)
+        {
+            throw new ValidationException("type", "Choose a filament type.");
+        }
+
+        if (edit.Type is { } type
+            && !(_registry.TryGet(printer.Profile.ConnectorId, out var connector) && connector.Descriptor.FilamentTypes.Contains(type)))
+        {
+            throw new ValidationException("type", "This filament type cannot be set on this printer.");
+        }
+
+        await printer.State.SubmitFilamentEdit(edit, () => editor.EditFilamentAsync(edit, cancellationToken));
     }
 
     private Task MoveWhenReady(Guid printerId, Func<IMotionControl, Task> send)

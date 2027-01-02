@@ -146,3 +146,29 @@ static OctaGrid.Extensions.Models.ExtrusionRules.IsHotEnough(OctaGrid.Extensions
 static OctaGrid.Extensions.Models.ExtrusionRules.RequiredTemperature(OctaGrid.Extensions.Models.TemperatureSensor! nozzle) -> double?
 OctaGrid.Extensions.Models.TemperatureSensor.MinExtrudeTemperature.get -> int?
 OctaGrid.Extensions.Models.TemperatureSensor.MinExtrudeTemperature.init -> void
+OctaGrid.Extensions.Models.ConnectorCapabilities.FilamentEditing = 8192 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ConnectorDescriptor.FilamentTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+OctaGrid.Extensions.Models.ConnectorDescriptor.FilamentTypes.init -> void
+OctaGrid.Extensions.Models.FilamentEdit
+OctaGrid.Extensions.Models.FilamentEdit.<Clone>$() -> OctaGrid.Extensions.Models.FilamentEdit!
+OctaGrid.Extensions.Models.FilamentEdit.Color.get -> string!
+OctaGrid.Extensions.Models.FilamentEdit.Color.init -> void
+OctaGrid.Extensions.Models.FilamentEdit.Deconstruct(out string! SlotId, out string? Type, out string! Color, out string? ExpectedType, out string? ExpectedColor) -> void
+OctaGrid.Extensions.Models.FilamentEdit.Equals(OctaGrid.Extensions.Models.FilamentEdit? other) -> bool
+OctaGrid.Extensions.Models.FilamentEdit.ExpectedColor.get -> string?
+OctaGrid.Extensions.Models.FilamentEdit.ExpectedColor.init -> void
+OctaGrid.Extensions.Models.FilamentEdit.ExpectedType.get -> string?
+OctaGrid.Extensions.Models.FilamentEdit.ExpectedType.init -> void
+OctaGrid.Extensions.Models.FilamentEdit.FilamentEdit(string! SlotId, string? Type, string! Color, string? ExpectedType, string? ExpectedColor) -> void
+OctaGrid.Extensions.Models.FilamentEdit.IsFor(string? type, string? color) -> bool
+OctaGrid.Extensions.Models.FilamentEdit.SlotId.get -> string!
+OctaGrid.Extensions.Models.FilamentEdit.SlotId.init -> void
+OctaGrid.Extensions.Models.FilamentEdit.Type.get -> string?
+OctaGrid.Extensions.Models.FilamentEdit.Type.init -> void
+OctaGrid.Extensions.Models.FilamentSlot.Id.get -> string?
+OctaGrid.Extensions.Models.FilamentSlot.Id.init -> void
+override OctaGrid.Extensions.Models.FilamentEdit.Equals(object? obj) -> bool
+override OctaGrid.Extensions.Models.FilamentEdit.GetHashCode() -> int
+override OctaGrid.Extensions.Models.FilamentEdit.ToString() -> string!
+static OctaGrid.Extensions.Models.FilamentEdit.operator !=(OctaGrid.Extensions.Models.FilamentEdit? left, OctaGrid.Extensions.Models.FilamentEdit? right) -> bool
+static OctaGrid.Extensions.Models.FilamentEdit.operator ==(OctaGrid.Extensions.Models.FilamentEdit? left, OctaGrid.Extensions.Models.FilamentEdit? right) -> bool

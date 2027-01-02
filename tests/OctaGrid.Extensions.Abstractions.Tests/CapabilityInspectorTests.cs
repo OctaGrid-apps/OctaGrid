@@ -160,6 +160,15 @@ public class CapabilityInspectorTests
     public void Detects_extrusion_control() =>
         Assert.Equal(ConnectorCapabilities.Extrusion, CapabilityInspector.Detect(new ExtrusionSession()));
 
+    [Fact]
+    public void Detects_filament_editing() =>
+        Assert.Equal(ConnectorCapabilities.FilamentEditing, CapabilityInspector.Detect(new FilamentSession()));
+
+    private sealed class FilamentSession : BareSession, IFilamentEditor
+    {
+        public Task EditFilamentAsync(FilamentEdit edit, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     private sealed class ExtrusionSession : BareSession, IExtrusionControl
     {
         public Task ExtrudeAsync(string sensorId, int distanceMm, CancellationToken cancellationToken) => Task.CompletedTask;
