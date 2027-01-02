@@ -251,6 +251,15 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
             IsChangingFilament = Item.IsChangingFilament,
         };
 
+    /// <summary>Extrudes and retracts this printer's filament, for the printer page.</summary>
+    internal PrinterExtrusionViewModel CreateExtrusionViewModel() =>
+        new(Item.Id, Supports(ConnectorCapabilities.Extrusion), _printerCommands, _loggerFactory.CreateLogger<PrinterExtrusionViewModel>())
+        {
+            State = Item.State,
+            IsChangingFilament = Item.IsChangingFilament,
+            Nozzle = Item.ActiveNozzle,
+        };
+
     /// <summary>Sets this printer's temperatures, for the printer page.</summary>
     internal PrinterTemperatureViewModel CreateTemperatureViewModel() =>
         new(Item.Id, Supports(ConnectorCapabilities.TemperatureControl), _printerCommands, _loggerFactory.CreateLogger<PrinterTemperatureViewModel>(), _notifications)
@@ -272,7 +281,9 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     private void HandlePrinterTelemetry(object recipient, PrinterTelemetryData message)
     {
-        Item.ShowTemperatures(MainTemperatures.Of(message.Value));
+        var temperatures = MainTemperatures.Of(message.Value);
+        Item.ShowTemperatures(temperatures);
+        Item.ActiveNozzle = MainTemperatures.ActiveNozzle(message.Value, temperatures);
         Item.ShowFilaments(message.Value.FilamentUnits);
         Item.IsChangingFilament = message.Value.IsChangingFilament;
 

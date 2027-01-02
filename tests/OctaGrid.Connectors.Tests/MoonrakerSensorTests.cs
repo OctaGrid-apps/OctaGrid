@@ -67,6 +67,27 @@ public class MoonrakerSensorTests
         Assert.All(limits.Where(l => l.Key is not ("nozzle" or "bed")), l => Assert.Null(l.Value));
     }
 
+    [Theory]
+    [InlineData("170.0", 170)]
+    [InlineData("170.2", 171)]
+    [InlineData("0.0", 0)]
+    [InlineData("-5", null)]
+    [InlineData("null", null)]
+    public void The_extruder_reports_its_configured_lowest_extrusion_temperature(string configured, int? expected)
+    {
+        var sink = new RecordingSink();
+        var listener = new MoonrakerListener(Guid.NewGuid(), sink);
+
+        // Put in by the test, as max_temp is above.
+        listener.UseSensors(KlipperSensors.Discover(JsonElement.Parse(
+            Discovery.Replace("\"nozzle_diameter\":0.4", $"\"nozzle_diameter\":0.4,\"min_extrude_temp\":{configured}", StringComparison.Ordinal))));
+        listener.OnStatusQueried(Json(Status));
+
+        var lowest = Assert.Single(sink.Sent).Temperatures.ToDictionary(t => t.Id, t => t.MinExtrudeTemperature);
+        Assert.Equal(expected, lowest["nozzle"]);
+        Assert.All(lowest.Where(l => l.Key != "nozzle"), l => Assert.Null(l.Value));
+    }
+
     [Fact]
     public void Without_limits_no_heater_can_be_set()
     {

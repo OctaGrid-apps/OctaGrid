@@ -208,6 +208,9 @@ public sealed class AgentRequestDispatcher : IDisposable
             case SetTemperatureRequest r:
                 await _worker.SetTemperatureAsync(r.PrinterId, r.SensorId, r.Celsius, ct);
                 return Ack;
+            case ExtrudeFilamentRequest r:
+                await _worker.ExtrudeFilamentAsync(r.PrinterId, r.SensorId, r.DistanceMm, ct);
+                return Ack;
             case PausePrintRequest r:
                 await _worker.PausePrintJobAsync(r.PrinterId, ct);
                 return Ack;

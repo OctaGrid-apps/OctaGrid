@@ -68,4 +68,7 @@ public enum ConnectorCapabilities
 
     /// <summary>Set the target temperatures of the printer's heaters.</summary>
     TemperatureControl = 2048,
+
+    /// <summary>Extrude and retract filament by hand.</summary>
+    Extrusion = 4096,
 }

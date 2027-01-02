@@ -495,7 +495,7 @@ public class MoonrakerListener
         }
 
         public TemperatureSensor ToSensor() =>
-            new(_sensor.Id, _sensor.Role, _current) { Name = _sensor.Name, Target = _target, MaxTarget = _sensor.MaxTarget, ToolId = _sensor.ToolId };
+            new(_sensor.Id, _sensor.Role, _current) { Name = _sensor.Name, Target = _target, MaxTarget = _sensor.MaxTarget, MinExtrudeTemperature = _sensor.MinExtrude, ToolId = _sensor.ToolId };
 
         // A driver reports null while its motor is off, so null clears the value; a missing field leaves it as it was.
         private static bool Update(JsonElement reported, string name, ref double? value)

@@ -305,6 +305,9 @@ public class AgentWorker : IAsyncDisposable
     public Task SetTemperatureAsync(Guid printerId, string sensorId, int celsius, CancellationToken cancellationToken) =>
             _orchestrator.SetTemperatureAsync(printerId, sensorId, celsius, cancellationToken);
 
+    public Task ExtrudeFilamentAsync(Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken) =>
+            _orchestrator.ExtrudeFilamentAsync(printerId, sensorId, distanceMm, cancellationToken);
+
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
             _orchestrator.PausePrintJobAsync(printerId, cancellationToken);
 

@@ -4,7 +4,8 @@ using OctaGrid.Extensions.Models;
 namespace OctaGrid.Connectors.Moonraker;
 
 /// <summary>A Klipper object that reports a temperature, and the sensor it is reported as.</summary>
-internal sealed record KlipperSensor(string ObjectName, string Id, TemperatureRole Role, string? Name = null, string? ToolId = null, int? MaxTarget = null);
+internal sealed record KlipperSensor(string ObjectName, string Id, TemperatureRole Role, string? Name = null, string? ToolId = null, int? MaxTarget = null,
+    int? MinExtrude = null);
 
 /// <summary>A Klipper extruder on a printer that has several, reported as a tool.</summary>
 internal sealed record KlipperTool(string ObjectName, int Index, double? NozzleDiameter);
@@ -83,11 +84,13 @@ internal sealed class KlipperSensors
             : [];
 
         List<KlipperSensor> sensors = [];
+        // With several tools none can extrude by hand: G1 E moves whichever is active once the script runs, and a tool
+        // change before it in Klipper's queue can make that another one than the user saw.
         foreach (var (name, _) in extruders)
         {
             sensors.Add(severalTools
                 ? new KlipperSensor(name, name, TemperatureRole.Nozzle, ToolId: name, MaxTarget: MaxTarget(settings, name))
-                : new KlipperSensor(name, TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, MaxTarget: MaxTarget(settings, name)));
+                : new KlipperSensor(name, TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, MaxTarget: MaxTarget(settings, name), MinExtrude: MinExtrude(settings, name)));
         }
 
         if (objectNames.Contains(HeaterBed))
@@ -201,11 +204,18 @@ internal sealed class KlipperSensors
             ? (int)Math.Min(max, TemperatureRules.MaxCelsius)
             : null;
 
+    // 0 is a valid setting, for a printer that extrudes cold.
+    private static int? MinExtrude(JsonElement settings, string objectName) =>
+        Number(settings, objectName, "min_extrude_temp") is >= 0 and <= TemperatureRules.MaxCelsius and var min ? (int)Math.Ceiling(min) : null;
+
     private static double? PositiveNumber(JsonElement settings, string objectName, string option) =>
+        Number(settings, objectName, option) is > 0 and var value ? value : null;
+
+    private static double? Number(JsonElement settings, string objectName, string option) =>
         Section(settings, objectName) is { ValueKind: JsonValueKind.Object } section &&
         section.TryGetProperty(option, out var number) &&
         number.ValueKind == JsonValueKind.Number &&
-        number.TryGetDouble(out var value) && double.IsFinite(value) && value > 0
+        number.TryGetDouble(out var value) && double.IsFinite(value)
             ? value
             : null;
 }

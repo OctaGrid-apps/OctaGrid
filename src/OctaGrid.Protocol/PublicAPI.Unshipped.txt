@@ -222,3 +222,20 @@ static OctaGrid.Protocol.Places.PlaceRowResponse.operator !=(OctaGrid.Protocol.P
 static OctaGrid.Protocol.Places.PlaceRowResponse.operator ==(OctaGrid.Protocol.Places.PlaceRowResponse? left, OctaGrid.Protocol.Places.PlaceRowResponse? right) -> bool
 static OctaGrid.Protocol.Places.UpdatePlaceRequest.operator !=(OctaGrid.Protocol.Places.UpdatePlaceRequest? left, OctaGrid.Protocol.Places.UpdatePlaceRequest? right) -> bool
 static OctaGrid.Protocol.Places.UpdatePlaceRequest.operator ==(OctaGrid.Protocol.Places.UpdatePlaceRequest? left, OctaGrid.Protocol.Places.UpdatePlaceRequest? right) -> bool
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.DistanceMm.get -> int
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.DistanceMm.init -> void
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.Deconstruct(out System.Guid PrinterId, out string! SensorId, out int DistanceMm) -> void
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.Equals(OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? other) -> bool
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.PrinterId.get -> System.Guid
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.PrinterId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.SensorId.get -> string!
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.SensorId.init -> void
+OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.ExtrudeFilamentRequest(System.Guid PrinterId, string! SensorId, int DistanceMm) -> void
+override OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.<Clone>$() -> OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest!
+override OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.Equals(object? obj) -> bool
+override OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.GetHashCode() -> int
+override OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.ToString() -> string!
+override sealed OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.Equals(OctaGrid.Protocol.AgentLink.AgentRequest<OctaGrid.Protocol.AgentLink.Replies.AgentAck!>? other) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.operator !=(OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? left, OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? right) -> bool
+static OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest.operator ==(OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? left, OctaGrid.Protocol.AgentLink.Requests.ExtrudeFilamentRequest? right) -> bool

@@ -135,3 +135,14 @@ static OctaGrid.Extensions.Models.TemperatureRules.CanSetIn(OctaGrid.Extensions.
 static OctaGrid.Extensions.Models.TemperatureRules.IsAllowed(int celsius, int? maxTarget) -> bool
 OctaGrid.Extensions.Models.TemperatureSensor.MaxTarget.get -> int?
 OctaGrid.Extensions.Models.TemperatureSensor.MaxTarget.init -> void
+OctaGrid.Extensions.Models.ConnectorCapabilities.Extrusion = 4096 -> OctaGrid.Extensions.Models.ConnectorCapabilities
+OctaGrid.Extensions.Models.ExtrusionRules
+const OctaGrid.Extensions.Models.ExtrusionRules.DistanceMm = 10 -> int
+const OctaGrid.Extensions.Models.ExtrusionRules.MaxBelowTarget = 10 -> int
+static OctaGrid.Extensions.Models.ExtrusionRules.ActiveNozzle(OctaGrid.Extensions.Models.PrinterTelemetry! telemetry) -> OctaGrid.Extensions.Models.TemperatureSensor?
+static OctaGrid.Extensions.Models.ExtrusionRules.CanExtrudeIn(OctaGrid.Extensions.Models.UniversalPrinterState state) -> bool
+static OctaGrid.Extensions.Models.ExtrusionRules.IsAllowed(int distanceMm) -> bool
+static OctaGrid.Extensions.Models.ExtrusionRules.IsHotEnough(OctaGrid.Extensions.Models.TemperatureSensor! nozzle) -> bool
+static OctaGrid.Extensions.Models.ExtrusionRules.RequiredTemperature(OctaGrid.Extensions.Models.TemperatureSensor! nozzle) -> double?
+OctaGrid.Extensions.Models.TemperatureSensor.MinExtrudeTemperature.get -> int?
+OctaGrid.Extensions.Models.TemperatureSensor.MinExtrudeTemperature.init -> void

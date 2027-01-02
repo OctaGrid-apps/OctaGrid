@@ -129,8 +129,8 @@ public sealed class WireEnumTests
     [Theory]
     [InlineData("\"FromTheFuture\"")]
     [InlineData("\"\"")]
-    [InlineData("\"4096\"")]
-    [InlineData("4096")]
+    [InlineData("\"1073741824\"")]
+    [InlineData("1073741824")]
     [InlineData("-1.5")]
     [InlineData("99999999999999999999")]
     public void An_unknown_value_is_read_as_the_fallback_or_refused(string json)
@@ -193,7 +193,7 @@ public sealed class WireEnumTests
 
     [Theory]
     [InlineData("\"PrintControl, Teleport, Files\"")]
-    [InlineData("4099")]
+    [InlineData("1073741827")]
     public void Unknown_capabilities_are_dropped_and_the_known_ones_kept(string json)
     {
         Assert.Equal(

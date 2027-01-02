@@ -20,6 +20,9 @@ internal sealed class BambuExtruders
     /// <summary>Whether the last reported <c>state</c> says that filament is being changed.</summary>
     public bool IsChangingFilament { get; private set; }
 
+    /// <summary>Whether the printer is switching from one nozzle to another.</summary>
+    public bool IsSwitching { get; private set; }
+
     /// <summary>Whether the printer reported more than one extruder, so its nozzles are reported as tools.</summary>
     public bool HasSeveral => _extruders.Count > 1;
 
@@ -54,11 +57,12 @@ internal sealed class BambuExtruders
             NozzleDiameter = e.Value.Diameter,
         })];
 
-    public IReadOnlyList<TemperatureSensor> Sensors(int? maxTarget) =>
+    public IReadOnlyList<TemperatureSensor> Sensors(int? maxTarget, int? minExtrude) =>
         [.. _extruders.Select(e => new TemperatureSensor(ToolId(e.Key), TemperatureRole.Nozzle, e.Value.Current)
         {
             Target = e.Value.Target,
             MaxTarget = maxTarget,
+            MinExtrudeTemperature = minExtrude,
             ToolId = ToolId(e.Key),
         })];
 
@@ -113,7 +117,7 @@ internal sealed class BambuExtruders
 
     // "state" holds the number of extruders in bits 0-3 and the active one in bits 4-7. While the printer switches
     // between them, those bits can hold a value that is no extruder; the last one known stays active until it ends.
-    // Bit 19 is set while filament is loaded, unloaded or changed, as recorded on an H2D and an H2S.
+    // Bits 12-14 are 0 only when no switch is under way. Bit 19 is set while filament is loaded, unloaded or changed, as recorded on an H2D and an H2S.
     private bool ApplyActive(JsonElement extruder)
     {
         if (!TryGetInt(extruder, "state", out var state))
@@ -122,10 +126,13 @@ internal sealed class BambuExtruders
         }
 
         IsChangingFilament = (state & (1L << 19)) != 0;
+        var isSwitching = ((state >> 12) & 0x7) != 0;
+        var changed = IsSwitching != isSwitching;
+        IsSwitching = isSwitching;
         var active = (int)((state >> 4) & 0xF);
         if (!_extruders.ContainsKey(active) || _active == active)
         {
-            return false;
+            return changed;
         }
 
         _active = active;

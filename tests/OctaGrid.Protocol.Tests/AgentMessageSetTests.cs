@@ -58,7 +58,7 @@ public sealed class AgentMessageSetTests
             "actions.get", "actions.run-confirmed", "camera.frame", "camera.get", "connection.test", "connectors.get", "console.get", "console.send", "download.abort", "download.chunk", "events.get",
             "extensions.approve", "extensions.dev-folder.get", "extensions.dev-folder.reload", "extensions.dev-folder.set",
             "extensions.get", "extensions.install", "extensions.set-enabled", "extensions.uninstall",
-            "files.delete", "files.details", "files.download", "files.find", "files.list", "files.store", "files.thumbnail", "motion.home", "motion.move",
+            "filament.extrude", "files.delete", "files.details", "files.download", "files.find", "files.list", "files.store", "files.thumbnail", "motion.home", "motion.move",
             "print.details", "print.pause", "print.picture", "print.plan", "print.resume", "print.start", "print.stop",
             "printers.discover", "printers.trust-identity", "profiles.apply", "request.cancel", "telemetry.backfill", "telemetry.watch", "temperature.set", "upload.abort", "upload.begin", "upload.chunk",
         ];

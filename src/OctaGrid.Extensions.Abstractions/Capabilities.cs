@@ -272,6 +272,33 @@ public interface ITemperatureControl
 }
 
 /// <summary>
+/// Optional capability: extrude and retract filament by hand. Declare <see cref="ConnectorCapabilities.Extrusion"/> and
+/// report <see cref="TemperatureSensor.MinExtrudeTemperature"/> for every nozzle that can do it. The host calls it only when
+/// <see cref="ExtrusionRules.CanExtrudeIn"/> accepts the printer's state, not while
+/// <see cref="PrinterTelemetry.IsChangingFilament"/> is set, only for the <see cref="ExtrusionRules.ActiveNozzle"/> while it
+/// is <see cref="ExtrusionRules.IsHotEnough">hot enough</see>, and not before an earlier call to it or to
+/// <see cref="IMotionControl"/> has returned.
+/// </summary>
+public interface IExtrusionControl
+{
+    /// <summary>
+    /// Moves filament and returns when the printer has accepted the command. Send it as one command that also leaves the
+    /// printer's extrusion mode as it was, and never again when it may already have been taken. Do not wait here for a lock
+    /// that is held while calling <see cref="ITelemetrySink.Send"/>: the host handles one of the two at a time, so both
+    /// would wait forever.
+    /// </summary>
+    /// <param name="sensorId">The <see cref="TemperatureSensor.Id"/> of the active nozzle in the last snapshot.</param>
+    /// <param name="distanceMm">
+    /// The length in millimetres that <see cref="ExtrusionRules.IsAllowed"/> accepts; negative to retract.
+    /// </param>
+    /// <param name="cancellationToken">Stops waiting for the printer.</param>
+    /// <exception cref="Models.Exceptions.NotFoundException">The printer is not connected.</exception>
+    /// <exception cref="Models.Exceptions.ValidationException">The printer refused; the message is for the user.</exception>
+    /// <exception cref="Models.Exceptions.UnconfirmedCommandException">The printer may or may not have taken it.</exception>
+    Task ExtrudeAsync(string sensorId, int distanceMm, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional capability: show the printer's camera as a series of JPEG pictures. Declare
 /// <see cref="ConnectorCapabilities.Camera"/>.
 /// </summary>

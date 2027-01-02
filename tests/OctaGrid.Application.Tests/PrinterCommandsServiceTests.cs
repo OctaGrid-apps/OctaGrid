@@ -291,6 +291,33 @@ public sealed class PrinterCommandsServiceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(-10, true)]
+    [InlineData(0, false)]
+    [InlineData(9, false)]
+    [InlineData(100, false)]
+    [InlineData(int.MinValue, false)]
+    public async Task Only_an_allowed_length_of_filament_reaches_the_agent(int distanceMm, bool sent)
+    {
+        var printer = await _fixture.CreatePrinter();
+
+        await using var context = _fixture.NewContext();
+        var error = await Record.ExceptionAsync(
+            () => NewService(context).ExtrudeFilament(_fixture.UserId, printer.Id, "nozzle", distanceMm, CancellationToken.None));
+
+        if (sent)
+        {
+            Assert.Null(error);
+            Assert.Equal(new ExtrudeFilamentRequest(printer.Id, "nozzle", distanceMm), Assert.Single(_fixture.Link.Sent).Request);
+        }
+        else
+        {
+            Assert.IsType<ValidationException>(error);
+            Assert.Empty(_fixture.Link.Sent);
+        }
+    }
+
     [Fact]
     public async Task A_printer_without_an_agent_cannot_be_commanded()
     {

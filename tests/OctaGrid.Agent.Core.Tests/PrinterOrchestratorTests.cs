@@ -92,6 +92,128 @@ public class PrinterOrchestratorTests
         await orchestrator.DisposeAsync();
     }
 
+    private static TemperatureSensor Nozzle(double? current, double? target = null, int? min = 170, string id = "nozzle", string? tool = null) =>
+        new(id, TemperatureRole.Nozzle, current) { Target = target, MinExtrudeTemperature = min, ToolId = tool };
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Idle, true)]
+    [InlineData(UniversalPrinterState.Completed, true)]
+    [InlineData(UniversalPrinterState.Cancelled, true)]
+    [InlineData(UniversalPrinterState.Failed, true)]
+    [InlineData(UniversalPrinterState.Paused, true)]
+    [InlineData(UniversalPrinterState.Printing, false)]
+    [InlineData(UniversalPrinterState.Preparing, false)]
+    [InlineData(UniversalPrinterState.Error, false)]
+    [InlineData(UniversalPrinterState.Offline, false)]
+    [InlineData(UniversalPrinterState.Connecting, false)]
+    public async Task Filament_moves_only_while_the_printer_is_ready_or_paused(UniversalPrinterState state, bool allowed)
+    {
+        var (calls, error) = await ExtrudeAsync(t => t with { State = state, Temperatures = [Nozzle(250)] });
+
+        Assert.Equal(allowed ? ["extrude:nozzle:10"] : [], calls);
+        Assert.Equal(allowed ? null : typeof(ActionUnavailableException), error?.GetType());
+    }
+
+    [Theory]
+    [InlineData(170.0, null, 170, true)]
+    [InlineData(170.0, 0.0, 170, true)]
+    [InlineData(169.9, 0.0, 170, false)]
+    [InlineData(240.0, 250.0, 170, true)]
+    [InlineData(239.9, 250.0, 170, false)]
+    [InlineData(20.0, 0.0, 0, true)]
+    [InlineData(null, 250.0, 170, false)]
+    [InlineData(double.NaN, 250.0, 170, false)]
+    [InlineData(double.PositiveInfinity, 250.0, 170, false)]
+    [InlineData(250.0, double.NaN, 170, false)]
+    public async Task Filament_moves_only_through_a_hot_nozzle(double? current, double? target, int min, bool allowed)
+    {
+        var (calls, error) = await ExtrudeAsync(t => t with { Temperatures = [Nozzle(current, target, min)] });
+
+        Assert.Equal(allowed ? ["extrude:nozzle:10"] : [], calls);
+        Assert.Equal(allowed ? null : typeof(ActionUnavailableException), error?.GetType());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(-1)]
+    [InlineData(501)]
+    public async Task A_nozzle_without_a_usable_lowest_temperature_moves_no_filament(int? min)
+    {
+        var (calls, error) = await ExtrudeAsync(t => t with { Temperatures = [Nozzle(450, min: min)] });
+
+        Assert.Empty(calls);
+        Assert.IsType<ValidationException>(error);
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public async Task Filament_moves_only_through_the_one_active_nozzle(bool firstActive, bool secondActive, bool allowed)
+    {
+        var (calls, error) = await ExtrudeAsync(t => t with
+        {
+            Tools = [null!, new PrinterTool("t0", 0) { IsActive = firstActive }, new PrinterTool("t1", 1) { IsActive = secondActive }],
+            Temperatures = [null!, Nozzle(250, tool: "t0"), Nozzle(250, id: "other", tool: "t1")],
+        });
+
+        Assert.Equal(allowed ? ["extrude:nozzle:10"] : [], calls);
+        Assert.Equal(allowed ? null : typeof(ActionUnavailableException), error?.GetType());
+    }
+
+    [Fact]
+    public async Task Filament_does_not_move_during_a_filament_change_or_by_another_length()
+    {
+        var (calls, error) = await ExtrudeAsync(t => t with { IsChangingFilament = true, Temperatures = [Nozzle(250)] });
+        Assert.Empty(calls);
+        Assert.Equal("The printer is changing filament.", Assert.IsType<ActionUnavailableException>(error).Message);
+
+        (calls, error) = await ExtrudeAsync(t => t with { Temperatures = [Nozzle(250)] }, distanceMm: 50);
+        Assert.Empty(calls);
+        Assert.IsType<ValidationException>(error);
+    }
+
+    [Fact]
+    public async Task Filament_and_axes_do_not_move_at_the_same_time()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+        session.Telemetry!.Send(new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Idle, Temperatures = [Nozzle(250)] });
+        var homed = new TaskCompletionSource();
+        session.HomeGate = homed.Task;
+
+        var home = orchestrator.HomePrinterAsync(profile.PrinterId, ct);
+        await Assert.ThrowsAsync<ActionUnavailableException>(() => orchestrator.ExtrudeFilamentAsync(profile.PrinterId, "nozzle", -10, ct));
+        homed.SetResult();
+        await home;
+        await orchestrator.ExtrudeFilamentAsync(profile.PrinterId, "nozzle", -10, ct);
+
+        Assert.Equal(["home", "extrude:nozzle:-10"], session.Calls);
+        await orchestrator.DisposeAsync();
+    }
+
+    private static async Task<(List<string> Calls, Exception? Error)> ExtrudeAsync(
+        Func<PrinterTelemetry, PrinterTelemetry> report, int distanceMm = 10)
+    {
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+        session.Telemetry!.Send(report(new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Idle }));
+
+        var error = await Record.ExceptionAsync(
+            () => orchestrator.ExtrudeFilamentAsync(profile.PrinterId, "nozzle", distanceMm, TestContext.Current.CancellationToken));
+
+        await orchestrator.DisposeAsync();
+        return (session.Calls, error);
+    }
+
     private static TemperatureSensor Heater(string id, int? maxTarget) =>
         new(id, TemperatureRole.Nozzle, 20) { MaxTarget = maxTarget };
 
@@ -1103,7 +1225,7 @@ public class PrinterOrchestratorTests
         Assert.Null(await orchestrator.GetThumbnailAsync(unknown, "a.gcode", ct));
     }
 
-    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download", "home", "move", "temperature"];
+    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download", "home", "move", "temperature", "extrude"];
 
     private static Task Command(PrinterOrchestrator orchestrator, string command, Guid printerId, CancellationToken ct) =>
         command switch
@@ -1112,6 +1234,7 @@ public class PrinterOrchestratorTests
             "home" => orchestrator.HomePrinterAsync(printerId, ct),
             "move" => orchestrator.MovePrinterAsync(printerId, MotionAxis.X, 1, ct),
             "temperature" => orchestrator.SetTemperatureAsync(printerId, "nozzle", 60, ct),
+            "extrude" => orchestrator.ExtrudeFilamentAsync(printerId, "nozzle", 10, ct),
             "resume" => orchestrator.ResumePrintJobAsync(printerId, ct),
             "stop" => orchestrator.StopPrintJobAsync(printerId, ct),
             "delete" => orchestrator.DeleteFileAsync(printerId, "a.gcode", ct),

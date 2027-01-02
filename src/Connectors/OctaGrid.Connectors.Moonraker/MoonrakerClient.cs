@@ -12,7 +12,7 @@ using StreamJsonRpc;
 
 namespace OctaGrid.Connectors.Moonraker;
 
-internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions, ICameraSource, IMotionControl, ITemperatureControl
+internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IConsoleOutput, IConsoleInput, IVerifiedPrinterActions, ICameraSource, IMotionControl, ITemperatureControl, IExtrusionControl
 {
     // Subscribed to besides the temperatures. print_stats.message holds why a print failed (state "error");
     // webhooks.state_message only explains Klipper itself.
@@ -250,23 +250,36 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
     public Task HomeAsync(CancellationToken cancellationToken) =>
         RunPrintCommandAsync(RequireRpc(), "printer.gcode.script", new { script = "G28" }, "home", cancellationToken);
 
-    public async Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken)
+    public Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken)
+    {
+        var feedRate = axis == MotionAxis.Z ? 600 : 3000;
+        return RunRelativeAsync(
+            string.Create(CultureInfo.InvariantCulture, $"G91\nG1 {axis}{distanceMm:0.###} F{feedRate}"),
+            "move", "The printer may still be in relative positioning mode: send G90 before other commands.", cancellationToken);
+    }
+
+    public Task ExtrudeAsync(string sensorId, int distanceMm, CancellationToken cancellationToken) =>
+        RunRelativeAsync(
+            string.Create(CultureInfo.InvariantCulture, $"M83\nG1 E{distanceMm} F300"),
+            distanceMm < 0 ? "retract filament" : "extrude filament",
+            "The printer may still be in relative extrusion mode: send M82 if your G-code needs absolute mode.", cancellationToken);
+
+    // Runs a move between saving and restoring Klipper's G-code state, which holds the positioning modes and the speed.
+    private async Task RunRelativeAsync(string move, string action, string notRestored, CancellationToken cancellationToken)
     {
         const string Restore = "RESTORE_GCODE_STATE NAME=octagrid_move";
         var rpc = RequireRpc();
-        var feedRate = axis == MotionAxis.Z ? 600 : 3000;
-        var script = string.Create(CultureInfo.InvariantCulture,
-            $"SAVE_GCODE_STATE NAME=octagrid_move\nG91\nG1 {axis}{distanceMm:0.###} F{feedRate}\nM400\n{Restore}");
+        var script = $"SAVE_GCODE_STATE NAME=octagrid_move\n{move}\nM400\n{Restore}";
         // Not sent yet, so there is nothing to restore.
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            await RunPrintCommandAsync(rpc, "printer.gcode.script", new { script }, "move", cancellationToken).ConfigureAwait(false);
+            await RunPrintCommandAsync(rpc, "printer.gcode.script", new { script }, action, cancellationToken).ConfigureAwait(false);
         }
         // Moonraker answers this when it did not pass the script on, so there is nothing to restore.
         catch (Exception ex) when (!ex.Message.Contains("Klippy Host not connected", StringComparison.Ordinal))
         {
-            // Klipper drops the rest of a script at the line it refuses (an axis not homed, a move out of range), which
+            // Klipper drops the rest of a script at the line it refuses (an axis not homed, a nozzle too cold), which
             // would leave the printer in relative mode. A move nobody waits for any more can still be refused, so the
             // restore is queued behind it, whatever the caller's token says.
             try
@@ -277,8 +290,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             catch (AppException)
             {
                 var reason = ex is AppException ? ex.Message.TrimEnd('.') : "The move was cancelled";
-                throw new UnconfirmedCommandException(
-                    $"{reason}. The printer may still be in relative positioning mode: send G90 before other commands.");
+                throw new UnconfirmedCommandException($"{reason}. {notRestored}");
             }
 
             throw;

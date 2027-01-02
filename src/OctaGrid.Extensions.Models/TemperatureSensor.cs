@@ -35,6 +35,13 @@ public sealed record TemperatureSensor(string Id, TemperatureRole Role, double? 
     public int? MaxTarget { get; init; }
 
     /// <summary>
+    /// The lowest temperature, in whole °C, at which the printer moves filament through this nozzle; null for any other
+    /// sensor, and for a nozzle whose filament the user cannot move by hand. The host clears a value outside 0 to
+    /// <see cref="TemperatureRules.MaxCelsius"/>.
+    /// </summary>
+    public int? MinExtrudeTemperature { get; init; }
+
+    /// <summary>
     /// The <see cref="PrinterTool.Id"/> of the tool the sensor belongs to, such as the nozzle heater of one head; null when
     /// it belongs to the printer as a whole, and always null when <see cref="PrinterTelemetry.Tools"/> is empty. The host
     /// clears an id that matches no tool of the snapshot.

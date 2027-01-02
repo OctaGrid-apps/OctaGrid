@@ -63,6 +63,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         PrinterActions = card.CreateActionsViewModel();
         Camera = card.CreateCameraViewModel(appSettings, cameraWindows, appState);
         Motion = card.CreateMotionViewModel();
+        Extrusion = card.CreateExtrusionViewModel();
         Temperature = card.CreateTemperatureViewModel();
         PrinterActions.IsSharedWorkspace = appSettings.StartupSettings.Mode == ClientMode.Remote;
         HasActions = card.SupportsActions || card.SupportsUserActions;
@@ -127,6 +128,9 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     /// <summary>Homing and moving the printer, on the Overview tab.</summary>
     public PrinterMotionViewModel Motion { get; }
+
+    /// <summary>Extruding and retracting filament, on the Overview tab.</summary>
+    public PrinterExtrusionViewModel Extrusion { get; }
 
     /// <summary>Setting the target of a heater, from its tile on the Overview tab.</summary>
     public PrinterTemperatureViewModel Temperature { get; }
@@ -402,13 +406,20 @@ public partial class PrinterPageViewModel : ViewModelBase
         {
             PrinterActions.State = Item.State;
             Motion.State = Item.State;
+            Extrusion.State = Item.State;
             Temperature.State = Item.State;
         }
 
         if (e.PropertyName is nameof(PrinterStatusWidget.IsChangingFilament))
         {
             Motion.IsChangingFilament = Item.IsChangingFilament;
+            Extrusion.IsChangingFilament = Item.IsChangingFilament;
             Temperature.IsChangingFilament = Item.IsChangingFilament;
+        }
+
+        if (e.PropertyName is nameof(PrinterStatusWidget.ActiveNozzle))
+        {
+            Extrusion.Nozzle = Item.ActiveNozzle;
         }
 
         if (e.PropertyName is nameof(PrinterStatusWidget.State) or nameof(PrinterStatusWidget.IsConnectorAvailable))

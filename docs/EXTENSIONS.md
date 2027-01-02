@@ -303,6 +303,28 @@ Return once the printer accepted the target, without waiting for the heater. Whe
 it, throw `UnconfirmedCommandException` and do not send it again. The Bambu Lab connector takes the limits from the
 printer's model, the Moonraker connector from `max_temp` in Klipper's configuration.
 
+## Extruding and retracting
+
+A connector that can move filament by hand implements `IExtrusionControl` and declares `ConnectorCapabilities.Extrusion`.
+Report `TemperatureSensor.MinExtrudeTemperature`, the lowest temperature in whole °C at which the printer moves filament,
+for every nozzle that can do it. Leave it `null` for a printer that cannot. The printer's page then shows **Extrude** and
+**Retract** to users who may control prints.
+
+OctaGrid calls `ExtrudeAsync` with 10 mm or -10 mm (`ExtrusionRules.IsAllowed`) and the id of the active nozzle
+(`ExtrusionRules.ActiveNozzle`): the nozzle of the one active tool, or the only nozzle of a printer without tools. It does so
+only while the printer is ready or paused, not while `PrinterTelemetry.IsChangingFilament` is set, and only when the nozzle
+is at its lowest temperature and at most 10 °C below its target. Report `null` while the printer switches nozzles.
+
+The agent takes one extrusion or motion command at a time per printer, until the connector returns. As with moves, a Bambu
+Lab printer answers before the filament or axis has stopped.
+
+Send it as one command that leaves the printer's extrusion mode as it was. When nobody knows whether the printer took it,
+throw `UnconfirmedCommandException` and do not send it again. The Moonraker connector takes the lowest temperature from
+`min_extrude_temp` in Klipper's configuration. It leaves printers with several extruders out, as a tool change still in
+Klipper's queue could send the filament through another nozzle. The Bambu Lab connector uses 170 °C, as Bambu Studio does,
+and offers it only on printers whose report has `cfg`, `fun`, `aux` and `stat`; older ones need G-code that was never
+recorded.
+
 ## Showing a camera
 
 A connector whose printers can have a camera implements `ICameraSource` and declares `ConnectorCapabilities.Camera`. The

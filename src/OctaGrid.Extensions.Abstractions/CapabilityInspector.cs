@@ -69,6 +69,11 @@ public static class CapabilityInspector
             found |= ConnectorCapabilities.TemperatureControl;
         }
 
+        if (session is IExtrusionControl)
+        {
+            found |= ConnectorCapabilities.Extrusion;
+        }
+
         return found;
     }
 
