@@ -32,7 +32,9 @@ internal sealed class BambuReportMapper
     private string? _gcodeState;
     private bool _hasExtrusionCommand;
     private bool _isChangingFilament;
+    private bool _keepsCalibrations;
     private int? _layer;
+    private string? _nozzleDiameter;
     private int? _remainingMinutes;
     private bool _reported;
     private string? _subtaskName;
@@ -64,6 +66,15 @@ internal sealed class BambuReportMapper
     /// take G-code.
     /// </summary>
     public bool HasBedCommand { get; private set; }
+
+    /// <summary>The slots whose filament can be set, by <see cref="FilamentSlot.Id"/>.</summary>
+    public IReadOnlyDictionary<string, BambuSlot> EditableSlots => _ams.Editable();
+
+    /// <summary>
+    /// The nozzle's diameter as the printer writes it. Null on a printer that does not keep calibrations by filament
+    /// (<c>cali_version</c>), and until known.
+    /// </summary>
+    public string? CalibrationDiameter => _keepsCalibrations ? _nozzleDiameter : null;
 
     /// <summary>The printer's model, which limits its temperatures; null until known.</summary>
     public string? ProductName { get; set; }
@@ -187,6 +198,16 @@ internal sealed class BambuReportMapper
         if (TryGetNumber(print, "home_flag", out var homeFlag))
         {
             HomeFlag = (long)homeFlag & 0xFFFFFFFF;
+        }
+
+        // The answer to any client's calibration query has a nozzle_diameter too: the one that client asked about.
+        if (!TryGetString(print, "command", out var command) || command == "push_status")
+        {
+            _keepsCalibrations |= TryGetNumber(print, "cali_version", out var calibration) && calibration >= 0;
+            if (TryGetString(print, "nozzle_diameter", out var diameter))
+            {
+                _nozzleDiameter = diameter;
+            }
         }
 
         if (TryGetString(print, "fun", out var functions)

@@ -71,4 +71,7 @@ public enum ConnectorCapabilities
 
     /// <summary>Extrude and retract filament by hand.</summary>
     Extrusion = 4096,
+
+    /// <summary>Set the type and colour of the filament in a slot.</summary>
+    FilamentEditing = 8192,
 }

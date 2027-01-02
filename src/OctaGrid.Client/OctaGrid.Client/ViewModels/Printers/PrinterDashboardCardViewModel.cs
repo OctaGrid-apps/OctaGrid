@@ -268,6 +268,11 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
             IsChangingFilament = Item.IsChangingFilament,
         };
 
+    /// <summary>Sets the filament in this printer's slots, for the printer page.</summary>
+    internal PrinterFilamentViewModel CreateFilamentViewModel() =>
+        new(Item, Supports(ConnectorCapabilities.FilamentEditing), Connector?.FilamentTypes ?? [], _printerCommands,
+            _loggerFactory.CreateLogger<PrinterFilamentViewModel>(), _notifications);
+
     /// <summary>The temperature chart of this printer, for the printer page.</summary>
     internal TemperatureChartViewModel CreateTemperatureChartViewModel(IAppSettingsStore settings) =>
         new(TemperatureHistory, settings, Sensors, _loggerFactory.CreateLogger<TemperatureChartViewModel>());

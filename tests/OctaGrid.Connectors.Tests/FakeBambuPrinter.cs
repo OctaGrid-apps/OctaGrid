@@ -61,7 +61,10 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
     /// <summary>The <c>print</c> object of the first report, in place of the idle one.</summary>
     public string? FirstReport { get; init; }
 
-    /// <summary>The <c>print</c> commands that arrived, each of which was answered with success.</summary>
+    /// <summary>The command the printer refuses; null when it takes all.</summary>
+    public string? RefusedCommand { get; init; }
+
+    /// <summary>The <c>print</c> commands that arrived, each of which was answered.</summary>
     public ChannelReader<JsonElement> Commands => _commands.Reader;
 
     private readonly Channel<JsonElement> _commands = Channel.CreateUnbounded<JsonElement>();
@@ -198,7 +201,7 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
                                 {
                                     _commands.Writer.TryWrite(print.Clone());
                                     await tls.WriteAsync(
-                                        Report($$$"""{"print":{"command":"{{{print.GetProperty("command").GetString()}}}","sequence_id":"{{{print.GetProperty("sequence_id").GetString()}}}","result":"success"}}"""),
+                                        Report($$$"""{"print":{"command":"{{{print.GetProperty("command").GetString()}}}","sequence_id":"{{{print.GetProperty("sequence_id").GetString()}}}","result":"{{{(print.GetProperty("command").GetString() == RefusedCommand ? "fail" : "success")}}}"}}"""),
                                         _stop.Token);
                                 }
                             }

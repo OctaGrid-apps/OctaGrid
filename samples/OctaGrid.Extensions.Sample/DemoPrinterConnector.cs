@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
@@ -8,8 +9,9 @@ namespace OctaGrid.Extensions.Sample;
 /// <summary>
 /// A sample connector for trying the extension system. It needs no printer: every printer you add with it is
 /// simulated. It heats up, "prints" a file, can be paused, resumed and stopped, keeps a few fake files and offers
-/// three actions: a light to switch, a greeting and a fan speed to set. It is also a small, complete example of what a
-/// connector looks like.
+/// three actions: a light to switch, a greeting and a fan speed to set. Its axes can be homed and moved, its heaters
+/// set, its filament extruded and retracted, and the filament in its slots changed. It is also a small, complete example
+/// of what a connector looks like.
 /// <para>
 /// It shows how a connector reports problems: near the end of a print it publishes a "filament is running low"
 /// condition, and leaves it out of later snapshots once the print is over. A connector never writes events itself.
@@ -25,24 +27,31 @@ public sealed class DemoPrinterConnector : IConnector
     public ConnectorDescriptor Descriptor { get; } = new(
         Id,
         "Demo printer (simulated)",
-        "1.0.0",
+        "1.1.0",
         "OctaGrid Samples",
         ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.Actions
-            | ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands,
+            | ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands
+            | ConnectorCapabilities.Motion | ConnectorCapabilities.TemperatureControl | ConnectorCapabilities.Extrusion
+            | ConnectorCapabilities.FilamentEditing,
         [
             new SettingField(
                 DemoSession.SpeedKey, "Simulation speed", SettingFieldType.Choice,
                 Required: false, DefaultValue: DemoSession.NormalSpeed,
                 Help: "Fast makes a print take seconds instead of minutes.",
                 Choices: [DemoSession.NormalSpeed, DemoSession.FastSpeed]),
-        ]);
+        ])
+    {
+        // The host refuses any other type before the session sees it.
+        FilamentTypes = ["PLA", "PETG", "ABS", "TPU"],
+    };
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context) =>
         new DemoSession(profile, context);
 }
 
 /// <summary>The simulated printer behind <see cref="DemoPrinterConnector"/>.</summary>
-public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, IPrinterActions, IConsoleOutput, IConsoleInput
+public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, IPrinterActions, IConsoleOutput, IConsoleInput,
+    IMotionControl, ITemperatureControl, IExtrusionControl, IFilamentEditor
 {
     public const string SpeedKey = "speed";
     public const string NormalSpeed = "Normal";
@@ -60,6 +69,9 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
     private const double Ambient = 24;
     private const double NozzleTarget = 210;
     private const double BedTarget = 60;
+    private const int NozzleLimit = 300;
+    private const int BedLimit = 120;
+    private const int MinExtrudeTemperature = 170;
 
     private readonly Lock _gate = new();
     private readonly PrinterProfile _profile;
@@ -73,6 +85,23 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
         new("calibration-cube.gcode", 300_000, "PLA", 0.4, 1200),
     ];
 
+    private readonly Dictionary<MotionAxis, double> _positions = [];
+    private readonly Dictionary<MotionAxis, double> _axisLengths = new()
+    {
+        [MotionAxis.X] = 220,
+        [MotionAxis.Y] = 220,
+        [MotionAxis.Z] = 250,
+    };
+
+    // A slot has an id only while its filament can be set, so the empty one has none. The last spool's type is not set yet.
+    private readonly FilamentSlot[] _slots =
+    [
+        new(1, HasSpool: true) { Id = "slot1", Type = "PLA", Color = "161616", IsLoaded = true },
+        new(2, HasSpool: true) { Id = "slot2", Type = "PETG", Color = "F4C430" },
+        new(3, HasSpool: false),
+        new(4, HasSpool: true) { Id = "slot4" },
+    ];
+
     private IConsoleSink? _console;
     private ITelemetrySink? _sink;
     private UniversalPrinterState _state = UniversalPrinterState.Idle;
@@ -81,7 +110,9 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
     private int _ticksInState;
     private int _printTicks;
     private double _nozzle = Ambient;
+    private double _nozzleTarget;
     private double _bed = Ambient;
+    private double _bedTarget;
 
     public DemoSession(PrinterProfile profile, IConnectorContext context)
     {
@@ -214,7 +245,7 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
             case "M105":
                 lock (_gate)
                 {
-                    _console?.WriteLine($"ok T:{_nozzle:F1} /{NozzleTarget:F1} B:{_bed:F1} /{BedTarget:F1}");
+                    _console?.WriteLine($"ok T:{_nozzle:F1} /{_nozzleTarget:F1} B:{_bed:F1} /{_bedTarget:F1}");
                 }
 
                 break;
@@ -223,12 +254,124 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
                 _console?.WriteLine("FIRMWARE_NAME:Demo printer 1.0 (simulated)\nok");
                 break;
 
-            case "G28" or "G1" or "M117":
+            case "G28":
+                return HomeAsync(cancellationToken);
+
+            case "G1" or "M117":
                 _console?.WriteLine("ok");
                 break;
 
             default:
                 throw new ValidationException("command", $"Unknown command \"{name}\". Try M105, M115 or G28.");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    // ---- Motion, temperatures, extrusion and filament ----
+    //
+    // The host has checked the printer's state and the values against its shared rules. What is left is what only the
+    // printer knows. The host may hold a lock during these calls that it also takes for telemetry, so they only change the
+    // state, and the next regular report shows it.
+
+    public Task HomeAsync(CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            foreach (var axis in _axisLengths.Keys)
+            {
+                _positions[axis] = 0;
+            }
+        }
+
+        _console?.WriteLine("// Homed\nok");
+        return Task.CompletedTask;
+    }
+
+    public Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (!_positions.TryGetValue(axis, out var position))
+            {
+                throw new ValidationException("axis", "Home the printer first.");
+            }
+
+            // Steps of 0.1 mm do not add up exactly.
+            position = Math.Round(position + distanceMm, 1);
+            if (position < 0 || position > _axisLengths[axis])
+            {
+                throw new ValidationException("distanceMm", $"{axis} can only move between 0 and {_axisLengths[axis]} mm.");
+            }
+
+            _positions[axis] = position;
+            _console?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"// {axis} at {position:0.0} mm\nok"));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Returns once the target is set. The heater gets there during the following ticks.</summary>
+    public Task SetTemperatureAsync(string sensorId, int celsius, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            switch (sensorId)
+            {
+                case TemperatureSensorIds.Nozzle when TemperatureRules.IsAllowed(celsius, NozzleLimit):
+                    _nozzleTarget = celsius;
+                    _console?.WriteLine($"M104 S{celsius}\nok");
+                    break;
+                case TemperatureSensorIds.Bed when TemperatureRules.IsAllowed(celsius, BedLimit):
+                    _bedTarget = celsius;
+                    _console?.WriteLine($"M140 S{celsius}\nok");
+                    break;
+                default:
+                    throw new ValidationException("celsius", "This temperature cannot be set.");
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task ExtrudeAsync(string sensorId, int distanceMm, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (sensorId != TemperatureSensorIds.Nozzle)
+            {
+                throw new ActionUnavailableException("This nozzle is not active.");
+            }
+
+            // The nozzle may have cooled since the report the host checked.
+            if (_nozzle < MinExtrudeTemperature)
+            {
+                throw new ValidationException("distanceMm", $"Heat the nozzle to at least {MinExtrudeTemperature} °C first.");
+            }
+        }
+
+        _console?.WriteLine(distanceMm > 0 ? $"// Extruded {distanceMm} mm\nok" : $"// Retracted {-distanceMm} mm\nok");
+        return Task.CompletedTask;
+    }
+
+    public Task EditFilamentAsync(FilamentEdit edit, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            var index = Array.FindIndex(_slots, s => s.Id == edit.SlotId);
+            if (index < 0)
+            {
+                throw new ValidationException("slotId", "The filament in this slot cannot be changed.");
+            }
+
+            var slot = _slots[index];
+            if (!edit.IsFor(slot.Type, slot.Color))
+            {
+                throw new ConflictException();
+            }
+
+            _slots[index] = slot with { Type = edit.Type ?? slot.Type, Color = edit.Color };
+            _console?.WriteLine($"// Slot {slot.Number}: {_slots[index].Type} #{edit.Color}\nok");
         }
 
         return Task.CompletedTask;
@@ -324,6 +467,16 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
         _state = state;
         _ticksInState = 0;
 
+        // Targets the user set by hand stay until a print starts or ends.
+        if (state is UniversalPrinterState.Preparing)
+        {
+            (_nozzleTarget, _bedTarget) = (NozzleTarget, BedTarget);
+        }
+        else if (state is UniversalPrinterState.Completed or UniversalPrinterState.Cancelled)
+        {
+            (_nozzleTarget, _bedTarget) = (0, 0);
+        }
+
         // A real printer answers G-code with lines like these; the host cleans them up and keeps them for the console.
         _console?.WriteLine(state switch
         {
@@ -341,18 +494,18 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
         lock (_gate)
         {
             _ticksInState++;
+            _nozzle = Approach(_nozzle, Math.Max(_nozzleTarget, Ambient), (NozzleTarget - Ambient) / _heatingTicks);
+            _bed = Approach(_bed, Math.Max(_bedTarget, Ambient), (BedTarget - Ambient) / _heatingTicks);
 
             // Like a printer that reports its temperatures every few seconds while it is busy.
             if (_state is not UniversalPrinterState.Idle && _ticksInState % 5 == 0)
             {
-                _console?.WriteLine($"T:{_nozzle:F1} /{NozzleTarget:F1} B:{_bed:F1} /{BedTarget:F1}");
+                _console?.WriteLine($"T:{_nozzle:F1} /{_nozzleTarget:F1} B:{_bed:F1} /{_bedTarget:F1}");
             }
 
             switch (_state)
             {
                 case UniversalPrinterState.Preparing:
-                    _nozzle = Approach(_nozzle, NozzleTarget, (NozzleTarget - Ambient) / _heatingTicks);
-                    _bed = Approach(_bed, BedTarget, (BedTarget - Ambient) / _heatingTicks);
                     if (_ticksInState >= _heatingTicks)
                     {
                         Enter(UniversalPrinterState.Printing);
@@ -371,8 +524,7 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
 
                 case UniversalPrinterState.Completed:
                 case UniversalPrinterState.Cancelled:
-                    // Cool down and show the result for a moment before going back to idle.
-                    CoolDown();
+                    // Show the result for a moment before going back to idle.
                     if (_ticksInState >= 5)
                     {
                         _fileName = null;
@@ -380,18 +532,8 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
                     }
 
                     break;
-
-                case UniversalPrinterState.Idle:
-                    CoolDown();
-                    break;
             }
         }
-    }
-
-    private void CoolDown()
-    {
-        _nozzle = Approach(_nozzle, Ambient, 20);
-        _bed = Approach(_bed, Ambient, 5);
     }
 
     private static double Approach(double value, double target, double step) =>
@@ -402,7 +544,6 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
         PrinterTelemetry telemetry;
         lock (_gate)
         {
-            var heating = _state is UniversalPrinterState.Preparing or UniversalPrinterState.Printing or UniversalPrinterState.Paused;
             var elapsed = TimeSpan.FromTicks(_tick.Ticks * _printTicks);
             var total = TimeSpan.FromTicks(_tick.Ticks * _printingTicks);
 
@@ -421,13 +562,19 @@ public sealed class DemoSession : IPrinterSession, IPrintControl, IFileStorage, 
                 [
                     new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, Math.Round(_nozzle, 1))
                     {
-                        Target = heating ? NozzleTarget : 0
+                        Target = _nozzleTarget,
+                        MaxTarget = NozzleLimit,
+                        MinExtrudeTemperature = MinExtrudeTemperature,
                     },
                     new TemperatureSensor(TemperatureSensorIds.Bed, TemperatureRole.Bed, Math.Round(_bed, 1))
                     {
-                        Target = heating ? BedTarget : 0
+                        Target = _bedTarget,
+                        MaxTarget = BedLimit,
                     }
                 ],
+
+                // A copy: the report must not change when a slot does.
+                FilamentUnits = [new FilamentUnit("Demo feeder", [.. _slots])],
                 PrintStatus = new PrintStatus
                 {
                     FileName = _fileName,

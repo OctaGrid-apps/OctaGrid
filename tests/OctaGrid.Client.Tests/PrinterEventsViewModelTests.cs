@@ -107,6 +107,8 @@ public class PrinterEventsViewModelTests
 
         public Task ExtrudeFilamentAsync(Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task EditFilamentAsync(Guid printerId, FilamentEdit edit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task TrustPrinterIdentityAsync(Guid printerId, string identity, CancellationToken cancellationToken) => throw new NotSupportedException();

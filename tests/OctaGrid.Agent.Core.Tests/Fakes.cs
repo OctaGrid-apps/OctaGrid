@@ -31,7 +31,7 @@ internal sealed class FakeTelemetry : ITelemetrySink
 }
 
 /// <summary>A minimal SDK session with every capability, recording what the host asks of it.</summary>
-internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage, IThumbnails, IMotionControl, ITemperatureControl, IExtrusionControl
+internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage, IThumbnails, IMotionControl, ITemperatureControl, IExtrusionControl, IFilamentEditor
 {
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -80,6 +80,15 @@ internal sealed class FakeSession : IPrinterSession, IPrintControl, IFileStorage
     }
 
     public Task ExtrudeAsync(string sensorId, int distanceMm, CancellationToken cancellationToken) => Record($"extrude:{sensorId}:{distanceMm}");
+
+    public Task EditFilamentAsync(FilamentEdit edit, CancellationToken cancellationToken)
+    {
+        Calls.Add($"filament:{edit.SlotId}:{edit.Type}:{edit.Color}");
+        return FilamentAnswer;
+    }
+
+    /// <summary>What setting filament waits for.</summary>
+    public Task FilamentAnswer { get; set; } = Task.CompletedTask;
 
     public Task PausePrintAsync(CancellationToken cancellationToken) => Record("pause");
 
@@ -143,7 +152,10 @@ internal sealed class FakeConnector(string id, Func<PrinterProfile, IPrinterSess
     public List<IConnectorContext> Contexts { get; } = [];
 
     public ConnectorDescriptor Descriptor { get; } = new(
-        id, "Fake", "1.0.0", "Tests", ConnectorCapabilities.None, settings ?? []);
+        id, "Fake", "1.0.0", "Tests", ConnectorCapabilities.None, settings ?? [])
+    {
+        FilamentTypes = ["PLA", "PETG"],
+    };
 
     public IPrinterSession CreateSession(PrinterProfile profile, IConnectorContext context)
     {

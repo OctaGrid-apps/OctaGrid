@@ -32,6 +32,7 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Motion | Homing a printer and moving one axis by a set distance from its page, only while it is ready. | `IMotionControl`, `MotionRules`, `MotionAxis` |
 | Temperature control | Setting the target of a nozzle or the bed from the printer's page, up to the heater's limit, or turning it off. | `ITemperatureControl`, `TemperatureRules`, `TemperatureSensor.MaxTarget` |
 | Extrusion control | Extruding or retracting a fixed length of filament through the active nozzle by hand, only while it is hot and the printer is ready or paused. | `IExtrusionControl`, `ExtrusionRules`, `TemperatureSensor.MinExtrudeTemperature` |
+| Filament editing | Setting the type and colour of the filament in a slot from the printer's page, only while the printer is ready. It changes what the printer has noted, not the spool. | `IFilamentEditor`, `FilamentEdit`, `FilamentSlot.Id`, `ConnectorDescriptor.FilamentTypes` |
 | Camera | What a printer's connector can show as live pictures, and how they are turned. Off until the user enables it on a device. Klipper and Moonraker call theirs webcams; use that word only inside the connector. | `PrinterCamera`, `ICameraSource` |
 | Status | The last printer state the backend kept, from state changes, so it is known without telemetry. | `PrinterStatus`, `PrinterResponse.State` |
 | State change | An agent's report that a printer's state changed. Sent for every printer. | `PrinterStateChanged` |

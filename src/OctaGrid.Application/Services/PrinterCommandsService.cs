@@ -195,6 +195,18 @@ public sealed class PrinterCommandsService
         await _link.SendAsync(agentId, new ExtrudeFilamentRequest(printerId, sensorId, distanceMm), cancellationToken);
     }
 
+    /// <param name="edit">What to set, and what the user saw in the slot. The agent checks the type and the slot.</param>
+    public async Task EditFilament(Guid userId, Guid printerId, FilamentEdit edit, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken);
+        if (!PrinterActionRules.IsColor(edit.Color))
+        {
+            throw new ValidationException("color", "This is not a colour.");
+        }
+
+        await _link.SendAsync(agentId, new EditFilamentRequest(printerId, edit), cancellationToken);
+    }
+
     public async Task PausePrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new PausePrintRequest(printerId), cancellationToken);
 

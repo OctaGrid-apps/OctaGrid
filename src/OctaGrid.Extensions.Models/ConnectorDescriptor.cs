@@ -29,6 +29,12 @@ public sealed record ConnectorDescriptor(
     /// </summary>
     public IReadOnlyList<string> UploadExtensions { get; init; } = [];
 
+    /// <summary>
+    /// The filament types the user can choose from for a slot, in the order to show them, for a connector with
+    /// <see cref="ConnectorCapabilities.FilamentEditing"/>. The host passes no other type to the connector.
+    /// </summary>
+    public IReadOnlyList<string> FilamentTypes { get; init; } = [];
+
     /// <summary>Whether the printer accepts a file with this name as an upload.</summary>
     /// <param name="fileName">The name of the file, including its extension.</param>
     public bool AcceptsUpload(string fileName) =>

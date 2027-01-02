@@ -27,6 +27,13 @@ public sealed record FilamentUnit(string Name, IReadOnlyList<FilamentSlot> Slots
 /// <param name="HasSpool">Whether there is a spool in the slot.</param>
 public sealed record FilamentSlot(int Number, bool HasSpool)
 {
+    /// <summary>
+    /// Names the slot in a <see cref="FilamentEdit"/>; null when its type and colour cannot be set. Use the
+    /// <see cref="PrinterSpool.Id"/> of the spool in it. Unique within the snapshot and at most 64 characters; the host clears
+    /// any other, and also the id of a slot whose <see cref="Type"/> or <see cref="Color"/> it had to clean.
+    /// </summary>
+    public string? Id { get; init; }
+
     /// <summary>The filament type, such as "PLA"; null when the slot is empty or the type is not set.</summary>
     public string? Type { get; init; }
 

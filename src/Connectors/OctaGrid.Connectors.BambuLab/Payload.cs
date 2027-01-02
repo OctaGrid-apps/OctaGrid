@@ -139,31 +139,37 @@ internal static class Payload
 
     public static BambuCommand Resume() => Build("print", "resume");
 
-    /// <summary>Set filament type/color/temps on an AMS tray. Color is RRGGBBAA hex, e.g. "FF0000FF".</summary>
-    public static BambuCommand SetAmsFilament(
-        int amsId,
-        int trayId,
-        string filamentType,
-        string colorRrggbbaa,
-        int nozzleTempMin,
-        int nozzleTempMax,
-        string trayInfoIdx = "")
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filamentType);
-        ArgumentException.ThrowIfNullOrWhiteSpace(colorRrggbbaa);
-
-        return Build("print", "ams_filament_setting", b =>
+    /// <summary>
+    /// Sets the filament of a slot. The fields are those recorded in the answers of an H2D and an H2S. The
+    /// <c>tray_id</c> of a holder is from Bambu Studio's source instead: the recorded answer for a holder had 0.
+    /// </summary>
+    public static BambuCommand SetFilament(BambuSlot slot, BambuFilament filament) =>
+        Build("print", "ams_filament_setting", b =>
         {
-            b["ams_id"] = amsId;
-            b["tray_id"] = trayId;
-            b["tray_info_idx"] = trayInfoIdx;
-            b["tray_type"] = filamentType;
-            b["tray_color"] = colorRrggbbaa;
-            b["nozzle_temp_min"] = nozzleTempMin;
-            b["nozzle_temp_max"] = nozzleTempMax;
-            b["setting_id"] = "";
-        });
-    }
+            b["ams_id"] = slot.AmsId;
+            b["slot_id"] = slot.SlotId;
+            b["tray_id"] = slot.TrayId;
+            b["tray_info_idx"] = filament.Code;
+            b["tray_type"] = filament.Type;
+            b["tray_color"] = filament.Color + "FF";
+            b["nozzle_temp_min"] = filament.MinTemperature;
+            b["nozzle_temp_max"] = filament.MaxTemperature;
+        }) with
+        { RequiresReply = true };
+
+    /// <summary>Has a slot print with its filament's default calibration instead of one made for the filament before it.</summary>
+    /// <param name="nozzleDiameter">The diameter as the report writes it, such as "0.4".</param>
+    public static BambuCommand ResetCalibration(BambuSlot slot, string filamentCode, string nozzleDiameter) =>
+        Build("print", "extrusion_cali_sel", b =>
+        {
+            b["ams_id"] = slot.AmsId;
+            b["slot_id"] = slot.SlotId;
+            b["tray_id"] = slot.CalibrationTrayId;
+            b["cali_idx"] = -1;
+            b["filament_id"] = filamentCode;
+            b["nozzle_diameter"] = nozzleDiameter;
+        }) with
+        { RequiresReply = true };
 
     /// <param name="celsius">The target; 0 turns the bed off.</param>
     /// <param name="hasBedCommand"><see cref="BambuReportMapper.HasBedCommand"/>.</param>

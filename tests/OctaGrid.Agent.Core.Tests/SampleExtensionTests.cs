@@ -3,6 +3,7 @@ using OctaGrid.Agent.Core.Events;
 using OctaGrid.Agent.Core.Extensions;
 using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
+using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Extensions;
 
 namespace OctaGrid.Agent.Core.Tests;
@@ -76,7 +77,9 @@ public sealed class SampleExtensionTests : IDisposable
         Assert.Equal(ExtensionSource.UserFolder, running.Source);
         Assert.Equal(
             ConnectorCapabilities.PrintControl | ConnectorCapabilities.Files | ConnectorCapabilities.Actions
-                | ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands,
+                | ConnectorCapabilities.Console | ConnectorCapabilities.ConsoleCommands
+                | ConnectorCapabilities.Motion | ConnectorCapabilities.TemperatureControl | ConnectorCapabilities.Extrusion
+                | ConnectorCapabilities.FilamentEditing,
             running.Capabilities);
     }
 
@@ -151,6 +154,91 @@ public sealed class SampleExtensionTests : IDisposable
     }
 
     [Fact]
+    public async Task The_sample_moves_heats_extrudes_and_changes_its_filament()
+    {
+        var manager = NewManager();
+        manager.Install(Path.Combine(SampleOutput(), "package", PackageFolderName));
+        manager.Approve(SampleId);
+        manager.TryGetConnector(SampleId, out var connector);
+        await using var session = connector!.CreateSession(
+            new PrinterProfile(Guid.NewGuid(), SampleId, new Dictionary<string, string> { ["speed"] = "Fast" }),
+            new ConnectorContext(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Path.Combine(_work, "data")));
+        var telemetry = new FakeTelemetry();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var run = session.RunAsync(telemetry, cts.Token);
+
+        // An axis moves only after homing, and not past its ends.
+        var motion = (IMotionControl)session;
+        await Assert.ThrowsAsync<ValidationException>(() => motion.MoveAsync(MotionAxis.X, 10, cts.Token));
+        await motion.HomeAsync(cts.Token);
+        await motion.MoveAsync(MotionAxis.X, 10, cts.Token);
+        await motion.MoveAsync(MotionAxis.X, -10, cts.Token);
+        await Assert.ThrowsAsync<ValidationException>(() => motion.MoveAsync(MotionAxis.X, -0.1, cts.Token));
+
+        // The nozzle extrudes once it is hot, and cools down when it is turned off.
+        var extrusion = (IExtrusionControl)session;
+        var heaters = (ITemperatureControl)session;
+        await Assert.ThrowsAsync<ValidationException>(() => extrusion.ExtrudeAsync(TemperatureSensorIds.Nozzle, 10, cts.Token));
+        await Assert.ThrowsAsync<ValidationException>(() => heaters.SetTemperatureAsync(TemperatureSensorIds.Nozzle, 301, cts.Token));
+        await heaters.SetTemperatureAsync(TemperatureSensorIds.Nozzle, 230, cts.Token);
+        await heaters.SetTemperatureAsync(TemperatureSensorIds.Bed, 80, cts.Token);
+        var hot = await WaitFor(telemetry, t => Sensor(t, TemperatureSensorIds.Nozzle) is { Current: 230, Target: 230 }
+            && Sensor(t, TemperatureSensorIds.Bed) is { Current: 80, Target: 80 });
+        Assert.Equal(UniversalPrinterState.Idle, hot.State);
+        Assert.True(ExtrusionRules.IsHotEnough(ExtrusionRules.ActiveNozzle(hot)!));
+        await extrusion.ExtrudeAsync(TemperatureSensorIds.Nozzle, 10, cts.Token);
+        await extrusion.ExtrudeAsync(TemperatureSensorIds.Nozzle, -10, cts.Token);
+        await heaters.SetTemperatureAsync(TemperatureSensorIds.Nozzle, 0, cts.Token);
+        await WaitFor(telemetry, t => Sensor(t, TemperatureSensorIds.Nozzle) is { Current: < 30, Target: 0 }, after: telemetry.Sent.Count);
+
+        // The host keeps the ids of the slots that hold a spool, so those can be edited.
+        var slots = new PrinterTelemetrySanitizer().Sanitize(hot).FilamentUnits.SelectMany(u => u.Slots).ToList();
+        Assert.Equal(slots.Select(s => s.HasSpool), slots.Select(s => s.Id is not null));
+        var filament = (IFilamentEditor)session;
+        var first = slots[0];
+        var edit = new FilamentEdit(first.Id!, "PETG", "F72323", first.Type, first.Color);
+        Assert.Contains("PETG", connector.Descriptor.FilamentTypes);
+        await filament.EditFilamentAsync(edit, cts.Token);
+        await WaitFor(telemetry, t => t.FilamentUnits[0].Slots[0] == first with { Type = "PETG", Color = "F72323" });
+        await Assert.ThrowsAsync<ConflictException>(() => filament.EditFilamentAsync(edit, cts.Token));
+        await filament.EditFilamentAsync(new FilamentEdit(first.Id!, null, "FFFFFF", "PETG", "F72323"), cts.Token);
+        await WaitFor(telemetry, t => t.FilamentUnits[0].Slots[0] == first with { Type = "PETG", Color = "FFFFFF" });
+        await Assert.ThrowsAsync<ValidationException>(() => filament.EditFilamentAsync(new FilamentEdit("slot3", "PLA", "FFFFFF", null, null), cts.Token));
+
+        cts.Cancel();
+        await run;
+
+        static TemperatureSensor Sensor(PrinterTelemetry telemetry, string id) => telemetry.Temperatures.Single(s => s.Id == id);
+    }
+
+    [Fact]
+    public async Task A_print_replaces_the_temperatures_set_by_hand_and_turns_the_heaters_off_at_its_end()
+    {
+        var manager = NewManager();
+        manager.Install(Path.Combine(SampleOutput(), "package", PackageFolderName));
+        manager.Approve(SampleId);
+        manager.TryGetConnector(SampleId, out var connector);
+        await using var session = connector!.CreateSession(
+            new PrinterProfile(Guid.NewGuid(), SampleId, new Dictionary<string, string>()),
+            new ConnectorContext(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Path.Combine(_work, "data")));
+        var telemetry = new FakeTelemetry();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var run = session.RunAsync(telemetry, cts.Token);
+
+        await ((ITemperatureControl)session).SetTemperatureAsync(TemperatureSensorIds.Nozzle, 100, cts.Token);
+        await ((IPrintControl)session).StartPrintAsync("benchy.gcode", cts.Token);
+        var heating = await WaitFor(telemetry, t => t.State == UniversalPrinterState.Preparing);
+        await ((IPrintControl)session).StopPrintAsync(cts.Token);
+        var stopped = await WaitFor(telemetry, t => t.State == UniversalPrinterState.Cancelled);
+
+        Assert.Equal([210.0, 60.0], heating.Temperatures.Select(s => s.Target));
+        Assert.Equal([0.0, 0.0], stopped.Temperatures.Select(s => s.Target));
+
+        cts.Cancel();
+        await run;
+    }
+
+    [Fact]
     public void The_sample_loads_in_developer_mode_straight_from_its_build_output()
     {
         var manager = NewManager();
@@ -169,19 +257,23 @@ public sealed class SampleExtensionTests : IDisposable
         Assert.Equal(ExtensionSource.Development, info.Source);
     }
 
-    private static async Task WaitFor(FakeTelemetry telemetry, UniversalPrinterState state, int after = 0)
+    private static async Task WaitFor(FakeTelemetry telemetry, UniversalPrinterState state, int after = 0) =>
+        await WaitFor(telemetry, t => t.State == state, after);
+
+    private static async Task<PrinterTelemetry> WaitFor(FakeTelemetry telemetry, Func<PrinterTelemetry, bool> matches, int after = 0)
     {
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (DateTime.UtcNow < deadline)
         {
-            if (telemetry.Sent.Skip(after).Any(t => t.State == state))
+            if (telemetry.Sent.Skip(after).FirstOrDefault(matches) is { } found)
             {
-                return;
+                return found;
             }
 
             await Task.Delay(20);
         }
 
-        Assert.Fail($"The printer never reached {state}.");
+        Assert.Fail("The printer never reported what the test waits for.");
+        return null!;
     }
 }

@@ -464,7 +464,7 @@ public class BambuSpoolTests
     {
         var slot = Units(H2SCleared)[0].Slots[0];
 
-        Assert.Equal(new FilamentSlot(1, HasSpool: true), slot);
+        Assert.Equal(new FilamentSlot(1, HasSpool: true) { Id = "ams:0" }, slot);
     }
 
     [Theory]

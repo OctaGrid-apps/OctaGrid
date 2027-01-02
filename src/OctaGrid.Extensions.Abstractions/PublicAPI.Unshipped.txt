@@ -9,3 +9,5 @@ OctaGrid.Extensions.Abstractions.ITemperatureControl
 OctaGrid.Extensions.Abstractions.ITemperatureControl.SetTemperatureAsync(string! sensorId, int celsius, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 OctaGrid.Extensions.Abstractions.IExtrusionControl
 OctaGrid.Extensions.Abstractions.IExtrusionControl.ExtrudeAsync(string! sensorId, int distanceMm, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IFilamentEditor
+OctaGrid.Extensions.Abstractions.IFilamentEditor.EditFilamentAsync(OctaGrid.Extensions.Models.FilamentEdit! edit, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
