@@ -17,6 +17,9 @@ internal sealed class BambuExtruders
     private readonly SortedDictionary<int, Extruder> _extruders = [];
     private int? _active;
 
+    /// <summary>Whether the last reported <c>state</c> says that filament is being changed.</summary>
+    public bool IsChangingFilament { get; private set; }
+
     /// <summary>Whether the printer reported more than one extruder, so its nozzles are reported as tools.</summary>
     public bool HasSeveral => _extruders.Count > 1;
 
@@ -109,6 +112,7 @@ internal sealed class BambuExtruders
 
     // "state" holds the number of extruders in bits 0-3 and the active one in bits 4-7. While the printer switches
     // between them, those bits can hold a value that is no extruder; the last one known stays active until it ends.
+    // Bit 19 is set while filament is loaded, unloaded or changed, as recorded on an H2D and an H2S.
     private bool ApplyActive(JsonElement extruder)
     {
         if (!TryGetInt(extruder, "state", out var state))
@@ -116,6 +120,7 @@ internal sealed class BambuExtruders
             return false;
         }
 
+        IsChangingFilament = (state & (1L << 19)) != 0;
         var active = (int)((state >> 4) & 0xF);
         if (!_extruders.ContainsKey(active) || _active == active)
         {

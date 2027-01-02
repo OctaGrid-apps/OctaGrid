@@ -27,6 +27,21 @@ public class TelemetryThrottleTests
         Assert.Equal([1, 2, 3], sent);
     }
 
+    [Fact]
+    public void A_filament_change_is_sent_at_once_when_it_begins_and_when_it_ends()
+    {
+        var sent = new List<bool>();
+        using var throttle = new TelemetryThrottle(r => sent.Add(r.Telemetry.IsChangingFilament), new CapturedTimers());
+        throttle.SetWatched([Printer]);
+
+        foreach (var changing in new[] { false, true, false })
+        {
+            throttle.Report(new(new PrinterTelemetry(Printer) { State = UniversalPrinterState.Idle, IsChangingFilament = changing }, Sample: null));
+        }
+
+        Assert.Equal([false, true, false], sent);
+    }
+
     private static PrinterTelemetryReported Report(double nozzle, UniversalPrinterState state) =>
         new(new PrinterTelemetry(Printer) { State = state, Temperatures = [new TemperatureSensor(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, nozzle)] }, Sample: null);
 

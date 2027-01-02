@@ -400,6 +400,11 @@ public partial class PrinterPageViewModel : ViewModelBase
             Motion.State = Item.State;
         }
 
+        if (e.PropertyName is nameof(PrinterStatusWidget.IsChangingFilament))
+        {
+            Motion.IsChangingFilament = Item.IsChangingFilament;
+        }
+
         if (e.PropertyName is nameof(PrinterStatusWidget.State) or nameof(PrinterStatusWidget.IsConnectorAvailable))
         {
             var wasOffline = Files.IsOffline;

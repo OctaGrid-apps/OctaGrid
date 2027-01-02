@@ -50,6 +50,7 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         private readonly Lock _handoff = new();
         private volatile bool _abandoned;
+        private bool _changingFilament;
         private volatile bool _moving;
         private volatile int _state = (int)UniversalPrinterState.Connecting;
 
@@ -65,11 +66,12 @@ public class PrinterOrchestrator : IAsyncDisposable
 
         public void Abandon() => _abandoned = true;
 
-        public void Set(UniversalPrinterState state)
+        public void Set(PrinterTelemetry telemetry)
         {
             lock (_handoff)
             {
-                _state = (int)state;
+                _state = (int)telemetry.State;
+                _changingFilament = telemetry.IsChangingFilament;
             }
         }
 
@@ -92,6 +94,11 @@ public class PrinterOrchestrator : IAsyncDisposable
                 if (!MotionRules.CanMoveIn(Current))
                 {
                     throw new ActionUnavailableException($"The printer cannot be moved now: it is {Current}.");
+                }
+
+                if (_changingFilament)
+                {
+                    throw new ActionUnavailableException("The printer is changing filament.");
                 }
 
                 if (_moving)
@@ -139,7 +146,7 @@ public class PrinterOrchestrator : IAsyncDisposable
             }
 
             var wasOnline = _state.IsOnline;
-            _state.Set(telemetry.State);
+            _state.Set(telemetry);
             _inner.Send(telemetry);
             if (!wasOnline && _state.IsOnline)
             {

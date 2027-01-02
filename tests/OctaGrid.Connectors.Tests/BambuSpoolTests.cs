@@ -381,6 +381,43 @@ public class BambuSpoolTests
         return mapper.Snapshot().FilamentUnits;
     }
 
+    // Recorded while the printers had no job: their gcode_state stayed FAILED throughout.
+    [Theory]
+    [InlineData("H2D idle", 0, 2, false)]
+    [InlineData("H2D unload begins", 0, 557058, true)]
+    [InlineData("H2D unloading", 265, 565522, true)]
+    [InlineData("H2D unload ends", 260, 33042, true)]
+    [InlineData("H2D unloaded", 0, 33042, false)]
+    [InlineData("H2D loaded", 768, 33042, false)]
+    [InlineData("H2S unload begins", 0, 524289, true)]
+    [InlineData("H2S unload ends", 260, 1, true)]
+    [InlineData("H2S unloaded", 0, 1, false)]
+    public void A_filament_change_is_reported_from_its_first_report_to_its_last(string moment, int amsStatus, int extruderState, bool changing)
+    {
+        var mapper = new BambuReportMapper(Guid.NewGuid());
+
+        mapper.Apply(Print("""{"gcode_state": "FAILED", "ams_status": AMS, "device": {"extruder": {"state": STATE}}}"""
+            .Replace("AMS", $"{amsStatus}").Replace("STATE", $"{extruderState}")));
+
+        Assert.True(mapper.Snapshot().IsChangingFilament == changing, moment);
+    }
+
+    [Theory]
+    [InlineData("""{"ams_status": 258}""", """{"ams_status": 0}""")]
+    [InlineData("""{"device": {"extruder": {"state": 524289}}}""", """{"device": {"extruder": {"state": 1}}}""")]
+    public void A_filament_change_lasts_until_a_report_ends_it(string begins, string ends)
+    {
+        var mapper = new BambuReportMapper(Guid.NewGuid());
+        mapper.Apply(Print("""{"gcode_state": "IDLE", "ams_status": 0, "device": {"extruder": {"state": 1}}}"""));
+
+        Assert.True(mapper.Apply(Print(begins)));
+        mapper.Apply(Print("""{"bed_temper": 30.0}"""));
+        Assert.True(mapper.Snapshot().IsChangingFilament);
+
+        Assert.True(mapper.Apply(Print(ends)));
+        Assert.False(mapper.Snapshot().IsChangingFilament);
+    }
+
     [Fact]
     public void No_filament_units_are_listed_before_a_report_describes_them()
     {

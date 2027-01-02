@@ -219,9 +219,9 @@ public interface IUserActions
 
 /// <summary>
 /// Optional capability: home the printer and move its axes by hand. Declare <see cref="ConnectorCapabilities.Motion"/>.
-/// The host calls it only when <see cref="MotionRules.CanMoveIn"/> accepts the printer's state, only with a move that
-/// <see cref="MotionRules.IsAllowed"/> accepts, and one command at a time per printer. Each method returns when the
-/// printer has accepted the command. Never send a command again when it may already have been taken.
+/// The host calls it only when <see cref="MotionRules.CanMoveIn"/> accepts the printer's state, not while
+/// <see cref="PrinterTelemetry.IsChangingFilament"/> is set, only with a move that <see cref="MotionRules.IsAllowed"/>
+/// accepts, and one command at a time per printer. Each method returns when the printer has accepted the command. Never send a command again when it may already have been taken.
 /// </summary>
 public interface IMotionControl
 {

@@ -29,6 +29,12 @@ public record PrinterTelemetry(Guid PrinterId)
     public IReadOnlyList<FilamentUnit> FilamentUnits { get; init; } = [];
 
     /// <summary>
+    /// Whether the printer is loading, unloading or changing filament, whatever its <see cref="State"/>: a printer can
+    /// do so without a job. The host does not move or home it meanwhile. False when the connector does not know.
+    /// </summary>
+    public bool IsChangingFilament { get; init; }
+
+    /// <summary>
     /// The printer's tools: heads with a nozzle of their own, such as the two extruders of an IDEX printer or the heads
     /// of a toolchanger. Leave it empty for a printer with one nozzle, whatever feeds it (several spools through one
     /// nozzle are one tool). Each snapshot holds the complete set. Any number of tools can be

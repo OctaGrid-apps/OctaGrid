@@ -6,7 +6,7 @@ namespace OctaGrid.Agent.Core.Link;
 /// <summary>
 /// Sends the telemetry of the printers somebody shows, each at most once per <see cref="Interval"/>. A report that comes
 /// sooner waits and is replaced by newer ones, so the last values always arrive. A change of what users act on (the
-/// state, a condition, a target temperature) is sent at once. Thread-safe.
+/// state, a filament change, a condition, a target temperature) is sent at once. Thread-safe.
 /// </summary>
 internal sealed class TelemetryThrottle : IDisposable
 {
@@ -124,6 +124,7 @@ internal sealed class TelemetryThrottle : IDisposable
     private static bool IsUrgent(PrinterTelemetry? last, PrinterTelemetry next) =>
         last is null
         || last.State != next.State
+        || last.IsChangingFilament != next.IsChangingFilament
         || !last.Conditions.Select(c => (c.Code, c.Severity)).SequenceEqual(next.Conditions.Select(c => (c.Code, c.Severity)))
         || !last.Temperatures.Select(t => (t.Id, t.Target)).SequenceEqual(next.Temperatures.Select(t => (t.Id, t.Target)));
 

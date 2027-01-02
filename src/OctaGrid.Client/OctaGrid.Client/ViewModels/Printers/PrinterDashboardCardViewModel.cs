@@ -245,7 +245,11 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
 
     /// <summary>The motion card of this printer, for the printer page.</summary>
     internal PrinterMotionViewModel CreateMotionViewModel() =>
-        new(Item.Id, Supports(ConnectorCapabilities.Motion), _printerCommands, _loggerFactory.CreateLogger<PrinterMotionViewModel>()) { State = Item.State };
+        new(Item.Id, Supports(ConnectorCapabilities.Motion), _printerCommands, _loggerFactory.CreateLogger<PrinterMotionViewModel>())
+        {
+            State = Item.State,
+            IsChangingFilament = Item.IsChangingFilament,
+        };
 
     /// <summary>The temperature chart of this printer, for the printer page.</summary>
     internal TemperatureChartViewModel CreateTemperatureChartViewModel(IAppSettingsStore settings) =>
@@ -262,6 +266,7 @@ public partial class PrinterDashboardCardViewModel : ViewModelBase, IDialogParti
     {
         Item.ShowTemperatures(MainTemperatures.Of(message.Value));
         Item.ShowFilaments(message.Value.FilamentUnits);
+        Item.IsChangingFilament = message.Value.IsChangingFilament;
 
         var sensors = ChartSensor.From(message.Value);
         if (!sensors.SequenceEqual(Sensors))

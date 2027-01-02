@@ -20,11 +20,13 @@ internal sealed class BambuReportMapper
     private readonly Heater _nozzle = new(TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, "nozzle_temper", "nozzle_target_temper");
     private readonly BambuConditions _conditions = new();
     private readonly PrinterTelemetry _telemetry;
+    private int _amsStatus;
     private bool _cancelled;
 
     private IReadOnlyList<FilamentUnit> _filamentUnits = [];
     private string? _gcodeFile;
     private string? _gcodeState;
+    private bool _isChangingFilament;
     private int? _layer;
     private int? _remainingMinutes;
     private bool _reported;
@@ -98,6 +100,20 @@ internal sealed class BambuReportMapper
         changed |= _nozzle.Apply(print);
         changed |= _extruders.Apply(print);
         changed |= _bed.Apply(print);
+
+        if (TryGetNumber(print, "ams_status", out var amsStatus))
+        {
+            _amsStatus = (int)amsStatus;
+        }
+
+        // The high byte of ams_status is 1 during a change. Neither signal covers all of it: the extruder's starts
+        // earlier, this one can end later. gcode_state does not tell, as it describes only the job.
+        var isChangingFilament = _extruders.IsChangingFilament || ((_amsStatus >> 8) & 0xFF) == 1;
+        if (_isChangingFilament != isChangingFilament)
+        {
+            _isChangingFilament = isChangingFilament;
+            changed = true;
+        }
 
         // mc_percent is 0..100; the telemetry contract (and the progress bar) is 0..1.
         if (TryGetNumber(print, "mc_percent", out var percent))
@@ -223,6 +239,7 @@ internal sealed class BambuReportMapper
             PrintStatus = _telemetry.PrintStatus with { },
             Spools = _ams.Loaded.ToSpools(),
             FilamentUnits = _filamentUnits,
+            IsChangingFilament = _isChangingFilament,
             Tools = _extruders.HasSeveral ? _extruders.Tools() : [],
             Temperatures = _extruders.HasSeveral
                 ? [.. _extruders.Sensors(), .. new[] { _bed }.Where(h => h.Reported).Select(h => h.ToSensor())]

@@ -273,6 +273,10 @@ A connector that can home its printers and move their axes implements `IMotionCo
 calls it only while the printer is ready (`MotionRules.CanMoveIn`) and only with a move `MotionRules.IsAllowed` accepts:
 0.1, 1, 10 or 50 mm, at most 10 mm on Z.
 
+A printer can change filament without a job, while its state still says it is ready. Report
+`PrinterTelemetry.IsChangingFilament` for as long as it does, and OctaGrid does not move or home it. The Bambu Lab
+connector reports it, the Moonraker connector does not.
+
 `MoveAsync` is relative. Send it as one command that leaves the printer's positioning mode as it was. The Moonraker
 connector saves and restores Klipper's G-code state, restores it again when the move fails or is given up, and tells
 the user when it cannot. The Bambu Lab
