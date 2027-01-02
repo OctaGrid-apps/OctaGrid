@@ -378,8 +378,14 @@ public class PlacesViewTests
         var permissions = new WorkspacePermissions(new ApplicationState(_settings) { SelectedWorkspace = workspace });
         var window = Show(Page(permissions));
 
-        Assert.Equal(mayManage, Visible<ToggleButton>(window).Any(b => AutomationProperties.GetName(b) == "Arrange"));
-        Assert.Equal(mayManage, Visible<Button>(window).Any(b => AutomationProperties.GetName(b) == "Add place"));
+        Assert.Equal(mayManage, Visible<Button>(window).Any(b => AutomationProperties.GetName(b) == "Arrange"));
+        var menu = (MenuFlyout)Visible<Button>(window).Single(b => AutomationProperties.GetName(b) == "Places options").Flyout!;
+        menu.ShowAt(Visible<Button>(window).Single(b => AutomationProperties.GetName(b) == "Places options"));
+        Dispatcher.UIThread.RunJobs();
+        string[] manage = ["Arrange printers", "Add place…", "-"];
+        Assert.Equal(
+            [.. mayManage ? manage : [], "Comfortable tiles", "Compact tiles"],
+            menu.Items.OfType<MenuItem>().Where(i => i.IsVisible).Select(i => i.Header));
         window.Close();
         return Task.CompletedTask;
     });
@@ -672,15 +678,15 @@ public class PlacesViewTests
     }
 
     [Fact]
-    public Task The_places_follow_the_toolbar_without_a_gap_for_hidden_notices() => HeadlessUi.RunAsync(async () =>
+    public Task The_places_follow_the_filters_without_a_gap_for_hidden_notices() => HeadlessUi.RunAsync(async () =>
     {
         var page = await RackAsync();
         var window = Show(page);
         var panel = Visible<PlacesPanel>(window).Single();
-        var toolbar = Visible<ListBox>(panel).Single(l => AutomationProperties.GetName(l) == "Tile size");
+        var filters = Visible<ComboBox>(window).Single();
         var places = Visible<ScrollViewer>(panel).First(v => v.Content is StackPanel);
 
-        var gap = places.TranslatePoint(default, panel)!.Value.Y - toolbar.TranslatePoint(new Point(0, toolbar.Bounds.Height), panel)!.Value.Y;
+        var gap = places.TranslatePoint(default, window)!.Value.Y - filters.TranslatePoint(new Point(0, filters.Bounds.Height), window)!.Value.Y;
 
         Assert.InRange(gap, 0, 24);
         window.Close();
@@ -711,10 +717,6 @@ public class PlacesViewTests
         Assert.True(rows.Count >= 3);
         Assert.All(rows.SkipLast(1), right => Assert.Equal(edge, right, 1d));
         Assert.Equal(edge, Right(Visible<ComboBox>(window).Single()), 1d);
-        var addPlace = Visible<Button>(window).Single(b => AutomationProperties.GetName(b) == "Add place");
-        var arrange = Visible<ToggleButton>(window).Single(b => AutomationProperties.GetName(b) == "Arrange");
-        Assert.Equal(edge, Right(addPlace), 1d);
-        Assert.Equal(addPlace.Bounds.Height, arrange.Bounds.Height);
         Assert.Equal(edge, Right(Visible<AttentionStrip>(window).Single()), 1d);
 
         // What is hidden inside a row takes no room either: the edit buttons of a place, the badges of unused states.

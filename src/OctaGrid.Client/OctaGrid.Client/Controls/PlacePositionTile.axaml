@@ -48,7 +48,14 @@
                                         Classes.dimmed="{Binding IsDimmed}"
                                         RowDefinitions="Auto,Auto,*,Auto"
                                         RowSpacing="{DynamicResource Gap.KeyValue}">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                                            <iconify:IconifyPathIcon
+                                                Grid.Column="2"
+                                                Width="14"
+                                                VerticalAlignment="Center"
+                                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                Icon="{x:Static iconify:Fluent.ArrowMove20Regular}"
+                                                IsVisible="{Binding $parent[controls:PlacePositionTile].((vm:PlacePositionViewModel)DataContext).Owner.IsArranging, FallbackValue=False}" />
                                             <TextBlock
                                                 Classes="lead"
                                                 Text="{Binding Name}"

@@ -21,13 +21,21 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     // From this many printers on, comfortable tiles no longer fit a screen.
     private const int CompactFrom = 25;
 
+    // On a shared computer the next user would take a click for opening a printer, and move it.
+    internal static readonly TimeSpan IdleBeforeWarning = TimeSpan.FromSeconds(90);
+    internal static readonly TimeSpan WarningBeforeEnd = TimeSpan.FromSeconds(30);
+
     private readonly ChangeReload _changeReload;
     private readonly IPlacesClient _client;
     private readonly ILogger _logger;
     private readonly INotificationService? _notifications;
     private readonly IAppSettingsStore _settings;
     private readonly Dictionary<Guid, PrinterTileViewModel> _tiles = [];
+    private readonly TimeProvider _time;
+    private readonly Stack<ArrangedMove> _moves = [];
+    private ITimer? _idle;
     private bool _isMoving;
+    private int _openDialogs;
     private int _reads;
     private bool _isUpdatingTileSize;
     private PrinterTileViewModel? _pickedTile;
@@ -48,7 +56,8 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         _notifications = notifications;
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
         TileSize = settings.ClientSettings.PlaceTileSize ?? PlaceTileSize.Comfortable;
-        _changeReload = new ChangeReload(() => LoadAsync(CancellationToken.None), time ?? TimeProvider.System);
+        _time = time ?? TimeProvider.System;
+        _changeReload = new ChangeReload(() => LoadAsync(CancellationToken.None), _time);
         WeakReferenceMessenger.Default.Register<PlaceEntityChanged>(this, HandlePlaceChanged);
     }
 
@@ -104,9 +113,28 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     [NotifyCanExecuteChangedFor(nameof(CancelMoveCommand), nameof(TakeOutCommand))]
     public partial PlacePositionViewModel? Picked { get; private set; }
 
-    public string ArrangeHint => Picked?.Tile is { } tile
-        ? $"Moving {tile.Name}. Choose where it goes; a printer that is there takes its position."
-        : "Choose the printer to move, or an empty position to fill.";
+    /// <summary>Nobody has used the page for a while, so the arranging is about to end.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ArrangeHint))]
+    public partial bool IsEndingSoon { get; private set; }
+
+    /// <summary>What the last click did, so that a move nobody meant is noticed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ArrangeHint))]
+    private partial string? LastChange { get; set; }
+
+    public string ArrangeHint => this switch
+    {
+        { IsEndingSoon: true } => "Arranging ends in less than 30 seconds. Click here to go on.",
+        { Picked.Tile: { } tile } => $"Moving {tile.Name}. Choose where it goes; a printer that is there takes its position.",
+        { LastChange: { } change } => $"{change} Choose the next printer, or Done.",
+        _ => "A click moves a printer now and does not open it. Choose the one to move, or an empty position to fill.",
+    };
+
+    /// <summary>There is a move to take back, also from an earlier time of arranging.</summary>
+    public bool CanUndo => _moves.Count > 0;
+
+    public string UndoLabel => _moves.TryPeek(out var move) ? $"Undo the move of {move.Name}" : "Undo";
 
     /// <summary>The printer that is being moved is in a place.</summary>
     public bool CanTakeOut => Picked?.RowId is not null;
@@ -119,13 +147,22 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     [ObservableProperty]
     public partial PrinterDashboardCardViewModel? OpenCard { get; private set; }
 
-    public static IReadOnlyList<PlaceTileSize> TileSizes { get; } = Enum.GetValues<PlaceTileSize>();
-
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCompact))]
+    [NotifyPropertyChangedFor(nameof(IsCompact), nameof(IsComfortable))]
     public partial PlaceTileSize TileSize { get; set; }
 
-    public bool IsCompact => TileSize == PlaceTileSize.Compact;
+    // A menu's radio items set these. The one that is switched off says so too, which changes nothing.
+    public bool IsCompact
+    {
+        get => TileSize == PlaceTileSize.Compact;
+        set => TileSize = value ? PlaceTileSize.Compact : TileSize;
+    }
+
+    public bool IsComfortable
+    {
+        get => TileSize == PlaceTileSize.Comfortable;
+        set => TileSize = value ? PlaceTileSize.Comfortable : TileSize;
+    }
 
     /// <summary>Shows nothing of the workspace before.</summary>
     internal void Reset(Guid? workspaceId)
@@ -134,6 +171,8 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         _reads++;
         _places = [];
         IsArranging = false;
+        _moves.Clear();
+        ShowUndo();
         Picked = null;
         OpenPosition = null;
         ErrorMessage = null;
@@ -230,8 +269,9 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         {
             if (position.Tile is { } tile)
             {
-                tile.IsDimmed = !filter.Matches(tile.Name, tile.ConnectorId, tile.Item, position.Address);
-                matches += tile.IsDimmed ? 0 : 1;
+                var isMatch = filter.Matches(tile.Name, tile.ConnectorId, tile.Item, position.Address);
+                tile.IsDimmed = !isMatch && !IsArranging;
+                matches += isMatch ? 1 : 0;
             }
         }
 
@@ -271,7 +311,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         Picked = position.RowId is null && position != picked ? position : null;
         if (position.RowId is not null && position != picked)
         {
-            await PlaceAsync(tile.PrinterId, position, position.Tile?.PrinterId);
+            await PlaceAsync(tile, position, position.Tile?.PrinterId);
         }
     }
 
@@ -282,7 +322,8 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
             return;
         }
 
-        await this.ShowOverlayDialogAsync($"Edit {place.Name}", new EditPlaceViewModel(_client, workspaceId, place.Place, _logger));
+        await InDialogAsync(() =>
+            this.ShowOverlayDialogAsync($"Edit {place.Name}", new EditPlaceViewModel(_client, workspaceId, place.Place, _logger)));
 
         // Also after a refusal: the user may have closed the dialog to see what someone else changed.
         await LoadAsync(CancellationToken.None);
@@ -292,17 +333,83 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     {
         var confirm = new ConfirmViewModel(
             $"Delete \"{place.Name}\"? Its printers stay in OctaGrid and keep printing; they are only not placed any more.", "Delete");
-        if (await this.ShowOverlayDialogAsync("Delete place", confirm) == true)
+        if (await InDialogAsync(() => this.ShowOverlayDialogAsync("Delete place", confirm)) == true)
         {
             await ChangeAsync("delete the place", () => _client.DeletePlaceAsync(place.Id, CancellationToken.None));
         }
+    }
+
+    /// <summary>Someone is using the page, so the arranging goes on.</summary>
+    internal void KeepArranging()
+    {
+        if (IsArranging)
+        {
+            IsEndingSoon = false;
+            WaitForUse(IdleBeforeWarning);
+        }
+    }
+
+    [RelayCommand]
+    private void Arrange() => IsArranging = true;
+
+    [RelayCommand]
+    private void EndArranging() => IsArranging = false;
+
+    [RelayCommand(CanExecute = nameof(CanUndo), AllowConcurrentExecutions = true)]
+    private async Task Undo()
+    {
+        if (_isMoving || _workspaceId is not { } workspaceId || !_moves.TryPeek(out var move))
+        {
+            return;
+        }
+
+        var wasMovedSince = false;
+        var failure = await ChangeAsync("undo the move", async () =>
+        {
+            // Read again, because what is shown can be outdated.
+            var places = await _client.GetPlaceListAsync(workspaceId, CancellationToken.None);
+            wasMovedSince = SpotOf(move.PrinterId, places) != move.To
+                || (move.OccupantId is { } other && SpotOf(other, places) != move.From);
+            if (!wasMovedSince)
+            {
+                await TakeBackAsync(move);
+            }
+        });
+
+        // After any other failure the user can try again; these would only repeat and block the moves before this one.
+        if (failure is null or ConflictException or NotFoundException or ValidationException
+            && _moves.TryPeek(out var last) && last == move)
+        {
+            _moves.Pop();
+            ShowUndo();
+            LastChange = (failure, wasMovedSince) switch
+            {
+                (not null, _) => null,
+                // Nothing is known about what someone else meant, so their move stays.
+                (_, true) => $"{move.Name} was moved again since, so it stays where it is.",
+                _ => $"{move.Name} is back.",
+            };
+        }
+    }
+
+    private Task TakeBackAsync(ArrangedMove move)
+    {
+        if (move.From is { } from)
+        {
+            return PutAsync(move.PrinterId, from, move.OccupantId);
+        }
+
+        // The printer came from no place. One that made room for it takes its position again, which puts it out.
+        return move is { OccupantId: { } occupant, To: { } to }
+            ? PutAsync(occupant, to, move.PrinterId)
+            : _client.UnplacePrinterAsync(move.PrinterId, CancellationToken.None);
     }
 
     [RelayCommand]
     private async Task AddPlace()
     {
         if (_workspaceId is { } workspaceId
-            && await this.ShowOverlayDialogAsync("Add place", new EditPlaceViewModel(_client, workspaceId, logger: _logger)) == true)
+            && await InDialogAsync(() => this.ShowOverlayDialogAsync("Add place", new EditPlaceViewModel(_client, workspaceId, logger: _logger))) == true)
         {
             await LoadAsync(CancellationToken.None);
 
@@ -346,7 +453,14 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         if (Picked?.Tile is { } tile)
         {
             Picked = null;
-            await ChangeAsync("move the printer", () => _client.UnplacePrinterAsync(tile.PrinterId, CancellationToken.None));
+            var from = SpotOf(tile.PrinterId, _places);
+            var workspaceId = _workspaceId;
+            var failure = await ChangeAsync("move the printer", () => _client.UnplacePrinterAsync(tile.PrinterId, CancellationToken.None));
+            if (failure is null && workspaceId == _workspaceId)
+            {
+                Remember(new ArrangedMove(tile.Name, tile.PrinterId, from, To: null, OccupantId: null));
+                LastChange = $"{tile.Name} is out of its place.";
+            }
         }
     }
 
@@ -356,10 +470,14 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
             .Where(p => p.Tile is not null)
             .Select(p => new PlacePrinterOption(p.Tile!.PrinterId, p.Tile.Name, Details(p)))
             .ToList();
-        if (await this.ShowOverlayDialogAsync($"Put a printer in {position.Address}", new PlacePrinterChoiceViewModel(printers)) is { } chosen)
+        var choice = new PlacePrinterChoiceViewModel(printers);
+        if (await InDialogAsync(() => this.ShowOverlayDialogAsync($"Put a printer in {position.Address}", choice)) is { } chosen)
         {
             // The position was empty when the user chose it; someone else may have filled it since.
-            await PlaceAsync(chosen.PrinterId, position, occupantId: null);
+            if (_tiles.TryGetValue(chosen.PrinterId, out var tile))
+            {
+                await PlaceAsync(tile, position, occupantId: null);
+            }
         }
     }
 
@@ -371,24 +489,57 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         return string.Join(" · ", new[] { position.Address ?? "Not placed", state, file }.Where(part => !string.IsNullOrEmpty(part)));
     }
 
-    private Task PlaceAsync(Guid printerId, PlacePositionViewModel position, Guid? occupantId) =>
-        ChangeAsync("move the printer", () => _client.PlacePrinterAsync(
-            printerId,
-            new PlacePrinterRequest(position.PlaceId, position.RowId!.Value, position.Position, occupantId),
-            CancellationToken.None));
+    private async Task PlaceAsync(PrinterTileViewModel tile, PlacePositionViewModel position, Guid? occupantId)
+    {
+        var from = SpotOf(tile.PrinterId, _places);
+        var workspaceId = _workspaceId;
+        var to = new Spot(position.PlaceId, position.RowId!.Value, position.Position);
+        var occupant = position.Tile?.Name;
+        var failure = await ChangeAsync("move the printer", () => PutAsync(tile.PrinterId, to, occupantId));
+        if (failure is null && workspaceId == _workspaceId)
+        {
+            Remember(new ArrangedMove(tile.Name, tile.PrinterId, from, to, occupantId));
+            LastChange = occupantId is null
+                ? $"{tile.Name} is now in {position.Address}."
+                : $"{tile.Name} is now in {position.Address}, where {occupant} was.";
+        }
+    }
 
-    // Shows what is really stored, also after a refusal.
-    private async Task ChangeAsync(string action, Func<Task> change)
+    private Task PutAsync(Guid printerId, Spot spot, Guid? occupantId) => _client.PlacePrinterAsync(
+        printerId, new PlacePrinterRequest(spot.PlaceId, spot.RowId, spot.Position, occupantId), CancellationToken.None);
+
+    private static Spot? SpotOf(Guid printerId, IReadOnlyList<PlaceResponse> places) => places
+        .SelectMany(p => p.Printers.Where(x => x.PrinterId == printerId).Select(x => new Spot(p.Id, x.RowId, x.Position)))
+        .FirstOrDefault();
+
+    private void Remember(ArrangedMove move)
+    {
+        _moves.Push(move);
+        ShowUndo();
+    }
+
+    private void ShowUndo()
+    {
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(UndoLabel));
+        UndoCommand.NotifyCanExecuteChanged();
+    }
+
+    // Shows what is really stored, also after a refusal. Returns why it failed, or null.
+    private async Task<Exception?> ChangeAsync(string action, Func<Task> change)
     {
         _isMoving = true;
+        LastChange = null;
         try
         {
             await change();
+            return null;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Could not {Action} in workspace {WorkspaceId}", action, _workspaceId);
             _notifications?.ShowError("Places", $"Could not {action}. {(ex is AppException ? ex.Message : "Try again.")}");
+            return ex;
         }
         finally
         {
@@ -502,7 +653,76 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
     {
         Picked = null;
         OpenPosition = null;
+        LastChange = null;
+        IsEndingSoon = false;
+        _idle?.Dispose();
+        _idle = null;
+        KeepArranging();
         RefreshPositions();
+
+        // The filters are out of reach while arranging.
+        Arranged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void WaitForUse(TimeSpan time)
+    {
+        _idle?.Dispose();
+        ITimer? timer = null;
+        var context = SynchronizationContext.Current;
+        timer = _time.CreateTimer(_ => Tick(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _idle = timer;
+        timer.Change(time, Timeout.InfiniteTimeSpan);
+
+        // The timer fires on a thread of its own.
+        void Tick()
+        {
+            if (context is null)
+            {
+                OnIdle(timer);
+            }
+            else
+            {
+                context.Post(_ => OnIdle(timer), null);
+            }
+        }
+    }
+
+    // Typing in a dialog is no use of the page, and the button that gets the focus back must still be there.
+    private async Task<T> InDialogAsync<T>(Func<Task<T>> show)
+    {
+        _openDialogs++;
+        try
+        {
+            return await show();
+        }
+        finally
+        {
+            _openDialogs--;
+            KeepArranging();
+        }
+    }
+
+    private void OnIdle(ITimer? timer)
+    {
+        // The page was used after this one came due.
+        if (timer != _idle)
+        {
+            return;
+        }
+
+        if (_openDialogs > 0)
+        {
+            WaitForUse(IdleBeforeWarning);
+        }
+        else if (IsEndingSoon)
+        {
+            IsArranging = false;
+        }
+        else
+        {
+            IsEndingSoon = true;
+            WaitForUse(WarningBeforeEnd);
+        }
     }
 
     partial void OnPickedChanged(PlacePositionViewModel? oldValue, PlacePositionViewModel? newValue)
@@ -527,4 +747,11 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
             _settings.StartUpdate(s => s with { PlaceTileSize = value }, _logger);
         }
     }
+
+    private sealed record Spot(Guid PlaceId, Guid RowId, int Position);
+
+    /// <param name="From">Null when the printer was in no place.</param>
+    /// <param name="To">Null when it was taken out of its place.</param>
+    /// <param name="OccupantId">The printer that was there and went to <paramref name="From"/>.</param>
+    private sealed record ArrangedMove(string Name, Guid PrinterId, Spot? From, Spot? To, Guid? OccupantId);
 }

@@ -66,6 +66,9 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Padding.DividedSection` | 0,12,0,0 | a section under a top hairline |
 | `Padding.ScrollGutter` | 0,0,12,0 | `ScrollViewer.Padding`, so the scroll bar does not cover the content (dialog bodies) |
 | `Margin.ScrollGutter` | 0,0,-12,0 | `ScrollViewer.Margin`, together with `Padding.ScrollGutter`: the scroll bar sits in the page margin and the content still ends at the page's edge (dashboard) |
+| `Padding.ArrangeBar` | 16,0 | the bar over the top of the dashboard while arranging; it must fit in the height of what it covers |
+| `Margin.PlacesNotice` | 0,0,0,12 | the notice above the places |
+| `Margin.PlaceActions` | 0,-8 | buttons in the title line of a place, so that the line keeps its height when they come and go |
 | `Margin.StatusFilters` | -2.5,0,0,0 | the dashboard's status badges: their selection ring starts left of the edge, the badge at it |
 | `Margin.StickyCard` | 32,12,32,0 | the card that floats over the top of a scrolled page (printer page), as wide as the content below it |
 | `Padding.StickyCard` | 16,8 | inside that card: lower than `Padding.Card`, so it covers less of the page |

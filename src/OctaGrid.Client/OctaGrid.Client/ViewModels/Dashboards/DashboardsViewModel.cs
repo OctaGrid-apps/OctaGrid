@@ -501,6 +501,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         BuildConnectorOptions();
         ApplyFilter();
         Attention.Settle();
+        Places.EndArrangingCommand.Execute(null);
         Places.CloseCardCommand.Execute(null);
         if (!_isUpdatingView && _settings.ClientSettings.DashboardView != value)
         {

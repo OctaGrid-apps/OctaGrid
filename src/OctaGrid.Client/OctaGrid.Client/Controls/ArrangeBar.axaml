@@ -1,0 +1,86 @@
+<UserControl
+    x:Class="OctaGrid.Client.Controls.ArrangeBar"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:PlacesViewModel">
+    <UserControl.Styles>
+        <!--  The usual button is see-through, so its text would be unreadable on the accent colour.  -->
+        <Style Selector="Button">
+            <Setter Property="Background" Value="{DynamicResource OverlayDialogBackground}" />
+        </Style>
+        <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource OverlayDialogBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button:pointerover">
+            <Setter Property="Opacity" Value="0.9" />
+        </Style>
+        <Style Selector="Button:pressed">
+            <Setter Property="Opacity" Value="0.75" />
+        </Style>
+    </UserControl.Styles>
+    <Border
+        x:Name="Surface"
+        Padding="{DynamicResource Padding.ArrangeBar}"
+        AutomationProperties.AccessibilityView="Content"
+        AutomationProperties.ControlTypeOverride="Group"
+        AutomationProperties.Name="Arranging printers"
+        Background="{DynamicResource AccentFillColorDefaultBrush}"
+        CornerRadius="{DynamicResource RadiusMd}"
+        Focusable="True">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.CardContent}">
+            <iconify:IconifyPathIcon
+                Width="24"
+                VerticalAlignment="Center"
+                Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                Icon="{x:Static iconify:Fluent.TrayItemAdd20Regular}" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock
+                    AutomationProperties.HeadingLevel="2"
+                    Classes="lead"
+                    Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                    Text="Arranging printers" />
+                <TextBlock
+                    AutomationProperties.LiveSetting="Polite"
+                    Classes="body"
+                    Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                    MaxLines="2"
+                    Text="{Binding ArrangeHint}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="Wrap"
+                    ToolTip.Tip="{Binding ArrangeHint}" />
+            </StackPanel>
+            <StackPanel
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                Classes="inline">
+                <Button
+                    Click="OnMoveButtonClick"
+                    Command="{Binding TakeOutCommand}"
+                    Content="Take out of its place"
+                    IsVisible="{Binding CanTakeOut}" />
+                <Button
+                    Click="OnMoveButtonClick"
+                    Command="{Binding CancelMoveCommand}"
+                    Content="Cancel move"
+                    IsVisible="{Binding Picked, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <StackPanel Classes="inline" IsVisible="{Binding Picked, Converter={x:Static ObjectConverters.IsNull}}">
+                    <Button
+                        x:Name="UndoButton"
+                        AutomationProperties.Name="{Binding UndoLabel}"
+                        Command="{Binding UndoCommand}"
+                        Content="Undo"
+                        IsVisible="{Binding CanUndo}"
+                        ToolTip.Tip="{Binding UndoLabel}" />
+                    <Button Command="{Binding AddPlaceCommand}" Content="Add place" />
+                </StackPanel>
+                <Button
+                    x:Name="DoneButton"
+                    Command="{Binding EndArrangingCommand}"
+                    Content="Done" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

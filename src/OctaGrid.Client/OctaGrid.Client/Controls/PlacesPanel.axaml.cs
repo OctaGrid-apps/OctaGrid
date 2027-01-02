@@ -28,9 +28,6 @@ public partial class PlacesPanel : UserControl
         }
     }
 
-    // These buttons hide themselves, which would lose the focus. Click is raised before the command runs.
-    private void OnMoveButtonClick(object? sender, RoutedEventArgs e) => FocusPosition(ViewModel?.Picked);
-
     private void FocusPosition(PlacePositionViewModel? position)
     {
         if (position is not null)

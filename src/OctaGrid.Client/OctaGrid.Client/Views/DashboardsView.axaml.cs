@@ -17,5 +17,6 @@ public partial class DashboardsView : ContentPage
                 await viewModel.ShowCommand.ExecuteAsync(null);
             }
         };
+        Unloaded += (_, _) => (DataContext as DashboardsViewModel)?.Places.EndArrangingCommand.Execute(null);
     }
 }
