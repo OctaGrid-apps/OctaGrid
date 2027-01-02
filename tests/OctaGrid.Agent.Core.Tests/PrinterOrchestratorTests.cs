@@ -163,6 +163,15 @@ public class PrinterOrchestratorTests
     }
 
     [Fact]
+    public async Task A_null_tool_does_not_hide_the_only_nozzle()
+    {
+        var (calls, error) = await ExtrudeAsync(t => t with { Tools = [null!], Temperatures = [Nozzle(250)] });
+
+        Assert.Null(error);
+        Assert.Equal(["extrude:nozzle:10"], calls);
+    }
+
+    [Fact]
     public async Task Filament_does_not_move_during_a_filament_change_or_by_another_length()
     {
         var (calls, error) = await ExtrudeAsync(t => t with { IsChangingFilament = true, Temperatures = [Nozzle(250)] });

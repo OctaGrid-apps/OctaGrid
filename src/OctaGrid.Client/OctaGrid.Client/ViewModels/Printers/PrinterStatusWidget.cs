@@ -357,7 +357,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
-    /// <summary>The nozzle that filament would be moved through; null when there is none or more than one.</summary>
+    /// <summary>The active nozzle; null when there is no single one.</summary>
     public MainTemperature? ActiveNozzle
     {
         get;

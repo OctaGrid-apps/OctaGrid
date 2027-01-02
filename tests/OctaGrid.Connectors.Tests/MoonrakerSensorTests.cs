@@ -78,7 +78,7 @@ public class MoonrakerSensorTests
         var sink = new RecordingSink();
         var listener = new MoonrakerListener(Guid.NewGuid(), sink);
 
-        // Put in by the test, as max_temp is above.
+        // The recorded configuration has no min_extrude_temp, so the test adds it.
         listener.UseSensors(KlipperSensors.Discover(JsonElement.Parse(
             Discovery.Replace("\"nozzle_diameter\":0.4", $"\"nozzle_diameter\":0.4,\"min_extrude_temp\":{configured}", StringComparison.Ordinal))));
         listener.OnStatusQueried(Json(Status));

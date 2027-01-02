@@ -84,8 +84,8 @@ internal sealed class KlipperSensors
             : [];
 
         List<KlipperSensor> sensors = [];
-        // With several tools none can extrude by hand: G1 E moves whichever is active once the script runs, and a tool
-        // change before it in Klipper's queue can make that another one than the user saw.
+        // Printers with several tools do not support extrusion by hand: G1 E uses the tool that is active when the script
+        // runs, and a tool change queued before it would move filament through a different nozzle.
         foreach (var (name, _) in extruders)
         {
             sensors.Add(severalTools
@@ -204,7 +204,7 @@ internal sealed class KlipperSensors
             ? (int)Math.Min(max, TemperatureRules.MaxCelsius)
             : null;
 
-    // 0 is a valid setting, for a printer that extrudes cold.
+    // 0 is a valid setting: it allows cold extrusion.
     private static int? MinExtrude(JsonElement settings, string objectName) =>
         Number(settings, objectName, "min_extrude_temp") is >= 0 and <= TemperatureRules.MaxCelsius and var min ? (int)Math.Ceiling(min) : null;
 

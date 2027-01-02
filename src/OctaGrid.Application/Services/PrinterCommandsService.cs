@@ -182,7 +182,7 @@ public sealed class PrinterCommandsService
         await _link.SendAsync(agentId, new SetTemperatureRequest(printerId, sensorId, celsius), cancellationToken);
     }
 
-    /// <param name="sensorId">The <see cref="TemperatureSensor.Id"/> of the nozzle the user saw as active.</param>
+    /// <param name="sensorId">The <see cref="TemperatureSensor.Id"/> of the nozzle shown to the user as active.</param>
     /// <param name="distanceMm">The length in millimetres; negative to retract. The agent checks the nozzle's temperature.</param>
     public async Task ExtrudeFilament(Guid userId, Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken)
     {

@@ -605,7 +605,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             throw new NotFoundException(NotConnectedMessage);
         }
 
-        // Without _reportGate, as in SetTemperatureAsync. This report can be newer than the one the agent checked.
+        // Read without _reportGate, as in SetTemperatureAsync. The report can be newer than the one the agent checked.
         var last = _lastReport;
         var nozzle = last is null ? null : ExtrusionRules.ActiveNozzle(last);
         if (nozzle?.Id != sensorId)

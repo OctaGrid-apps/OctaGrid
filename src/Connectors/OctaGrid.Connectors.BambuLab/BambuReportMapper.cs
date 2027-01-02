@@ -15,7 +15,7 @@ namespace OctaGrid.Connectors.BambuLab;
 /// </summary>
 internal sealed class BambuReportMapper
 {
-    // The nozzle temperature from which Bambu Studio moves filament by hand.
+    // The threshold Bambu Studio applies before it moves filament by hand.
     private const int MinExtrudeTemperature = 170;
 
     private readonly BambuAmsTracker _ams = new();
@@ -195,8 +195,8 @@ internal sealed class BambuReportMapper
             HasBedCommand = (bits & (1UL << 39)) != 0;
         }
 
-        // Bambu Studio sends set_extrusion_length to a printer that reports these four, and G-code to the others. That
-        // G-code was never recorded, so the others get no extrusion.
+        // Bambu Studio sends set_extrusion_length only to printers that report these four fields and G-code to the others.
+        // No recording of that G-code exists, so extrusion stays unavailable there.
         if (!_hasExtrusionCommand && print.TryGetProperty("cfg", out _) && print.TryGetProperty("fun", out _)
             && print.TryGetProperty("aux", out _) && print.TryGetProperty("stat", out _))
         {

@@ -433,7 +433,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!--  Motion: home, move and extrude by hand; usable only while the printer is ready (extruding also while paused)  -->
+                                <!--  Motion: home and move while the printer is ready; extrude while it is ready or paused  -->
                                 <Border
                                     x:Name="MotionCard"
                                     Background="{DynamicResource CardBackground}"

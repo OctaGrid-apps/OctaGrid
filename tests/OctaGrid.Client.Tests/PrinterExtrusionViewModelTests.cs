@@ -156,7 +156,7 @@ public class PrinterExtrusionViewModelTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            // A panel in a hidden card may not have been built at all.
+            // The panel may not exist in the visual tree while its card is hidden.
             Assert.Equal(shown, view.GetVisualDescendants().OfType<PrinterExtrusionPanel>().Any(p => p.IsEffectivelyVisible));
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<PrinterMotionPanel>(), p => p.IsEffectivelyVisible);
             window.Close();

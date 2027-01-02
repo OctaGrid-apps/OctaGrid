@@ -264,7 +264,7 @@ internal sealed class MoonrakerClient : IPrinterSession, IPrintControl, IFileSto
             distanceMm < 0 ? "retract filament" : "extrude filament",
             "The printer may still be in relative extrusion mode: send M82 if your G-code needs absolute mode.", cancellationToken);
 
-    // Runs a move between saving and restoring Klipper's G-code state, which holds the positioning modes and the speed.
+    // Klipper's saved G-code state includes the positioning and extrusion modes and the speed.
     private async Task RunRelativeAsync(string move, string action, string notRestored, CancellationToken cancellationToken)
     {
         const string Restore = "RESTORE_GCODE_STATE NAME=octagrid_move";

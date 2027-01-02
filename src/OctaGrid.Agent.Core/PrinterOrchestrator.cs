@@ -124,8 +124,7 @@ public class PrinterOrchestrator : IAsyncDisposable
                 }
             });
 
-        // Takes one command that moves an axis or the filament at a time, whoever asks, so that they cannot queue up
-        // behind a slow one.
+        // Accepts one axis or filament command at a time from any user, so that commands cannot queue behind a slow one.
         private async Task SubmitMovement(Func<Task> send, Action validate)
         {
             Task sent;

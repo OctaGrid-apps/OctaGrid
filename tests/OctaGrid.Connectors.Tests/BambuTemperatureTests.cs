@@ -172,7 +172,7 @@ public class BambuTemperatureTests
         await Assert.ThrowsAsync<NotFoundException>(() => client.SetTemperatureAsync("bed", 60, Ct));
     }
 
-    // What Bambu Studio looks for before it sends set_extrusion_length; the values are as recorded from an H2S.
+    // Adds the fields Bambu Studio requires before it sends set_extrusion_length, with values recorded from an H2S.
     private static string WithNewFormat(string report) =>
         report.Replace("\"gcode_state\"", "\"cfg\":\"C01857DA90\",\"aux\":\"2000004\",\"stat\":\"1640208070\",\"gcode_state\"", StringComparison.Ordinal)
             .Replace("{\"cfg\"", "{\"fun\":\"35FF18FFF9CB7\",\"cfg\"", StringComparison.Ordinal);
@@ -197,7 +197,7 @@ public class BambuTemperatureTests
         Assert.True(Payload.Extrude(distanceMm, extruder).RequiresReply);
     }
 
-    // The agent may have checked an older report than the connector holds.
+    // The connector can hold a newer report than the one the agent checked.
     [Fact]
     public async Task Filament_is_not_moved_through_a_nozzle_that_is_no_longer_active()
     {
@@ -234,7 +234,7 @@ public class BambuTemperatureTests
         Assert.Equal([170, 170, null], mapper.Snapshot().Temperatures.Select(t => t.MinExtrudeTemperature));
     }
 
-    // As for a target: the agent calls the connector with a lock held that its telemetry sink takes as well.
+    // The agent calls the connector while holding a lock that its telemetry sink also takes.
     [Fact]
     public async Task Filament_is_moved_while_the_sink_still_handles_a_report()
     {

@@ -117,7 +117,7 @@ internal sealed class BambuExtruders
 
     // "state" holds the number of extruders in bits 0-3 and the active one in bits 4-7. While the printer switches
     // between them, those bits can hold a value that is no extruder; the last one known stays active until it ends.
-    // Bits 12-14 are 0 only when no switch is under way. Bit 19 is set while filament is loaded, unloaded or changed, as recorded on an H2D and an H2S.
+    // Bits 12-14 are non-zero during a switch. Bit 19 is set while filament is loaded, unloaded or changed, as recorded on an H2D and an H2S.
     private bool ApplyActive(JsonElement extruder)
     {
         if (!TryGetInt(extruder, "state", out var state))

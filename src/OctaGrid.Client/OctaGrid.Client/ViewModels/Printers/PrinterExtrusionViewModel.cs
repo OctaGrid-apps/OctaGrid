@@ -8,7 +8,7 @@ using OctaGrid.Extensions.Models;
 
 namespace OctaGrid.Client.ViewModels;
 
-/// <summary>Extruding and retracting filament through the active nozzle by hand, on the printer's page.</summary>
+/// <summary>Extrudes and retracts filament through the active nozzle from the printer page.</summary>
 public partial class PrinterExtrusionViewModel : ViewModelBase
 {
     private readonly bool _isSupported;
@@ -26,8 +26,8 @@ public partial class PrinterExtrusionViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Whether this printer can do it: its connector can and it reported a nozzle that can. Stays true while the printer is
-    /// offline or switches nozzles, so that the buttons do not come and go.
+    /// Whether the connector and at least one reported nozzle support extrusion. Stays true while the printer is offline or
+    /// switches nozzles, so that the buttons do not flicker.
     /// </summary>
     [ObservableProperty]
     public partial bool IsAvailable { get; private set; }
@@ -42,22 +42,20 @@ public partial class PrinterExtrusionViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ExtrudeCommand), nameof(RetractCommand))]
     public partial bool IsChangingFilament { get; set; }
 
-    /// <summary>Whether a command awaits the printer's answer.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Note))]
     [NotifyCanExecuteChangedFor(nameof(ExtrudeCommand), nameof(RetractCommand))]
     public partial bool IsBusy { get; private set; }
 
-    /// <summary>The nozzle the filament moves through; null when there is none or more than one.</summary>
+    /// <summary>The active nozzle; null when there is no single one.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Note), nameof(Title))]
     [NotifyCanExecuteChangedFor(nameof(ExtrudeCommand), nameof(RetractCommand))]
     public partial MainTemperature? Nozzle { get; set; }
 
-    /// <summary>The nozzle and the length of one press.</summary>
     public string Title => $"{(Nozzle is { } nozzle ? $"{nozzle.Label} · " : string.Empty)}{ExtrusionRules.DistanceMm} mm";
 
-    /// <summary>Why the buttons are off; null when they are on, or during a filament change, which the card itself shows.</summary>
+    /// <summary>Why the buttons are disabled. Null when they are enabled and during a filament change, which the card reports itself.</summary>
     public string? Note => this switch
     {
         { IsBusy: true } => "Waiting for the printer to answer.",

@@ -129,7 +129,7 @@ public partial class PrinterPageViewModel : ViewModelBase
     /// <summary>Homing and moving the printer, on the Overview tab.</summary>
     public PrinterMotionViewModel Motion { get; }
 
-    /// <summary>Extruding and retracting filament, on the Overview tab.</summary>
+    /// <summary>Extrudes and retracts filament, on the Overview tab.</summary>
     public PrinterExtrusionViewModel Extrusion { get; }
 
     /// <summary>Setting the target of a heater, from its tile on the Overview tab.</summary>

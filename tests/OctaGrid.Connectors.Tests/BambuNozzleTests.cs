@@ -99,7 +99,7 @@ public class BambuNozzleTests
     [InlineData(new long[] { 2, 8450, 8690 }, false)]
     [InlineData(new long[] { 2, 8450, 8690, 8466 }, false)]
     [InlineData(new long[] { 2, 8450, 8690, 8466, 274 }, true)]
-    // Recorded while the left nozzle was active and no switch was under way.
+    // Recorded with the left nozzle active and no switch in progress.
     [InlineData(new long[] { 0x8112 }, true)]
     public void No_nozzle_can_extrude_until_a_switch_between_them_ends(long[] states, bool canExtrude)
     {

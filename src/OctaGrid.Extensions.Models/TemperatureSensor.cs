@@ -35,8 +35,8 @@ public sealed record TemperatureSensor(string Id, TemperatureRole Role, double? 
     public int? MaxTarget { get; init; }
 
     /// <summary>
-    /// The lowest temperature, in whole °C, at which the printer moves filament through this nozzle; null for any other
-    /// sensor, and for a nozzle whose filament the user cannot move by hand. The host clears a value outside 0 to
+    /// The lowest temperature, in whole °C, at which the printer moves filament through this nozzle; null for other sensors
+    /// and for nozzles that do not support extrusion by hand. The host clears a value outside 0 to
     /// <see cref="TemperatureRules.MaxCelsius"/>.
     /// </summary>
     public int? MinExtrudeTemperature { get; init; }
