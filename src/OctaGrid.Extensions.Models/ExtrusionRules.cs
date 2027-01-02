@@ -57,6 +57,6 @@ public static class ExtrusionRules
     /// <summary>Whether the nozzle is hot enough to move filament through it.</summary>
     /// <param name="nozzle">The nozzle.</param>
     /// <returns>False also when its temperature is not known or it cannot extrude.</returns>
-    public static bool IsHotEnough(TemperatureSensor nozzle) => 
+    public static bool IsHotEnough(TemperatureSensor nozzle) =>
         RequiredTemperature(nozzle) is { } required && nozzle.Current is { } current && double.IsFinite(current) && current >= required;
 }

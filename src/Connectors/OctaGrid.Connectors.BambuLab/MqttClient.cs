@@ -14,12 +14,12 @@ using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.PrintFiles;
 using ActionChangedException = OctaGrid.Extensions.Models.Exceptions.ActionChangedException;
+using ActionUnavailableException = OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException;
 using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
 using CameraUnavailableException = OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException;
 using NotFoundException = OctaGrid.Extensions.Models.Exceptions.NotFoundException;
 using StorageUnavailableException = OctaGrid.Extensions.Models.Exceptions.StorageUnavailableException;
 using UnconfirmedCommandException = OctaGrid.Extensions.Models.Exceptions.UnconfirmedCommandException;
-using ActionUnavailableException = OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException;
 using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationException;
 
 namespace OctaGrid.Connectors.BambuLab;
