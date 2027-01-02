@@ -467,7 +467,8 @@ public class PlacesViewTests
         var window = Show(page);
         page.Places.IsArranging = true;
 
-        var choosing = At(page, "Rack A 2-1").ActivateCommand.ExecuteAsync(null);
+        await At(page, "Rack A 2-1").ActivateCommand.ExecuteAsync(null);
+        var choosing = page.Places.ChooseNextCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
         var choice = (PlacePrinterChoiceViewModel)Visible<OctaGrid.Client.Controls.Dialogs.OverlayDialog>(window).Single().Content!;
         Assert.Contains(choice.Printers, p => p is { Name: "A", Details: "Rack A 1-1 · Idle" });
@@ -492,7 +493,8 @@ public class PlacesViewTests
         var page = await RackAsync(notifications);
         var window = Show(page);
         page.Places.IsArranging = true;
-        var choosing = At(page, "Rack A 2-1").ActivateCommand.ExecuteAsync(null);
+        await At(page, "Rack A 2-1").ActivateCommand.ExecuteAsync(null);
+        var choosing = page.Places.ChooseNextCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
         var choice = (PlacePrinterChoiceViewModel)Visible<OctaGrid.Client.Controls.Dialogs.OverlayDialog>(window).Single().Content!;
 

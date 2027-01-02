@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 
 namespace OctaGrid.Client.Controls;
@@ -20,10 +21,10 @@ public partial class PlacePositionTile : UserControl
     internal void FocusButton() => PositionButton.Focus();
 
     /// <summary>Takes the focus where it is: a scroll view would otherwise scroll to it.</summary>
-    internal void FocusButtonInPlace()
+    internal void FocusButtonInPlace(NavigationMethod method = NavigationMethod.Unspecified)
     {
         AddHandler(RequestBringIntoViewEvent, StayInPlace);
-        PositionButton.Focus();
+        PositionButton.Focus(method);
         RemoveHandler(RequestBringIntoViewEvent, StayInPlace);
     }
 

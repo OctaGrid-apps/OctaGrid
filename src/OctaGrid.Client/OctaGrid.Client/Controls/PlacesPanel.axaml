@@ -32,7 +32,7 @@
         <Style Selector="Button.position.attention /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="BorderBrush" Value="{DynamicResource SystemErrorTextColor}" />
         </Style>
-        <Style Selector="Button.position.picked /template/ ContentPresenter#PART_ContentPresenter, Button.position.open /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="Button.position.picked /template/ ContentPresenter#PART_ContentPresenter, Button.position.next /template/ ContentPresenter#PART_ContentPresenter, Button.position.open /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
             <Setter Property="Background" Value="{DynamicResource ChipBackgroundChecked}" />
         </Style>
@@ -134,7 +134,10 @@
                                 </Button>
                             </Panel>
                         </Grid>
-                        <ItemsControl AutomationProperties.Name="{Binding UnplacedTitle}" ItemsSource="{Binding Unplaced}">
+                        <ItemsControl
+                            x:Name="UnplacedList"
+                            AutomationProperties.Name="{Binding UnplacedTitle}"
+                            ItemsSource="{Binding Unplaced}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <WrapPanel ItemSpacing="{DynamicResource Gap.Inline}" LineSpacing="{DynamicResource Gap.Inline}" />

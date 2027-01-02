@@ -66,6 +66,15 @@
                     Command="{Binding CancelMoveCommand}"
                     Content="Cancel move"
                     IsVisible="{Binding Picked, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <Button
+                    Command="{Binding ChooseNextCommand}"
+                    Content="Choose from a list"
+                    IsVisible="{Binding Next, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <Button
+                    Click="OnMoveButtonClick"
+                    Command="{Binding StopFillingCommand}"
+                    Content="Stop filling"
+                    IsVisible="{Binding Next, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <StackPanel Classes="inline" IsVisible="{Binding Picked, Converter={x:Static ObjectConverters.IsNull}}">
                     <Button
                         x:Name="UndoButton"
@@ -74,7 +83,10 @@
                         Content="Undo"
                         IsVisible="{Binding CanUndo}"
                         ToolTip.Tip="{Binding UndoLabel}" />
-                    <Button Command="{Binding AddPlaceCommand}" Content="Add place" />
+                    <Button
+                        Command="{Binding AddPlaceCommand}"
+                        Content="Add place"
+                        IsVisible="{Binding Next, Converter={x:Static ObjectConverters.IsNull}}" />
                 </StackPanel>
                 <Button
                     x:Name="DoneButton"

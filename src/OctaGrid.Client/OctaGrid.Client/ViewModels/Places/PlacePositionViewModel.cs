@@ -40,7 +40,7 @@ public partial class PlacePositionViewModel : ViewModelBase
     public string? Address { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(AccessibleName))]
+    [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(AccessibleName), nameof(EmptyText))]
     [NotifyCanExecuteChangedFor(nameof(ActivateCommand))]
     public partial PrinterTileViewModel? Tile { get; set; }
 
@@ -50,19 +50,35 @@ public partial class PlacePositionViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsPicked { get; set; }
 
+    /// <summary>It is empty, and the printer that is clicked next goes here.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName), nameof(EmptyText))]
+    public partial bool IsNext { get; set; }
+
+    /// <summary>What an empty position shows.</summary>
+    public string EmptyText => IsNext ? $"{Position} · next" : $"{Position} · empty";
+
     /// <summary>The card of its printer is open beside it.</summary>
     [ObservableProperty]
     public partial bool IsOpen { get; set; }
 
     /// <summary>What a screen reader says before the printer's own description.</summary>
-    public string AccessibleName => IsEmpty ? $"{_spokenAddress}, empty" : _spokenAddress;
+    public string AccessibleName => this switch
+    {
+        { IsEmpty: false } => _spokenAddress,
+        { IsNext: true } => $"{_spokenAddress}, empty, filled next",
+        _ => $"{_spokenAddress}, empty",
+    };
 
     /// <summary>What a click does changed, or whether it does anything.</summary>
     internal void Refresh() => ActivateCommand.NotifyCanExecuteChanged();
 
     private bool CanActivate() => Owner.IsArranging || Tile is { IsDisabled: false };
 
-    /// <summary>Opens the printer, or while arranging picks it, or puts the picked one here.</summary>
+    /// <summary>
+    /// Opens the printer. While arranging picks it, or puts it in the next position; or puts the picked one here, or makes
+    /// this the next position.
+    /// </summary>
     // Not disabled while it runs, or the tile would lose the keyboard focus with every move; the owner ignores a click
     // during a move.
     [RelayCommand(CanExecute = nameof(CanActivate), AllowConcurrentExecutions = true)]

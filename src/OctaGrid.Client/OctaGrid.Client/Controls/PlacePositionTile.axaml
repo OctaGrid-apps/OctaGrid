@@ -14,6 +14,7 @@
         Classes="position"
         Classes.attention="{Binding Tile.NeedsAttention, FallbackValue=False}"
         Classes.comfortable="{Binding !Owner.IsCompact}"
+        Classes.next="{Binding IsNext}"
         Classes.open="{Binding IsOpen}"
         Classes.picked="{Binding IsPicked}"
         Command="{Binding ActivateCommand}">
@@ -36,7 +37,7 @@
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 Classes="caption secondary"
-                                Text="{Binding Position, StringFormat='{}{0} · empty'}" />
+                                Text="{Binding EmptyText}" />
                         </StackPanel>
                         <ContentControl
                             HorizontalContentAlignment="Stretch"
