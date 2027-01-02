@@ -17,6 +17,9 @@ namespace OctaGrid.Client.ViewModels;
 
 public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 {
+    // New cards know nothing until their printers report, one by one, so an order made before that says little.
+    private static readonly TimeSpan TimeToReport = TimeSpan.FromSeconds(10);
+
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly ConnectorCatalog? _connectors;
     private readonly IPrintHistoryClient? _printHistory;
@@ -31,7 +34,14 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     private readonly ITemperatureHistoryStore? _temperatureHistories;
     private readonly PrinterWatcher? _watcher;
     private readonly Dictionary<Guid, SeenConditions> _seenConditions = [];
+    private readonly TimeProvider _time;
     private List<PrinterDashboardCardViewModel> _allPrinters = [];
+
+    private DateTimeOffset _sortsUntil;
+    private bool _sortsWhenLeft;
+
+    // What the cards before a refresh knew; the new ones know nothing until their printers report again.
+    private Dictionary<Guid, PrinterStatusWidget> _before = [];
     private IReadOnlyList<string> _disabledConnectorIds = [];
     private bool _isStale = true;
     private bool _isUpdatingFilters;
@@ -61,6 +71,8 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         TimeProvider? time = null)
     {
         _printHistory = printHistory;
+        _time = time ?? TimeProvider.System;
+        Sort = settings.ClientSettings.DashboardSort;
         _connectors = connectors;
         _settings = settings;
         Permissions = permissions ?? WorkspacePermissions.Unrestricted;
@@ -129,10 +141,21 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     /// <summary>How the printers are shown; remembered on this device once the user chose.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCardsView), nameof(IsPlacesVisible), nameof(IsNoPrintersHintVisible), nameof(IsDisabledHintVisible), nameof(CanFilter), nameof(IsFilterHintVisible))]
+    [NotifyPropertyChangedFor(nameof(IsCardsView), nameof(IsPlacesVisible), nameof(IsNoPrintersHintVisible), nameof(IsDisabledHintVisible), nameof(CanFilter), nameof(CanSort), nameof(IsFilterHintVisible))]
     public partial DashboardViewKind View { get; set; }
 
     public bool IsCardsView => View == DashboardViewKind.Cards;
+
+    /// <summary>The order of the cards; remembered on this device.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSortedByName), nameof(IsSortedByAttention), nameof(IsSortedByTimeLeft))]
+    public partial DashboardSortOrder Sort { get; private set; }
+
+    public bool IsSortedByName => Sort == DashboardSortOrder.Name;
+
+    public bool IsSortedByAttention => Sort == DashboardSortOrder.NeedsAttention;
+
+    public bool IsSortedByTimeLeft => Sort == DashboardSortOrder.TimeLeft;
 
     /// <summary>The printers where they stand.</summary>
     public PlacesViewModel Places { get; }
@@ -149,6 +172,8 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     public bool IsDisabledHintVisible => IsCardsView && HasOnlyDisabledPrinters;
 
     public bool CanFilter => !HasNoPrinters && !IsDisabledHintVisible;
+
+    public bool CanSort => IsCardsView && CanFilter;
 
     public bool IsFilterHintVisible => IsCardsView && IsFilterHidingAll;
 
@@ -168,12 +193,12 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     /// does not show while the printers load or when loading them failed.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPlacesVisible), nameof(IsNoPrintersHintVisible), nameof(CanFilter))]
+    [NotifyPropertyChangedFor(nameof(IsPlacesVisible), nameof(IsNoPrintersHintVisible), nameof(CanFilter), nameof(CanSort))]
     public partial bool HasNoPrinters { get; set; }
 
     /// <summary>True when the last load found printers in the workspace, but none of them enabled.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDisabledHintVisible), nameof(CanFilter))]
+    [NotifyPropertyChangedFor(nameof(IsDisabledHintVisible), nameof(CanFilter), nameof(CanSort))]
     public partial bool HasOnlyDisabledPrinters { get; set; }
 
     /// <summary>True when printers exist but the filter hides all of them.</summary>
@@ -181,11 +206,14 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     [NotifyPropertyChangedFor(nameof(IsFilterHintVisible))]
     public partial bool IsFilterHidingAll { get; set; }
 
-    /// <summary>The cards of all enabled printers. The view hides those that do not match the filters.</summary>
+    /// <summary>
+    /// The cards of all enabled printers. The view hides those that do not match the filters and puts them in the order
+    /// of their <see cref="PrinterDashboardCardViewModel.SortIndex" />.
+    /// </summary>
     [ObservableProperty]
     public partial IReadOnlyList<PrinterDashboardCardViewModel> Cards { get; private set; } = [];
 
-    /// <summary>The cards that match the filters.</summary>
+    /// <summary>The cards that match the filters, in the order they are shown.</summary>
     [ObservableProperty]
     public partial ObservableCollection<PrinterDashboardCardViewModel> Printers { get; set; } = [];
 
@@ -230,6 +258,8 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             Cards = _allPrinters;
         }
 
+        // Only now: showing other cards can take the focus off them, which may sort them.
+        visible = [.. visible.OrderBy(p => p.SortIndex)];
         if (!visible.SequenceEqual(Printers))
         {
             Printers = [with(visible)];
@@ -241,6 +271,60 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
         bool Matches(PrinterDashboardCardViewModel card, PrinterFilter by) =>
             by.Matches(card.Item.Name, card.Item.ConnectorId, card.Item, addresses.GetValueOrDefault(card.Item.Id));
+    }
+
+    /// <summary>
+    /// Sorts the cards now; choosing the same order again does too. They then stay where they are whatever the printers
+    /// report: Stop on a card asks nothing, so no card may move under the pointer by itself.
+    /// </summary>
+    [RelayCommand]
+    private void SortBy(DashboardSortOrder order)
+    {
+        Sort = order;
+        SortNow();
+        if (_settings.ClientSettings.DashboardSort != order)
+        {
+            _settings.StartUpdate(s => s with { DashboardSort = order }, _logger);
+        }
+    }
+
+    /// <summary>
+    /// The pointer or the focus is on the cards, also when it only rests there. What the printers report then sorts the
+    /// cards when it leaves.
+    /// </summary>
+    internal bool AreCardsInUse
+    {
+        get;
+        set
+        {
+            field = value;
+            if (!value && _sortsWhenLeft)
+            {
+                SortNow();
+            }
+        }
+    }
+
+    private bool IsWaitingForReports => _time.GetUtcNow() < _sortsUntil;
+
+    private void SortNow()
+    {
+        SortCards();
+        ApplyFilter();
+    }
+
+    private void SortCards()
+    {
+        _sortsWhenLeft = false;
+        Number(DashboardSorting.Sort(_allPrinters, Sort, IsWaitingForReports ? _before : []));
+    }
+
+    private static void Number(IEnumerable<PrinterDashboardCardViewModel> sorted)
+    {
+        foreach (var (index, card) in sorted.ToList().Index())
+        {
+            card.SortIndex = index;
+        }
     }
 
     private void BuildConnectorOptions()
@@ -269,10 +353,10 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     }
 
     [RelayCommand]
-    private Task LoadData(CancellationToken cancellationToken) => LoadSerialized(startOver: false, cancellationToken);
+    private Task LoadData(CancellationToken cancellationToken) => LoadSerialized(startOver: false, sorts: false, cancellationToken);
 
     // Loads run one at a time. Two at once would both build cards from the same old ones.
-    private async Task LoadSerialized(bool startOver, CancellationToken commandToken)
+    private async Task LoadSerialized(bool startOver, bool sorts, CancellationToken commandToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(commandToken, _selection.Token);
         var cancellationToken = linked.Token;
@@ -292,8 +376,19 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             var workspaceId = _appState.SelectedWorkspace?.Id;
             var workspaceChanged = _workspaceId != workspaceId;
             _workspaceId = workspaceId;
+            var shownAt = workspaceChanged ? [] : _allPrinters.ToDictionary(c => c.Item.Id, c => c.SortIndex);
             if (startOver || workspaceChanged)
             {
+                if (workspaceChanged || !IsWaitingForReports)
+                {
+                    _before = [];
+                }
+
+                foreach (var card in _allPrinters.Where(c => c.Item.IsStateKnown))
+                {
+                    _before[card.Item.Id] = card.Item;
+                }
+
                 foreach (var card in _allPrinters)
                 {
                     card.Detach();
@@ -316,7 +411,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                 Attention.Settle();
             }
 
-            await LoadDataCore(cancellationToken);
+            await LoadDataCore(sorts, shownAt, cancellationToken);
         }
         finally
         {
@@ -324,7 +419,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
-    private async Task LoadDataCore(CancellationToken cancellationToken)
+    private async Task LoadDataCore(bool sorts, Dictionary<Guid, int> shownAt, CancellationToken cancellationToken)
     {
         if (_appState.SelectedWorkspace is null)
         {
@@ -356,8 +451,29 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                     return card;
                 }
 
+                if (!isAvailable)
+                {
+                    _before.Remove(printer.Id);
+                }
+
                 if (card is not null)
                 {
+                    if (isAvailable)
+                    {
+                        if (!IsWaitingForReports)
+                        {
+                            _before = [];
+                        }
+
+                        if (card.Item.IsStateKnown)
+                        {
+                            _before[printer.Id] = card.Item;
+                        }
+
+                        // Its connector changed, such as one that was still loading at the start: it reports again.
+                        _sortsUntil = _time.GetUtcNow() + TimeToReport;
+                    }
+
                     card.Detach();
                     card.Item.PropertyChanged -= OnPrinterPropertyChanged;
                 }
@@ -385,7 +501,23 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                 removed.Item.PropertyChanged -= OnPrinterPropertyChanged;
             }
 
+            if (_allPrinters.Count == 0)
+            {
+                _sortsUntil = _time.GetUtcNow() + TimeToReport;
+            }
+
             _allPrinters = cards;
+            if (shownAt.Count == 0 || (sorts && !AreCardsInUse))
+            {
+                SortCards();
+            }
+            else
+            {
+                // The load came by itself, or someone reached the cards meanwhile: they stay, and new ones go to the end.
+                _sortsWhenLeft |= sorts;
+                Number(cards.OrderBy(c => shownAt.GetValueOrDefault(c.Item.Id, int.MaxValue)));
+            }
+
             _disabledConnectorIds = allPrinters.Where(p => !p.Enabled).Select(p => p.ConnectorId).ToList();
 
             HasNoPrinters = allPrinters.Count == 0;
@@ -411,6 +543,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             _logger.LogError(ex, "Failed to load dashboard data for workspace {WorkspaceId}", workspaceId);
             if (_allPrinters.Count == 0)
             {
+                _before = [];
                 HasNoPrinters = false;
                 HasOnlyDisabledPrinters = false;
                 Places.ShowPrinters([], []);
@@ -433,10 +566,11 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         Attention.Settle();
         if (!_isStale && !ConnectorsChanged())
         {
+            SortNow();
             return Task.CompletedTask;
         }
 
-        return LoadData(cancellationToken);
+        return LoadSerialized(startOver: false, sorts: true, cancellationToken);
     }
 
     private async Task ReloadForConnectorsAsync()
@@ -472,7 +606,18 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
 
     private void OnPrinterPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PrinterStatusWidget.State) or nameof(PrinterStatusWidget.IsConnectorAvailable))
+        var sorts = IsWaitingForReports && e.PropertyName is nameof(PrinterStatusWidget.State)
+            or nameof(PrinterStatusWidget.RemainingTime) or nameof(PrinterStatusWidget.UnseenSeverity);
+        if (sorts && AreCardsInUse)
+        {
+            _sortsWhenLeft = true;
+        }
+        else if (sorts)
+        {
+            SortCards();
+        }
+
+        if (sorts || e.PropertyName is nameof(PrinterStatusWidget.State) or nameof(PrinterStatusWidget.IsConnectorAvailable))
         {
             ApplyFilter();
         }
@@ -556,6 +701,6 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     {
         _logger.LogInformation("Refreshing printers triggered");
         // An explicit refresh starts every card over, so each printer is asked for its state again.
-        return LoadSerialized(startOver: true, cancellationToken);
+        return LoadSerialized(startOver: true, sorts: true, cancellationToken);
     }
 }

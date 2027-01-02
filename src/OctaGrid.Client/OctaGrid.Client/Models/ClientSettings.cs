@@ -30,6 +30,10 @@ public sealed record ClientSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public DashboardViewKind? DashboardView { get; init; }
 
+    /// <summary>The order of the dashboard's cards.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public DashboardSortOrder DashboardSort { get; init; }
+
     /// <summary>How much each printer shows in the Places view. Null until the user chooses: it follows the number of printers.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public PlaceTileSize? PlaceTileSize { get; init; }

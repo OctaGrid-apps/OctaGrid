@@ -7,6 +7,7 @@
     xmlns:designtime="using:OctaGrid.Client.DesignTime"
     xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:OctaGrid.Client.Models"
     xmlns:services="using:OctaGrid.Client.Services"
     xmlns:vm="using:OctaGrid.Client.ViewModels"
     controls:NavigationRail.Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Dashboard20Regular}}"
@@ -55,6 +56,39 @@
                         <Panel IsVisible="{Binding CanFilter}">
                             <controls:AttentionButton DataContext="{Binding Attention}" IsVisible="{Binding IsHidden}" />
                         </Panel>
+                        <Button
+                            x:Name="SortButton"
+                            AutomationProperties.Name="Sort printers"
+                            Classes="icon"
+                            IsVisible="{Binding CanSort}"
+                            ToolTip.Tip="Sort printers">
+                            <iconify:IconifyPathIcon Margin="8,0" Icon="{x:Static iconify:Fluent.ArrowSort20Regular}" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem
+                                        Command="{Binding SortByCommand}"
+                                        CommandParameter="{x:Static models:DashboardSortOrder.Name}"
+                                        GroupName="Sort"
+                                        Header="Name"
+                                        IsChecked="{Binding IsSortedByName, Mode=OneWay}"
+                                        ToggleType="Radio" />
+                                    <MenuItem
+                                        Command="{Binding SortByCommand}"
+                                        CommandParameter="{x:Static models:DashboardSortOrder.NeedsAttention}"
+                                        GroupName="Sort"
+                                        Header="Needs attention first"
+                                        IsChecked="{Binding IsSortedByAttention, Mode=OneWay}"
+                                        ToggleType="Radio" />
+                                    <MenuItem
+                                        Command="{Binding SortByCommand}"
+                                        CommandParameter="{x:Static models:DashboardSortOrder.TimeLeft}"
+                                        GroupName="Sort"
+                                        Header="Finished, then least time left"
+                                        IsChecked="{Binding IsSortedByTimeLeft, Mode=OneWay}"
+                                        ToggleType="Radio" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
                         <Panel IsVisible="{Binding IsPlacesVisible}">
                             <Button
                                 x:Name="PlacesMenuButton"
@@ -246,22 +280,27 @@
                 </controls:EmptyState>
 
                 <ScrollViewer
+                    x:Name="CardsScroll"
                     Grid.Row="2"
                     Margin="{DynamicResource Margin.ScrollGutter}"
                     Padding="{DynamicResource Padding.ScrollGutter}"
                     IsVisible="{Binding IsCardsView}">
-                    <ItemsControl HorizontalAlignment="Center" ItemsSource="{Binding Cards}">
+                    <ItemsControl
+                        x:Name="CardsList"
+                        HorizontalAlignment="Center"
+                        ItemsSource="{Binding Cards}"
+                        KeyboardNavigation.TabNavigation="Local">
                         <ItemsControl.Styles>
                             <Style x:DataType="vm:PrinterDashboardCardViewModel" Selector="ItemsControl &gt; ContentPresenter">
                                 <Setter Property="IsVisible" Value="{Binding MatchesFilter}" />
+                                <Setter Property="controls:SortedWrapPanel.Order" Value="{Binding SortIndex}" />
+                                <Setter Property="TabIndex" Value="{Binding SortIndex}" />
+                                <Setter Property="KeyboardNavigation.TabNavigation" Value="Local" />
                             </Style>
                         </ItemsControl.Styles>
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <WrapPanel
-                                    ItemSpacing="{DynamicResource Gap.CardGrid}"
-                                    LineSpacing="{DynamicResource Gap.CardGrid}"
-                                    Orientation="Horizontal" />
+                                <controls:SortedWrapPanel Spacing="{DynamicResource Gap.CardGrid}" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
