@@ -56,6 +56,12 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
     /// <summary>The address of the live view the printer reports, or "disable".</summary>
     public string LiveView { get; init; } = "disable";
 
+    /// <summary>
+    /// Whether the first report leaves out what the printer does and the answer to the first request for the full state
+    /// is lost, so only a repeated request tells.
+    /// </summary>
+    public bool LosesFirstFullState { get; init; }
+
     /// <summary>Set once a client that signed in said goodbye.</summary>
     public Task Disconnected => _disconnected.Task;
 
@@ -120,6 +126,7 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
                     return;
                 }
 
+                var fullStateRequests = 0;
                 while (true)
                 {
                     var (type, body) = await ReadPacketAsync(tls);
@@ -146,7 +153,20 @@ internal sealed class FakeBambuPrinter : IAsyncDisposable
                                 await tls.WriteAsync(Report($$$"""{"info":{"command":"get_version","module":[{"name":"ota","product_name":"{{{model}}}"}]}}"""), _stop.Token);
                             }
 
+                            if (LosesFirstFullState)
+                            {
+                                await tls.WriteAsync(Report("""{"print":{"bed_temper":30.0,"lights_report":[]}}"""), _stop.Token);
+                                break;
+                            }
+
                             await tls.WriteAsync(Report($$$$"""{"print":{"gcode_state":"IDLE","lights_report":[],"ipcam":{"rtsp_url":"{{{{LiveView}}}}"}}}"""), _stop.Token);
+                            break;
+                        case 3 when LosesFirstFullState && Encoding.UTF8.GetString(body).Contains("pushall", StringComparison.Ordinal):
+                            if (++fullStateRequests > 1)
+                            {
+                                await tls.WriteAsync(Report("""{"print":{"gcode_state":"RUNNING","lights_report":[]}}"""), _stop.Token);
+                            }
+
                             break;
                         case 12:
                             await tls.WriteAsync(new byte[] { 0xD0, 0 }, _stop.Token);

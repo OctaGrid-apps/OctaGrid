@@ -51,8 +51,9 @@ public enum UniversalPrinterState
     Failed = 8,
 
     /// <summary>
-    /// The host is making its first connection to the printer, and nothing is known about it yet. A connector that
-    /// tried and failed reports <see cref="Offline"/> instead, so this never hides a printer that cannot be reached.
+    /// The host is making its first connection to the printer, and nothing is known about it yet. A connector also
+    /// reports it while it is connected but the printer has not said what it is doing. One that tried and failed
+    /// reports <see cref="Offline"/> instead, so this never hides a printer that cannot be reached.
     /// </summary>
     [Display(Name = "Connecting", Description = "Connecting to the printer; its state is not known yet")]
     Connecting = 9
