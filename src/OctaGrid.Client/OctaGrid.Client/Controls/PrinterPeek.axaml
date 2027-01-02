@@ -1,0 +1,25 @@
+<UserControl
+    x:Class="OctaGrid.Client.Controls.PrinterPeek"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:PlacesViewModel">
+    <!--  The card's own background lets the page through, so it gets an opaque one below it.  -->
+    <Border
+        x:Name="Surface"
+        HorizontalAlignment="Left"
+        VerticalAlignment="Top"
+        AutomationProperties.AccessibilityView="Content"
+        AutomationProperties.ControlTypeOverride="Group"
+        AutomationProperties.Name="{Binding OpenCard.Item.Name, FallbackValue=''}"
+        Background="{DynamicResource OverlayDialogBackground}"
+        BoxShadow="0 8 24 0 #40000000"
+        CornerRadius="{DynamicResource RadiusXl}"
+        Focusable="True"
+        IsVisible="False"
+        KeyboardNavigation.TabNavigation="Cycle">
+        <ScrollViewer>
+            <ContentControl Content="{Binding OpenCard}" />
+        </ScrollViewer>
+    </Border>
+</UserControl>

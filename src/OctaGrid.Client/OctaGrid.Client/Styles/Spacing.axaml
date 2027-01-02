@@ -64,6 +64,12 @@ Merge into App.axaml:
     <x:Double x:Key="PlaceTile.CompactHeight">104</x:Double>
     <x:Double x:Key="PlaceTile.ComfortableWidth">192</x:Double>
     <x:Double x:Key="PlaceTile.ComfortableHeight">196</x:Double>
+    <!--  The dashboard's "Needs attention" strip: a printer in it, the strip, and the list of all of them  -->
+    <x:Double x:Key="Width.AttentionButton">72</x:Double>
+    <!--  an icon and a count of three digits  -->
+    <x:Double x:Key="Width.AttentionItem">208</x:Double>
+    <x:Double x:Key="Height.AttentionStrip">88</x:Double>
+    <x:Double x:Key="Height.AttentionList">400</x:Double>
     <!--  touch-first / primary CTAs  -->
 
     <!--
@@ -149,6 +155,10 @@ Merge into App.axaml:
     <!--  Space2 / Space0_5 · status pills  -->
     <Thickness x:Key="Padding.ScrollGutter">0,0,12,0</Thickness>
     <!--  Space3 right · room for the scroll bar, so it does not cover the content of a ScrollViewer  -->
+    <Thickness x:Key="Margin.ScrollGutter">0,0,-12,0</Thickness>
+    <!--  with Padding.ScrollGutter, puts the scroll bar beside the content's edge, which stays in line with the rest  -->
+    <Thickness x:Key="Margin.StatusFilters">-2.5,0,0,0</Thickness>
+    <!--  the selection ring around a status badge (1.5 and 1 of padding), so the badge itself starts at the edge  -->
     <x:Double x:Key="Size.Swatch">20</x:Double>
     <!--  Space5 · a colour swatch, as big as an icon  -->
     <Thickness x:Key="Padding.SwatchRing">2</Thickness>

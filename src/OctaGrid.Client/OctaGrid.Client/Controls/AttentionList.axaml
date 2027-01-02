@@ -1,0 +1,31 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.AttentionList"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:AttentionViewModel">
+    <ScrollViewer
+        MaxHeight="{DynamicResource Height.AttentionList}"
+        Margin="{DynamicResource Margin.ScrollGutter}"
+        Padding="{DynamicResource Padding.ScrollGutter}">
+        <Panel>
+            <TextBlock
+                Classes="secondary"
+                IsVisible="{Binding !Count}"
+                Text="{Binding Title}" />
+            <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AttentionItemViewModel">
+                        <controls:AttentionItem />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="{DynamicResource Gap.Inline}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </Panel>
+    </ScrollViewer>
+</UserControl>

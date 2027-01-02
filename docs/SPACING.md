@@ -65,6 +65,8 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Padding.IconButton` | 4 | "⋮" more-options button |
 | `Padding.DividedSection` | 0,12,0,0 | a section under a top hairline |
 | `Padding.ScrollGutter` | 0,0,12,0 | `ScrollViewer.Padding`, so the scroll bar does not cover the content (dialog bodies) |
+| `Margin.ScrollGutter` | 0,0,-12,0 | `ScrollViewer.Margin`, together with `Padding.ScrollGutter`: the scroll bar sits in the page margin and the content still ends at the page's edge (dashboard) |
+| `Margin.StatusFilters` | -2.5,0,0,0 | the dashboard's status badges: their selection ring starts left of the edge, the badge at it |
 | `Margin.StickyCard` | 32,12,32,0 | the card that floats over the top of a scrolled page (printer page), as wide as the content below it |
 | `Padding.StickyCard` | 16,8 | inside that card: lower than `Padding.Card`, so it covers less of the page |
 | `Margin.RowGap` | 0,8,0,0 | each row after the first of a virtualized list (`ItemsControl.rows-gap-2`): `VirtualizingStackPanel` has no `Spacing`, so this gives the `gap-2` gap |
@@ -74,7 +76,7 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `Width.RowMenu` | 26 | the "⋮" button of a History row, kept free in a row without one |
 | `Width.SeverityBadge` | 72 | the narrowest the severity column of the events list gets; each row makes it as wide as the widest severity, as its rows must not share widths either |
 | `Padding.Tile` | 12 | stat tiles inside a card (temperatures) |
-| `Padding.PlaceTile` | 10,8 | a printer in the Places view |
+| `Padding.PlaceTile` | 10,8 | a printer in the Places view or the "Needs attention" strip |
 | `Padding.Badge` | 8,2 | status pills |
 | `Margin.DialogInset` | 24 | space between an overlay dialog and the window edge |
 | `Margin.ToastTitle` | 44,0,48,0 | a toast's title, between the severity icon and the close button that the theme draws in the corners |
@@ -96,6 +98,10 @@ Naming: step × 4 = px (`Space5` = 20). This keeps names stable even if a future
 | `ControlHeightLg` | 44 | touch-first targets |
 | `PlaceTile.Compact*` | 144 × 104 | a printer in the Places view, compact |
 | `PlaceTile.Comfortable*` | 192 × 196 | the same with its picture and temperatures |
+| `Width.AttentionButton` | 72 | the button that lists those printers while the strip is hidden; fixed, so a new count moves nothing |
+| `Width.AttentionItem` | 208 | a printer in the dashboard's "Needs attention" strip |
+| `Height.AttentionStrip` | 88 | the strip, whatever it shows |
+| `Height.AttentionList` | 400 | a longer list of all its printers scrolls |
 
 ## 4. Migration reference: original Printers mock-up
 

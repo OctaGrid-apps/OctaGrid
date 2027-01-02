@@ -233,6 +233,25 @@ public class PrinterStatusWidget : INotifyPropertyChanged
                 OnPropertyChanged(nameof(CanStartPause));
                 OnPropertyChanged(nameof(CanStop));
                 OnPropertyChanged(nameof(StartPauseLabel));
+                OnPropertyChanged(nameof(NeedsAttention));
+            }
+        }
+    }
+
+    /// <summary>The printer waits for someone: it stopped by itself, or reported an error nobody has looked at.</summary>
+    public bool NeedsAttention =>
+        HasUnseenError || (IsStateKnown && State is UniversalPrinterState.Error or UniversalPrinterState.Failed or UniversalPrinterState.Paused);
+
+    /// <summary>What the worst warning or error that the printer reports now says, seen or not; null when there is none.</summary>
+    public string? Problem
+    {
+        get;
+        private set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged(nameof(Problem));
             }
         }
     }
@@ -248,6 +267,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
     {
         var before = _reported;
         _reported = conditions;
+        Problem = conditions.Where(c => c.Severity >= PrinterSeverity.Warning).MaxBy(c => c.Severity)?.Message;
         RefreshUnseen();
 
         if (conditions.Any(c => IsUnseen(c) && !before.Contains(c)))
@@ -271,6 +291,7 @@ public class PrinterStatusWidget : INotifyPropertyChanged
                 OnPropertyChanged(nameof(UnseenSeverity));
                 OnPropertyChanged(nameof(HasUnseenError));
                 OnPropertyChanged(nameof(HasUnseenWarning));
+                OnPropertyChanged(nameof(NeedsAttention));
                 OnPropertyChanged(nameof(EventsLabel));
                 OnPropertyChanged(nameof(ShowEventsLabel));
             }

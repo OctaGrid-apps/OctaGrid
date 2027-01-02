@@ -17,6 +17,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 
 - **Multi-Printer Dashboard**: Monitor multiple printers simultaneously with real-time temperature graphs, progress bars, and print statuses.
 - **Places**: Arrange the printers on the dashboard the way they stand on your racks, tables and floor, and find one by its name or position.
+- **Needs Attention**: See at a glance which printers failed, paused or reported a new error, where they stand and why.
 - **Local-First Architecture**: Runs fully locally with an embedded in-process agent and SQLite database—no cloud connection required.
 - **Pinned Actions**: Pin a printer's actions (a light, a macro, your own G-code) on its page and put them in order; the first four are buttons on its dashboard card. The chamber light of a Bambu Lab printer is pinned from the start.
 - **Motion**: Home a printer and move X, Y and Z from its page while no job is running.

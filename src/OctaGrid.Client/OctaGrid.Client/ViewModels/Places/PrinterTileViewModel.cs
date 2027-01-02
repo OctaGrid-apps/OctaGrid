@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
@@ -34,10 +33,7 @@ public partial class PrinterTileViewModel : ViewModelBase
     /// <summary>It is printing, so there is progress to show.</summary>
     public bool HasJob => Item is { IsPrinting: true } or { IsPaused: true };
 
-    /// <summary>The printer waits for someone: it stopped by itself, or reported an error nobody has looked at.</summary>
-    public bool NeedsAttention =>
-        Item is { } item
-        && (item.HasUnseenError || (item.IsStateKnown && item.State is UniversalPrinterState.Error or UniversalPrinterState.Failed or UniversalPrinterState.Paused));
+    public bool NeedsAttention => Item is { NeedsAttention: true };
 
     /// <summary>The printer does not match the dashboard's filters.</summary>
     [ObservableProperty]
@@ -91,10 +87,11 @@ public partial class PrinterTileViewModel : ViewModelBase
         switch (e.PropertyName)
         {
             case nameof(PrinterStatusWidget.DisplayState):
-            case nameof(PrinterStatusWidget.HasUnseenError):
                 OnPropertyChanged(nameof(HasJob));
-                OnPropertyChanged(nameof(NeedsAttention));
                 OnPropertyChanged(nameof(Description));
+                break;
+            case nameof(PrinterStatusWidget.NeedsAttention):
+                OnPropertyChanged(nameof(NeedsAttention));
                 break;
             case nameof(PrinterStatusWidget.Progress):
             case nameof(PrinterStatusWidget.IsConnectorAvailable):

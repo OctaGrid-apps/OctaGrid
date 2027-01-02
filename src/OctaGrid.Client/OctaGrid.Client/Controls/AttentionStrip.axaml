@@ -1,0 +1,62 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.AttentionStrip"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:AttentionViewModel">
+    <Border
+        Height="{DynamicResource Height.AttentionStrip}"
+        Background="{DynamicResource TileBackground}"
+        Classes="tile">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.CardContent}">
+            <!--  The button is under the title and not beside the printers, or it would take the room of one it counts.  -->
+            <StackPanel VerticalAlignment="Center" Classes="gap-1">
+                <TextBlock
+                    AutomationProperties.LiveSetting="Polite"
+                    Classes="lead"
+                    Text="{Binding Title}" />
+                <Button
+                    x:Name="ShowAllButton"
+                    Classes="small"
+                    Content="{Binding ShowAllLabel}"
+                    IsVisible="{Binding HasMore}">
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedLeft">
+                            <controls:AttentionList x:DataType="vm:AttentionViewModel" Button.Click="OnListClick" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+            <Panel
+                x:Name="Row"
+                Grid.Column="1"
+                ClipToBounds="True">
+                <ItemsControl VerticalAlignment="Center" ItemsSource="{Binding Shown}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AttentionItemViewModel">
+                            <controls:AttentionItem />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Classes="inline" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Panel>
+            <Button
+                x:Name="HideButton"
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Hide this panel"
+                Classes="icon"
+                Click="OnHideClick"
+                Command="{Binding HideStripCommand}"
+                ToolTip.Tip="Hide this panel. A button at the top of the page lists these printers instead.">
+                <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.PanelBottomContract20Regular}" />
+            </Button>
+        </Grid>
+    </Border>
+</UserControl>

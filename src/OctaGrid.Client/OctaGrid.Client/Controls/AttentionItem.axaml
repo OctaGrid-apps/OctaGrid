@@ -1,0 +1,30 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.AttentionItem"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:AttentionItemViewModel">
+    <Button
+        Width="{DynamicResource Width.AttentionItem}"
+        Padding="{DynamicResource Padding.PlaceTile}"
+        HorizontalContentAlignment="Stretch"
+        AutomationProperties.Name="{Binding Description}"
+        Command="{Binding Card.OpenPageCommand}"
+        ToolTip.Tip="{Binding Description}">
+        <StackPanel Classes="gap-1">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Classes="lead"
+                    Text="{Binding Item.Name}"
+                    TextTrimming="CharacterEllipsis" />
+                <controls:PrinterStateBadge Grid.Column="1" State="{Binding Item.DisplayState}" />
+            </Grid>
+            <TextBlock
+                Classes="caption secondary"
+                Text="{Binding Details}"
+                TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+    </Button>
+</UserControl>

@@ -50,6 +50,10 @@ public partial class PlacePositionViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsPicked { get; set; }
 
+    /// <summary>The card of its printer is open beside it.</summary>
+    [ObservableProperty]
+    public partial bool IsOpen { get; set; }
+
     /// <summary>What a screen reader says before the printer's own description.</summary>
     public string AccessibleName => IsEmpty ? $"{_spokenAddress}, empty" : _spokenAddress;
 

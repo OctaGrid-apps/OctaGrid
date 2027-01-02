@@ -14,6 +14,7 @@
         Classes="position"
         Classes.attention="{Binding Tile.NeedsAttention, FallbackValue=False}"
         Classes.comfortable="{Binding !Owner.IsCompact}"
+        Classes.open="{Binding IsOpen}"
         Classes.picked="{Binding IsPicked}"
         Command="{Binding ActivateCommand}">
         <ContentControl

@@ -1,0 +1,51 @@
+<UserControl
+    x:Class="OctaGrid.Client.Controls.AttentionButton"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:AttentionViewModel">
+    <!--  A fixed width, so a new count does not move the search box.  -->
+    <Button
+        x:Name="ShowButton"
+        Width="{DynamicResource Width.AttentionButton}"
+        HorizontalContentAlignment="Center"
+        AutomationProperties.LiveSetting="Polite"
+        AutomationProperties.Name="{Binding Title}"
+        Classes="icon"
+        Classes.waiting="{Binding !!Count}"
+        ToolTip.Tip="{Binding Title}">
+        <Button.Styles>
+            <Style Selector="Button.waiting">
+                <Setter Property="Foreground" Value="{DynamicResource State.Error.Foreground}" />
+            </Style>
+        </Button.Styles>
+        <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel x:DataType="vm:AttentionViewModel" Classes="card-content">
+                    <controls:AttentionList Button.Click="OnListClick" />
+                    <Button
+                        x:Name="ShowAsPanelButton"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        AutomationProperties.Name="Show as a panel"
+                        Click="OnShowAsPanelClick"
+                        Command="{Binding ShowStripCommand}">
+                        <StackPanel Classes="inline">
+                            <iconify:IconifyPathIcon Width="16" Icon="{x:Static iconify:Fluent.PanelBottomExpand20Regular}" />
+                            <TextBlock VerticalAlignment="Center" Text="Show as a panel" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Flyout>
+        </Button.Flyout>
+        <StackPanel Classes="inline">
+            <iconify:IconifyPathIcon Icon="{x:Static iconify:Fluent.Alert20Regular}" />
+            <TextBlock
+                VerticalAlignment="Center"
+                IsVisible="{Binding !!Count}"
+                Text="{Binding Count}" />
+        </StackPanel>
+    </Button>
+</UserControl>

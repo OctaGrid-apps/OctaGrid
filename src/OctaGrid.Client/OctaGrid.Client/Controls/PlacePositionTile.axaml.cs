@@ -19,6 +19,16 @@ public partial class PlacePositionTile : UserControl
 
     internal void FocusButton() => PositionButton.Focus();
 
+    /// <summary>Takes the focus where it is: a scroll view would otherwise scroll to it.</summary>
+    internal void FocusButtonInPlace()
+    {
+        AddHandler(RequestBringIntoViewEvent, StayInPlace);
+        PositionButton.Focus();
+        RemoveHandler(RequestBringIntoViewEvent, StayInPlace);
+    }
+
+    private static void StayInPlace(object? sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
+
     private void OnEffectiveViewportChanged(object? sender, EffectiveViewportChangedEventArgs e)
     {
         if (e.EffectiveViewport.Intersects(new Rect(Bounds.Size)))
