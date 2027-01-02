@@ -22,7 +22,7 @@ public class PrinterTemperatureViewModelTests
     private readonly PrinterPageTabsTests.RecordingNotifications _notifications = new();
 
     private PrinterTemperatureViewModel Create(UniversalPrinterState state = UniversalPrinterState.Idle) =>
-        new(Guid.NewGuid(), true, _commands, NullLogger.Instance, _notifications) { State = state };
+        new(Guid.NewGuid(), true, _commands, NullLogger<PrinterTemperatureViewModel>.Instance, _notifications) { State = state };
 
     private static TemperatureTileViewModel Tile(double? target = null, int? max = 300, string id = "nozzle")
     {
@@ -213,6 +213,24 @@ public class PrinterTemperatureViewModelTests
             Assert.Equal("215", temperature.Input);
             Assert.Empty(_notifications.Errors);
         }
+    }
+
+    [Fact]
+    public async Task A_target_the_printer_did_not_confirm_is_not_called_unset_once_the_flyout_is_closed()
+    {
+        var answer = new TaskCompletionSource();
+        _commands.TemperatureAnswer = answer.Task;
+        var temperature = Create();
+        temperature.Edit(Tile());
+        temperature.Input = "215";
+        var running = temperature.SetCommand.ExecuteAsync(null);
+        temperature.Close();
+
+        answer.SetException(new UnconfirmedCommandException("Check the printer."));
+        await running;
+
+        Assert.Equal([("Hotend temperature was not confirmed", "Check the printer.")], _notifications.Warnings);
+        Assert.Empty(_notifications.Errors);
     }
 
     [Fact]

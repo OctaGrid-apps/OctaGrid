@@ -141,7 +141,7 @@ public class PrinterOrchestrator : IAsyncDisposable
                     throw new ActionUnavailableException("The printer is changing filament.");
                 }
 
-                if (Array.Find(_temperatures, t => t?.Id == sensorId)?.MaxTarget is not { } max)
+                if (Array.Find(_temperatures, t => t?.Id == sensorId)?.MaxTarget is not (> 0 and <= TemperatureRules.MaxCelsius and var max))
                 {
                     throw new ValidationException("sensorId", "This temperature cannot be set.");
                 }

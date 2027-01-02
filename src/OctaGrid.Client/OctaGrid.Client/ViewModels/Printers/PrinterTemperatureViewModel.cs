@@ -13,7 +13,7 @@ namespace OctaGrid.Client.ViewModels;
 /// <summary>Setting the target of one heater at a time, in the flyout of its tile on the printer page.</summary>
 public partial class PrinterTemperatureViewModel : ViewModelBase
 {
-    private readonly ILogger _logger;
+    private readonly ILogger<PrinterTemperatureViewModel> _logger;
     private readonly INotificationService? _notifications;
     private readonly IPrinterCommandsClient _printerCommands;
     private readonly Guid _printerId;
@@ -22,7 +22,8 @@ public partial class PrinterTemperatureViewModel : ViewModelBase
     private int _edit;
 
     public PrinterTemperatureViewModel(
-        Guid printerId, bool isSupported, IPrinterCommandsClient printerCommands, ILogger logger, INotificationService? notifications = null)
+        Guid printerId, bool isSupported, IPrinterCommandsClient printerCommands,
+        ILogger<PrinterTemperatureViewModel> logger, INotificationService? notifications = null)
     {
         _printerId = printerId;
         IsSupported = isSupported;
@@ -157,6 +158,10 @@ public partial class PrinterTemperatureViewModel : ViewModelBase
         catch (OperationCanceledException)
         {
             _logger.LogDebug("Setting a temperature of printer {PrinterId} was cancelled", _printerId);
+        }
+        catch (UnconfirmedCommandException ex) when (_edit != edit)
+        {
+            _notifications?.ShowWarning($"{tile.Label} temperature was not confirmed", ex.Message);
         }
         catch (AppException ex)
         {

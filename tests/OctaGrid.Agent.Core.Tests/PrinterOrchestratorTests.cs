@@ -142,6 +142,7 @@ public class PrinterOrchestratorTests
     [InlineData("fixed", 60)]
     [InlineData("nozzle", -1)]
     [InlineData("nozzle", 301)]
+    [InlineData("unclean", 300)]
     [InlineData("unclean", 501)]
     public async Task A_target_the_heater_cannot_take_never_reaches_the_session(string sensorId, int celsius)
     {
