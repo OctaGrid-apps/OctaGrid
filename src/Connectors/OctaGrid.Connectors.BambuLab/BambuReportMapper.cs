@@ -15,6 +15,9 @@ namespace OctaGrid.Connectors.BambuLab;
 /// </summary>
 internal sealed class BambuReportMapper
 {
+    // The threshold Bambu Studio applies before it moves filament by hand.
+    private const int MinExtrudeTemperature = 170;
+
     private readonly BambuAmsTracker _ams = new();
     private readonly BambuExtruders _extruders = new();
     private readonly Heater _bed = new(TemperatureSensorIds.Bed, TemperatureRole.Bed, "bed_temper", "bed_target_temper");
@@ -27,6 +30,7 @@ internal sealed class BambuReportMapper
     private IReadOnlyList<FilamentUnit> _filamentUnits = [];
     private string? _gcodeFile;
     private string? _gcodeState;
+    private bool _hasExtrusionCommand;
     private bool _isChangingFilament;
     private int? _layer;
     private int? _remainingMinutes;
@@ -191,6 +195,15 @@ internal sealed class BambuReportMapper
             HasBedCommand = (bits & (1UL << 39)) != 0;
         }
 
+        // Bambu Studio sends set_extrusion_length only to printers that report these four fields and G-code to the others.
+        // No recording of that G-code exists, so extrusion stays unavailable there.
+        if (!_hasExtrusionCommand && print.TryGetProperty("cfg", out _) && print.TryGetProperty("fun", out _)
+            && print.TryGetProperty("aux", out _) && print.TryGetProperty("stat", out _))
+        {
+            _hasExtrusionCommand = true;
+            changed = true;
+        }
+
         var stateReported = false;
         if (TryGetString(print, "gcode_state", out var gcodeState))
         {
@@ -255,6 +268,7 @@ internal sealed class BambuReportMapper
     public PrinterTelemetry Snapshot()
     {
         var max = ProductName is null ? null : BambuModel.MaxTemperatures(ProductName);
+        int? minExtrude = _hasExtrusionCommand && !_extruders.IsSwitching ? MinExtrudeTemperature : null;
         return _telemetry with
         {
             PrintStatus = _telemetry.PrintStatus with { },
@@ -263,8 +277,8 @@ internal sealed class BambuReportMapper
             IsChangingFilament = _isChangingFilament,
             Tools = _extruders.HasSeveral ? _extruders.Tools() : [],
             Temperatures = _extruders.HasSeveral
-                ? [.. _extruders.Sensors(max?.Nozzle), .. _bed.Sensors(max?.Bed)]
-                : [.. _nozzle.Sensors(max?.Nozzle), .. _bed.Sensors(max?.Bed)]
+                ? [.. _extruders.Sensors(max?.Nozzle, minExtrude), .. _bed.Sensors(max?.Bed)]
+                : [.. _nozzle.Sensors(max?.Nozzle, minExtrude), .. _bed.Sensors(max?.Bed)]
         };
     }
 
@@ -366,7 +380,9 @@ internal sealed class BambuReportMapper
         }
 
         /// <summary>Empty until the printer reported the heater.</summary>
-        public IReadOnlyList<TemperatureSensor> Sensors(int? maxTarget) =>
-            _reported ? [new TemperatureSensor(_id, _role, _current) { Target = _target, MaxTarget = maxTarget }] : [];
+        public IReadOnlyList<TemperatureSensor> Sensors(int? maxTarget, int? minExtrude = null) =>
+            _reported
+                ? [new TemperatureSensor(_id, _role, _current) { Target = _target, MaxTarget = maxTarget, MinExtrudeTemperature = minExtrude }]
+                : [];
     }
 }

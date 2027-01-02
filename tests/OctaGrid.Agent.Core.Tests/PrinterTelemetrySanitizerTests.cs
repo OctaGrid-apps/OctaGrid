@@ -147,6 +147,21 @@ public class PrinterTelemetrySanitizerTests
     }
 
     [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, 0)]
+    [InlineData(500, 500)]
+    [InlineData(501, null)]
+    public void A_lowest_extrusion_temperature_outside_0_to_500_is_cleared(int reported, int? kept)
+    {
+        var sensor = Assert.Single(new PrinterTelemetrySanitizer().Sanitize(new PrinterTelemetry(Printer)
+        {
+            Temperatures = [Sensor("nozzle") with { MinExtrudeTemperature = reported }]
+        }).Temperatures);
+
+        Assert.Equal(kept, sensor.MinExtrudeTemperature);
+    }
+
+    [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]

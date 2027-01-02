@@ -64,6 +64,7 @@ internal static class AgentMessageSamples
         new HomePrinterRequest(PrinterId),
         new MovePrinterRequest(PrinterId, MotionAxis.Z, -0.1),
         new SetTemperatureRequest(PrinterId, "extruder1", 220),
+        new ExtrudeFilamentRequest(PrinterId, "extruder1", -10),
         new PausePrintRequest(PrinterId),
         new ResumePrintRequest(PrinterId),
         new StopPrintRequest(PrinterId),

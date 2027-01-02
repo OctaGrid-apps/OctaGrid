@@ -34,6 +34,10 @@ public static class MainTemperatures
 
         return [.. nozzles, .. bed is null ? [] : new[] { new MainTemperature(bed, SensorLabels.For(bed, tool: null), false) }];
     }
+
+    /// <summary>Finds the <see cref="ExtrusionRules.ActiveNozzle" /> in the <paramref name="temperatures" /> that <see cref="Of" /> returned.</summary>
+    public static MainTemperature? ActiveNozzle(PrinterTelemetry telemetry, IReadOnlyList<MainTemperature> temperatures) =>
+        ExtrusionRules.ActiveNozzle(telemetry) is { } nozzle ? temperatures.FirstOrDefault(t => t.Sensor.Id == nozzle.Id) : null;
 }
 
 /// <summary>What the app calls a sensor, the same in the chart and on the tiles.</summary>

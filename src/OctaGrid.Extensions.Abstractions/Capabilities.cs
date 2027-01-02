@@ -272,6 +272,33 @@ public interface ITemperatureControl
 }
 
 /// <summary>
+/// Optional capability: extrude and retract filament by hand. Declare <see cref="ConnectorCapabilities.Extrusion"/> and
+/// report <see cref="TemperatureSensor.MinExtrudeTemperature"/> for every nozzle that supports it. The host calls it only
+/// for the <see cref="ExtrusionRules.ActiveNozzle"/>, when <see cref="ExtrusionRules.CanExtrudeIn"/> accepts the printer's
+/// state and <see cref="ExtrusionRules.IsHotEnough"/> accepts the nozzle. It does not call it while
+/// <see cref="PrinterTelemetry.IsChangingFilament"/> is set or an earlier call to it or to <see cref="IMotionControl"/> is
+/// still running.
+/// </summary>
+public interface IExtrusionControl
+{
+    /// <summary>
+    /// Moves filament and returns when the printer has accepted the command. Send one command that preserves the printer's
+    /// extrusion mode, and do not repeat it when the printer may already have accepted it. Do not wait for a lock that is
+    /// held while calling <see cref="ITelemetrySink.Send"/>: the host serializes the two calls, so this would deadlock.
+    /// </summary>
+    /// <param name="sensorId">The <see cref="TemperatureSensor.Id"/> of the active nozzle in the last snapshot.</param>
+    /// <param name="distanceMm">
+    /// The length in millimetres that <see cref="ExtrusionRules.IsAllowed"/> accepts; negative to retract.
+    /// </param>
+    /// <param name="cancellationToken">Stops waiting for the printer.</param>
+    /// <exception cref="Models.Exceptions.NotFoundException">The printer is not connected.</exception>
+    /// <exception cref="Models.Exceptions.ActionUnavailableException">The nozzle is no longer the active one.</exception>
+    /// <exception cref="Models.Exceptions.ValidationException">The printer refused; the message is for the user.</exception>
+    /// <exception cref="Models.Exceptions.UnconfirmedCommandException">The printer may or may not have taken it.</exception>
+    Task ExtrudeAsync(string sensorId, int distanceMm, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional capability: show the printer's camera as a series of JPEG pictures. Declare
 /// <see cref="ConnectorCapabilities.Camera"/>.
 /// </summary>

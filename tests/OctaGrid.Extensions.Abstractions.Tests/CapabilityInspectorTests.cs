@@ -156,6 +156,15 @@ public class CapabilityInspectorTests
         public Task SetTemperatureAsync(string sensorId, int celsius, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
+    [Fact]
+    public void Detects_extrusion_control() =>
+        Assert.Equal(ConnectorCapabilities.Extrusion, CapabilityInspector.Detect(new ExtrusionSession()));
+
+    private sealed class ExtrusionSession : BareSession, IExtrusionControl
+    {
+        public Task ExtrudeAsync(string sensorId, int distanceMm, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     private sealed class CameraSession : BareSession, ICameraSource
     {
         public Task<PrinterCamera?> GetCameraAsync(CancellationToken cancellationToken) => Task.FromResult<PrinterCamera?>(null);

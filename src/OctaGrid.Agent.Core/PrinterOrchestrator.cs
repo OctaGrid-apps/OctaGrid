@@ -49,6 +49,7 @@ public class PrinterOrchestrator : IAsyncDisposable
         public bool Retiring { get; set; }
 
         private readonly Lock _handoff = new();
+        private TemperatureSensor? _activeNozzle;
         private volatile bool _abandoned;
         private bool _changingFilament;
         private volatile bool _moving;
@@ -76,6 +77,7 @@ public class PrinterOrchestrator : IAsyncDisposable
 
                 // Not cleaned yet: a connector may send null for the list or an entry, or change its list later.
                 _temperatures = [.. telemetry.Temperatures ?? []];
+                _activeNozzle = ExtrusionRules.ActiveNozzle(telemetry);
             }
         }
 
@@ -89,16 +91,46 @@ public class PrinterOrchestrator : IAsyncDisposable
             }
         }
 
-        // Takes one motion command at a time, whoever asks, so that moves cannot queue up behind a slow one.
-        public async Task SubmitMotion(Func<Task> send)
-        {
-            Task sent;
-            lock (_handoff)
+        public Task SubmitMotion(Func<Task> send) =>
+            SubmitMovement(send, () =>
             {
                 if (!MotionRules.CanMoveIn(Current))
                 {
                     throw new ActionUnavailableException($"The printer cannot be moved now: it is {Current}.");
                 }
+            });
+
+        public Task SubmitExtrusion(string sensorId, Func<Task> send) =>
+            SubmitMovement(send, () =>
+            {
+                if (!ExtrusionRules.CanExtrudeIn(Current))
+                {
+                    throw new ActionUnavailableException($"Filament cannot be moved now: the printer is {Current}.");
+                }
+
+                if (_activeNozzle is not { } nozzle || nozzle.Id != sensorId)
+                {
+                    throw new ActionUnavailableException("This nozzle is not the active one.");
+                }
+
+                if (ExtrusionRules.RequiredTemperature(nozzle) is null)
+                {
+                    throw new ValidationException("sensorId", "This nozzle cannot extrude by hand.");
+                }
+
+                if (!ExtrusionRules.IsHotEnough(nozzle))
+                {
+                    throw new ActionUnavailableException("The nozzle is not hot enough.");
+                }
+            });
+
+        // Accepts one axis or filament command at a time from any user, so that commands cannot queue behind a slow one.
+        private async Task SubmitMovement(Func<Task> send, Action validate)
+        {
+            Task sent;
+            lock (_handoff)
+            {
+                validate();
 
                 if (_changingFilament)
                 {
@@ -546,6 +578,30 @@ public class PrinterOrchestrator : IAsyncDisposable
         MotionRules.IsAllowed(axis, distanceMm)
             ? MoveWhenReady(printerId, motion => motion.MoveAsync(axis, distanceMm, cancellationToken))
             : throw new ValidationException("distanceMm", "This move is not allowed.");
+
+    /// <exception cref="NotFoundException">The printer has no running session.</exception>
+    /// <exception cref="ValidationException">
+    /// The length is not allowed, the nozzle cannot extrude, or the printer's connector cannot move filament.
+    /// </exception>
+    /// <exception cref="ActionUnavailableException">
+    /// The printer's state does not allow it now, or the nozzle is not the active one or not hot enough.
+    /// </exception>
+    public async Task ExtrudeFilamentAsync(Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken)
+    {
+        if (!ExtrusionRules.IsAllowed(distanceMm))
+        {
+            throw new ValidationException("distanceMm", "This length is not allowed.");
+        }
+
+        if (!_sessions.TryGetValue(printerId, out var printer))
+        {
+            throw new NotFoundException("The printer is not connected.");
+        }
+
+        var control = printer.Session as IExtrusionControl
+            ?? throw new ValidationException("printerId", "This printer's connector cannot extrude or retract filament.");
+        await printer.State.SubmitExtrusion(sensorId, () => control.ExtrudeAsync(sensorId, distanceMm, cancellationToken));
+    }
 
     private Task MoveWhenReady(Guid printerId, Func<IMotionControl, Task> send)
     {

@@ -172,6 +172,91 @@ public class BambuTemperatureTests
         await Assert.ThrowsAsync<NotFoundException>(() => client.SetTemperatureAsync("bed", 60, Ct));
     }
 
+    // Adds the fields Bambu Studio requires before it sends set_extrusion_length, with values recorded from an H2S.
+    private static string WithNewFormat(string report) =>
+        report.Replace("\"gcode_state\"", "\"cfg\":\"C01857DA90\",\"aux\":\"2000004\",\"stat\":\"1640208070\",\"gcode_state\"", StringComparison.Ordinal)
+            .Replace("{\"cfg\"", "{\"fun\":\"35FF18FFF9CB7\",\"cfg\"", StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("Bambu Lab H2D", H2d, "extruder1", 10, 1)]
+    [InlineData("Bambu Lab H2D", H2d, "extruder0", -10, 0)]
+    [InlineData("Bambu Lab H2S", OneNozzle, "nozzle", -10, 0)]
+    public async Task Filament_is_moved_through_the_nozzle_by_its_number(string model, string report, string sensorId, int distanceMm, int extruder)
+    {
+        var active = report.Replace("\"state\": 274", extruder == 0 ? "\"state\": 2" : "\"state\": 274", StringComparison.Ordinal);
+        await using var printer = Printer(model, WithNewFormat(active));
+        await using var session = new Session(printer);
+        await session.UntilAsync(t => t.Temperatures.Any(s => s.MinExtrudeTemperature == 170));
+
+        await session.Client.ExtrudeAsync(sensorId, distanceMm, Ct);
+
+        var sent = await printer.Commands.ReadAsync(session.Token);
+        Assert.Equal("set_extrusion_length", sent.GetProperty("command").GetString());
+        Assert.Equal(extruder, sent.GetProperty("extruder_index").GetInt32());
+        Assert.Equal(distanceMm, sent.GetProperty("length").GetInt32());
+        Assert.True(Payload.Extrude(distanceMm, extruder).RequiresReply);
+    }
+
+    // The connector can hold a newer report than the one the agent checked.
+    [Fact]
+    public async Task Filament_is_not_moved_through_a_nozzle_that_is_no_longer_active()
+    {
+        await using var printer = Printer("Bambu Lab H2D", WithNewFormat(H2d));
+        await using var session = new Session(printer);
+        await session.UntilAsync(t => t.Temperatures.Any(s => s.MinExtrudeTemperature == 170));
+
+        await Assert.ThrowsAsync<ActionUnavailableException>(() => session.Client.ExtrudeAsync("extruder0", 10, Ct));
+
+        // The next command is the first the printer sees.
+        await session.Client.ExtrudeAsync("extruder1", 10, Ct);
+        Assert.Equal(1, (await printer.Commands.ReadAsync(session.Token)).GetProperty("extruder_index").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_printer_without_the_newer_report_moves_no_filament()
+    {
+        await using var printer = Printer("Bambu Lab P1S", OneNozzle);
+        await using var session = new Session(printer);
+        var report = await session.UntilAsync(t => t.Temperatures.Any(s => s.MaxTarget is not null));
+
+        Assert.All(report.Temperatures, t => Assert.Null(t.MinExtrudeTemperature));
+        await Assert.ThrowsAsync<ValidationException>(() => session.Client.ExtrudeAsync("nozzle", 10, Ct));
+    }
+
+    [Fact]
+    public void Only_the_nozzles_get_a_lowest_extrusion_temperature_and_a_partial_report_keeps_it()
+    {
+        var mapper = new BambuReportMapper(Guid.NewGuid());
+
+        Assert.True(mapper.Apply(JsonElement.Parse(WithNewFormat(H2d))));
+        mapper.Apply(JsonElement.Parse("{\"bed_temper\":30.0}"));
+
+        Assert.Equal([170, 170, null], mapper.Snapshot().Temperatures.Select(t => t.MinExtrudeTemperature));
+    }
+
+    // The agent calls the connector while holding a lock that its telemetry sink also takes.
+    [Fact]
+    public async Task Filament_is_moved_while_the_sink_still_handles_a_report()
+    {
+        using var release = new ManualResetEventSlim();
+        await using var printer = Printer("Bambu Lab H2D", WithNewFormat(H2d));
+        await using var session = new Session(printer, release);
+        try
+        {
+            await session.UntilAsync(t => t.Temperatures.Any(s => s.MaxTarget is not null));
+
+            var extrude = Task.Run(() => session.Client.ExtrudeAsync("extruder1", 10, Ct), Ct);
+
+            Assert.Equal(10, (await printer.Commands.ReadAsync(session.Token)).GetProperty("length").GetInt32());
+            release.Set();
+            await extrude;
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
     private static FakeBambuPrinter Printer(string model, string report) =>
         new(FakeBambuPrinter.CreateCertificate()) { ProductName = model, FirstReport = report.ReplaceLineEndings(" ") };
 

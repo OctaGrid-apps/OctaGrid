@@ -7,3 +7,5 @@ OctaGrid.Extensions.Abstractions.IMotionControl.HomeAsync(System.Threading.Cance
 OctaGrid.Extensions.Abstractions.IMotionControl.MoveAsync(OctaGrid.Extensions.Models.MotionAxis axis, double distanceMm, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 OctaGrid.Extensions.Abstractions.ITemperatureControl
 OctaGrid.Extensions.Abstractions.ITemperatureControl.SetTemperatureAsync(string! sensorId, int celsius, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.IExtrusionControl
+OctaGrid.Extensions.Abstractions.IExtrusionControl.ExtrudeAsync(string! sensorId, int distanceMm, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

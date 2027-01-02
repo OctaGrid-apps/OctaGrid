@@ -182,6 +182,19 @@ public sealed class PrinterCommandsService
         await _link.SendAsync(agentId, new SetTemperatureRequest(printerId, sensorId, celsius), cancellationToken);
     }
 
+    /// <param name="sensorId">The <see cref="TemperatureSensor.Id"/> of the nozzle shown to the user as active.</param>
+    /// <param name="distanceMm">The length in millimetres; negative to retract. The agent checks the nozzle's temperature.</param>
+    public async Task ExtrudeFilament(Guid userId, Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken)
+    {
+        var agentId = await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken);
+        if (!ExtrusionRules.IsAllowed(distanceMm))
+        {
+            throw new ValidationException(nameof(distanceMm), "This length is not allowed.");
+        }
+
+        await _link.SendAsync(agentId, new ExtrudeFilamentRequest(printerId, sensorId, distanceMm), cancellationToken);
+    }
+
     public async Task PausePrint(Guid userId, Guid printerId, CancellationToken cancellationToken) =>
         await _link.SendAsync(await AgentOf(userId, printerId, Permission.ControlPrint, cancellationToken), new PausePrintRequest(printerId), cancellationToken);
 

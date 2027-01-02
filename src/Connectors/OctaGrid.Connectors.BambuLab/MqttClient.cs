@@ -14,6 +14,7 @@ using OctaGrid.Extensions.Abstractions;
 using OctaGrid.Extensions.Models;
 using OctaGrid.PrintFiles;
 using ActionChangedException = OctaGrid.Extensions.Models.Exceptions.ActionChangedException;
+using ActionUnavailableException = OctaGrid.Extensions.Models.Exceptions.ActionUnavailableException;
 using AppException = OctaGrid.Extensions.Models.Exceptions.AppException;
 using CameraUnavailableException = OctaGrid.Extensions.Models.Exceptions.CameraUnavailableException;
 using NotFoundException = OctaGrid.Extensions.Models.Exceptions.NotFoundException;
@@ -23,7 +24,7 @@ using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationExce
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource, IMotionControl, ITemperatureControl
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource, IMotionControl, ITemperatureControl, IExtrusionControl
 {
     private const int DefaultPort = 8883;
 
@@ -595,6 +596,30 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             : SendAsync(
                 Payload.SetNozzleTemperature(celsius, last!.Tools.FirstOrDefault(t => t.Id == heater.ToolId)?.Index),
                 "set the nozzle temperature", cancellationToken);
+    }
+
+    public Task ExtrudeAsync(string sensorId, int distanceMm, CancellationToken cancellationToken)
+    {
+        if (_client is null)
+        {
+            throw new NotFoundException(NotConnectedMessage);
+        }
+
+        // Read without _reportGate, as in SetTemperatureAsync. The report can be newer than the one the agent checked.
+        var last = _lastReport;
+        var nozzle = last is null ? null : ExtrusionRules.ActiveNozzle(last);
+        if (nozzle?.Id != sensorId)
+        {
+            throw new ActionUnavailableException("This nozzle is not the active one.");
+        }
+
+        if (nozzle.MinExtrudeTemperature is null)
+        {
+            throw new ValidationException("sensorId", "This nozzle cannot extrude by hand.");
+        }
+
+        var extruder = last!.Tools.FirstOrDefault(t => t.Id == nozzle.ToolId)?.Index ?? 0;
+        return SendAsync(Payload.Extrude(distanceMm, extruder), distanceMm < 0 ? "retract filament" : "extrude filament", cancellationToken);
     }
 
     public Task PausePrintAsync(CancellationToken cancellationToken) =>

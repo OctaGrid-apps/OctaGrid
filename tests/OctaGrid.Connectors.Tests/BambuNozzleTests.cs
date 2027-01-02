@@ -91,6 +91,35 @@ public class BambuNozzleTests
         Assert.Equal(active, Assert.Single(telemetry.Tools, t => t.IsActive).Id);
     }
 
+    [Theory]
+    [InlineData(new long[] { 8210 }, false)]
+    [InlineData(new long[] { 8210, 8194 }, false)]
+    [InlineData(new long[] { 8210, 8194, 2 }, true)]
+    [InlineData(new long[] { 2, 8450 }, false)]
+    [InlineData(new long[] { 2, 8450, 8690 }, false)]
+    [InlineData(new long[] { 2, 8450, 8690, 8466 }, false)]
+    [InlineData(new long[] { 2, 8450, 8690, 8466, 274 }, true)]
+    // Recorded with the left nozzle active and no switch in progress.
+    [InlineData(new long[] { 0x8112 }, true)]
+    public void No_nozzle_can_extrude_until_a_switch_between_them_ends(long[] states, bool canExtrude)
+    {
+        var mapper = new BambuReportMapper(Guid.NewGuid());
+        mapper.Apply(JsonElement.Parse(H2dHeating));
+        mapper.Apply(JsonElement.Parse("""{ "cfg": "C01857DA90", "fun": "4023FF18FFF9CB7", "aux": "2000004", "stat": "1640208070" }"""));
+
+        foreach (var state in states)
+        {
+            var before = mapper.Snapshot().Temperatures.Select(t => t.MinExtrudeTemperature).ToList();
+            var changed = mapper.Apply(JsonElement.Parse(State(state)));
+            Assert.True(changed || before.SequenceEqual(mapper.Snapshot().Temperatures.Select(t => t.MinExtrudeTemperature)));
+        }
+
+        int? expected = canExtrude ? 170 : null;
+        Assert.Equal(
+            [("extruder0", expected), ("extruder1", expected)],
+            mapper.Snapshot().Temperatures.Where(t => t.Role == TemperatureRole.Nozzle).Select(t => (t.Id, t.MinExtrudeTemperature)));
+    }
+
     [Fact]
     public void A_report_without_the_extruders_keeps_their_last_temperatures()
     {

@@ -357,6 +357,20 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The active nozzle; null when there is no single one.</summary>
+    public MainTemperature? ActiveNozzle
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged(nameof(ActiveNozzle));
+            }
+        }
+    }
+
     /// <summary>The printer is loading, unloading or changing filament, which it can do without a job.</summary>
     public bool IsChangingFilament
     {

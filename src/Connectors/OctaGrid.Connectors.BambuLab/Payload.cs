@@ -214,6 +214,16 @@ internal static class Payload
             : GcodeLines([$"M104 S{celsius}"]);
     }
 
+    /// <param name="distanceMm">The length of filament; negative to retract.</param>
+    /// <param name="extruder">The printer's number for the extruder; 0 on a printer with one.</param>
+    public static BambuCommand Extrude(int distanceMm, int extruder) =>
+        Build("print", "set_extrusion_length", b =>
+        {
+            b["extruder_index"] = extruder;
+            b["length"] = distanceMm;
+        }) with
+        { RequiresReply = true };
+
     public static BambuCommand SetPrintSpeed(PrintSpeed speed) =>
         Build("print", "print_speed", b =>
             b["param"] = ((int)speed).ToString(CultureInfo.InvariantCulture));

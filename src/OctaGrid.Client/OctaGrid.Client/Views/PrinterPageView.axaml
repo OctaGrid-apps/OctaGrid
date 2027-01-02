@@ -433,7 +433,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!--  Motion: home and move by hand; usable only while the printer is ready  -->
+                                <!--  Motion: home and move while the printer is ready; extrude while it is ready or paused  -->
                                 <Border
                                     x:Name="MotionCard"
                                     Background="{DynamicResource CardBackground}"
@@ -442,11 +442,23 @@
                                     Classes="card">
                                     <Border.IsVisible>
                                         <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                            <Binding Path="Motion.IsSupported" />
+                                            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                                <Binding Path="Motion.IsSupported" />
+                                                <Binding Path="Extrusion.IsAvailable" />
+                                            </MultiBinding>
                                             <Binding Path="Card.Permissions.CanControlPrint" />
                                         </MultiBinding>
                                     </Border.IsVisible>
-                                    <controls:PrinterMotionPanel DataContext="{Binding Motion}" />
+                                    <StackPanel Classes="card-content">
+                                        <controls:PrinterMotionPanel DataContext="{Binding Motion}" IsVisible="{Binding IsSupported}" />
+                                        <controls:PrinterExtrusionPanel DataContext="{Binding Extrusion}" IsVisible="{Binding IsAvailable}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            Classes="small secondary"
+                                            IsVisible="{Binding Motion.IsChangingFilament}"
+                                            Text="The printer is changing filament."
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
                                 </Border>
 
                                 <!--  Temperatures  -->

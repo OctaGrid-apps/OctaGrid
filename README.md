@@ -22,6 +22,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 - **Local-First Architecture**: Runs fully locally with an embedded in-process agent and SQLite database—no cloud connection required.
 - **Pinned Actions**: Pin a printer's actions (a light, a macro, your own G-code) on its page and put them in order; the first four are buttons on its dashboard card. The chamber light of a Bambu Lab printer is pinned from the start.
 - **Motion**: Home a printer and move X, Y and Z from its page while no job is running.
+- **Extruder**: Extrude or retract 10 mm of filament from a printer's page once the nozzle is hot, while the printer is ready or paused. Works with Klipper printers that have one extruder and the Bambu Lab printers with the newer report format, such as the H2D and H2S.
 - **Temperatures**: Set the nozzle and bed temperatures, or turn the heaters off, from the printer's page.
 - **Camera**: See the printer's camera on its page or in a window of its own. It is off until you enable it for a printer. Works with MJPEG webcams on Klipper printers and the cameras of the Bambu Lab A1, P1, X1, X2D, P2S, P3C, H2 and H3C. All of these except the A1 and P1 need Windows, and LAN live view turned on in the printer's settings.
 - **File Management & G-code Preview**: Browse, upload, delete, and inspect files on your printers with embedded thumbnail generation.

@@ -84,6 +84,12 @@ public interface IPrinterCommandsClient
     /// </summary>
     Task SetTemperatureAsync(Guid printerId, string sensorId, int celsius, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Extrudes filament through a nozzle within <see cref="ExtrusionRules"/>; a negative length retracts it. Refused when
+    /// the nozzle is not active or not hot enough, or while the printer changes filament.
+    /// </summary>
+    Task ExtrudeFilamentAsync(Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken);
+
     Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken);
 
     Task ResumePrintJobAsync(Guid printerId, CancellationToken cancellationToken);

@@ -165,6 +165,39 @@ public class MoonrakerConnectionLossTests
         Assert.Single(server.Scripts);
     }
 
+    [Theory]
+    [InlineData(10)]
+    [InlineData(-10)]
+    public async Task Filament_is_moved_by_one_script_that_restores_the_extrusion_mode(int distanceMm)
+    {
+        await using var server = new FakeMoonrakerServer();
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await session.Client.ExtrudeAsync("nozzle", distanceMm, Ct);
+
+        Assert.Equal(
+            $"SAVE_GCODE_STATE NAME=octagrid_move\nM83\nG1 E{distanceMm} F300\nM400\nRESTORE_GCODE_STATE NAME=octagrid_move",
+            Assert.Single(server.Scripts));
+    }
+
+    [Fact]
+    public async Task A_refused_extrusion_restores_the_extrusion_mode_or_says_that_it_could_not()
+    {
+        await using var server = new FakeMoonrakerServer { CommandRefusal = "Extrude below minimum temp", OnlyFirstCommandFails = true };
+        await using var session = new Session(server);
+        await session.NextAsync();
+        var refused = await Assert.ThrowsAsync<ValidationException>(() => session.Client.ExtrudeAsync("nozzle", 10, Ct));
+        Assert.Contains("Extrude below minimum temp", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("RESTORE_GCODE_STATE NAME=octagrid_move", server.Scripts[^1]);
+
+        await using var broken = new FakeMoonrakerServer { CommandRefusal = "Extrude below minimum temp" };
+        await using var second = new Session(broken);
+        await second.NextAsync();
+        var failed = await Assert.ThrowsAsync<UnconfirmedCommandException>(() => second.Client.ExtrudeAsync("nozzle", 10, Ct));
+        Assert.Contains("relative extrusion", failed.Message, StringComparison.Ordinal);
+    }
+
     private static FakeMoonrakerServer HeaterServer(string? refusal = null) => new()
     {
         QueryStatus = MoonrakerSensorTests.DiscoveryWithLimits("300.0").GetProperty("status"),

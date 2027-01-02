@@ -1,0 +1,38 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.PrinterExtrusionPanel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:PrinterExtrusionViewModel">
+
+    <StackPanel Classes="card-content">
+        <TextBlock Classes="overline" Text="EXTRUDER" />
+
+        <StackPanel HorizontalAlignment="Center" Spacing="{DynamicResource Gap.Inline}">
+            <TextBlock
+                HorizontalAlignment="Center"
+                Classes="small secondary"
+                Text="{Binding Title}" />
+            <StackPanel
+                HorizontalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="{DynamicResource Gap.Inline}">
+                <Button
+                    AutomationProperties.HelpText="{Binding Title}"
+                    Command="{Binding RetractCommand}"
+                    Content="Retract" />
+                <Button
+                    AutomationProperties.HelpText="{Binding Title}"
+                    Command="{Binding ExtrudeCommand}"
+                    Content="Extrude" />
+            </StackPanel>
+            <TextBlock
+                HorizontalAlignment="Center"
+                Classes="small secondary"
+                IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"
+                Text="{Binding Note}"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

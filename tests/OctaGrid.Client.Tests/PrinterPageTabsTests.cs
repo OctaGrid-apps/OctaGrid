@@ -408,6 +408,18 @@ public class PrinterPageTabsTests
             return TemperatureAnswer;
         }
 
+        /// <summary>The filament moves asked for.</summary>
+        public List<(string SensorId, int DistanceMm)> Extrusions { get; } = [];
+
+        /// <summary>What moving filament waits for.</summary>
+        public Task ExtrusionAnswer { get; set; } = Task.CompletedTask;
+
+        public Task ExtrudeFilamentAsync(Guid printerId, string sensorId, int distanceMm, CancellationToken cancellationToken)
+        {
+            Extrusions.Add((sensorId, distanceMm));
+            return ExtrusionAnswer;
+        }
+
         public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         /// <summary>The identities the user trusted, and what doing so answers.</summary>
