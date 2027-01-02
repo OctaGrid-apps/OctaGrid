@@ -31,6 +31,11 @@ public partial class PrinterMotionViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(HomeCommand), nameof(MoveCommand))]
     public partial UniversalPrinterState State { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanMove), nameof(CanMoveZ))]
+    [NotifyCanExecuteChangedFor(nameof(HomeCommand), nameof(MoveCommand))]
+    public partial bool IsChangingFilament { get; set; }
+
     /// <summary>Whether a command awaits the printer's answer; the pad is disabled meanwhile.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanMove), nameof(CanMoveZ))]
@@ -42,7 +47,7 @@ public partial class PrinterMotionViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(MoveCommand))]
     public partial double Step { get; set; } = 1;
 
-    public bool CanMove => !IsBusy && MotionRules.CanMoveIn(State);
+    public bool CanMove => !IsBusy && !IsChangingFilament && MotionRules.CanMoveIn(State);
 
     public bool CanMoveZ => CanMove && MotionRules.IsAllowed(MotionAxis.Z, Step);
 

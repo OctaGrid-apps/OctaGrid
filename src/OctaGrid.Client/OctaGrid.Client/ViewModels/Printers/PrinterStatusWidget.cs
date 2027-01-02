@@ -357,6 +357,20 @@ public class PrinterStatusWidget : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The printer is loading, unloading or changing filament, which it can do without a job.</summary>
+    public bool IsChangingFilament
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged(nameof(IsChangingFilament));
+            }
+        }
+    }
+
     /// <summary>Filament units and external holders with their slots; empty when the printer reports none.</summary>
     public IReadOnlyList<FilamentUnit> FilamentUnits { get; private set; } = [];
 

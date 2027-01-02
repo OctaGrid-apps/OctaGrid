@@ -112,5 +112,12 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+
+        <TextBlock
+            HorizontalAlignment="Center"
+            Classes="small secondary"
+            IsVisible="{Binding IsChangingFilament}"
+            Text="The printer is changing filament."
+            TextWrapping="Wrap" />
     </StackPanel>
 </UserControl>

@@ -77,6 +77,8 @@ OctaGrid.Extensions.Models.FilamentUnit.Slots.get -> System.Collections.Generic.
 OctaGrid.Extensions.Models.FilamentUnit.Slots.init -> void
 OctaGrid.Extensions.Models.PrinterTelemetry.FilamentUnits.get -> System.Collections.Generic.IReadOnlyList<OctaGrid.Extensions.Models.FilamentUnit!>!
 OctaGrid.Extensions.Models.PrinterTelemetry.FilamentUnits.init -> void
+OctaGrid.Extensions.Models.PrinterTelemetry.IsChangingFilament.get -> bool
+OctaGrid.Extensions.Models.PrinterTelemetry.IsChangingFilament.init -> void
 override OctaGrid.Extensions.Models.FilamentSlot.Equals(object? obj) -> bool
 override OctaGrid.Extensions.Models.FilamentSlot.GetHashCode() -> int
 override OctaGrid.Extensions.Models.FilamentSlot.ToString() -> string!

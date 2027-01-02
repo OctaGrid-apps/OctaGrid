@@ -517,6 +517,24 @@ public class PrinterPageTabsTests
     }
 
     [Fact]
+    public void The_motion_card_follows_a_filament_change_that_was_running_when_the_page_opened()
+    {
+        var (opened, commands, item) = Create(ConnectorCapabilities.Motion);
+        Send(changing: true);
+        Assert.True(opened.Motion.IsChangingFilament);
+
+        var card = new PrinterDashboardCardViewModel(item, commands, new ByteArrayImageCache(), connectors: commands.Catalog());
+        var page = new PrinterPageViewModel(card, () => { }, new InMemorySettingsStore());
+        Assert.True(page.Motion.IsChangingFilament);
+
+        Send(changing: false);
+        Assert.False(page.Motion.IsChangingFilament);
+
+        void Send(bool changing) => WeakReferenceMessenger.Default.Send(
+            new PrinterTelemetryData(new PrinterTelemetry(item.Id) { State = UniversalPrinterState.Idle, IsChangingFilament = changing }), item.Id);
+    }
+
+    [Fact]
     public async Task A_print_starts_with_what_the_user_chose_in_the_start_dialog()
     {
         var (page, commands, _) = Create();

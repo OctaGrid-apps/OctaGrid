@@ -69,6 +69,29 @@ public class PrinterOrchestratorTests
         await orchestrator.DisposeAsync();
     }
 
+    [Fact]
+    public async Task A_ready_printer_is_not_moved_while_it_changes_filament()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = new PrinterProfile(Guid.NewGuid(), Id, new Dictionary<string, string>());
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+
+        session.Telemetry!.Send(new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Failed, IsChangingFilament = true });
+        var refused = await Assert.ThrowsAsync<ActionUnavailableException>(() => orchestrator.HomePrinterAsync(profile.PrinterId, ct));
+        await Assert.ThrowsAsync<ActionUnavailableException>(() => orchestrator.MovePrinterAsync(profile.PrinterId, MotionAxis.X, 1, ct));
+        Assert.Equal("The printer is changing filament.", refused.Message);
+        Assert.Empty(session.Calls);
+
+        session.Telemetry.Send(new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Failed });
+        await orchestrator.HomePrinterAsync(profile.PrinterId, ct);
+
+        Assert.Equal(["home"], session.Calls);
+        await orchestrator.DisposeAsync();
+    }
+
     /// <summary>A session that ignores being told to stop and ends only when the test lets it.</summary>
     private sealed class LateSession : IPrinterSession, IConsoleOutput
     {
