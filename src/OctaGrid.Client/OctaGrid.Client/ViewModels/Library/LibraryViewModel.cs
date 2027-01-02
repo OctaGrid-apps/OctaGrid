@@ -8,7 +8,6 @@ using OctaGrid.Client.Models;
 using OctaGrid.Client.Services;
 using OctaGrid.Extensions.Models.Exceptions;
 using OctaGrid.Protocol.Library;
-using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
 
@@ -43,8 +42,10 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         ILogger<LibraryViewModel>? logger = null,
         IPrintersClient? printers = null,
         ConnectorCatalog? connectors = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        SlicerInboxViewModel? inbox = null)
     {
+        Inbox = inbox;
         _client = client;
         _printers = printers;
         _connectors = connectors;
@@ -55,6 +56,9 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         _changeReload = new ChangeReload(() => ReloadAsync(CancellationToken.None), time ?? TimeProvider.System);
         WeakReferenceMessenger.Default.Register<LibraryEntityChanged>(this, HandleLibraryChanged);
     }
+
+    /// <summary>The files slicers uploaded, shown above the library; null where there is no such inbox.</summary>
+    public SlicerInboxViewModel? Inbox { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -310,7 +314,7 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
 
         try
         {
-            var candidates = await PrintersThatTakeAsync(workspace.Id, file.Name, cancellationToken);
+            var candidates = await LibraryPrinterChoice.ForFileAsync(_printers, _connectors, workspace.Id, file.Name, cancellationToken);
             if (candidates.Count == 0)
             {
                 _notifications.ShowInfo("No printer for this file", $"None of the printers in this workspace can receive {file.Name}.");
@@ -354,17 +358,6 @@ public partial class LibraryViewModel : ViewModelBase, IDialogParticipant
         {
             SendStatus = null;
         }
-    }
-
-    private async Task<IReadOnlyList<LibraryPrinterChoice>> PrintersThatTakeAsync(Guid workspaceId, string fileName, CancellationToken cancellationToken)
-    {
-        var printers = await _printers!.GetPrintersListAsync(workspaceId, new GetPrintersQuery(null), cancellationToken);
-        return printers
-            .Select(p => (Printer: p, Connector: _connectors!.Find(p.AgentId, p.ConnectorId)))
-            .Where(p => p.Connector?.AcceptsUpload(fileName) == true)
-            .Select(p => new LibraryPrinterChoice(p.Printer.Id, p.Printer.Name, p.Connector!.DisplayName))
-            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
     }
 
     /// <summary>Moves a file or folder, as the "Move to" dialog and dragging onto a folder both do.</summary>

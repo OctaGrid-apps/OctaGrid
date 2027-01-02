@@ -118,6 +118,11 @@
                     </controls:SettingsCard>
                 </controls:SettingsGroup>
 
+                <!--  Slicers Section  -->
+                <controls:SettingsGroup Header="Slicers" IsVisible="{Binding Slicers.IsSupported, FallbackValue=False}">
+                    <controls:SlicerSettingsPanel DataContext="{Binding Slicers}" />
+                </controls:SettingsGroup>
+
                 <!--  Advanced Section  -->
                 <controls:SettingsGroup Header="Advanced">
                     <controls:SettingsCard

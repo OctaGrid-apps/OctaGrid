@@ -1,0 +1,71 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.SlicerInboxPanel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:services="using:OctaGrid.Client.Services"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    services:DialogManager.Register="{Binding}"
+    x:DataType="vm:SlicerInboxViewModel">
+    <StackPanel Classes="gap-2">
+        <TextBlock Classes="lead" Text="Received from a slicer" />
+        <ItemsControl Classes="rows-gap-2" ItemsSource="{Binding Files}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SlicerFileRowViewModel">
+                    <Border
+                        Padding="{DynamicResource Padding.Tile}"
+                        Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource RadiusMd}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{DynamicResource Gap.CardGrid}">
+                            <controls:FileThumbnail
+                                Width="{DynamicResource Space12}"
+                                Height="{DynamicResource Space12}"
+                                Data="{Binding File.Thumbnail}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock
+                                    Classes="lead"
+                                    Text="{Binding Name}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTip.Tip="{Binding Name}" />
+                                <TextBlock
+                                    Classes="small secondary"
+                                    IsVisible="{Binding DetailsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    Text="{Binding DetailsText}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="small secondary" TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding SizeText, Mode=OneWay}" />
+                                    <Run Text="•" />
+                                    <Run Text="{Binding ReceivedText, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel
+                                Grid.Column="2"
+                                VerticalAlignment="Center"
+                                Classes="inline">
+                                <Button
+                                    AutomationProperties.Name="{Binding Name, StringFormat='Send {0} to a printer'}"
+                                    Classes="primary"
+                                    Command="{Binding Owner.SendToPrinterCommand}"
+                                    CommandParameter="{Binding}"
+                                    Content="Send to printer..."
+                                    IsVisible="{Binding CanPrint}" />
+                                <Button
+                                    AutomationProperties.Name="{Binding Name, StringFormat='Add {0} to the library'}"
+                                    Command="{Binding Owner.AddToLibraryCommand}"
+                                    CommandParameter="{Binding}"
+                                    Content="Add to library" />
+                                <Button
+                                    AutomationProperties.Name="{Binding Name, StringFormat='Discard {0}'}"
+                                    Command="{Binding Owner.DiscardCommand}"
+                                    CommandParameter="{Binding}"
+                                    Content="Discard" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

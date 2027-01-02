@@ -514,7 +514,31 @@ public class LibraryViewModelTests
             return Files[0] with { FolderId = folderId };
         }
 
-        public Task SendToPrinterAsync(Guid fileId, Guid printerId, bool overwrite, CancellationToken cancellationToken) => Task.CompletedTask;
+        public List<(Guid FileId, Guid PrinterId, bool Overwrite)> Sent { get; } = [];
+
+        public Exception? SendFailure { get; set; }
+
+        public Action? AfterSend { get; set; }
+
+        /// <summary>Refuses a send that may not overwrite.</summary>
+        public bool PrinterHasFile { get; set; }
+
+        public Task SendToPrinterAsync(Guid fileId, Guid printerId, bool overwrite, CancellationToken cancellationToken)
+        {
+            if (SendFailure is { } failure)
+            {
+                return Task.FromException(failure);
+            }
+
+            if (PrinterHasFile && !overwrite)
+            {
+                return Task.FromException(FileExistsException.Named(Files.Single(f => f.Id == fileId).Name));
+            }
+
+            Sent.Add((fileId, printerId, overwrite));
+            AfterSend?.Invoke();
+            return Task.CompletedTask;
+        }
 
         public Task DeleteFileAsync(Guid fileId, CancellationToken cancellationToken) => Task.CompletedTask;
 

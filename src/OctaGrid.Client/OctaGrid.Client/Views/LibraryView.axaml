@@ -140,6 +140,11 @@
                             </StackPanel>
                         </Grid>
 
+                        <controls:SlicerInboxPanel
+                            x:DataType="vm:LibraryViewModel"
+                            DataContext="{Binding Inbox}"
+                            IsVisible="{Binding $parent[ContentPage].((vm:LibraryViewModel)DataContext).Inbox.HasFiles, FallbackValue=False}" />
+
                         <StackPanel Classes="field" IsVisible="{Binding IsAdding}">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource Gap.Inline}">
                                 <TextBlock

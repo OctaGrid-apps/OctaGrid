@@ -1,0 +1,56 @@
+﻿<UserControl
+    x:Class="OctaGrid.Client.Controls.SlicerSettingsPanel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OctaGrid.Client.Controls"
+    xmlns:iconify="https://github.com/BeardVis/BeardVis.Iconify"
+    xmlns:vm="using:OctaGrid.Client.ViewModels"
+    x:DataType="vm:SlicerSettingsViewModel">
+    <controls:SettingsExpander
+        Description="{Binding StatusText}"
+        Header="Receive files from slicers"
+        Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.ArrowDownload20Regular}}">
+        <controls:SettingsExpander.Content>
+            <ToggleSwitch
+                AutomationProperties.Name="Receive files from slicers"
+                IsChecked="{Binding IsEnabled}"
+                OffContent="Off"
+                OnContent="On"
+                Theme="{DynamicResource LabelLeftToggleSwitch}" />
+        </controls:SettingsExpander.Content>
+
+        <controls:SettingsCard
+            Description="{Binding Address}"
+            Header="Address"
+            IsVisible="{Binding Address, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Button
+                AutomationProperties.Name="Copy the address"
+                Click="CopyButton_Click"
+                Content="Copy"
+                Tag="{Binding Address}" />
+        </controls:SettingsCard>
+
+        <controls:SettingsCard
+            Description="Enter the address and this key in the slicer as an OctoPrint host. A new key replaces the old one."
+            Header="API key"
+            IsVisible="{Binding IsEnabled}">
+            <StackPanel Classes="inline">
+                <Button
+                    AutomationProperties.Name="Copy the API key"
+                    Click="CopyButton_Click"
+                    Content="Copy"
+                    IsVisible="{Binding ApiKey, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    Tag="{Binding ApiKey}" />
+                <Button Command="{Binding RenewApiKeyCommand}" Content="Create new key" />
+            </StackPanel>
+        </controls:SettingsCard>
+
+        <controls:SettingsCard Description="{Binding PortDescription}" Header="Port">
+            <TextBox
+                Width="100"
+                AutomationProperties.Name="Port for slicer uploads"
+                MaxLength="5"
+                Text="{Binding Port, UpdateSourceTrigger=LostFocus}" />
+        </controls:SettingsCard>
+    </controls:SettingsExpander>
+</UserControl>

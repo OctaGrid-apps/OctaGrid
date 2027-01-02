@@ -50,7 +50,8 @@
             Icon="{iconify:IconifyGeometry {x:Static iconify:Fluent.Folder20Regular}}"
             IsVisible="{Binding IsLibraryVisible}"
             PageDataContext="{Binding LibraryPage}"
-            PageType="{x:Type views:LibraryView}" />
+            PageType="{x:Type views:LibraryView}"
+            ShowBadge="{Binding LibraryPage.Inbox.HasFiles, FallbackValue=False}" />
 
         <controls:NavigationRailItem
             Header="Agents"

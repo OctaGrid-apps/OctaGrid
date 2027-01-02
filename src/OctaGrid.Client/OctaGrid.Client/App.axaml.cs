@@ -52,6 +52,7 @@ public partial class App : Application
             services.AddSingleton<ConnectorCatalog>();
             services.AddSingleton<WorkspacePermissions>();
             services.AddSingleton<PrintRepeatServices>();
+            services.AddSingleton<SlicerUploadAlerts>();
             services.AddSingleton<ClientRuntimeHost>();
             services.AddSingleton<IClientRuntime, UpdateChecks>();
             services.AddSingleton<IAppRestarter, AppRestarter>();
@@ -64,11 +65,13 @@ public partial class App : Application
             services.AddTransient<StartupViewModel>();
             services.AddTransient<MainViewModel>();
             services.AddTransient<AgentListViewModel>();
+            services.AddTransient<SlicerInboxViewModel>();
             services.AddTransient<LibraryViewModel>();
             services.AddTransient<PrintHistoryViewModel>();
             services.AddTransient<PrinterListViewModel>();
             services.AddTransient<WorkspaceListViewModel>();
             services.AddTransient<DashboardsViewModel>();
+            services.AddTransient<SlicerSettingsViewModel>();
             services.AddTransient<SettingsViewModel>();
             services.AddTransient<SafetyDisclaimerViewModel>();
 
@@ -475,6 +478,9 @@ public partial class App : Application
 
     private void ShowMainView(Window window, IServiceProvider services, IReadOnlyList<string>? args, ClientSettings settings, ILogger logger)
     {
+        // Before the runtimes, which load and receive the files it announces.
+        services.GetRequiredService<SlicerUploadAlerts>();
+
         // Each mode registers what it needs running: Local hosts the in-process agent,
         // Remote holds the server connection. App stays mode-agnostic.
         services.GetRequiredService<ClientRuntimeHost>().Start();

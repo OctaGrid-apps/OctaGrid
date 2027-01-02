@@ -27,6 +27,7 @@ OctaGrid is a modern, cross-platform desktop application for managing and monito
 - **Camera**: See the printer's camera on its page or in a window of its own. It is off until you enable it for a printer. Works with MJPEG webcams on Klipper printers and the cameras of the Bambu Lab A1, P1, X1, X2D, P2S, P3C, H2 and H3C. All of these except the A1 and P1 need Windows, and LAN live view turned on in the printer's settings.
 - **File Management & G-code Preview**: Browse, upload, delete, and inspect files on your printers with embedded thumbnail generation.
 - **File Library**: Keep G-code and 3MF files on your computer, organized in folders, with search and drag and drop. Send a file to a printer from the library with "Send to printer" (Moonraker takes G-code, Bambu Lab takes 3MF).
+- **Receive files from slicers**: Turn it on in Settings and add a printer host of the type "OctoPrint" in PrusaSlicer or OrcaSlicer with the address and API key shown there. Uploaded files wait in the library page until you send them to a printer, add them to the library or discard them; nothing prints without your confirmation. Only slicers on the same computer can upload.
 - **Find Printers on the Network**: When adding a printer, **Find printers on the network** lists the Bambu Lab printers on your network and fills in the connector, address, serial number and name of the one you choose; you add the access code. Printers you already added are hidden until you untick **Hide added printers**, and a long list can be filtered by name, model or address.
 - **Modern Fluent Design**: Native Windows 11 Mica backdrop support, Dark/Light themes, and responsive navigation.
 - **Runs in the Background**: Starts when you sign in to Windows and stays in the notification area when you close the window, so your printers are monitored all the time. While the window is hidden, Windows notifications tell you when a print finishes, fails or pauses, or the printer reports a problem. Both are on by default and can be turned off in **Settings > Background**. The portable copy does not start at sign-in.
@@ -69,11 +70,11 @@ All local data, configuration, and printer profiles are safely stored in `%AppDa
 
 ### Uninstalling
 
-Uninstalling the installed version removes the app, its start at sign-in, and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, places, settings and library files (`%LocalAppData%\OctaGrid.Data\library`) stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
+Uninstalling the installed version removes the app, its start at sign-in, and the cache of file details and thumbnails read from printers (`%LocalAppData%\OctaGrid.Data\file-cache\local`). Updates keep the cache. Your printers, places, settings, library files (`%LocalAppData%\OctaGrid.Data\library`) and waiting slicer files (`%LocalAppData%\OctaGrid.Data\slicer-inbox`) stay, so a reinstall picks them up again. Uninstalling the Microsoft Store version lets Windows remove the data that version stored.
 
 To remove OctaGrid completely, after uninstalling delete:
 - `%AppData%\OctaGrid` (database, settings, logs, extensions)
-- `%LocalAppData%\OctaGrid.Data` (connector data, file caches, library files and temporary files)
+- `%LocalAppData%\OctaGrid.Data` (connector data, file caches, library files, waiting slicer files and temporary files)
 - In **Credential Manager > Windows Credentials**, the entries `OctaGrid/secrets-key` (the key that encrypts printer credentials) and `OctaGrid`
 
 The portable version has no uninstaller: delete its folder, then the items above.

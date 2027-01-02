@@ -91,6 +91,7 @@ internal sealed class Program
                 args = [.. args, StartupArguments.Background];
             }
 
+            services.AddSlicerUploads();
             services.AddLocalMode();
 
             BuildAvaloniaApp()

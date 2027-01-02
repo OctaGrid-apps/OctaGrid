@@ -53,6 +53,7 @@ The words OctaGrid's code, UI and docs use, and what each one means. Use these w
 | Library file | One file in the library. | `LibraryFile` (aggregate root) |
 | Folder | A named group of library files and other folders. | `LibraryFolder` |
 | Printer file | A file on a printer. | `PrintMetadata` |
+| Slicer file | A file a slicer on this computer uploaded to the app, which waits in the slicer inbox until the user adds it to the library, sends it to a printer or discards it. It belongs to the computer, not to a workspace. | `SlicerFile`, `ISlicerInbox` |
 
 ## Agents and connectors
 
