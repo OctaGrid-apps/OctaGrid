@@ -1,11 +1,27 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Services;
+using OctaGrid.Protocol.Printers;
 
 namespace OctaGrid.Client.ViewModels;
 
 /// <summary>A printer offered as the target of a file, with the connector it is reached through.</summary>
-public sealed record LibraryPrinterChoice(Guid PrinterId, string Name, string ConnectorName);
+public sealed record LibraryPrinterChoice(Guid PrinterId, string Name, string ConnectorName)
+{
+    /// <summary>The printers of a workspace whose connector takes a file of this name.</summary>
+    internal static async Task<IReadOnlyList<LibraryPrinterChoice>> ForFileAsync(
+        IPrintersClient printers, ConnectorCatalog connectors, Guid workspaceId, string fileName, CancellationToken cancellationToken)
+    {
+        var all = await printers.GetPrintersListAsync(workspaceId, new GetPrintersQuery(null), cancellationToken);
+        return all
+            .Select(p => (Printer: p, Connector: connectors.Find(p.AgentId, p.ConnectorId)))
+            .Where(p => p.Connector?.AcceptsUpload(fileName) == true)
+            .Select(p => new LibraryPrinterChoice(p.Printer.Id, p.Printer.Name, p.Connector!.DisplayName))
+            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+}
 
 /// <summary>Asks which printer to send a file to.</summary>
 public partial class PrinterChoiceViewModel : ViewModelBase, IDialogParticipant<LibraryPrinterChoice>, IDismissibleDialog

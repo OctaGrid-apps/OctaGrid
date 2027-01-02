@@ -110,6 +110,15 @@ public sealed record ClientSettings
     /// </summary>
     public bool LaunchAtStartup { get; init; } = true;
 
+    /// <summary>Takes files that slicers on this computer upload. Off until the user turns it on in Settings.</summary>
+    public bool ReceiveSlicerFiles { get; init; }
+
+    /// <summary>The port slicers upload to.</summary>
+    public int SlicerPort { get; init; } = 5058;
+
+    /// <summary>The API key slicers have to send, encrypted by the host; null until the first one is made.</summary>
+    public string? ProtectedSlicerApiKey { get; init; }
+
     /// <summary>
     /// When the last update check found the app up to date; null before one did, or after a check found an update (so
     /// the next start checks again and offers it). Automatic checks wait <c>UpdateChecks.Interval</c> after it, also

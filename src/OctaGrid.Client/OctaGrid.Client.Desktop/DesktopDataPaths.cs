@@ -13,6 +13,12 @@ internal static class DesktopDataPaths
 
     public static string SettingsPath => Path.Combine(DataFolder, "octaGrid.config.json");
 
+    // The user's files until the user decides where they go: not under a cache folder, which uninstall deletes.
+    public static string SlicerInbox => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "OctaGrid.Data",
+        "slicer-inbox");
+
     public static LocalModeDataPaths LocalMode() => new(
         DatabasePath: Path.Combine(DataFolder, "octagrid.db"),
         ExtensionsFolder: Path.Combine(DataFolder, "extensions"),

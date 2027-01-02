@@ -18,7 +18,7 @@ See [architecture boundaries](../AGENTS.md#architecture-boundaries) for the depe
 | `OctaGrid.Client.Contracts` | `I*Client` interfaces the UI talks to. The seam between UI and "where the backend lives". |
 | `OctaGrid.Client.Local` | In-process implementation of the contracts: DI wiring and the adapters between the UI contracts, `Application` and the in-process agent. Uses `Data.Sqlite` and `Agent.Hosting`. |
 | `OctaGrid.Client` | Avalonia UI: views, ViewModels, controls, styles, design-time data. Platform-neutral. |
-| `OctaGrid.Client.Desktop` | Windows host: `Program.cs`, logging, settings file, updates, credential manager, MSIX. |
+| `OctaGrid.Client.Desktop` | Windows host: `Program.cs`, logging, settings file, updates, credential manager, MSIX, and the slicer inbox with its local HTTP listener. |
 | `src/Connectors/*` | Built-in connectors (BambuLab MQTT/FTPS, Moonraker). Reference only Abstractions (+ Models) and `PrintFiles`. |
 
 ## Connectors and extensions

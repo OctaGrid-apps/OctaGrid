@@ -45,8 +45,10 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         ILogsFolderLauncher? logsFolder = null,
         IReleaseNotesViewer? releaseNotes = null,
         IAppRestarter? restarter = null,
-        IStartupLaunch? startupLaunch = null)
+        IStartupLaunch? startupLaunch = null,
+        SlicerSettingsViewModel? slicers = null)
     {
+        Slicers = slicers;
         _startupLaunch = startupLaunch ?? new NullStartupLaunch();
         _appSettings = appSettingsStore;
         _backdropCapabilities = backdropCapabilities ?? new NullBackdropCapabilities();
@@ -85,6 +87,9 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
     public ObservableCollection<Option<ClientMode>> AppClientModes { get; set; } = [];
 
     public ObservableCollection<Option<ElementTheme>> AppElementThemes { get; set; } = [];
+
+    /// <summary>Receiving files from slicers; null where this client cannot.</summary>
+    public SlicerSettingsViewModel? Slicers { get; }
 
     public string AppVersion { get; } = Helper.GetAppVersion();
 
@@ -426,6 +431,7 @@ public partial class SettingsViewModel : ViewModelBase, IDialogParticipant
         CloseToTray = _appSettings.ClientSettings.CloseToTray;
         LaunchAtStartup = _appSettings.ClientSettings.LaunchAtStartup;
         await ApplyLaunchAtStartupAsync(LaunchAtStartup, cancellationToken);
+        Slicers?.Load();
         IsExpertMode = _appSettings.ClientSettings.IsExpertMode;
         IsDeveloperMode = _appSettings.ClientSettings.IsDeveloperMode;
         IsDebugLogging = _appSettings.ClientSettings.IsDebugLogging;

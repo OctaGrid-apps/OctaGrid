@@ -6,11 +6,11 @@ using OctaGrid.PrintFiles;
 
 namespace OctaGrid.Application.Library;
 
-/// <summary>What a staged file turned out to be.</summary>
-internal sealed record InspectedFile(LibraryFileKind Kind, LibraryDetails Details, byte[]? Thumbnail, string? ThumbnailContentType);
+/// <summary>What a file turned out to be.</summary>
+public sealed record InspectedFile(LibraryFileKind Kind, LibraryDetails Details, byte[]? Thumbnail, string? ThumbnailContentType);
 
 /// <summary>Decides from the content, not only the name, what a file is. The content is untrusted.</summary>
-internal static class LibraryFileInspector
+public static class LibraryFileInspector
 {
     private const int GcodeCheckBytes = 64 * 1024;
 
@@ -23,15 +23,16 @@ internal static class LibraryFileInspector
     // What slicers write. The client shows the thumbnail at this size when the user points at it.
     private const int MaxThumbnailSide = 512;
 
+    /// <param name="stream">The content, seekable. It may be closed when this returns.</param>
+    /// <param name="name">A name that passed <see cref="Validation.LibraryFileNameValidator"/>.</param>
     /// <exception cref="ValidationException">The content is not what the name says it is.</exception>
-    public static async Task<InspectedFile> InspectAsync(StagedFile staged, string name, CancellationToken cancellationToken)
+    public static async Task<InspectedFile> InspectAsync(Stream stream, string name, CancellationToken cancellationToken)
     {
-        if (staged.SizeBytes == 0)
+        if (stream.Length == 0)
         {
             throw new ValidationException("file", "The file is empty.");
         }
 
-        await using var stream = staged.OpenRead();
         if (!name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase))
         {
             await CheckTextAsync(stream, cancellationToken);

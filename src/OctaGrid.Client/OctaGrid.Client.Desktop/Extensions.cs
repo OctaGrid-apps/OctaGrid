@@ -1,7 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using OctaGrid.Client.Contracts;
 using OctaGrid.Client.Desktop.Services;
 using OctaGrid.Client.Local;
+using OctaGrid.Client.Services;
 
 namespace OctaGrid.Client.Desktop;
 
@@ -27,6 +30,17 @@ public static class Extensions
     public static IServiceCollection AddStoreOptions(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<StoreOptions>().Bind(configuration.GetSection(StoreOptions.SectionName));
+        return services;
+    }
+
+    /// <summary>Registers the listener slicers upload to and the inbox their files wait in.</summary>
+    public static IServiceCollection AddSlicerUploads(this IServiceCollection services)
+    {
+        services.AddSingleton(sp => new SlicerInbox(DesktopDataPaths.SlicerInbox, sp.GetService<ILogger<SlicerInbox>>()));
+        services.AddSingleton<ISlicerInbox>(sp => sp.GetRequiredService<SlicerInbox>());
+        services.AddSingleton<SlicerReceiver>();
+        services.AddSingleton<ISlicerReceiver>(sp => sp.GetRequiredService<SlicerReceiver>());
+        services.AddSingleton<IClientRuntime>(sp => sp.GetRequiredService<SlicerReceiver>());
         return services;
     }
 

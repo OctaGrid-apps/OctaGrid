@@ -89,7 +89,12 @@ public sealed class LibraryService
             }
         }
 
-        var inspected = await LibraryFileInspector.InspectAsync(staged, name, cancellationToken);
+        InspectedFile inspected;
+        await using (var received = staged.OpenRead())
+        {
+            inspected = await LibraryFileInspector.InspectAsync(received, name, cancellationToken);
+        }
+
         var id = Guid.CreateVersion7();
         var contentKey = new LibraryFileKey(workspaceId, id);
         var thumbnailKey = new LibraryFileKey(workspaceId, id, LibraryItem.Thumbnail);

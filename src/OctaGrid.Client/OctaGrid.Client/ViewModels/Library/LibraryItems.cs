@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OctaGrid.Client.Converters;
+using OctaGrid.Extensions.Models;
 using OctaGrid.Protocol.Library;
 
 namespace OctaGrid.Client.ViewModels;
@@ -75,29 +76,31 @@ public partial class LibraryFileRowViewModel : ViewModelBase
     [ObservableProperty]
     public partial byte[] ThumbnailData { get; set; } = [];
 
-    public string DetailsText
-    {
-        get
-        {
-            var details = PrintFileText.Details(new OctaGrid.Extensions.Models.PrintMetadata(
-                File.Name,
-                File.SizeBytes,
-                MaterialType: File.MaterialType,
-                NozzleDiameter: File.NozzleDiameter,
-                EstimatedTimeSeconds: File.EstimatedTimeSeconds,
-                FilamentWeightGrams: File.FilamentWeightGrams));
-            string?[] parts =
-            [
-                Location.Length > 0 ? Location : null,
-                File.Format == LibraryFileFormat.ProjectThreeMf ? "Not printable: slice it first" : null,
-                details,
-                SecondsToReadableTimeConverter.Instance.Convert(File.EstimatedTimeSeconds, typeof(string), null, CultureInfo.CurrentCulture) as string,
-            ];
-            return string.Join(" • ", parts.Where(p => !string.IsNullOrEmpty(p)));
-        }
-    }
+    public string DetailsText => Details(
+        Location,
+        File.Format,
+        new PrintMetadata(
+            File.Name,
+            File.SizeBytes,
+            MaterialType: File.MaterialType,
+            NozzleDiameter: File.NozzleDiameter,
+            EstimatedTimeSeconds: File.EstimatedTimeSeconds,
+            FilamentWeightGrams: File.FilamentWeightGrams));
 
     public string SizeText => PrintFileText.Size(File.SizeBytes);
 
     public string? AddedText => PrintFileText.Date(File.AddedAt);
+
+    /// <summary>What a row says about a file, after <paramref name="note"/>.</summary>
+    internal static string Details(string? note, LibraryFileFormat format, PrintMetadata file)
+    {
+        string?[] parts =
+        [
+            note,
+            format == LibraryFileFormat.ProjectThreeMf ? "Not printable: slice it first" : null,
+            PrintFileText.Details(file),
+            SecondsToReadableTimeConverter.Instance.Convert(file.EstimatedTimeSeconds, typeof(string), null, CultureInfo.CurrentCulture) as string,
+        ];
+        return string.Join(" • ", parts.Where(p => !string.IsNullOrEmpty(p)));
+    }
 }

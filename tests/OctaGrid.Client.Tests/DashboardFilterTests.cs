@@ -62,10 +62,16 @@ public class DashboardFilterTests
 
         public Task<PrinterProfilesFile> ReadPrinterProfilesAsync(Guid workspaceId, Stream content, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken) =>
-            _printers.FirstOrDefault(p => p.Id == printerId) is { } printer
+        /// <summary>The workspace the last single printer was read from.</summary>
+        public Guid? LastReadWorkspace { get; private set; }
+
+        public Task<PrinterResponse> GetPrinterAsync(Guid workspaceId, Guid printerId, CancellationToken cancellationToken)
+        {
+            LastReadWorkspace = workspaceId;
+            return _printers.FirstOrDefault(p => p.Id == printerId) is { } printer
                 ? Task.FromResult(printer)
                 : throw new NotFoundException("Printer", printerId);
+        }
 
         public Task SetPrinterEnabledAsync(Guid printerId, bool state, CancellationToken cancellationToken) => throw new NotSupportedException();
 
