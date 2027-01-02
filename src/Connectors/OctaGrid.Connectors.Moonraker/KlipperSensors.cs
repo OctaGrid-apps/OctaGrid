@@ -4,7 +4,7 @@ using OctaGrid.Extensions.Models;
 namespace OctaGrid.Connectors.Moonraker;
 
 /// <summary>A Klipper object that reports a temperature, and the sensor it is reported as.</summary>
-internal sealed record KlipperSensor(string ObjectName, string Id, TemperatureRole Role, string? Name = null, string? ToolId = null);
+internal sealed record KlipperSensor(string ObjectName, string Id, TemperatureRole Role, string? Name = null, string? ToolId = null, int? MaxTarget = null);
 
 /// <summary>A Klipper extruder on a printer that has several, reported as a tool.</summary>
 internal sealed record KlipperTool(string ObjectName, int Index, double? NozzleDiameter);
@@ -86,13 +86,13 @@ internal sealed class KlipperSensors
         foreach (var (name, _) in extruders)
         {
             sensors.Add(severalTools
-                ? new KlipperSensor(name, name, TemperatureRole.Nozzle, ToolId: name)
-                : new KlipperSensor(name, TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle));
+                ? new KlipperSensor(name, name, TemperatureRole.Nozzle, ToolId: name, MaxTarget: MaxTarget(settings, name))
+                : new KlipperSensor(name, TemperatureSensorIds.Nozzle, TemperatureRole.Nozzle, MaxTarget: MaxTarget(settings, name)));
         }
 
         if (objectNames.Contains(HeaterBed))
         {
-            sensors.Add(new KlipperSensor(HeaterBed, TemperatureSensorIds.Bed, TemperatureRole.Bed));
+            sensors.Add(new KlipperSensor(HeaterBed, TemperatureSensorIds.Bed, TemperatureRole.Bed, MaxTarget: MaxTarget(settings, HeaterBed)));
         }
 
         foreach (var name in objectNames.Where(n => n != HeaterBed && ExtruderIndex(n) is null))
@@ -194,10 +194,18 @@ internal sealed class KlipperSensors
             : null;
 
     private static double? NozzleDiameter(JsonElement settings, string objectName) =>
+        PositiveNumber(settings, objectName, "nozzle_diameter");
+
+    private static int? MaxTarget(JsonElement settings, string objectName) =>
+        PositiveNumber(settings, objectName, "max_temp") is >= 1 and var max
+            ? (int)Math.Min(max, TemperatureRules.MaxCelsius)
+            : null;
+
+    private static double? PositiveNumber(JsonElement settings, string objectName, string option) =>
         Section(settings, objectName) is { ValueKind: JsonValueKind.Object } section &&
-        section.TryGetProperty("nozzle_diameter", out var diameter) &&
-        diameter.ValueKind == JsonValueKind.Number &&
-        diameter.TryGetDouble(out var value) && double.IsFinite(value) && value > 0
+        section.TryGetProperty(option, out var number) &&
+        number.ValueKind == JsonValueKind.Number &&
+        number.TryGetDouble(out var value) && double.IsFinite(value) && value > 0
             ? value
             : null;
 }

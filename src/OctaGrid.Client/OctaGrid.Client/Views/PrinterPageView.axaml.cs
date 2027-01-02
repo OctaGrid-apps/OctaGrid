@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using OctaGrid.Client.Controls;
 using OctaGrid.Client.Services;
 using OctaGrid.Client.ViewModels;
 
@@ -321,5 +322,13 @@ public partial class PrinterPageView : UserControl
     {
         _press = null;
         _pressed = null;
+    }
+
+    private void OnSetTemperatureClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: TemperatureTileViewModel tile } button && DataContext is PrinterPageViewModel page)
+        {
+            TemperatureEditor.Show(button, tile, page.Temperature);
+        }
     }
 }

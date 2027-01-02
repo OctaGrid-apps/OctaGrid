@@ -92,6 +92,135 @@ public class PrinterOrchestratorTests
         await orchestrator.DisposeAsync();
     }
 
+    private static TemperatureSensor Heater(string id, int? maxTarget) =>
+        new(id, TemperatureRole.Nozzle, 20) { MaxTarget = maxTarget };
+
+    [Theory]
+    [InlineData(UniversalPrinterState.Idle, true, true)]
+    [InlineData(UniversalPrinterState.Completed, true, true)]
+    [InlineData(UniversalPrinterState.Cancelled, true, true)]
+    [InlineData(UniversalPrinterState.Failed, true, true)]
+    [InlineData(UniversalPrinterState.Paused, true, true)]
+    [InlineData(UniversalPrinterState.Printing, true, false)]
+    [InlineData(UniversalPrinterState.Preparing, false, false)]
+    [InlineData(UniversalPrinterState.Error, false, false)]
+    [InlineData(UniversalPrinterState.Offline, false, false)]
+    [InlineData(UniversalPrinterState.Connecting, false, false)]
+    public async Task The_printers_state_decides_whether_a_heater_may_be_set_or_turned_off(
+        UniversalPrinterState state, bool mayHeat, bool mayTurnOff)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+        session.Telemetry!.Send(new PrinterTelemetry(profile.PrinterId) { State = state, Temperatures = [Heater("nozzle", 300)] });
+
+        foreach (var (celsius, allowed) in new[] { (60, mayHeat), (0, mayTurnOff) })
+        {
+            session.Calls.Clear();
+            var error = await Record.ExceptionAsync(() => orchestrator.SetTemperatureAsync(profile.PrinterId, "nozzle", celsius, ct));
+
+            if (allowed)
+            {
+                Assert.Null(error);
+                Assert.Equal([$"temperature:nozzle:{celsius}"], session.Calls);
+            }
+            else
+            {
+                Assert.IsType<ActionUnavailableException>(error);
+                Assert.Empty(session.Calls);
+            }
+        }
+
+        await orchestrator.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("unknown", 60)]
+    [InlineData("fixed", 60)]
+    [InlineData("nozzle", -1)]
+    [InlineData("nozzle", 301)]
+    [InlineData("unclean", 300)]
+    [InlineData("unclean", 501)]
+    public async Task A_target_the_heater_cannot_take_never_reaches_the_session(string sensorId, int celsius)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+        session.Telemetry!.Send(new PrinterTelemetry(profile.PrinterId)
+        {
+            State = UniversalPrinterState.Idle,
+            Temperatures = [Heater("nozzle", 300), Heater("fixed", null), Heater("unclean", 600)],
+        });
+
+        await Assert.ThrowsAsync<ValidationException>(() => orchestrator.SetTemperatureAsync(profile.PrinterId, sensorId, celsius, ct));
+
+        Assert.Empty(session.Calls);
+        await orchestrator.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_snapshot_with_a_null_list_or_entry_does_not_break_setting_a_temperature()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+
+        session.Telemetry!.Send(new PrinterTelemetry(profile.PrinterId) { State = UniversalPrinterState.Idle, Temperatures = null! });
+        await Assert.ThrowsAsync<ValidationException>(() => orchestrator.SetTemperatureAsync(profile.PrinterId, "nozzle", 60, ct));
+
+        session.Telemetry.Send(new PrinterTelemetry(profile.PrinterId)
+        {
+            State = UniversalPrinterState.Idle,
+            Temperatures = [null!, Heater("nozzle", 300)],
+        });
+        await orchestrator.SetTemperatureAsync(profile.PrinterId, "nozzle", 300, ct);
+
+        Assert.Equal(["temperature:nozzle:300"], session.Calls);
+        await orchestrator.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Temperatures_are_not_set_while_the_printer_changes_filament_and_several_may_await_an_answer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (orchestrator, _, sessions, _) = Create();
+        var profile = Profile();
+        await orchestrator.ApplyProfilesAsync([profile]);
+        var session = sessions[0];
+        await session.Started;
+        var idle = new PrinterTelemetry(profile.PrinterId)
+        {
+            State = UniversalPrinterState.Idle,
+            Temperatures = [Heater("nozzle", 300), Heater("bed", 100)],
+        };
+
+        session.Telemetry!.Send(idle with { IsChangingFilament = true });
+        var refused = await Assert.ThrowsAsync<ActionUnavailableException>(
+            () => orchestrator.SetTemperatureAsync(profile.PrinterId, "nozzle", 60, ct));
+        Assert.Equal("The printer is changing filament.", refused.Message);
+        Assert.Empty(session.Calls);
+
+        session.Telemetry.Send(idle);
+        var answer = new TaskCompletionSource();
+        session.TemperatureGate = answer.Task;
+        var first = orchestrator.SetTemperatureAsync(profile.PrinterId, "nozzle", 200, ct);
+        var second = orchestrator.SetTemperatureAsync(profile.PrinterId, "bed", 60, ct);
+
+        Assert.Equal(["temperature:nozzle:200", "temperature:bed:60"], session.Calls);
+        answer.SetResult();
+        await Task.WhenAll(first, second);
+        await orchestrator.DisposeAsync();
+    }
+
     /// <summary>A session that ignores being told to stop and ends only when the test lets it.</summary>
     private sealed class LateSession : IPrinterSession, IConsoleOutput
     {
@@ -974,7 +1103,7 @@ public class PrinterOrchestratorTests
         Assert.Null(await orchestrator.GetThumbnailAsync(unknown, "a.gcode", ct));
     }
 
-    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download", "home", "move"];
+    public static TheoryData<string> PrinterCommands => ["pause", "resume", "stop", "delete", "download", "home", "move", "temperature"];
 
     private static Task Command(PrinterOrchestrator orchestrator, string command, Guid printerId, CancellationToken ct) =>
         command switch
@@ -982,6 +1111,7 @@ public class PrinterOrchestratorTests
             "pause" => orchestrator.PausePrintJobAsync(printerId, ct),
             "home" => orchestrator.HomePrinterAsync(printerId, ct),
             "move" => orchestrator.MovePrinterAsync(printerId, MotionAxis.X, 1, ct),
+            "temperature" => orchestrator.SetTemperatureAsync(printerId, "nozzle", 60, ct),
             "resume" => orchestrator.ResumePrintJobAsync(printerId, ct),
             "stop" => orchestrator.StopPrintJobAsync(printerId, ct),
             "delete" => orchestrator.DeleteFileAsync(printerId, "a.gcode", ct),

@@ -68,6 +68,9 @@ internal sealed class LocalPrinterCommandsClient : IPrinterCommandsClient
     public Task MovePrinterAsync(Guid printerId, MotionAxis axis, double distanceMm, CancellationToken cancellationToken) =>
         _calls.CommandPrinter(printerId, (printers, userId, token) => printers.MovePrinter(userId, printerId, axis, distanceMm, token), cancellationToken);
 
+    public Task SetTemperatureAsync(Guid printerId, string sensorId, int celsius, CancellationToken cancellationToken) =>
+        _calls.CommandPrinter(printerId, (printers, userId, token) => printers.SetTemperature(userId, printerId, sensorId, celsius, token), cancellationToken);
+
     public Task PausePrintJobAsync(Guid printerId, CancellationToken cancellationToken) =>
         _calls.CommandPrinter(printerId, (printers, userId, token) => printers.PausePrint(userId, printerId, token), cancellationToken);
 

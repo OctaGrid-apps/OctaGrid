@@ -85,6 +85,9 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
     /// <summary>The status a subscribe is answered with.</summary>
     public object Status { get; init; } = new { };
 
+    /// <summary>The status an object query is answered with; by default one that lists no heaters.</summary>
+    public object QueryStatus { get; init; } = new { configfile = new { config = new { } } };
+
     /// <summary>The webcams the server lists.</summary>
     public IReadOnlyList<object> Webcams { get; init; } = [];
 
@@ -262,7 +265,7 @@ internal sealed class FakeMoonrakerServer : IAsyncDisposable
         public static object Info() => new { klippy_state = "ready" };
 
         [JsonRpcMethod("printer.objects.query", UseSingleObjectParameterDeserialization = true)]
-        public static object Query(JsonElement query) => new { status = new { configfile = new { config = new { } } } };
+        public object Query(JsonElement query) => new { status = _server.QueryStatus };
 
         [JsonRpcMethod("server.webcams.list")]
         public object ListWebcams() => new { webcams = _server.Webcams };

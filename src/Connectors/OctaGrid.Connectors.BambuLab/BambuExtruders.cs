@@ -54,10 +54,11 @@ internal sealed class BambuExtruders
             NozzleDiameter = e.Value.Diameter,
         })];
 
-    public IReadOnlyList<TemperatureSensor> Sensors() =>
+    public IReadOnlyList<TemperatureSensor> Sensors(int? maxTarget) =>
         [.. _extruders.Select(e => new TemperatureSensor(ToolId(e.Key), TemperatureRole.Nozzle, e.Value.Current)
         {
             Target = e.Value.Target,
+            MaxTarget = maxTarget,
             ToolId = ToolId(e.Key),
         })];
 

@@ -65,4 +65,7 @@ public enum ConnectorCapabilities
 
     /// <summary>Home the printer and move its axes by hand.</summary>
     Motion = 1024,
+
+    /// <summary>Set the target temperatures of the printer's heaters.</summary>
+    TemperatureControl = 2048,
 }

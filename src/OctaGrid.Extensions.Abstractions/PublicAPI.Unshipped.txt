@@ -5,3 +5,5 @@ OctaGrid.Extensions.Abstractions.ICameraSource.StreamCameraAsync(System.Threadin
 OctaGrid.Extensions.Abstractions.IMotionControl
 OctaGrid.Extensions.Abstractions.IMotionControl.HomeAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 OctaGrid.Extensions.Abstractions.IMotionControl.MoveAsync(OctaGrid.Extensions.Models.MotionAxis axis, double distanceMm, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+OctaGrid.Extensions.Abstractions.ITemperatureControl
+OctaGrid.Extensions.Abstractions.ITemperatureControl.SetTemperatureAsync(string! sensorId, int celsius, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

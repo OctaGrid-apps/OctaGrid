@@ -28,6 +28,13 @@ public sealed record TemperatureSensor(string Id, TemperatureRole Role, double? 
     public double? Target { get; init; }
 
     /// <summary>
+    /// The highest <see cref="Target"/> the user may set, in whole °C, as the printer or its model allows; null for a sensor
+    /// whose target cannot be set, or when the limit is not known. The host clears a value outside 1 to
+    /// <see cref="TemperatureRules.MaxCelsius"/>.
+    /// </summary>
+    public int? MaxTarget { get; init; }
+
+    /// <summary>
     /// The <see cref="PrinterTool.Id"/> of the tool the sensor belongs to, such as the nozzle heater of one head; null when
     /// it belongs to the printer as a whole, and always null when <see cref="PrinterTelemetry.Tools"/> is empty. The host
     /// clears an id that matches no tool of the snapshot.

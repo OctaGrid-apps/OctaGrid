@@ -11,26 +11,28 @@ internal static class BambuModel
     private static readonly string[] SdCardModels = ["Bambu Lab X1", "Bambu Lab P1", "Bambu Lab A1"];
 
     // The code a sliced file names its model by, the name the printer reports, and the models that print each other's
-    // files, all as in Bambu Studio's resources/printers. The X1 Carbon reports its name with a hyphen.
-    private static readonly (string Id, string ProductName, string SharesFilesAs)[] Models =
+    // files, all as in Bambu Studio's resources/printers. The X1 Carbon reports its name with a hyphen. The highest
+    // temperatures are the ones Bambu Studio lets the user set; for the X1 series' bed, which reaches 120 °C only on some
+    // mains voltages, the lower one.
+    private static readonly (string Id, string ProductName, string SharesFilesAs, int MaxNozzle, int MaxBed)[] Models =
     [
-        ("BL-P001", "Bambu Lab X1-Carbon", "X1"),
-        ("BL-P002", "Bambu Lab X1", "X1"),
-        ("C13", "Bambu Lab X1E", "X1"),
-        ("C11", "Bambu Lab P1P", "X1"),
-        ("C12", "Bambu Lab P1S", "X1"),
-        ("N1", "Bambu Lab A1 mini", "A1 mini"),
-        ("N2S", "Bambu Lab A1", "A1"),
-        ("N9", "Bambu Lab A2L", "A2L"),
-        ("N7", "Bambu Lab P2S", "P2S"),
-        ("N11", "Bambu Lab P3C", "P3C"),
-        ("N6", "Bambu Lab X2D", "X2D"),
-        ("O1S", "Bambu Lab H2S", "H2S"),
-        ("O1D", "Bambu Lab H2D", "H2D"),
-        ("O1E", "Bambu Lab H2D Pro", "H2D"),
-        ("O1C", "Bambu Lab H2C", "H2C"),
-        ("O1C2", "Bambu Lab H2C", "H2C"),
-        ("N10", "Bambu Lab H3C", "H3C"),
+        ("BL-P001", "Bambu Lab X1-Carbon", "X1", 300, 110),
+        ("BL-P002", "Bambu Lab X1", "X1", 300, 110),
+        ("C13", "Bambu Lab X1E", "X1", 320, 110),
+        ("C11", "Bambu Lab P1P", "X1", 300, 100),
+        ("C12", "Bambu Lab P1S", "X1", 300, 100),
+        ("N1", "Bambu Lab A1 mini", "A1 mini", 300, 80),
+        ("N2S", "Bambu Lab A1", "A1", 300, 100),
+        ("N9", "Bambu Lab A2L", "A2L", 300, 80),
+        ("N7", "Bambu Lab P2S", "P2S", 300, 110),
+        ("N11", "Bambu Lab P3C", "P3C", 300, 110),
+        ("N6", "Bambu Lab X2D", "X2D", 300, 120),
+        ("O1S", "Bambu Lab H2S", "H2S", 350, 120),
+        ("O1D", "Bambu Lab H2D", "H2D", 350, 120),
+        ("O1E", "Bambu Lab H2D Pro", "H2D", 350, 120),
+        ("O1C", "Bambu Lab H2C", "H2C", 350, 120),
+        ("O1C2", "Bambu Lab H2C", "H2C", 350, 120),
+        ("N10", "Bambu Lab H3C", "H3C", 350, 120),
     ];
 
     // The models that send JPEG pictures on a dedicated port, as listed in the Home Assistant integration. Whole names
@@ -113,6 +115,13 @@ internal static class BambuModel
         return sliced.Id is null || printer.Id is null || sliced.SharesFilesAs == printer.SharesFilesAs
             ? null
             : $"This file was sliced for a {sliced.ProductName}, but this printer is a {printer.ProductName}. Slice it again for this printer.";
+    }
+
+    /// <summary>The highest nozzle and bed temperatures of the named model, in °C; null for a model that is not known.</summary>
+    public static (int Nozzle, int Bed)? MaxTemperatures(string productName)
+    {
+        var model = Models.FirstOrDefault(m => string.Equals(m.ProductName, productName, StringComparison.OrdinalIgnoreCase));
+        return model.Id is null ? null : (model.MaxNozzle, model.MaxBed);
     }
 
     private static bool PrintsFromSdCard(string productName) =>

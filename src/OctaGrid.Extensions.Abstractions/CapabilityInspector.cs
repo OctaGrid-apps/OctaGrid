@@ -64,6 +64,11 @@ public static class CapabilityInspector
             found |= ConnectorCapabilities.Motion;
         }
 
+        if (session is ITemperatureControl)
+        {
+            found |= ConnectorCapabilities.TemperatureControl;
+        }
+
         return found;
     }
 

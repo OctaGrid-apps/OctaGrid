@@ -63,6 +63,7 @@ public partial class PrinterPageViewModel : ViewModelBase
         PrinterActions = card.CreateActionsViewModel();
         Camera = card.CreateCameraViewModel(appSettings, cameraWindows, appState);
         Motion = card.CreateMotionViewModel();
+        Temperature = card.CreateTemperatureViewModel();
         PrinterActions.IsSharedWorkspace = appSettings.StartupSettings.Mode == ClientMode.Remote;
         HasActions = card.SupportsActions || card.SupportsUserActions;
         TemperatureChart = card.CreateTemperatureChartViewModel(appSettings);
@@ -126,6 +127,9 @@ public partial class PrinterPageViewModel : ViewModelBase
 
     /// <summary>Homing and moving the printer, on the Overview tab.</summary>
     public PrinterMotionViewModel Motion { get; }
+
+    /// <summary>Setting the target of a heater, from its tile on the Overview tab.</summary>
+    public PrinterTemperatureViewModel Temperature { get; }
 
     /// <summary>What the printer wrote to its console, newest last. Only read; nothing can be sent from here.</summary>
     public PrinterConsoleViewModel PrinterConsole { get; }
@@ -398,11 +402,13 @@ public partial class PrinterPageViewModel : ViewModelBase
         {
             PrinterActions.State = Item.State;
             Motion.State = Item.State;
+            Temperature.State = Item.State;
         }
 
         if (e.PropertyName is nameof(PrinterStatusWidget.IsChangingFilament))
         {
             Motion.IsChangingFilament = Item.IsChangingFilament;
+            Temperature.IsChangingFilament = Item.IsChangingFilament;
         }
 
         if (e.PropertyName is nameof(PrinterStatusWidget.State) or nameof(PrinterStatusWidget.IsConnectorAvailable))

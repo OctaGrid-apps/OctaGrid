@@ -23,7 +23,7 @@ using ValidationException = OctaGrid.Extensions.Models.Exceptions.ValidationExce
 
 namespace OctaGrid.Connectors.BambuLab;
 
-internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource, IMotionControl
+internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOptions, IFileStorage, IFileDetails, IFileDownload, IThumbnails, IMultiCommandPrinterActions, IUserActions, IPrinterActionTarget, IPrinterIdentityTrust, ICameraSource, IMotionControl, ITemperatureControl
 {
     private const int DefaultPort = 8883;
 
@@ -84,6 +84,9 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // home_flag as the current session last reported it; -1 until a report carries it. Written by the MQTT thread.
     private long _homeFlag = -1;
 
+    // Whether the current session's reports say the printer takes set_bed_temp. Written by the MQTT thread.
+    private volatile bool _hasBedCommand;
+
     // The files of the last listing by name, replaced as a whole on each listing.
     private volatile IReadOnlyDictionary<string, FtpListItem> _listed = new Dictionary<string, FtpListItem>();
 
@@ -104,7 +107,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
     // Guards the two below, so a certificate found by a file transfer never overtakes a newer report.
     private readonly Lock _reportGate = new();
     private ITelemetrySink? _telemetry;
-    private PrinterTelemetry? _lastReport;
+    private volatile PrinterTelemetry? _lastReport;
 
     /// <param name="createFtpClient">Replaces the FTPS connection to the printer in tests.</param>
     /// <param name="certificates">The certificates the printer is known by; by default they last as long as this session.</param>
@@ -570,6 +573,28 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         return BambuReportMapper.IsHomed(homeFlag < 0 ? null : homeFlag, axis)
             ? SendAsync(Payload.Move(axis, distanceMm), "move", cancellationToken)
             : throw new ValidationException("printer", "Home the printer first.");
+    }
+
+    public Task SetTemperatureAsync(string sensorId, int celsius, CancellationToken cancellationToken)
+    {
+        if (_client is null)
+        {
+            throw new NotFoundException(NotConnectedMessage);
+        }
+
+        // Without _reportGate: the agent holds a lock here that sending a report, which holds the gate, waits for.
+        var last = _lastReport;
+        var heater = last?.Temperatures.FirstOrDefault(t => t.Id == sensorId);
+        if (!TemperatureRules.IsAllowed(celsius, heater?.MaxTarget))
+        {
+            throw new ValidationException("celsius", "This temperature cannot be set on this printer.");
+        }
+
+        return heater!.Role == TemperatureRole.Bed
+            ? SendAsync(Payload.SetBedTemperature(celsius, _hasBedCommand), "set the bed temperature", cancellationToken)
+            : SendAsync(
+                Payload.SetNozzleTemperature(celsius, last!.Tools.FirstOrDefault(t => t.Id == heater.ToolId)?.Index),
+                "set the nozzle temperature", cancellationToken);
     }
 
     public Task PausePrintAsync(CancellationToken cancellationToken) =>
@@ -1159,6 +1184,14 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         if (root.TryGetProperty("info", out var info) && BambuModel.TryReadProductName(info, out var productName))
         {
             _productName.TrySetResult(productName);
+
+            // The model limits the temperatures, and an idle printer may not report again for a while.
+            mapper.ProductName = productName;
+            if (client == _client && mapper.IsStateKnown)
+            {
+                Report(mapper.Snapshot());
+            }
+
             return;
         }
 
@@ -1209,6 +1242,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         _jobFile = mapper.JobFile;
         Interlocked.Exchange(ref _printError, mapper.PrintError);
         Interlocked.Exchange(ref _homeFlag, mapper.HomeFlag ?? -1);
+        _hasBedCommand = mapper.HasBedCommand;
         _replies.TryComplete(print);
 
         if (mapper.IsStateKnown)
@@ -1375,6 +1409,11 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
         var serialToProve = KnownSerial;
         using var client = _factory.CreateMqttClient();
         var mapper = new BambuReportMapper(PrinterId);
+        if (_productName.Task.IsCompletedSuccessfully)
+        {
+            mapper.ProductName = await _productName.Task.ConfigureAwait(false);
+        }
+
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stateKnown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -1462,6 +1501,7 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
                 _client = null;
                 _actions.Reset();
                 Interlocked.Exchange(ref _homeFlag, -1);
+                _hasBedCommand = false;
             }
             _replies.FailAll(new NotFoundException(NotConnectedMessage));
             ActionsChanged?.Invoke(this, EventArgs.Empty);

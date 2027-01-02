@@ -20,7 +20,7 @@ public class MoonrakerListener
 
     // Status notifications and file metadata answers arrive on different threads.
     private readonly Lock _gate = new();
-    private KlipperSensors _layout = KlipperSensors.Default;
+    private volatile KlipperSensors _layout = KlipperSensors.Default;
     private Dictionary<string, Heater> _heaters = Heaters(KlipperSensors.Default);
     private string? _activeExtruder;
     private LayerMetadata _fileLayers;
@@ -99,6 +99,10 @@ public class MoonrakerListener
             _heaters = Heaters(sensors);
         }
     }
+
+    /// <summary>The Klipper object reported as the sensor with this id, or null.</summary>
+    // Without the gate: the agent holds a lock here that sending telemetry, which holds the gate, waits for.
+    internal KlipperSensor? FindSensor(string id) => _layout.Sensors.FirstOrDefault(s => s.Id == id);
 
     private static Dictionary<string, Heater> Heaters(KlipperSensors sensors) =>
         sensors.Sensors.ToDictionary(s => s.ObjectName, s => new Heater(s), StringComparer.Ordinal);
@@ -491,7 +495,7 @@ public class MoonrakerListener
         }
 
         public TemperatureSensor ToSensor() =>
-            new(_sensor.Id, _sensor.Role, _current) { Name = _sensor.Name, Target = _target, ToolId = _sensor.ToolId };
+            new(_sensor.Id, _sensor.Role, _current) { Name = _sensor.Name, Target = _target, MaxTarget = _sensor.MaxTarget, ToolId = _sensor.ToolId };
 
         // A driver reports null while its motor is off, so null clears the value; a missing field leaves it as it was.
         private static bool Update(JsonElement reported, string name, ref double? value)

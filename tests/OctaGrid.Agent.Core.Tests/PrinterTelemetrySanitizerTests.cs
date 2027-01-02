@@ -131,6 +131,22 @@ public class PrinterTelemetrySanitizerTests
     }
 
     [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(1, 1)]
+    [InlineData(500, 500)]
+    [InlineData(501, null)]
+    public void A_highest_target_outside_1_to_500_is_cleared(int reported, int? kept)
+    {
+        var sensor = Assert.Single(new PrinterTelemetrySanitizer().Sanitize(new PrinterTelemetry(Printer)
+        {
+            Temperatures = [Sensor("nozzle") with { MaxTarget = reported }]
+        }).Temperatures);
+
+        Assert.Equal(kept, sensor.MaxTarget);
+    }
+
+    [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]

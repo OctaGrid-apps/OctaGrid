@@ -25,15 +25,18 @@ public class MoonrakerConnectionLossTests
     {
         private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         private readonly Channel<PrinterTelemetry> _sent = Channel.CreateUnbounded<PrinterTelemetry>();
+        private readonly ManualResetEventSlim? _release;
         private readonly Task _running;
 
-        public Session(FakeMoonrakerServer server, RecordingLoggers? loggers = null, TimeProvider? time = null)
-            : this(server.Address, loggers, time)
+        /// <param name="release">Holds up the sink until it is set.</param>
+        public Session(FakeMoonrakerServer server, RecordingLoggers? loggers = null, TimeProvider? time = null, ManualResetEventSlim? release = null)
+            : this(server.Address, loggers, time, release: release)
         {
         }
 
-        public Session(string address, RecordingLoggers? loggers, TimeProvider? time, HttpMessageInvoker? webSockets = null)
+        public Session(string address, RecordingLoggers? loggers, TimeProvider? time, HttpMessageInvoker? webSockets = null, ManualResetEventSlim? release = null)
         {
+            _release = release;
             Client = new MoonrakerClient(
                 new PrinterProfile(Guid.NewGuid(), MoonrakerConnector.Id, new Dictionary<string, string> { ["url"] = address }),
                 loggers,
@@ -44,7 +47,11 @@ public class MoonrakerConnectionLossTests
 
         public MoonrakerClient Client { get; }
 
-        public void Send(PrinterTelemetry telemetry) => _sent.Writer.TryWrite(telemetry);
+        public void Send(PrinterTelemetry telemetry)
+        {
+            _sent.Writer.TryWrite(telemetry);
+            _release?.Wait(TimeSpan.FromSeconds(60));
+        }
 
         public async Task<PrinterTelemetry> NextAsync() => await _sent.Reader.ReadAsync(Ct).AsTask().WaitAsync(Guard, Ct);
 
@@ -156,6 +163,78 @@ public class MoonrakerConnectionLossTests
         await Assert.ThrowsAsync<ValidationException>(() => session.Client.MoveAsync(MotionAxis.X, 10, Ct));
 
         Assert.Single(server.Scripts);
+    }
+
+    private static FakeMoonrakerServer HeaterServer(string? refusal = null) => new()
+    {
+        QueryStatus = MoonrakerSensorTests.DiscoveryWithLimits("300.0").GetProperty("status"),
+        CommandRefusal = refusal,
+    };
+
+    [Theory]
+    [InlineData("nozzle", 210, "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=210")]
+    [InlineData("bed", 0, "SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=0")]
+    public async Task A_temperature_is_set_by_the_heaters_klipper_name(string sensorId, int celsius, string script)
+    {
+        await using var server = HeaterServer();
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await session.Client.SetTemperatureAsync(sensorId, celsius, Ct);
+
+        Assert.Equal([script], server.Scripts);
+    }
+
+    [Theory]
+    [InlineData("nozzle", 301)]
+    [InlineData("bed", -1)]
+    [InlineData("temperature_sensor cartographer", 50)]
+    [InlineData("unknown", 50)]
+    public async Task A_target_the_heater_cannot_take_is_not_sent(string sensorId, int celsius)
+    {
+        await using var server = HeaterServer();
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        await Assert.ThrowsAsync<ValidationException>(() => session.Client.SetTemperatureAsync(sensorId, celsius, Ct));
+
+        await server.SettleAsync(Ct);
+        Assert.Empty(server.Scripts);
+    }
+
+    // The agent calls the connector with a lock held that its telemetry sink takes as well.
+    [Fact]
+    public async Task A_temperature_is_sent_while_the_sink_still_handles_a_report()
+    {
+        using var release = new ManualResetEventSlim();
+        await using var server = HeaterServer();
+        await using var session = new Session(server, release: release);
+        try
+        {
+            await session.NextAsync();
+
+            var set = Task.Run(() => session.Client.SetTemperatureAsync("nozzle", 210, Ct), Ct);
+
+            await server.CommandArrivedAsync(Ct).WaitAsync(Guard, Ct);
+            release.Set();
+            await set;
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
+    public async Task A_refused_temperature_passes_on_the_reason()
+    {
+        await using var server = HeaterServer("Extrude below minimum temp");
+        await using var session = new Session(server);
+        await session.NextAsync();
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => session.Client.SetTemperatureAsync("nozzle", 200, Ct));
+
+        Assert.Contains("Extrude below minimum temp", error.Message, StringComparison.Ordinal);
     }
 
     private static object PrintingStatus => new { webhooks = new { state = "ready" }, print_stats = new { state = "printing" } };

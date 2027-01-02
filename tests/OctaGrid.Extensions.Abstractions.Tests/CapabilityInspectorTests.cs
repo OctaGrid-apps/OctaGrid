@@ -147,6 +147,15 @@ public class CapabilityInspectorTests
         public Task MoveAsync(MotionAxis axis, double distanceMm, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
+    [Fact]
+    public void Detects_temperature_control() =>
+        Assert.Equal(ConnectorCapabilities.TemperatureControl, CapabilityInspector.Detect(new TemperatureSession()));
+
+    private sealed class TemperatureSession : BareSession, ITemperatureControl
+    {
+        public Task SetTemperatureAsync(string sensorId, int celsius, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     private sealed class CameraSession : BareSession, ICameraSource
     {
         public Task<PrinterCamera?> GetCameraAsync(CancellationToken cancellationToken) => Task.FromResult<PrinterCamera?>(null);

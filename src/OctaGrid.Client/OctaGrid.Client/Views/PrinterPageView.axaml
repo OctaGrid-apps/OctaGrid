@@ -86,6 +86,13 @@
             <Setter Property="controls:CardRowsPanel.Span" Value="1" />
             <Setter Property="controls:CardRowsPanel.Order" Value="0" />
         </Style>
+        <!--  The button over a tile: its usual fill would hide the temperatures under it  -->
+        <Style Selector="Button.set-temperature:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.set-temperature:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+        </Style>
         <Style Selector="Border#MotionCard">
             <Setter Property="controls:CardRowsPanel.Span" Value="1" />
             <Setter Property="controls:CardRowsPanel.Order" Value="1" />
@@ -464,7 +471,26 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:TemperatureTileViewModel">
-                                                    <controls:TemperatureTile />
+                                                    <Panel>
+                                                        <controls:TemperatureTile />
+                                                        <!--  Covers the tile of a heater the user may set  -->
+                                                        <Button
+                                                            HorizontalAlignment="Stretch"
+                                                            VerticalAlignment="Stretch"
+                                                            AutomationProperties.Name="{Binding SetLabel}"
+                                                            Background="Transparent"
+                                                            Classes="set-temperature"
+                                                            Click="OnSetTemperatureClick"
+                                                            ToolTip.Tip="{Binding SetLabel}">
+                                                            <Button.IsVisible>
+                                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                                    <Binding Converter="{x:Static ObjectConverters.IsNotNull}" Path="MaxTarget" />
+                                                                    <Binding Path="$parent[ItemsControl].((vm:PrinterPageViewModel)DataContext).Temperature.IsSupported" />
+                                                                    <Binding Path="$parent[ItemsControl].((vm:PrinterPageViewModel)DataContext).Card.Permissions.CanControlPrint" />
+                                                                </MultiBinding>
+                                                            </Button.IsVisible>
+                                                        </Button>
+                                                    </Panel>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
