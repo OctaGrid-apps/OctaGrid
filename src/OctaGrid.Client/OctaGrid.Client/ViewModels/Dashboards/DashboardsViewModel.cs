@@ -38,6 +38,8 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     private List<PrinterDashboardCardViewModel> _allPrinters = [];
 
     private DateTimeOffset _sortsUntil;
+    // Where the cards stood before a load started over; a sort during the load makes it obsolete.
+    private Dictionary<Guid, int> _shownBefore = [];
     private bool _sortsWhenLeft;
 
     // What the cards before a refresh knew; the new ones know nothing until their printers report again.
@@ -316,6 +318,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
     private void SortCards()
     {
         _sortsWhenLeft = false;
+        _shownBefore = [];
         Number(DashboardSorting.Sort(_allPrinters, Sort, IsWaitingForReports ? _before : []));
     }
 
@@ -376,7 +379,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             var workspaceId = _appState.SelectedWorkspace?.Id;
             var workspaceChanged = _workspaceId != workspaceId;
             _workspaceId = workspaceId;
-            var shownBefore = workspaceChanged ? [] : _allPrinters.ToDictionary(c => c.Item.Id, c => c.SortIndex);
+            _shownBefore = workspaceChanged ? [] : _allPrinters.ToDictionary(c => c.Item.Id, c => c.SortIndex);
             if (startOver || workspaceChanged)
             {
                 if (workspaceChanged || !IsWaitingForReports)
@@ -411,7 +414,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
                 Attention.Settle();
             }
 
-            await LoadDataCore(sorts, shownBefore, cancellationToken);
+            await LoadDataCore(sorts, cancellationToken);
         }
         finally
         {
@@ -419,7 +422,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
         }
     }
 
-    private async Task LoadDataCore(bool sorts, Dictionary<Guid, int> shownBefore, CancellationToken cancellationToken)
+    private async Task LoadDataCore(bool sorts, CancellationToken cancellationToken)
     {
         if (_appState.SelectedWorkspace is null)
         {
@@ -439,7 +442,7 @@ public partial class DashboardsViewModel : ViewModelBase, IDialogParticipant
             var printers = allPrinters.Where(p => p.Enabled).ToList();
             var existing = _allPrinters.ToDictionary(card => card.Item.Id);
             // The user may have picked an order during the request. A refresh has no cards left to read it from.
-            var shownAt = _allPrinters.Count > 0 ? _allPrinters.ToDictionary(c => c.Item.Id, c => c.SortIndex) : shownBefore;
+            var shownAt = _allPrinters.Count > 0 ? _allPrinters.ToDictionary(c => c.Item.Id, c => c.SortIndex) : _shownBefore;
             var cards = printers.Select(printer =>
             {
                 var isAvailable = IsConnectorAvailable(printer.AgentId, printer.ConnectorId);
