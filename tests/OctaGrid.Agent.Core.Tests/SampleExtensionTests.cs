@@ -219,7 +219,7 @@ public sealed class SampleExtensionTests : IDisposable
         manager.Approve(SampleId);
         manager.TryGetConnector(SampleId, out var connector);
         await using var session = connector!.CreateSession(
-            new PrinterProfile(Guid.NewGuid(), SampleId, new Dictionary<string, string> { ["speed"] = "Fast" }),
+            new PrinterProfile(Guid.NewGuid(), SampleId, new Dictionary<string, string>()),
             new ConnectorContext(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Path.Combine(_work, "data")));
         var telemetry = new FakeTelemetry();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -227,11 +227,11 @@ public sealed class SampleExtensionTests : IDisposable
 
         await ((ITemperatureControl)session).SetTemperatureAsync(TemperatureSensorIds.Nozzle, 100, cts.Token);
         await ((IPrintControl)session).StartPrintAsync("benchy.gcode", cts.Token);
-        var printing = await WaitFor(telemetry, t => t.State == UniversalPrinterState.Printing);
+        var heating = await WaitFor(telemetry, t => t.State == UniversalPrinterState.Preparing);
         await ((IPrintControl)session).StopPrintAsync(cts.Token);
         var stopped = await WaitFor(telemetry, t => t.State == UniversalPrinterState.Cancelled);
 
-        Assert.Equal([210.0, 60.0], printing.Temperatures.Select(s => s.Target));
+        Assert.Equal([210.0, 60.0], heating.Temperatures.Select(s => s.Target));
         Assert.Equal([0.0, 0.0], stopped.Temperatures.Select(s => s.Target));
 
         cts.Cancel();

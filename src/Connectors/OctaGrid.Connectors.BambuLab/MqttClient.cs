@@ -652,6 +652,12 @@ internal sealed class MqttClient : IPrinterSession, IPrintControl, IPrintStartOp
             throw new ValidationException("type", "This filament type cannot be set on this printer.");
         }
 
+        // The command always carries the whole profile, so an unreported part would overwrite the printer's.
+        if (preset is null && current is not { Code.Length: > 0, MinTemperature: > 0, MaxTemperature: > 0 })
+        {
+            throw new ActionUnavailableException("The printer has not reported this filament's profile. Choose another type.");
+        }
+
         if (preset is { FitsAms: false } && !slot.IsHolder)
         {
             throw new ValidationException("type", "An AMS cannot feed TPU. Choose TPU-AMS, or use the external spool.");

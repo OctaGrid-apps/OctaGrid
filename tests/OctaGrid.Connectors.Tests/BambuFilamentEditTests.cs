@@ -138,6 +138,22 @@ public class BambuFilamentEditTests
         await AssertSentAsync(printer, session, "pause", "{}");
     }
 
+    [Theory]
+    [InlineData("\"tray_info_idx\":\"GFG00\",")]
+    [InlineData("\"nozzle_temp_min\":\"230\",")]
+    [InlineData("\"nozzle_temp_max\":\"270\",")]
+    public async Task A_new_colour_alone_is_not_sent_while_part_of_the_profile_is_unknown(string missing)
+    {
+        await using var printer = Printer(H2D.Replace(missing, string.Empty, StringComparison.Ordinal));
+        await using var session = await Session.StartAsync(printer);
+
+        var error = await Record.ExceptionAsync(() => session.Client.EditFilamentAsync(new FilamentEdit("ams:1", null, "F72323", "PETG", "161616"), Ct));
+        await session.Client.EditFilamentAsync(new FilamentEdit("ams:1", "PLA", "F72323", "PETG", "161616"), Ct);
+
+        Assert.IsType<ActionUnavailableException>(error);
+        await AssertSentAsync(printer, session, "ams_filament_setting", """{"tray_info_idx":"GFL99","tray_type":"PLA","nozzle_temp_min":190,"nozzle_temp_max":240}""");
+    }
+
     [Fact]
     public async Task A_filament_that_is_not_in_the_list_can_be_recoloured()
     {
