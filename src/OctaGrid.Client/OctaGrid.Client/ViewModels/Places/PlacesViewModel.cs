@@ -322,6 +322,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
                 }
                 else
                 {
+                    _movesOfFilling.Clear();
                     Next = position;
                 }
             }
@@ -558,7 +559,7 @@ public partial class PlacesViewModel : ViewModelBase, IDialogParticipant
         }
 
         // The user stopped or the workspace changed meanwhile.
-        if (Next != position)
+        if (Next is not { } next || !IsAt(next, SpotOf(position)))
         {
             return;
         }

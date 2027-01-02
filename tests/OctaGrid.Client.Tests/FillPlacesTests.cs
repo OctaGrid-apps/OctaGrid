@@ -269,6 +269,42 @@ public class FillPlacesTests
     }
 
     [Fact]
+    public async Task Undo_leaves_a_new_start_chosen_after_the_filling_ended()
+    {
+        var page = await RackAsync();
+        await ClickAsync(page, "Rack A 2-2");
+        await ClickAsync(page, "B");
+        await ClickAsync(page, "Table 1");
+
+        await page.Places.UndoCommand.ExecuteAsync(null);
+
+        Assert.Same(At(page, "Table 1"), page.Places.Next);
+    }
+
+    [Fact]
+    public Task The_filling_goes_on_when_its_place_is_renamed_while_the_list_is_open() => HeadlessUi.RunAsync(async () =>
+    {
+        var page = await RackAsync();
+        var window = Show(page);
+        await ClickAsync(page, "Table 1");
+        var choosing = page.Places.ChooseNextCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        var index = _client.Places.FindIndex(p => p.Name == "Table");
+        _client.Places[index] = _client.Places[index] with { Name = "Bench" };
+        await page.Places.LoadAsync(TestContext.Current.CancellationToken);
+        var choice = (PlacePrinterChoiceViewModel)window.GetVisualDescendants()
+            .OfType<OctaGrid.Client.Controls.Dialogs.OverlayDialog>().Single().Content!;
+        choice.Selected = choice.Printers.Single(p => p.Name == "D");
+        choice.ConfirmCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        await choosing;
+
+        Assert.Same(At(page, "Bench 2"), page.Places.Next);
+        window.Close();
+    });
+
+    [Fact]
     public async Task Undoing_a_printer_that_came_from_a_place_goes_on_with_the_filling()
     {
         var page = await RackAsync();
